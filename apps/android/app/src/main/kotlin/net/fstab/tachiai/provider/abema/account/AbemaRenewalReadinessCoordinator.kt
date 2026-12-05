@@ -1,5 +1,13 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.AbemaReadinessAnswer
+import net.fstab.tachiai.core.AbemaReadinessEvent
+import net.fstab.tachiai.core.AbemaReadinessMemo
+import net.fstab.tachiai.core.AbemaReadinessStatus
+import net.fstab.tachiai.core.abemaReadinessApply
+import net.fstab.tachiai.core.abemaReadinessConfig
+import net.fstab.tachiai.core.abemaReadinessEvidence
+
 // Ordinary-process RAM only. The one-shot ticket is the only value crossing
 // Activity boundaries; the exact account projection remains private here.
 internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Long,
@@ -18,46 +26,43 @@ internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Lo
     class Decision(val status: Status, val ticket: String? = null) {
         override fun toString() = "AbemaRenewalDecision(${status.name})"
     }
-    private class Entry<T>(val instance: String, val scope: Any, val value: T, val ticket: String,
-        val began: Long, val deadline: Long) {
-        var claimed = false
-        var released = false
-        var finished: Long? = null
-        var terminal = Status.FAILURE
-        var cleanupRefused = false
+    // What each remembered renewal carries; the shared core's memo (#991)
+    // decides from its number alone and these follow its entries.
+    private class Work<T>(val instance: String, val scope: Any, val value: T, val ticket: String) {
         var diagnostic: AbemaRenewalDiagnostic? = null
         var producerDiagnostic: AbemaRenewalDiagnostic? = null
     }
-    private val entries = mutableListOf<Entry<T>>()
-    private var lastElapsed = 0L
-    private var refusedClock = false
-    private fun now(): Long? {
-        val value = elapsed()
-        if (value < lastElapsed || value < 0) refusedClock = true
-        lastElapsed = maxOf(lastElapsed, value)
-        return value.takeUnless { refusedClock }
+    private val config = abemaReadinessConfig().copy(lifetimeMs = lifetimeMs, cooldownMs = cooldownMs,
+        temporaryCooldownMs = temporaryCooldownMs)
+    private var memo: AbemaReadinessMemo? = null
+    private val works = mutableMapOf<Long, Work<T>>()
+    private var nextWork = 0L
+    private fun apply(event: AbemaReadinessEvent): AbemaReadinessAnswer {
+        val applied = abemaReadinessApply(config, memo, listOf(event))
+        memo = applied.memo
+        val kept = applied.memo.entries.mapTo(HashSet()) { it.work }
+        works.keys.retainAll(kept)
+        return applied.answers.single()
     }
-    private fun prune(now: Long) {
-        entries.filter { it.finished == null && now >= it.deadline }.forEach {
-            it.finished = now; it.terminal = Status.TEMPORARY_FAILURE
-        }
-        entries.removeAll { (!it.claimed || it.released) && it.finished?.let { ended -> now - ended >=
-            if (it.terminal == Status.TEMPORARY_FAILURE && !it.cleanupRefused) minOf(temporaryCooldownMs, cooldownMs) else cooldownMs } == true }
-    }
+    private fun decision(answer: AbemaReadinessAnswer) =
+        Decision(Status.valueOf((answer as AbemaReadinessAnswer.Decision).status.name))
+    private fun holds(answer: AbemaReadinessAnswer) = (answer as AbemaReadinessAnswer.Holds).value
+    private fun matching(instance: String, matches: (T) -> Boolean) =
+        works.filter { (_, work) -> work.instance == instance && matches(work.value) }.keys.toList()
+    private fun sameScope(instance: String, scope: Any) =
+        works.filter { (_, work) -> work.instance == instance && work.scope == scope }.keys.toList()
+    private fun workOf(ticket: String) = works.entries.singleOrNull { it.value.ticket == ticket }?.key
     @Synchronized fun check(instance: String, scope: Any, value: T, originalDeadline: Long = Long.MAX_VALUE): Decision {
-        val now = now() ?: return Decision(Status.FAILURE)
-        prune(now)
-        entries.filter { it.instance == instance && it.scope != scope && it.finished == null }
-            .forEach { it.finished = now }
-        entries.firstOrNull { it.instance == instance && it.scope == scope }?.let {
-            return Decision(if (it.finished == null) Status.WAIT else it.terminal)
-        }
-        // The approval profile/proxy is shared across instances on this device.
-        if (entries.any { it.finished == null || it.claimed && !it.released }) return Decision(Status.WAIT)
-        if (entries.size >= 32 || lifetimeMs <= 0 || now > Long.MAX_VALUE - lifetimeMs || originalDeadline <= now) return Decision(Status.FAILURE)
+        val number = ++nextWork
+        val answer = apply(AbemaReadinessEvent.Check(instance, sameScope(instance, scope), elapsed(), originalDeadline, number))
+        val decision = decision(answer)
+        if (decision.status != Status.LAUNCH) return decision
         val nonce = ticket()
-        if (!nonce.matches(Regex("[a-f0-9]{32}")) || entries.any { it.ticket == nonce }) return Decision(Status.FAILURE)
-        entries.add(Entry(instance, scope, value, nonce, now, minOf(now + lifetimeMs, originalDeadline)))
+        if (!nonce.matches(Regex("[a-f0-9]{32}")) || works.values.any { it.ticket == nonce }) {
+            apply(AbemaReadinessEvent.CancelUnclaimed(number))
+            return Decision(Status.FAILURE)
+        }
+        works[number] = Work(instance, scope, value, nonce)
         return Decision(Status.LAUNCH, nonce)
     }
     // Only the readiness retry loop (#635) calls this, never an ordinary caller:
@@ -67,110 +72,71 @@ internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Lo
     // qualifies; any other remembered or in-flight result answers as check()
     // would. A retry waits for, and never supersedes, other work on the device.
     @Synchronized fun relaunch(instance: String, scope: Any, value: T, originalDeadline: Long = Long.MAX_VALUE): Decision {
-        val now = now() ?: return Decision(Status.FAILURE)
-        prune(now)
-        val previous = entries.firstOrNull { it.instance == instance && it.scope == scope }
-        if (previous != null) {
-            if (previous.finished == null) return Decision(Status.WAIT)
-            if (previous.terminal != Status.TEMPORARY_FAILURE || !previous.released || previous.cleanupRefused)
-                return Decision(previous.terminal)
-        }
-        if (entries.any { it !== previous && (it.finished == null || it.claimed && !it.released) }) return Decision(Status.WAIT)
-        previous?.let(entries::remove)
+        val answer = apply(AbemaReadinessEvent.Relaunch(instance, sameScope(instance, scope), elapsed()))
+        if (answer != AbemaReadinessAnswer.Proceed) return decision(answer)
         return check(instance, scope, value, originalDeadline)
     }
     fun invalidate(instance: String) = invalidate(instance) { true }
     // The debug-only renew-now trigger (#689): work in flight or still holding
     // the device's single renewal slot, as check() would answer WAIT.
-    @Synchronized fun busy(): Boolean {
-        val now = now() ?: return true
-        prune(now)
-        return entries.any { it.finished == null || it.claimed && !it.released }
-    }
+    @Synchronized fun busy(): Boolean = holds(apply(AbemaReadinessEvent.Busy(elapsed())))
     @Synchronized fun invalidate(instance: String, matches: (T) -> Boolean) {
-        val now = now() ?: 0
-        entries.filter { it.instance == instance && it.finished == null && matches(it.value) }.forEach { it.finished = now }
+        apply(AbemaReadinessEvent.Invalidate(instance, matching(instance, matches), elapsed()))
     }
     @Synchronized fun claim(ticket: String): T? {
-        val now = now() ?: return null
-        val entry = entries.singleOrNull { it.ticket == ticket } ?: return null
-        if (entry.claimed || entry.finished != null || now < entry.began || now >= entry.deadline) return null
-        entry.claimed = true
-        return entry.value
+        val now = elapsed()
+        val number = workOf(ticket)
+        // An unknown ticket still reads the clock, as the memo would.
+        if (!holds(apply(AbemaReadinessEvent.Claim(number ?: 0, now))) || number == null) return null
+        return works[number]?.value
     }
     @Synchronized fun current(ticket: String): Boolean {
-        val now = now() ?: return false
-        return entries.singleOrNull { it.ticket == ticket }?.let {
-            it.finished == null && now >= it.began && now < it.deadline
-        } == true
+        val now = elapsed()
+        val number = workOf(ticket)
+        return holds(apply(AbemaReadinessEvent.Current(number ?: 0, now))) && number != null
     }
     // An observer must join claimed work before interpreting a record that its
     // CAS has published tentatively. Returning READY or invalidating that ticket
     // in this interval could expose or roll back an unaccepted replacement.
     @Synchronized fun observeClaimed(instance: String, matches: (T) -> Boolean): Decision? {
-        val now = now() ?: return Decision(Status.FAILURE)
-        val entry = entries.firstOrNull { it.instance == instance && it.claimed && !it.released && matches(it.value) }
-            ?: return null
-        if (entry.finished == null && now >= entry.deadline) {
-            entry.finished = now; entry.terminal = Status.TEMPORARY_FAILURE
-        }
-        return Decision(if (entry.finished == null) Status.WAIT else entry.terminal)
+        val answer = apply(AbemaReadinessEvent.ObserveClaimed(instance, matching(instance, matches), elapsed()))
+        return (answer as AbemaReadinessAnswer.Observed).status?.let { Decision(Status.valueOf(it.name)) }
     }
     // Read-only evidence of the existing completion boundary. In particular,
-    // do not call now(), prune entries or turn a published record into READY.
+    // do not read the clock, prune entries or turn a published record into READY.
     fun completion(instance: String, matches: (T) -> Boolean): Completion = evidence(instance, matches).completion
     @Synchronized fun evidence(instance: String, matches: (T) -> Boolean): Evidence {
-        val entry = entries.filter { it.instance == instance && matches(it.value) }.singleOrNull()
-            ?: return Evidence(Completion.ABSENT)
-        if (entry.cleanupRefused) return Evidence(Completion.CLEANUP_UNCONFIRMED, entry.diagnostic, entry.producerDiagnostic)
-        if (entry.finished == null || !entry.released) return Evidence(Completion.PENDING)
-        return Evidence(when (entry.terminal) {
-            Status.READY -> if (entry.claimed) Completion.READY else Completion.FAILURE
-            Status.FAILURE -> Completion.FAILURE
-            Status.TEMPORARY_FAILURE -> Completion.TEMPORARY_FAILURE
-            Status.INTERACTION_REQUIRED -> Completion.INTERACTION_REQUIRED
-            Status.STORAGE_FAILURE -> Completion.STORAGE_FAILURE
-            else -> Completion.FAILURE
-        }, entry.diagnostic, entry.producerDiagnostic)
+        val found = abemaReadinessEvidence(memo, instance, matching(instance, matches))
+        val work = found.work?.let(works::get)
+        return Evidence(Completion.valueOf(found.completion.name), work?.diagnostic, work?.producerDiagnostic)
     }
     fun finish(ticket: String, success: Boolean) = finish(ticket, if (success) Status.READY else Status.FAILURE)
     @Synchronized fun finish(ticket: String, result: Status, cleanupConfirmed: Boolean = true,
         diagnostic: AbemaRenewalDiagnostic? = null, producerDiagnostic: AbemaRenewalDiagnostic? = null) {
-        val now = now() ?: 0
-        val entry = entries.singleOrNull { it.ticket == ticket } ?: return
-        if (!cleanupConfirmed) entry.cleanupRefused = true
+        val now = elapsed()
+        val number = workOf(ticket)
+        val work = number?.let(works::get)
+        val finished = apply(AbemaReadinessEvent.Finish(number ?: 0, AbemaReadinessStatus.valueOf(result.name),
+            cleanupConfirmed, now)) as AbemaReadinessAnswer.Finished
+        if (work == null || !finished.found) return
         // A coordinator deadline may publish its terminal status before the
         // operation finishes cleanup. Retain that operation's first receipt
         // when it releases the claim; never replace an already captured cause.
-        if (entry.diagnostic == null) entry.diagnostic = diagnostic
-        if (entry.producerDiagnostic == null) entry.producerDiagnostic = producerDiagnostic
-        entry.diagnostic = entry.diagnostic?.copy(cleanup = if (entry.cleanupRefused)
+        if (work.diagnostic == null) work.diagnostic = diagnostic
+        if (work.producerDiagnostic == null) work.producerDiagnostic = producerDiagnostic
+        work.diagnostic = work.diagnostic?.copy(cleanup = if (finished.cleanupRefused)
             AbemaRenewalDiagnostic.Cleanup.UNCONFIRMED else AbemaRenewalDiagnostic.Cleanup.CONFIRMED)
-        entry.released = cleanupConfirmed && !entry.cleanupRefused
-        if (entry.finished != null) return
-        entry.terminal = when {
-            !cleanupConfirmed -> Status.TEMPORARY_FAILURE
-            refusedClock -> Status.FAILURE
-            now >= entry.deadline -> Status.TEMPORARY_FAILURE
-            result == Status.READY && !entry.claimed -> Status.FAILURE
-            result in setOf(Status.READY, Status.FAILURE, Status.TEMPORARY_FAILURE, Status.INTERACTION_REQUIRED, Status.STORAGE_FAILURE) -> result
-            else -> Status.FAILURE
-        }
-        entry.finished = now
     }
     @Synchronized fun cancelUnclaimed(ticket: String) {
-        val entry = entries.singleOrNull { it.ticket == ticket } ?: return
         // No browser/controller has claimed this work, so no renewal failed.
         // A foreground successor can retry the same projection immediately.
-        if (!entry.claimed) entries.remove(entry)
+        workOf(ticket)?.let { apply(AbemaReadinessEvent.CancelUnclaimed(it)) }
     }
     // A claimed renewal cancelled by its owner before its deadline, with
     // confirmed cleanup, did not fail. Forget its terminal result so the same
     // projection may start again; an expired deadline keeps its cooldown.
     @Synchronized fun retireCancelled(ticket: String) {
-        val entry = entries.singleOrNull { it.ticket == ticket } ?: return
-        val finished = entry.finished ?: return
-        if (entry.released && !entry.cleanupRefused && !refusedClock && finished < entry.deadline) entries.remove(entry)
+        workOf(ticket)?.let { apply(AbemaReadinessEvent.RetireCancelled(it)) }
     }
     override fun toString() = "AbemaRenewalReadinessCoordinator(redacted)"
 }

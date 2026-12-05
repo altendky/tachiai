@@ -1,0 +1,1 @@
+https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z (sha256 9877df902530f96357d13a7a31ae2b9df67f48b11ffc9a1700a7c961574ec5fa), member COPYING

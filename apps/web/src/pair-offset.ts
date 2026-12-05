@@ -8,7 +8,9 @@
 // replaces it, as on Android.
 import { MAX_PAIR_OFFSET_MS, validPairOffsetMs, type PairOffsetCorrespondence, type PairOffsetPreference } from './pair-offset-record';
 import type { Observation, TimingCore } from './player';
-import type { PairOffsetDeviationEvent, PairOffsetDeviationState, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+import type { PairOffsetDeviationEvent, PairOffsetDeviationState, PairOffsetReadback as CorePairOffsetReadback, TimingSample }
+  from '../../../build/core/web/tachiai_core_web.js';
+import { renderText } from './core-text';
 
 export interface PairOffsetFeed {
   instanceId: string;
@@ -349,18 +351,9 @@ export class PairOffsetDeviationGuard {
   }
 }
 
-// What the Timing panel shows, as Android's ViewerPairOffsetReadback.
-export interface PairOffsetReadback {
-  savedOffsetMs: number | null;
-  enabled: boolean;
-  appliedOffsetMs: number | null;
-  busy: boolean;
-  available: boolean;
-  message?: string;
-  offsetActive?: boolean;
-  hasCorrespondence: boolean;
-  timelineStatus?: string;
-}
+// What the Timing panel shows, as Android's ViewerPairOffsetReadback: the
+// core's readback, and the host's own line (this session's English).
+export interface PairOffsetReadback extends CorePairOffsetReadback { hostText?: string }
 
 // Saved pair offsets. Both reject when storage fails; nothing is replaced then.
 export interface PairOffsetStore {
@@ -450,50 +443,32 @@ export class PairOffsetRun {
   }
 
   readback(bound: boolean): PairOffsetReadback {
-    if (this.loading) return { savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: true, available: false,
-      message: 'Loading pair offset…', hasCorrespondence: false };
+    const none = { savedOffsetMs: null, enabled: false, appliedOffsetMs: null, offsetActive: null, hasCorrespondence: false, timeline: null };
+    if (this.loading) return { ...none, busy: true, available: false, message: { kind: 'loading' } };
     const state = this.session?.state;
-    if (!state) return { savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: false, available: false,
-      message: this.readFailed ? 'Pair offset could not be read; saved data was not replaced.' : 'Waiting for both feeds.', hasCorrespondence: false };
+    if (!state) return { ...none, busy: false, available: false, message: { kind: this.readFailed ? 'readFailed' : 'waitingForFeeds' } };
     const correspondence = state.preference?.correspondence !== undefined;
     return { savedOffsetMs: state.preference?.offsetMs ?? null, enabled: state.preference?.enabled === true,
       appliedOffsetMs: state.appliedOffsetMs, busy: state.busy, available: state.available && bound,
-      message: state.message ?? (bound ? undefined : 'Waiting for both feeds.'), offsetActive: state.enabledApplied,
+      // This session's own line, until it is the core's session (#991).
+      message: state.message != null ? { kind: 'host' } : bound ? null : { kind: 'waitingForFeeds' },
+      ...(state.message != null ? { hostText: state.message } : {}), offsetActive: state.enabledApplied,
       hasCorrespondence: correspondence,
       // The browser has no timeline evidence, so continuity is never verified.
-      ...(correspondence ? { timelineStatus: 'Marked timestamps saved. Timeline continuity is unverified. The seconds offset remains a fallback estimate.' } : {}) };
+      timeline: correspondence ? 'unknown' : null };
   }
 }
 
-// true: turn on, false: turn off, undefined: no action is available.
-export function pairOffsetAction(value: PairOffsetReadback): boolean | undefined {
-  if (!value.available || value.busy || value.appliedOffsetMs === null) return undefined;
-  if (value.offsetActive ?? value.appliedOffsetMs !== 0) return false;
-  return value.hasCorrespondence || value.savedOffsetMs !== null && value.savedOffsetMs !== 0 ? true : undefined;
-}
-
-function describe(offset: number): string {
-  if (offset === 0) return 'no relative advance';
-  const seconds = String(Math.abs(offset) / 1000);
-  return offset > 0 ? `advance A by ${seconds} s relative to B` : `advance B by ${seconds} s relative to A`;
-}
-
-export interface PairOffsetView { toggle: string; on: boolean; stateDescription: string; text: string }
-// Android's Timing labels and readback text (NativePairViewer.refreshPairOffset).
-export function pairOffsetView(value: PairOffsetReadback): PairOffsetView {
-  const on = value.offsetActive ?? (value.appliedOffsetMs !== null && value.appliedOffsetMs !== 0);
-  const toggle = on ? 'Offset: On' :
-    !value.hasCorrespondence && (value.savedOffsetMs === null || value.savedOffsetMs === 0) ||
-      !value.enabled && value.appliedOffsetMs === 0 ? 'Offset: Off' : 'Apply offset';
-  const stateDescription = on ? 'Offset applied' : value.appliedOffsetMs === null ? 'Current offset unknown' :
-    value.appliedOffsetMs === 0 ? 'Offset off' : 'Offset not applied';
-  const lines = [value.savedOffsetMs !== null ? `Offset value: ${describe(value.savedOffsetMs)}.` : 'No offset value to apply.',
-    value.appliedOffsetMs === null ? 'Current offset is unknown.' : value.appliedOffsetMs === 0 ? 'No offset applied.' :
-      `Applied offset: ${describe(value.appliedOffsetMs)}.`];
-  if (value.savedOffsetMs !== null && !on) lines.push('Offset value is retained.');
-  if (value.timelineStatus) lines.push(value.timelineStatus);
-  if (value.busy) lines.push('Updating offset…');
-  else if (!value.available) lines.push('Offset changes are unavailable right now.');
-  if (value.message?.trim()) lines.push(value.message);
-  return { toggle, on, stateDescription, text: lines.join('\n') };
+type ViewCore = Pick<TimingCore, 'pairOffsetReadbackView' | 'pairOffsetReadbackText' | 'pairOffsetToggleText' | 'pairOffsetToggleStateText'>;
+export interface PairOffsetView { toggle: string; on: boolean; stateDescription: string; text: string;
+  // true: turn on, false: turn off, undefined: no action is available.
+  action?: boolean }
+// Android's Timing labels and readback text, which the shared core decides
+// and words (#991).
+export function pairOffsetView(core: ViewCore, value: PairOffsetReadback): PairOffsetView {
+  const { hostText, ...readback } = value;
+  const view = core.pairOffsetReadbackView(readback);
+  return { toggle: renderText(core.pairOffsetToggleText(view.toggle)), on: view.on,
+    stateDescription: renderText(core.pairOffsetToggleStateText(view.state)),
+    text: renderText(core.pairOffsetReadbackText(view.lines, hostText ?? '')), ...(view.action === null ? {} : { action: view.action }) };
 }

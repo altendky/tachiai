@@ -133,6 +133,10 @@ linux:
 # --description. fpm needs every option before the first path. The AppStream
 # description says the same.
 beforePack: ./packaging/linux-metadata.mjs
+# Every platform's third-party notices for the packed app (#879):
+# resources/desktop-licenses/, and this build's release in
+# resources/native-licenses/. See packaging/desktop-notices.mjs.
+afterPack: ./packaging/desktop-notices.mjs
 deb:
   afterInstall: packaging/after-install.tpl
   afterRemove: packaging/after-remove.tpl

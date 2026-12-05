@@ -390,9 +390,10 @@ TAP code, and no gateway hardware address reported on any desktop).
   also runs the native route engine tests, OpenConnect against an in-process
   gateway.
 - Output goes to `apps/desktop/build/native/<target>/`, where unpackaged runs
-  and that OS's installer find it, with
-  `tachiai-<target>-native-source.tar.xz`, the corresponding source and
-  recipes, which each pre-release carries.
+  and that OS's installer find it. Its `licenses/` notices name where each
+  upstream source is published, with its SHA-256, and the packaging adds the
+  commit holding Tachiai's patches and recipes; releases do not re-host the
+  sources (#879).
 - macOS builds are signed ad hoc without the hardened runtime, whose library
   validation would refuse the separately signed libraries; signing with a real
   identity later needs the `disable-library-validation` entitlement so the

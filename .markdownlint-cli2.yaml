@@ -11,3 +11,5 @@ globs:
 ignores:
   - "docs/book/**"
   - "**/build/**"
+  # Upstream license texts, kept verbatim.
+  - "apps/desktop/packaging/third-party/**"

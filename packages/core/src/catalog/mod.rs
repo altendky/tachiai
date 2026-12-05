@@ -9,10 +9,12 @@
 //! and which tab listings are kept.
 
 mod duration;
+mod failure;
 mod navigation;
 mod page;
 
 pub use duration::*;
+pub use failure::*;
 pub use navigation::*;
 pub use page::*;
 

@@ -1,0 +1,251 @@
+{
+  "function": "twitch_helix_status_plan",
+  "description": "What a Helix status means for the catalog operation (Android TwitchProviderCatalog.execute).",
+  "cases": [
+    {
+      "name": "200 is read",
+      "input": {
+        "operation": "users",
+        "status": 200,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": true,
+          "retriedService": true
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "read"
+      }
+    },
+    {
+      "name": "a schedule's 404 is read (no schedule)",
+      "input": {
+        "operation": "schedule",
+        "status": 404,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "read"
+      }
+    },
+    {
+      "name": "another 404 is temporary",
+      "input": {
+        "operation": "users",
+        "status": 404,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "temporary",
+        "retryAtMs": null
+      }
+    },
+    {
+      "name": "the first 401 refreshes",
+      "input": {
+        "operation": "followed",
+        "status": 401,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "refresh"
+      }
+    },
+    {
+      "name": "a 401 after the refresh needs access",
+      "input": {
+        "operation": "followed",
+        "status": 401,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": true,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "accessRequired",
+        "retryAtMs": null
+      }
+    },
+    {
+      "name": "403 needs access",
+      "input": {
+        "operation": "streams",
+        "status": 403,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "accessRequired",
+        "retryAtMs": null
+      }
+    },
+    {
+      "name": "429 waits for the reset",
+      "input": {
+        "operation": "search",
+        "status": 429,
+        "retryAtMs": 1791590430000,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "rateLimited",
+        "retryAtMs": 1791590430000
+      }
+    },
+    {
+      "name": "429 without a reset waits a minute",
+      "input": {
+        "operation": "search",
+        "status": 429,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "rateLimited",
+        "retryAtMs": 1791590460000
+      }
+    },
+    {
+      "name": "429 waits at most a day",
+      "input": {
+        "operation": "search",
+        "status": 429,
+        "retryAtMs": 1791763200000,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "rateLimited",
+        "retryAtMs": 1791676800000
+      }
+    },
+    {
+      "name": "the first 503 retries after 250 ms",
+      "input": {
+        "operation": "videos",
+        "status": 503,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "retry",
+        "afterMs": 250
+      }
+    },
+    {
+      "name": "a 503 after its retry is temporary",
+      "input": {
+        "operation": "videos",
+        "status": 503,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": true
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "temporary",
+        "retryAtMs": null
+      }
+    },
+    {
+      "name": "500 is temporary",
+      "input": {
+        "operation": "streams",
+        "status": 500,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "temporary",
+        "retryAtMs": null
+      }
+    },
+    {
+      "name": "400 is temporary",
+      "input": {
+        "operation": "streams",
+        "status": 400,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "temporary",
+        "retryAtMs": null
+      }
+    },
+    {
+      "name": "a redirect is temporary",
+      "input": {
+        "operation": "streams",
+        "status": 302,
+        "retryAtMs": null,
+        "retries": {
+          "refreshed": false,
+          "retriedService": false
+        },
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "temporary",
+        "retryAtMs": null
+      }
+    }
+  ]
+}

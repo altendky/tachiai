@@ -228,10 +228,17 @@ ABEMA account's in `model-abema-grant-<instance>`, migrated the same way from
 with their generations kept exactly. Every change to a Twitch grant is one of
 the model's transitions; the pair Android has already checked enters the model
 through `twitch_token_grant`, and no login is stored. A record bound to another
-Twitch client still migrates as such and still needs reconnecting. Android
-revokes nothing yet, so its records never hold a token awaiting revocation
-([Q4](core-data-model.md#decisions-2026-12-03) is Phase 3). Encryption, keys
-and the pending-Forget markers stay native.
+Twitch client still migrates as such and still needs reconnecting. As
+[Q4](core-data-model.md#decisions-2026-12-03) requires, Reconnect and Forget
+leave the replaced access token in the record as its retiring token; Android
+then asks Twitch to revoke it and clears it whether or not Twitch confirmed. A
+refresh that is lost or rejected, or a pair Twitch rejects, keeps the old token
+until the next Reconnect or Forget; a successful refresh drops it without a
+revocation. A record that
+cannot be read or that the model refuses is replaced without a revocation.
+Local clearing without a route, such as removing the provider instance, drops
+the token without a request. Encryption, keys and the pending-Forget markers
+stay native.
 
 ## Other implementations
 
@@ -408,7 +415,10 @@ The controlled pair now uses the common More → Quality labels, defaults and
 override/save/reset behavior. Its browser policy delegates to Shaka's configured
 ABR manager after SDK content/support filtering, retaining exact comparable audio
 while video adapts. Android uses Media3 track-selection overrides and bandwidth
-meters. Both distinguish numeric requests from observed formats; browser format
+meters. The shared core resolves the request on both (#991): Android
+passes the selected group's supported tracks within its track-selection
+limits; the browser passes the SDK's tracks that fit its limits, marking those
+outside its audio-first eligible variants as not selectable. Both distinguish numeric requests from observed formats; browser format
 events retain the buffered-playhead qualification above.
 
 Browser fixture defaults use a separate bounded/versioned IndexedDB record with
@@ -676,14 +686,17 @@ mechanisms are each platform's own.
 - **Playback.** The viewer reports each feed's ready, failure, a minute of
   sustained playback, pause and stream removal, and carries out the
   engine's effects: a switch's retired feeds stop their requests and show
-  the switch's pane with Retry disabled, its retry plays them again, "Now
+  the switch's pane with a disabled "Retrying…", its retry plays them again, "Now
   using …" is the viewer's brief notice (an owner announcement, as Android's
   `announce`), and Status's per-feed `A route: …` line (#732) is the engine's
   route line. Each feed's automatic retry burst
   runs on the feed engine's rules (`feed_auto_recovery_apply`) beside the
   route engine, in desktop main or on the page; the viewer's own record of
   the feed playing in the last five seconds stands in for Android's player
-  samples, and sustained playback resets the burst.
+  samples, and sustained playback resets the burst. The run reports each
+  feed's move and burst with its route line, for the pane's automatic attempt
+  and what recovery does next; the user's Retry or a waiting check cancels
+  the burst (a `manualRetry` run event), as Android's `requestFeedRetry`.
 - **Transport evidence (D6).** Desktop's evidence for a feed failure is the
   provider's latest Chromium network error, mapped by
   `chromium_transport_evidence`: the dispatcher's refusal of a route that is
@@ -754,7 +767,9 @@ get neither. Android copies through its `ClipboardManager`.
 The Open-source licenses screen reads the web build's notices from
 `licenses/index.json`, which the web build generates. Desktop adds the
 package's own notices, which live outside the web root, at
-`licenses/desktop/`: the main process lists `native-licenses` and Electron's
+`licenses/desktop/`: the main process lists `native-licenses`,
+`desktop-licenses` (the npm packages in `app.asar` and the packaging
+components, which the packaging writes after packing each app) and Electron's
 license files from disk on each request and serves only listed files, as
 plain text, at the app origin. Android enumerates its license asset
 directories instead.
@@ -973,9 +988,14 @@ rather than a captured job `Network`, so the timer and the job wait, 30
 seconds at a time, while a sign-in holds the browser, the page has not
 reported its routes or ABEMA instances ask for different ones; Android's job
 waits for its network constraint instead. Closing an Electron window is synchronous in main, so
-Android's unconfirmed-cleanup result, its clock-regression refusals and its
-closed-constant diagnostics are not ported; desktop logs nothing about a
-renewal. A renewed grant keeps the account connected and My List's access
+Android's unconfirmed-cleanup result, its readiness coordinator's memo
+(including its refusal of a monotonic clock that went backwards) and its
+closed-constant diagnostics are not ported; desktop logs nothing
+about a renewal. Desktop replays a remembered renewal result for the
+coordinator's cooldown from the shared core, and, as Android's session does
+(also from the core), stops using a saved grant whose wall clock reads
+before the latest time it was validated or accepted: a connected account
+then needs reconnection until the clock passes that time again. A renewed grant keeps the account connected and My List's access
 follows it, as Android's leases follow a direct same-account successor.
 
 Android shows **Checking account connection…** and then **Renewing the

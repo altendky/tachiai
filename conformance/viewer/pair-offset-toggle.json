@@ -1,0 +1,836 @@
+{
+  "function": "pair_offset_readback_view",
+  "text": "pair_offset_toggle_text",
+  "textOf": "toggle",
+  "description": "The Timing panel's pair offset controls (Android's NativePairViewer refreshPairOffset and pairOffsetAction). `text` is the toggle's label.",
+  "cases": [
+    {
+      "name": "a disabled offset that is not applied is off and can turn on",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 2500,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "off",
+        "action": true,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 2500
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "retained"
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "an applied saved offset is on",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 2500,
+          "available": true,
+          "busy": false,
+          "enabled": true,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 2500,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "on",
+        "on": true,
+        "state": "applied",
+        "action": false,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 2500
+          },
+          {
+            "kind": "applied",
+            "offsetMs": 2500
+          }
+        ]
+      },
+      "text": "Offset: On"
+    },
+    {
+      "name": "an applied offset counts as on without the session's word",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 500,
+          "available": true,
+          "busy": false,
+          "enabled": true,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 2500,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "on",
+        "on": true,
+        "state": "applied",
+        "action": false,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 2500
+          },
+          {
+            "kind": "applied",
+            "offsetMs": 500
+          }
+        ]
+      },
+      "text": "Offset: On"
+    },
+    {
+      "name": "a backward offset names B",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 500,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": -250,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "on",
+        "on": true,
+        "state": "applied",
+        "action": false,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": -250
+          },
+          {
+            "kind": "applied",
+            "offsetMs": 500
+          }
+        ]
+      },
+      "text": "Offset: On"
+    },
+    {
+      "name": "an enabled offset not yet applied offers Apply",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": true,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 2500,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "apply",
+        "on": false,
+        "state": "off",
+        "action": true,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 2500
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "retained"
+          }
+        ]
+      },
+      "text": "Apply offset"
+    },
+    {
+      "name": "the session says the offset is off",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 2500,
+          "available": true,
+          "busy": false,
+          "enabled": true,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": false,
+          "savedOffsetMs": 2500,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "apply",
+        "on": false,
+        "state": "notApplied",
+        "action": true,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 2500
+          },
+          {
+            "kind": "applied",
+            "offsetMs": 2500
+          },
+          {
+            "kind": "retained"
+          }
+        ]
+      },
+      "text": "Apply offset"
+    },
+    {
+      "name": "an unknown applied offset cannot be toggled",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": null,
+          "available": false,
+          "busy": false,
+          "enabled": true,
+          "hasCorrespondence": false,
+          "message": {
+            "kind": "host"
+          },
+          "offsetActive": null,
+          "savedOffsetMs": 2500,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "apply",
+        "on": false,
+        "state": "unknown",
+        "action": null,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 2500
+          },
+          {
+            "kind": "appliedUnknown"
+          },
+          {
+            "kind": "retained"
+          },
+          {
+            "kind": "unavailable"
+          },
+          {
+            "kind": "message",
+            "message": {
+              "kind": "host"
+            }
+          }
+        ]
+      },
+      "text": "Apply offset"
+    },
+    {
+      "name": "nothing saved is off",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": null,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "off",
+        "action": null,
+        "lines": [
+          {
+            "kind": "noOffsetValue"
+          },
+          {
+            "kind": "noneApplied"
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "a zero offset is off",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 0,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "off",
+        "action": null,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 0
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "retained"
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "marked timestamps without a value",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": true,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": null,
+          "timeline": "unknown"
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "off",
+        "action": true,
+        "lines": [
+          {
+            "kind": "noOffsetValue"
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "timeline",
+            "consistency": "unknown"
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "consistent timelines are named",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 1000,
+          "available": true,
+          "busy": false,
+          "enabled": true,
+          "hasCorrespondence": true,
+          "message": null,
+          "offsetActive": true,
+          "savedOffsetMs": 1000,
+          "timeline": "consistent"
+        }
+      },
+      "expected": {
+        "toggle": "on",
+        "on": true,
+        "state": "applied",
+        "action": false,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 1000
+          },
+          {
+            "kind": "applied",
+            "offsetMs": 1000
+          },
+          {
+            "kind": "timeline",
+            "consistency": "consistent"
+          }
+        ]
+      },
+      "text": "Offset: On"
+    },
+    {
+      "name": "a changed timeline is named",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": true,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 1000,
+          "timeline": "changed"
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "off",
+        "action": true,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 1000
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "retained"
+          },
+          {
+            "kind": "timeline",
+            "consistency": "changed"
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "a timeline without marks is not named",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 1000,
+          "timeline": "consistent"
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "off",
+        "action": true,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 1000
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "retained"
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "a busy session is updating",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": true,
+          "enabled": true,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 1000,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "apply",
+        "on": false,
+        "state": "off",
+        "action": null,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 1000
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "retained"
+          },
+          {
+            "kind": "updating"
+          }
+        ]
+      },
+      "text": "Apply offset"
+    },
+    {
+      "name": "loading",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": null,
+          "available": false,
+          "busy": true,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": {
+            "kind": "loading"
+          },
+          "offsetActive": null,
+          "savedOffsetMs": null,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "unknown",
+        "action": null,
+        "lines": [
+          {
+            "kind": "noOffsetValue"
+          },
+          {
+            "kind": "appliedUnknown"
+          },
+          {
+            "kind": "updating"
+          },
+          {
+            "kind": "message",
+            "message": {
+              "kind": "loading"
+            }
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "an unreadable offset",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": null,
+          "available": false,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": {
+            "kind": "readFailed"
+          },
+          "offsetActive": null,
+          "savedOffsetMs": null,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "unknown",
+        "action": null,
+        "lines": [
+          {
+            "kind": "noOffsetValue"
+          },
+          {
+            "kind": "appliedUnknown"
+          },
+          {
+            "kind": "unavailable"
+          },
+          {
+            "kind": "message",
+            "message": {
+              "kind": "readFailed"
+            }
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "waiting for both feeds",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": null,
+          "available": false,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": {
+            "kind": "waitingForFeeds"
+          },
+          "offsetActive": null,
+          "savedOffsetMs": null,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "unknown",
+        "action": null,
+        "lines": [
+          {
+            "kind": "noOffsetValue"
+          },
+          {
+            "kind": "appliedUnknown"
+          },
+          {
+            "kind": "unavailable"
+          },
+          {
+            "kind": "message",
+            "message": {
+              "kind": "waitingForFeeds"
+            }
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "the session's line",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 1000,
+          "available": true,
+          "busy": false,
+          "enabled": true,
+          "hasCorrespondence": false,
+          "message": {
+            "kind": "session",
+            "message": {
+              "kind": "saved"
+            }
+          },
+          "offsetActive": null,
+          "savedOffsetMs": 1000,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "on",
+        "on": true,
+        "state": "applied",
+        "action": false,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 1000
+          },
+          {
+            "kind": "applied",
+            "offsetMs": 1000
+          },
+          {
+            "kind": "message",
+            "message": {
+              "kind": "session",
+              "message": {
+                "kind": "saved"
+              }
+            }
+          }
+        ]
+      },
+      "text": "Offset: On"
+    },
+    {
+      "name": "the session's host reason is the host's line",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 1000,
+          "available": true,
+          "busy": false,
+          "enabled": true,
+          "hasCorrespondence": false,
+          "message": {
+            "kind": "session",
+            "message": {
+              "id": 3,
+              "kind": "hostReason"
+            }
+          },
+          "offsetActive": null,
+          "savedOffsetMs": 1000,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "on",
+        "on": true,
+        "state": "applied",
+        "action": false,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 1000
+          },
+          {
+            "kind": "applied",
+            "offsetMs": 1000
+          },
+          {
+            "kind": "message",
+            "message": {
+              "kind": "session",
+              "message": {
+                "kind": "hostReason",
+                "id": 3
+              }
+            }
+          }
+        ]
+      },
+      "text": "Offset: On"
+    },
+    {
+      "name": "a large offset keeps every digit",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 9007199254740991,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "off",
+        "action": true,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 9007199254740991
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "retained"
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "a millisecond offset",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": -1,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "off",
+        "action": true,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": -1
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "retained"
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    },
+    {
+      "name": "whole seconds drop the fraction",
+      "input": {
+        "readback": {
+          "appliedOffsetMs": 0,
+          "available": true,
+          "busy": false,
+          "enabled": false,
+          "hasCorrespondence": false,
+          "message": null,
+          "offsetActive": null,
+          "savedOffsetMs": 120000,
+          "timeline": null
+        }
+      },
+      "expected": {
+        "toggle": "off",
+        "on": false,
+        "state": "off",
+        "action": true,
+        "lines": [
+          {
+            "kind": "offsetValue",
+            "offsetMs": 120000
+          },
+          {
+            "kind": "noneApplied"
+          },
+          {
+            "kind": "retained"
+          }
+        ]
+      },
+      "text": "Offset: Off"
+    }
+  ]
+}

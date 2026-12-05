@@ -124,7 +124,9 @@ functions! {
     feed_waiting_apply(state, events);
     feed_waiting_message(kind, start_epoch_ms, last_checked_epoch_ms, now_epoch_ms, program, not_open);
     feed_waiting_signal(failure, channel);
+    provider_media_failure_reason(event, http_status);
     provider_startup_failure_reason(provider, startup);
+    twitch_preparation_failure_reason(step, http_status, access_reached);
     provider_startup_feed_failure(provider, startup, route);
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);

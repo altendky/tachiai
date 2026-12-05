@@ -516,20 +516,23 @@ test.describe('desktop routes', () => {
       const page = await ready(app);
       await expect.poll(() => bridge(page, 'ready', 'abema')).toEqual({ ok: true });
       const instance = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', now = Date.now();
-      // A synthetic unsigned token that expired an hour ago, saved as main saves one.
+      // A synthetic unsigned token that expired an hour ago, saved as the former
+      // store saved one; it moves into the model's record once read (#991).
       const segment = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
       const bearer = `${segment({ alg: 'none' })}.${segment({ sub: 'user_1-A', exp: Math.floor(now / 1000) - 3600 })}.c2lnbmF0dXJl`;
       const record = JSON.stringify({ schema: 1, instanceId: instance, userId: 'user_1-A', bearer, expiresAtMs: (Math.floor(now / 1000) - 3600) * 1000,
         acceptedAtMs: now - 7_200_000, generation: 1 });
-      const directory = join(userData, 'abema-accounts'), file = join(directory, `${instance}.bin`);
-      await app.evaluate(async ({ safeStorage }, { directory, file, record }) => {
+      const directory = join(userData, 'abema-accounts'), former = join(directory, `${instance}.bin`);
+      const file = join(userData, 'model-abema-grants', `${instance}.bin`);
+      await app.evaluate(async ({ safeStorage }, { directory, former, record }) => {
         const fs = (process as any).getBuiltinModule('node:fs');
         fs.mkdirSync(directory, { recursive: true });
-        fs.writeFileSync(file, await safeStorage.encryptStringAsync(record));
-      }, { directory, file, record });
-      const saved = await readFile(file);
+        fs.writeFileSync(former, await safeStorage.encryptStringAsync(record));
+      }, { directory, former, record });
       const account = (method: string) => page.evaluate(({ method, instance }) => (window as any).tachiaiDesktop.abemaAccount[method](instance), { method, instance });
       await expect.poll(async () => ((await account('status')) as any).expired).toBe(true);
+      expect(existsSync(former)).toBe(false);
+      const saved = await readFile(file);
       // Each renewal's browser lives briefly here: main records every one it sees.
       await app.evaluate(({ BaseWindow }) => {
         const seen = (globalThis as any).renewalWindows = new Map<number, boolean>();

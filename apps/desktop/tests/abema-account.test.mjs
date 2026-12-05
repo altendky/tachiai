@@ -2,8 +2,8 @@
 // store and the connection state machine, with synthetic unsigned tokens and
 // stand-ins for the window and the route. No real provider is reached.
 import assert from 'node:assert/strict';
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -16,6 +16,7 @@ import {
 } from '../dist/abema-account-policy.js';
 import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
+import { syncDirectory, writeSynced } from '../dist/durable-file.js';
 import { AbemaAccounts } from '../dist/abema-account.js';
 import { AbemaRenewalLedgerStore } from '../dist/abema-renewal-ledger.js';
 import { loadCore } from '../dist/core.js';
@@ -33,6 +34,8 @@ const jwt = (claims, header = { alg: 'none' }) => `${segment(header)}.${segment(
 const claims = (extra = {}) => ({ sub: USER, exp: NOW / 1000 + 3600, dev: 'device-1', ...extra });
 const token = (extra) => jwt(claims(extra));
 const refusedWith = category => error => error instanceof AbemaAccountError && error.category === category;
+// The store's directory of shared-model records, and the former one.
+const GRANTS = 'model-abema-grants', FORMER_GRANTS = 'abema-accounts';
 const emailUrl = id => `https://api.p-c3-e.abema-tv.com/v1/users/${id}/email`;
 
 // The JSON rules are the shared core's (conformance/provider/abema).
@@ -175,18 +178,28 @@ test('the store keeps one encrypted account per instance, with generations, atom
     const second = await store.replace(INSTANCE, grant, NOW + 1);
     assert.equal(second.generation, 2);
     assert.deepEqual(await store.read(INSTANCE), second);
-    const files = await readdir(join(directory, 'abema-accounts'));
+    // As on Android, a clock set back before the saved acceptance, an expired
+    // bearer or one that disagrees with its decoded grant is refused and
+    // nothing changes.
+    await assert.rejects(store.replace(INSTANCE, grant, NOW), refusedWith('REFUSED'));
+    await assert.rejects(store.replace(INSTANCE, grant, grant.expiresAtMs), refusedWith('REFUSED'));
+    await assert.rejects(store.replace(INSTANCE, { ...grant, expiresAtMs: grant.expiresAtMs - 1 }, NOW + 2), refusedWith('REFUSED'));
+    await assert.rejects(store.replace(INSTANCE, { ...grant, userId: 'someone-else' }, NOW + 2), refusedWith('REFUSED'));
+    assert.deepEqual(await store.read(INSTANCE), second);
+    const files = await readdir(join(directory, GRANTS));
     assert.deepEqual(files, [`${INSTANCE}.bin`]);
-    const raw = await readFile(join(directory, 'abema-accounts', files[0]));
+    const raw = await readFile(join(directory, GRANTS, files[0]));
     assert.ok(!raw.includes(Buffer.from(USER)) && !raw.includes(Buffer.from(grant.bearer.split('.')[1])));
     // Another instance is separate; a different key cannot read it.
     const other = '00000000-0000-0000-0000-000000000003';
     assert.equal(await store.read(other), null);
     await assert.rejects(new AbemaAccountStore(directory, encryptor()).read(INSTANCE), refusedWith('STORAGE_FAILED'));
     // Tampered or misplaced records are refused, never adopted.
-    await writeFile(join(directory, 'abema-accounts', `${other}.bin`), raw);
+    await writeFile(join(directory, GRANTS, `${other}.bin`), raw);
     await assert.rejects(store.read(other), refusedWith('STORAGE_FAILED'));
     await assert.rejects(store.read('../x'), refusedWith('REFUSED'));
+    // The shared rule refuses Twitch's reserved ID (drift 12).
+    await assert.rejects(store.replace('00000000-0000-0000-0000-000000000002', grant, NOW), refusedWith('REFUSED'));
     await store.forget(INSTANCE);
     assert.equal(await store.read(INSTANCE), null);
     await store.forget(INSTANCE);
@@ -203,8 +216,120 @@ test('the store keeps one encrypted account per instance, with generations, atom
     const failing = { ...encryptor(), decrypt: encryptor().decrypt };
     const broken = new AbemaAccountStore(directory, { ...failing, available: async () => true, encrypt: async () => { throw Error('Weak encryption'); } });
     await assert.rejects(broken.replace(other, grant, NOW), refusedWith('STORAGE_FAILED'));
-    assert.deepEqual((await readdir(join(directory, 'abema-accounts'))).sort(), [`${INSTANCE}.bin`, `${other}.bin`].sort());
+    assert.deepEqual((await readdir(join(directory, GRANTS))).sort(), [`${INSTANCE}.bin`, `${other}.bin`].sort());
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+// former-abema-account.json is the plaintext the store of 0d74367 wrote for
+// an account replaced twice. It migrates once into the model's record, its
+// generation and acceptance kept, with no way back (Q5).
+const FORMER_ACCOUNT = JSON.parse(readFileSync(new URL('./former-abema-account.json', import.meta.url), 'utf8'));
+const FORMER_STORED = { userId: FORMER_ACCOUNT.userId, bearer: FORMER_ACCOUNT.bearer, expiresAtMs: FORMER_ACCOUNT.expiresAtMs,
+  acceptedAtMs: FORMER_ACCOUNT.acceptedAtMs, generation: FORMER_ACCOUNT.generation };
+async function withFormer(work) {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-former-')), crypto = encryptor();
+  try {
+    await mkdir(join(directory, FORMER_GRANTS));
+    await writeFile(join(directory, FORMER_GRANTS, `${INSTANCE}.bin`), await crypto.encrypt(JSON.stringify(FORMER_ACCOUNT)));
+    await work(directory, crypto);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
+test('a former account file migrates once into the model record', async () => {
+  await withFormer(async (directory, crypto) => {
+    const store = new AbemaAccountStore(directory, crypto);
+    assert.deepEqual(await store.list(), [INSTANCE]);
+    assert.deepEqual(await store.read(INSTANCE), FORMER_STORED);
+    assert.deepEqual(await readdir(join(directory, FORMER_GRANTS)), []);
+    assert.deepEqual(await readdir(join(directory, GRANTS)), [`${INSTANCE}.bin`]);
+    const record = JSON.parse(await crypto.decrypt(await readFile(join(directory, GRANTS, `${INSTANCE}.bin`))));
+    assert.equal(record.format, 'tachiai-abema-grant');
+    assert.equal(record.instance, INSTANCE);
+    assert.equal(record.account.generation, FORMER_ACCOUNT.generation);
+    assert.deepEqual(await new AbemaAccountStore(directory, crypto).read(INSTANCE), FORMER_STORED);
+    // The next replacement follows the migrated generation and acceptance.
+    await assert.rejects(store.replace(INSTANCE, decodedAbemaGrant(core, token(), USER, NOW - 1), NOW - 1), refusedWith('REFUSED'));
+    assert.equal((await store.replace(INSTANCE, decodedAbemaGrant(core, token(), USER, NOW + 1), NOW + 1)).generation, FORMER_ACCOUNT.generation + 1);
+  });
+});
+
+test('Forget removes a former account file that was never migrated', async () => {
+  await withFormer(async (directory, crypto) => {
+    const store = new AbemaAccountStore(directory, crypto);
+    await store.forget(INSTANCE);
+    assert.deepEqual(await readdir(join(directory, FORMER_GRANTS)), []);
+    assert.equal(await store.read(INSTANCE), null);
+    assert.deepEqual(await store.list(), []);
+  });
+});
+
+test('a former file the model refuses stays untouched; a refused record beside a former file is migrated again', async () => {
+  await withFormer(async (directory, crypto) => {
+    const former = join(directory, FORMER_GRANTS, `${INSTANCE}.bin`);
+    const refused = await crypto.encrypt(JSON.stringify({ ...FORMER_ACCOUNT, generation: 0 }));
+    await writeFile(former, refused);
+    const store = new AbemaAccountStore(directory, crypto);
+    await assert.rejects(store.read(INSTANCE), refusedWith('STORAGE_FAILED'));
+    assert.deepEqual(await readFile(former), refused);
+    await assert.rejects(readdir(join(directory, GRANTS)), { code: 'ENOENT' });
+    // Listed, so that its failure is reported.
+    assert.deepEqual(await store.list(), [INSTANCE]);
+    // An interrupted migration: the record the model refuses is replaced from the former file.
+    await writeFile(former, await crypto.encrypt(JSON.stringify(FORMER_ACCOUNT)));
+    await mkdir(join(directory, GRANTS));
+    await writeFile(join(directory, GRANTS, `${INSTANCE}.bin`), await crypto.encrypt('{"format":"tachiai-abema-grant"}'));
+    assert.deepEqual(await store.read(INSTANCE), FORMER_STORED);
+    assert.deepEqual(await readdir(join(directory, FORMER_GRANTS)), []);
+    // Without a former file, a record the model refuses is kept, not reset (Q9).
+    const kept = await crypto.encrypt('{"format":"tachiai-abema-grant"}');
+    await writeFile(join(directory, GRANTS, `${INSTANCE}.bin`), kept);
+    await assert.rejects(store.read(INSTANCE), refusedWith('STORAGE_FAILED'));
+    assert.deepEqual(await readFile(join(directory, GRANTS, `${INSTANCE}.bin`)), kept);
+    // A refused record beside a former file the model also refuses: both stay as they were.
+    await writeFile(former, refused);
+    await assert.rejects(store.read(INSTANCE), refusedWith('STORAGE_FAILED'));
+    assert.deepEqual(await readFile(join(directory, GRANTS, `${INSTANCE}.bin`)), kept);
+    assert.deepEqual(await readFile(former), refused);
+  });
+});
+
+test('Forget deletes the temporary files an interrupted write left for the grant, and startup deletes every one', async () => {
+  await withFormer(async (directory, crypto) => {
+    const store = new AbemaAccountStore(directory, crypto), other = '00000000-0000-0000-0000-000000000003';
+    await store.read(INSTANCE);
+    const leftovers = [[GRANTS, `${INSTANCE}.bin.${randomUUID()}.tmp`], [FORMER_GRANTS, `${INSTANCE}.bin.${randomUUID()}.tmp`],
+      [GRANTS, `${other}.bin.${randomUUID()}.tmp`]];
+    for (const [folder, name] of leftovers) await writeFile(join(directory, folder, name), 'encrypted bearer');
+    await store.forget(INSTANCE);
+    assert.deepEqual(await readdir(join(directory, GRANTS)), [leftovers[2][1]]);
+    assert.deepEqual(await readdir(join(directory, FORMER_GRANTS)), []);
+    assert.deepEqual(await store.list(), []);
+    assert.deepEqual(await readdir(join(directory, GRANTS)), []);
+  });
+});
+
+test('durable writes refuse an existing file and keep the written bytes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-durable-'));
+  try {
+    const file = join(directory, 'record.bin');
+    await writeSynced(file, Buffer.from('first'));
+    await assert.rejects(writeSynced(file, Buffer.from('second')), { code: 'EEXIST' });
+    assert.equal(await readFile(file, 'utf8'), 'first');
+    if (process.platform !== 'win32') assert.equal((await stat(file)).mode & 0o777, 0o600);
+    await syncDirectory(directory);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('a valid record beside a former file keeps the record and deletes the former file', async () => {
+  await withFormer(async (directory, crypto) => {
+    const store = new AbemaAccountStore(directory, crypto);
+    const grant = decodedAbemaGrant(core, token(), USER, NOW + 1);
+    const saved = await store.replace(INSTANCE, grant, NOW + 1);
+    // As if an older copy of the former file were left by an interrupted migration.
+    await writeFile(join(directory, FORMER_GRANTS, `${INSTANCE}.bin`), await crypto.encrypt(JSON.stringify(FORMER_ACCOUNT)));
+    assert.deepEqual(await store.read(INSTANCE), saved);
+    assert.deepEqual(await readdir(join(directory, FORMER_GRANTS)), []);
+  });
 });
 
 // A manual clock: timers run only when the test advances time.
@@ -1161,9 +1286,10 @@ test('startup schedules every saved account; the store lists only valid saved in
     const store = new AbemaAccountStore(directory, encrypt);
     assert.deepEqual(await store.list(), []);
     await store.replace(INSTANCE, decodedAbemaGrant(core, token(), USER, NOW), NOW - 3_600_000);
-    await writeFile(join(directory, 'abema-accounts', 'not-an-instance.bin'), 'x');
-    await writeFile(join(directory, 'abema-accounts', `${INSTANCE}.bin.tmp`), 'x');
+    await writeFile(join(directory, GRANTS, 'not-an-instance.bin'), 'x');
+    await writeFile(join(directory, GRANTS, `${INSTANCE}.bin.tmp`), 'x');
     assert.deepEqual(await store.list(), [INSTANCE]);
+    assert.deepEqual((await readdir(join(directory, GRANTS))).sort(), [`${INSTANCE}.bin`, 'not-an-instance.bin']);
   } finally { await rm(directory, { recursive: true, force: true }); }
   const time = clock(), window = host();
   window.clock = time;

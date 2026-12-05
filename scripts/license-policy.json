@@ -1,0 +1,40 @@
+{
+  "comment": [
+    "Licenses the release builds may bundle (#879). The attribution checks fail a",
+    "build that bundles a component under any other license, or under one of",
+    "the separately-replaceable licenses outside a shared library or plug-in",
+    "that the build ships as its own file. The lists hold the licenses the",
+    "builds bundled when the checks were added; adding one is a decision for",
+    "the maintainer, not for a dependency update.",
+    "reviewed: licenses outside the lists that the maintainer reviewed and accepted for the named component, with the decision. Python-2.0 and BlueOak-1.0.0 (anywhere), the LGPL nsis7z and StdUtils plug-ins, Microsoft's d3dcompiler_47.dll under the Windows SDK's redistribution terms, and Electron's FFmpeg with its H.264 and AAC codecs were also accepted on 2026-12-05.",
+    "pending-review: licenses awaiting that decision; the checks allow them and print them."
+  ],
+  "anywhere": [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BlueOak-1.0.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Python-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib"
+  ],
+  "separately-replaceable": [
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-or-later"
+  ],
+  "reviewed": {
+    "LicenseRef-none-stated": "SpiderBanner NSIS plug-in, whose author states no license: accepted as license not stated, with its origin (maintainer, 2026-12-05).",
+    "LicenseRef-freeware": "WinShell NSIS plug-in, licensed only as \"Freeware\": accepted (maintainer, 2026-12-05).",
+    "LicenseRef-public-domain": "liblzma 5.2.3 in the AppImage runtime, public domain: accepted (maintainer, 2026-12-05).",
+    "LicenseRef-mingw-w64-runtime": "mingw-w64's C runtime (ZPL-2.1 and the other notices in COPYING.MinGW-w64-runtime.txt) and winpthreads (MIT, with a BSD-3-Clause notice), linked statically into the Windows route sidecar and its DLLs: accepted (maintainer, 2026-12-05)."
+  },
+  "pending-review": {}
+}

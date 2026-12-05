@@ -1,32 +1,38 @@
 import { randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { validateTwitchAppGrant, validateTwitchAppStored, validTwitchAppInstance, validTwitchAppRevision, type TwitchAppGrant,
-  type TwitchAppStoredAccount } from '#shared/twitch-app-grant';
+import type { TachiaiModel } from '#shared/app-model';
+import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, TWITCH_APP_DOCUMENT_LIMIT,
+  validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from '#shared/twitch-app-grant';
 import type { RouteEncryption } from './route-store.js';
 
 export type TwitchAccountResult<T> = { ok: true; value: T } | { ok: false; category: 'STORAGE' };
-export interface TwitchAccountCleared { previous: TwitchAppStoredAccount | null; unknown: boolean }
+export interface TwitchAccountCleared { previous: TwitchAppStoredDocument | null; unknown: boolean }
 
-const DIRECTORY = 'twitch-accounts';
-// A record holds at most four 2 KiB tokens and small fields.
-export const TWITCH_ACCOUNT_PLAINTEXT_LIMIT = 16384;
+// The shared model's Twitch grant document (#991) of each instance, with its
+// write revision, in its own file; the former file (the browser's former
+// record, encrypted) is migrated from the directory beside it.
+const DIRECTORY = 'model-twitch-grants', FORMER = 'twitch-accounts';
+// The stored {revision, document} JSON, and the former file's bound.
+export const TWITCH_ACCOUNT_PLAINTEXT_LIMIT = TWITCH_APP_DOCUMENT_LIMIT + 1024;
+const FORMER_LIMIT = 16384;
 class Unreadable extends Error {}
 class Refused extends Error {}
 
 // The Twitch grant record of each provider instance, as the browser keeps it in
-// IndexedDB (apps/web/src/twitch-app-account-store.ts): the same schema,
-// revision compare-and-set and Forget record. Encrypted with the same
-// OS-backed encryption and checks as saved routes (route-store.ts): if it is
-// unavailable or weak, accounts are unavailable, never stored weakly, and
-// Forget deletes the file as ABEMA's does. Operations run one at a time;
-// writes replace the instance's file atomically. Nothing here logs a record.
+// IndexedDB (apps/web/src/twitch-app-account-store.ts): the same document,
+// revision compare-and-set, migration and Forget record. Every document is
+// checked by the shared model. Encrypted with the same OS-backed encryption
+// and checks as saved routes (route-store.ts): if it is unavailable or weak,
+// accounts are unavailable, never stored weakly, and Forget deletes the files
+// as ABEMA's does. Operations run one at a time; writes replace the
+// instance's file atomically. Nothing here logs a record.
 export class TwitchAccountStore {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly directory: string;
-  constructor(userData: string, private readonly encryption: RouteEncryption) {
-    this.directory = join(userData, DIRECTORY);
+  private readonly formerDirectory: string;
+  constructor(userData: string, private readonly encryption: RouteEncryption, private readonly model: () => TachiaiModel) {
+    this.directory = join(userData, DIRECTORY); this.formerDirectory = join(userData, FORMER);
   }
   private run<T>(work: () => Promise<T>): Promise<TwitchAccountResult<T>> {
     const next = this.queue.then(work).then(value => ({ ok: true as const, value }), () => ({ ok: false as const, category: 'STORAGE' as const }));
@@ -37,22 +43,70 @@ export class TwitchAccountStore {
     if (!validTwitchAppInstance(instanceId)) throw new Refused();
     return join(this.directory, `${instanceId}.bin`);
   }
-  // Unreadable: the file exists but cannot be decrypted or is not a valid record.
-  private async readNow(instanceId: string): Promise<TwitchAppStoredAccount | null> {
-    const file = this.file(instanceId);
+  private formerFile(instanceId: string): string {
+    if (!validTwitchAppInstance(instanceId)) throw new Refused();
+    return join(this.formerDirectory, `${instanceId}.bin`);
+  }
+  // A file's decrypted JSON, or undefined when there is none. Unreadable: the
+  // file exists but cannot be decrypted or parsed.
+  private async load(file: string, limit: number): Promise<unknown> {
     if (!await this.encryption.available()) throw Error('Unavailable');
     let raw: Buffer;
     try { raw = await readFile(file); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw Error('Unavailable'); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw Error('Unavailable'); }
     try {
-      if (raw.byteLength > TWITCH_ACCOUNT_PLAINTEXT_LIMIT * 4) throw Error('Size');
+      if (raw.byteLength > limit * 4) throw Error('Size');
       const plaintext = await this.encryption.decrypt(raw);
-      if (Buffer.byteLength(plaintext, 'utf8') > TWITCH_ACCOUNT_PLAINTEXT_LIMIT) throw Error('Size');
-      return validateTwitchAppStored(JSON.parse(plaintext), instanceId);
+      if (Buffer.byteLength(plaintext, 'utf8') > limit) throw Error('Size');
+      return JSON.parse(plaintext);
     } catch { throw new Unreadable(); }
   }
-  private async write(instanceId: string, stored: TwitchAppStoredAccount): Promise<void> {
-    const file = this.file(instanceId), plaintext = JSON.stringify(stored);
+  private async loadStored(instanceId: string): Promise<TwitchAppStoredDocument | undefined> {
+    const value = await this.load(this.file(instanceId), TWITCH_ACCOUNT_PLAINTEXT_LIMIT);
+    if (value === undefined) return undefined;
+    try {
+      if (!validTwitchAppStoredDocument(value)) throw Error('Invalid');
+      return { revision: value.revision, document: checkedTwitchAppDocument(this.model(), value.document, instanceId) };
+    } catch { throw new Unreadable(); }
+  }
+  // The instance's record. A former file is migrated first: the model's
+  // document is written and read back before the former file is deleted. A
+  // former file the model refuses stays untouched and the read fails (#991
+  // Q9). A former file beside the document is left by an interrupted
+  // migration and deleted, or was written by an earlier version run since:
+  // its Forget (no grant) clears the grant.
+  private async readNow(instanceId: string): Promise<TwitchAppStoredDocument | null> {
+    const former = this.formerFile(instanceId);
+    const stored = await this.loadStored(instanceId);
+    if (stored) {
+      // An unreadable former file beside the document is deleted; a failed read is not.
+      const value = await this.load(former, FORMER_LIMIT).catch(error => { if (error instanceof Unreadable) return undefined; throw error; });
+      if (value !== undefined && formerTwitchAppForget(value, instanceId)) {
+        const cleared = await this.write(instanceId, clearedTwitchAppDocument(this.model(), instanceId));
+        await rm(former, { force: true });
+        return cleared;
+      }
+      await rm(former, { force: true }).catch(() => {});
+      return stored;
+    }
+    const value = await this.load(former, FORMER_LIMIT);
+    if (value === undefined) return null;
+    const written = await this.write(instanceId, migratedTwitchAppDocument(this.model(), value, instanceId));
+    await this.verify(instanceId, written);
+    await rm(former, { force: true });
+    return written;
+  }
+  // A copy that does not read back is removed, so the next attempt starts again.
+  private async verify(instanceId: string, written: TwitchAppStoredDocument): Promise<void> {
+    const copy = await this.loadStored(instanceId).catch(() => undefined);
+    if (copy?.revision !== written.revision || copy.document !== written.document) {
+      await rm(this.file(instanceId), { force: true });
+      throw Error('Verify');
+    }
+  }
+  private async write(instanceId: string, document: string): Promise<TwitchAppStoredDocument> {
+    const file = this.file(instanceId), stored = { revision: randomUUID(), document: checkedTwitchAppDocument(this.model(), document, instanceId) };
+    const plaintext = JSON.stringify(stored);
     if (Buffer.byteLength(plaintext, 'utf8') > TWITCH_ACCOUNT_PLAINTEXT_LIMIT) throw Error('Size');
     if (!await this.encryption.available()) throw Error('Unavailable');
     const partial = `${file}.${randomUUID()}.tmp`;
@@ -64,55 +118,63 @@ export class TwitchAccountStore {
       await rm(partial, { force: true }).catch(() => {});
       throw error;
     }
+    return stored;
   }
-  read(instanceId: string): Promise<TwitchAccountResult<TwitchAppStoredAccount | null>> {
+  read(instanceId: string): Promise<TwitchAccountResult<TwitchAppStoredDocument | null>> {
     return this.run(() => this.readNow(instanceId));
   }
   // Replaces the record only while its revision is still expectedRevision
-  // (null: no record). A mismatch changes nothing and answers null.
-  replace(instanceId: string, expectedRevision: string | null, grant: TwitchAppGrant | null): Promise<TwitchAccountResult<TwitchAppStoredAccount | null>> {
+  // (null: no record). A mismatch changes nothing and answers null. The
+  // model must accept the document for this instance.
+  replace(instanceId: string, expectedRevision: string | null, document: string): Promise<TwitchAccountResult<TwitchAppStoredDocument | null>> {
     return this.run(async () => {
       if (expectedRevision !== null && !validTwitchAppRevision(expectedRevision)) throw new Refused();
-      const checked = grant === null ? null : validateTwitchAppGrant(grant);
+      checkedTwitchAppDocument(this.model(), document, instanceId);
       const previous = await this.readNow(instanceId);
       if ((previous?.revision ?? null) !== expectedRevision) return null;
-      const committed: TwitchAppStoredAccount = { schema: 1, instanceId, revision: randomUUID(), grant: checked };
-      await this.write(instanceId, committed);
-      return committed;
+      return this.write(instanceId, document);
     });
   }
-  // Forget: replaces any record, even an unreadable one, with an empty record
-  // under a new revision. Ordinary reads never erase an unreadable record.
-  // Without usable OS encryption the file is deleted instead, as ABEMA's
-  // Forget does; an existing record is then reported as unknown.
+  // Forget: replaces any record, even an unreadable one, with the model's
+  // cleared record under a new revision, and deletes the former file. A
+  // former record not yet migrated is returned when the model reads it, so
+  // its token is still revoked. Ordinary reads never erase an unreadable
+  // record. Without usable OS encryption the files are deleted instead, as
+  // ABEMA's Forget does; an existing record is then reported as unknown.
   clear(instanceId: string): Promise<TwitchAccountResult<TwitchAccountCleared>> {
     return this.run(async () => {
-      const file = this.file(instanceId);
+      const file = this.file(instanceId), former = this.formerFile(instanceId);
       if (!await this.encryption.available()) {
-        const existed = await stat(file).then(() => true, error => (error as NodeJS.ErrnoException).code !== 'ENOENT');
-        await rm(file, { force: true });
+        const exists = (path: string) => stat(path).then(() => true, error => (error as NodeJS.ErrnoException).code !== 'ENOENT');
+        const existed = await exists(file) || await exists(former);
+        await rm(file, { force: true }); await rm(former, { force: true });
         return { previous: null, unknown: existed };
       }
-      let previous: TwitchAppStoredAccount | null = null, unknown = false;
-      try { previous = await this.readNow(instanceId); }
+      let previous: TwitchAppStoredDocument | null = null, unknown = false, stored = false;
+      try { const value = await this.loadStored(instanceId); stored = value !== undefined; previous = value ?? null; }
+      catch (error) { if (!(error instanceof Unreadable)) throw error; unknown = stored = true; }
+      let formerValue: unknown;
+      try { formerValue = await this.load(former, FORMER_LIMIT); }
       catch (error) { if (!(error instanceof Unreadable)) throw error; unknown = true; }
-      await this.write(instanceId, { schema: 1, instanceId, revision: randomUUID(), grant: null });
+      if (formerValue !== undefined && !formerTwitchAppForget(formerValue, instanceId) && !stored) {
+        try { previous = { revision: randomUUID(), document: migratedTwitchAppDocument(this.model(), formerValue, instanceId) }; }
+        catch { unknown = true; }
+      }
+      await this.write(instanceId, clearedTwitchAppDocument(this.model(), instanceId));
+      await rm(former, { force: true });
       return { previous, unknown };
     });
   }
-  // One record from the renderer's former IndexedDB store, saved only when
-  // this instance has no protected record yet. 'kept' means a protected
-  // record already exists, which wins. A saved copy is read back and
-  // compared before 'saved' is answered, so the caller may delete its copy.
-  migrate(instanceId: string, record: TwitchAppStoredAccount): Promise<TwitchAccountResult<'saved' | 'kept'>> {
+  // One record from the renderer's former IndexedDB store, migrated by the
+  // model and saved only when this instance has no protected record yet.
+  // 'kept' means a protected record already exists, which wins. A saved copy
+  // is read back and compared before 'saved' is answered, so the caller may
+  // delete its copy. A record the model refuses fails, so it is kept (#991 Q9).
+  migrate(instanceId: string, record: unknown): Promise<TwitchAccountResult<'saved' | 'kept'>> {
     return this.run(async () => {
-      const checked = validateTwitchAppStored(record, instanceId);
+      const document = migratedTwitchAppDocument(this.model(), record, instanceId);
       if (await this.readNow(instanceId) !== null) return 'kept' as const;
-      await this.write(instanceId, checked);
-      // There was no record, so a copy that does not read back is removed and
-      // the next attempt starts again.
-      const copy = await this.readNow(instanceId).catch(() => undefined);
-      if (!isDeepStrictEqual(copy, checked)) { await rm(this.file(instanceId), { force: true }); throw Error('Verify'); }
+      await this.verify(instanceId, await this.write(instanceId, document));
       return 'saved' as const;
     });
   }

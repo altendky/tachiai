@@ -1,7 +1,9 @@
-// The saved Twitch grant record and its validation, shared by the browser's
-// IndexedDB store (twitch-app-account-store.ts) and the desktop main process's
-// encrypted store (apps/desktop/src/twitch-account-store.ts). No imports, so
-// the desktop main process can compile it without the browser code.
+// The saved Twitch grant record, shared by the browser's IndexedDB store
+// (twitch-app-account-store.ts) and the desktop main process's encrypted store
+// (apps/desktop/src/twitch-account-store.ts): the shared model's Twitch grant
+// document (#991), as Android keeps it, with each store's own write revision
+// beside it. It imports only app-model.ts, so the desktop main process can
+// compile it without the browser code; the model module is passed in.
 
 // The shared core's client and scope (twitch_account_policy, #991), copied
 // here for the record check; scripts/tests/web-model-differential.test.mjs
@@ -9,7 +11,8 @@
 export const TWITCH_PROOF_CLIENT = 'ue6666qo983tsx6so1t0vnawi233wa'; // gitleaks:allow public client identifier
 export const TWITCH_PROOF_SCOPE = 'user:read:follows';
 
-export const TWITCH_APP_LIFETIME_LIMIT_MS = 2147483647 * 1000;
+import { wellFormed, type TachiaiModel } from './app-model.js';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const validTwitchAppInstance = (value: unknown): value is string => typeof value === 'string' &&
   UUID.test(value) && value !== '00000000-0000-0000-0000-000000000001';
@@ -22,50 +25,54 @@ export const accountRecord = (value: unknown, keys: string[]): value is Record<s
   [Object.prototype, null].includes(Object.getPrototypeOf(value)) && Reflect.ownKeys(value).every(key => typeof key === 'string') &&
   Reflect.ownKeys(value).sort().join(',') === [...keys].sort().join(',') &&
   Object.values(Object.getOwnPropertyDescriptors(value)).every(property => 'value' in property);
-const integer = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const storageError = () => Error('Twitch account storage unavailable');
 
-// Private provider record. Never include it in app configuration, UI summaries,
+// The largest document: a record holds at most three 2 KiB tokens and small fields.
+export const TWITCH_APP_DOCUMENT_LIMIT = 16384;
+// Private provider record: the model's document text and the store's write
+// revision, which changes on every write (compare-and-set across tabs and
+// windows). Never include it in app configuration, UI summaries,
 // diagnostics or URLs.
-export interface TwitchAppGrant {
-  clientId: string;
-  userId: string;
-  login: string | null;
-  scopes: string[];
-  accessToken: string;
-  refreshToken: string;
-  retiringAccessToken: string | null;
-  savedAtMs: number;
-  validatedAtMs: number;
-  // Only Twitch bounds a grant's lifetime; null when it states none (2026-12-02).
-  providerExpiresAtMs: number | null;
-  // Durable marker written before a single-use refresh request. A record left
-  // with it (lost response, closed page, rejected refresh) needs reconnecting.
-  refreshing?: true;
+export interface TwitchAppStoredDocument { revision: string; document: string }
+export function validTwitchAppStoredDocument(value: unknown): value is TwitchAppStoredDocument {
+  return accountRecord(value, ['revision', 'document']) && validTwitchAppRevision(value.revision) && typeof value.document === 'string' &&
+    value.document.length <= TWITCH_APP_DOCUMENT_LIMIT && wellFormed(value.document);
 }
-export interface TwitchAppStoredAccount { schema: 1; instanceId: string; revision: string; grant: TwitchAppGrant | null }
-const grantKeys = ['clientId', 'userId', 'login', 'scopes', 'accessToken', 'refreshToken', 'retiringAccessToken', 'savedAtMs', 'validatedAtMs',
-  'providerExpiresAtMs'];
-// Records saved before 2026-12-02 also carry Tachiai's former seven-day local
-// retention deadline. It no longer bounds access and is dropped when read.
-const legacyGrantKeys = [...grantKeys, 'retentionUntilMs'];
-const refreshingGrantKeys = [...grantKeys, 'refreshing'];
-export function validateTwitchAppGrant(value: unknown): TwitchAppGrant {
-  const legacy = accountRecord(value, legacyGrantKeys), refreshing = accountRecord(value, refreshingGrantKeys);
-  if (!legacy && !refreshing && !accountRecord(value, grantKeys) || legacy && !integer(value.retentionUntilMs) || refreshing && value.refreshing !== true ||
-    value.clientId !== TWITCH_PROOF_CLIENT || !validTwitchAppUser(value.userId) ||
-    value.login !== null && !validTwitchAppLogin(value.login) || !validTwitchAppAccess(value.accessToken) || !validTwitchAppRefresh(value.refreshToken) ||
-    value.retiringAccessToken !== null && (!validTwitchAppAccess(value.retiringAccessToken) || value.retiringAccessToken === value.accessToken) ||
-    !Array.isArray(value.scopes) || Object.getPrototypeOf(value.scopes) !== Array.prototype || value.scopes.length !== 1 || value.scopes[0] !== TWITCH_PROOF_SCOPE || Reflect.ownKeys(value.scopes).length !== 2 ||
-    Object.values(Object.getOwnPropertyDescriptors(value.scopes)).some(property => !('value' in property)) ||
-    !integer(value.savedAtMs) || !integer(value.validatedAtMs) || value.validatedAtMs < value.savedAtMs ||
-    value.providerExpiresAtMs !== null && (!integer(value.providerExpiresAtMs) || value.providerExpiresAtMs <= value.savedAtMs)) throw storageError();
-  const grant = structuredClone(value) as Record<string, unknown>;
-  delete grant.retentionUntilMs;
-  return grant as unknown as TwitchAppGrant;
+const text = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+// The model's document text for a record handle, which it frees.
+type TwitchGrantRecord = Parameters<TachiaiModel['twitchGrantToStorageBytes']>[0];
+export function twitchAppDocumentText(record: TwitchGrantRecord, model: Pick<TachiaiModel, 'twitchGrantToStorageBytes'>): string {
+  try {
+    const value = text(model.twitchGrantToStorageBytes(record));
+    if (new TextEncoder().encode(value).length > TWITCH_APP_DOCUMENT_LIMIT) throw storageError();
+    return value;
+  } finally { record.free(); }
 }
-export function validateTwitchAppStored(value: unknown, instanceId: string): TwitchAppStoredAccount {
-  if (!validTwitchAppInstance(instanceId) || !accountRecord(value, ['schema', 'instanceId', 'revision', 'grant']) || value.schema !== 1 ||
-    value.instanceId !== instanceId || !validTwitchAppRevision(value.revision)) throw storageError();
-  return { schema: 1, instanceId, revision: value.revision, grant: value.grant === null ? null : validateTwitchAppGrant(value.grant) };
+// A document the model reads for this instance, in its canonical form. A
+// record of another client or a newer version is kept as it is (#991 Q9).
+export function checkedTwitchAppDocument(model: TachiaiModel, document: unknown, instanceId: string): string {
+  if (typeof document !== 'string' || document.length > TWITCH_APP_DOCUMENT_LIMIT || !wellFormed(document) || !validTwitchAppInstance(instanceId))
+    throw storageError();
+  let canonical: string;
+  try { canonical = twitchAppDocumentText(model.twitchGrantFromStorageBytes(new TextEncoder().encode(document), instanceId), model); }
+  catch { throw storageError(); }
+  if (canonical !== document) throw storageError();
+  return document;
 }
+// A record the former web store wrote ({schema: 1, instanceId, revision,
+// grant}), migrated by the model; a record it refuses throws and is kept.
+export function migratedTwitchAppDocument(model: TachiaiModel, former: unknown, instanceId: string): string {
+  if (!validTwitchAppInstance(instanceId)) throw storageError();
+  let encoded: Uint8Array;
+  try { encoded = new TextEncoder().encode(JSON.stringify(former)); } catch { throw storageError(); }
+  try { return twitchAppDocumentText(model.migrateFromWebTwitchGrant(encoded, instanceId, crypto.randomUUID()), model); }
+  catch { throw storageError(); }
+}
+// A former record with no grant: what Forget writes in a tab still running
+// the former code.
+export const formerTwitchAppForget = (value: unknown, instanceId: string): boolean =>
+  accountRecord(value, ['schema', 'instanceId', 'revision', 'grant']) && value.schema === 1 && value.instanceId === instanceId &&
+  validTwitchAppRevision(value.revision) && value.grant === null;
+// The cleared record Forget writes, with a new generation.
+export const clearedTwitchAppDocument = (model: TachiaiModel, instanceId: string): string =>
+  twitchAppDocumentText(model.twitchGrantCleared(instanceId, crypto.randomUUID()), model);

@@ -1,17 +1,28 @@
-import { validateTwitchAppGrant, validateTwitchAppStored, validTwitchAppInstance, type TwitchAppGrant, type TwitchAppStoredAccount } from './twitch-app-grant';
+import type { TachiaiModel } from './app-model';
+import { loadAppModel } from './app-model-loader';
+import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, validTwitchAppInstance,
+  validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from './twitch-app-grant';
 
 // The record and its checks live in twitch-app-grant.ts, which the desktop
 // main process shares; they are re-exported here for existing importers.
-export { accountRecord, TWITCH_APP_LIFETIME_LIMIT_MS, validateTwitchAppGrant, validateTwitchAppStored, validTwitchAppAccess, validTwitchAppInstance,
-  validTwitchAppLogin, validTwitchAppRefresh, validTwitchAppUser, type TwitchAppGrant, type TwitchAppStoredAccount } from './twitch-app-grant';
+export { accountRecord, validTwitchAppAccess, validTwitchAppInstance, validTwitchAppLogin, validTwitchAppRefresh, validTwitchAppUser,
+  type TwitchAppStoredDocument } from './twitch-app-grant';
 const storageError = () => Error('Twitch account storage unavailable');
 
+// Every store holds the shared model's Twitch grant document (#991) with its
+// own write revision. `clear` (Forget) writes the model's cleared record over
+// anything, even a record it cannot read, and returns what it replaced.
 export interface TwitchAppAccountStorage {
-  read(instanceId: string): Promise<TwitchAppStoredAccount | undefined>;
-  replace(instanceId: string, expectedRevision: string | null, grant: TwitchAppGrant | null): Promise<TwitchAppStoredAccount | undefined>;
-  clear(instanceId: string): Promise<{ previous?: TwitchAppStoredAccount; unknown: boolean }>;
+  read(instanceId: string): Promise<TwitchAppStoredDocument | undefined>;
+  replace(instanceId: string, expectedRevision: string | null, document: string): Promise<TwitchAppStoredDocument | undefined>;
+  clear(instanceId: string): Promise<{ previous?: TwitchAppStoredDocument; unknown: boolean }>;
   subscribe(instanceId: string, changed: () => void): () => void;
 }
+
+// The model's record is kept under its own key beside the former record's
+// (the instance id), in the same database, so tabs still running the former
+// code keep working on theirs.
+const key = (instanceId: string) => 'model-' + instanceId;
 
 // IndexedDB compare-and-set prevents a late connect/check from replacing a
 // forgotten or newer account, including another tab using this same instance.
@@ -21,7 +32,7 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
   private readonly database: Promise<IDBDatabase>;
   private channel?: BroadcastChannel;
   private readonly listeners = new Map<string, Set<() => void>>();
-  constructor() {
+  constructor(private readonly model: () => Promise<TachiaiModel> = loadAppModel) {
     this.database = new Promise((resolve, reject) => {
       const open = indexedDB.open('tachiai-twitch-accounts', 1);
       open.onupgradeneeded = () => open.result.createObjectStore('accounts');
@@ -59,46 +70,94 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
       if (!this.listeners.size) { this.channel?.close(); this.channel = undefined; }
     };
   }
-  async read(instanceId: string): Promise<TwitchAppStoredAccount | undefined> {
-    if (!validTwitchAppInstance(instanceId)) throw storageError();
-    const db = await this.database;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('accounts'), request = tx.objectStore('accounts').get(instanceId);
-      let result: TwitchAppStoredAccount | undefined;
-      request.onsuccess = () => { try { result = request.result === undefined ? undefined : validateTwitchAppStored(request.result, instanceId); } catch { tx.abort(); } };
-      tx.oncomplete = () => resolve(result); tx.onabort = tx.onerror = () => reject(storageError());
-    });
+  private async loaded(): Promise<TachiaiModel> {
+    try { return await this.model(); } catch { throw storageError(); }
   }
-  async replace(instanceId: string, expectedRevision: string | null, grant: TwitchAppGrant | null): Promise<TwitchAppStoredAccount | undefined> {
+  // One readwrite transaction over both keys. The former record is migrated
+  // once (core-data-model.md "Migration"): the model's record is written and
+  // read back, then the former record is deleted. A former record the model
+  // refuses stays untouched and the read fails (#991 Q9). A former record
+  // found beside the model's was written later by a tab running the former
+  // code: its Forget (no grant) clears the grant; anything else it wrote is
+  // deleted. `change` may then replace the current record.
+  private async transact<T>(instanceId: string,
+    change: (current: TwitchAppStoredDocument | undefined, put: (document: string) => TwitchAppStoredDocument) => T): Promise<{ value: T; wrote: boolean }> {
     if (!validTwitchAppInstance(instanceId)) throw storageError();
-    const checked = grant === null ? null : validateTwitchAppGrant(grant), db = await this.database;
-    const result = await new Promise<TwitchAppStoredAccount | undefined>((resolve, reject) => {
-      const tx = db.transaction('accounts', 'readwrite'), store = tx.objectStore('accounts'), read = store.get(instanceId);
-      let committed: TwitchAppStoredAccount | undefined;
-      read.onsuccess = () => {
+    const model = await this.loaded(), db = await this.database;
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('accounts', 'readwrite'), store = tx.objectStore('accounts');
+      const stored = store.get(key(instanceId)), former = store.get(instanceId);
+      let value: T, wrote = false;
+      const put = (document: string): TwitchAppStoredDocument => {
+        const committed = { revision: crypto.randomUUID(), document: checkedTwitchAppDocument(model, document, instanceId) };
+        store.put(committed, key(instanceId)); wrote = true; return structuredClone(committed);
+      };
+      former.onsuccess = () => {
         try {
-          const previous = read.result === undefined ? undefined : validateTwitchAppStored(read.result, instanceId);
-          if ((previous?.revision ?? null) !== expectedRevision) return;
-          committed = { schema: 1, instanceId, revision: crypto.randomUUID(), grant: checked };
-          store.put(committed, instanceId);
+          let current: TwitchAppStoredDocument | undefined;
+          if (stored.result !== undefined) {
+            if (!validTwitchAppStoredDocument(stored.result)) throw storageError();
+            current = { revision: stored.result.revision, document: checkedTwitchAppDocument(model, stored.result.document, instanceId) };
+            if (former.result !== undefined) {
+              if (formerTwitchAppForget(former.result, instanceId)) current = put(clearedTwitchAppDocument(model, instanceId));
+              store.delete(instanceId); wrote = true;
+            }
+          } else if (former.result !== undefined) {
+            const written = current = put(migratedTwitchAppDocument(model, former.result, instanceId)), copy = store.get(key(instanceId));
+            copy.onsuccess = () => {
+              if (!validTwitchAppStoredDocument(copy.result) || copy.result.revision !== written.revision || copy.result.document !== written.document)
+                tx.abort();
+            };
+            store.delete(instanceId);
+          }
+          value = change(current, put);
         } catch { tx.abort(); }
       };
-      tx.oncomplete = () => resolve(committed); tx.onabort = tx.onerror = () => reject(storageError());
+      tx.oncomplete = () => resolve({ value, wrote }); tx.onabort = tx.onerror = () => reject(storageError());
     });
-    if (result) this.notify(instanceId); return result ? structuredClone(result) : undefined;
   }
-  async clear(instanceId: string): Promise<{ previous?: TwitchAppStoredAccount; unknown: boolean }> {
+  async read(instanceId: string): Promise<TwitchAppStoredDocument | undefined> {
+    const { value, wrote } = await this.transact(instanceId, current => current);
+    if (wrote) this.notify(instanceId);
+    return value;
+  }
+  async replace(instanceId: string, expectedRevision: string | null, document: string): Promise<TwitchAppStoredDocument | undefined> {
+    if (expectedRevision !== null && !validTwitchAppRevision(expectedRevision)) throw storageError();
+    const { value, wrote } = await this.transact(instanceId, (current, put) =>
+      (current?.revision ?? null) === expectedRevision ? put(document) : undefined);
+    if (wrote) this.notify(instanceId);
+    return value;
+  }
+  // Explicit Forget may erase a record it cannot read; ordinary reads never
+  // do. A former record not yet migrated is replaced too, and returned when
+  // the model reads it, so its token is still revoked.
+  async clear(instanceId: string): Promise<{ previous?: TwitchAppStoredDocument; unknown: boolean }> {
     if (!validTwitchAppInstance(instanceId)) throw storageError();
-    const db = await this.database;
-    const result = await new Promise<{ previous?: TwitchAppStoredAccount; unknown: boolean }>((resolve, reject) => {
-      const tx = db.transaction('accounts', 'readwrite'), store = tx.objectStore('accounts'), read = store.get(instanceId);
-      let previous: TwitchAppStoredAccount | undefined, unknown = false;
-      read.onsuccess = () => {
-        if (read.result !== undefined) { try { previous = validateTwitchAppStored(read.result, instanceId); } catch { unknown = true; } }
-        // Explicit Forget may erase a corrupt record; ordinary reads never do.
-        store.put({ schema: 1, instanceId, revision: crypto.randomUUID(), grant: null }, instanceId);
+    const model = await this.loaded(), db = await this.database;
+    const result = await new Promise<{ previous?: TwitchAppStoredDocument; unknown: boolean }>((resolve, reject) => {
+      const tx = db.transaction('accounts', 'readwrite'), store = tx.objectStore('accounts');
+      const stored = store.get(key(instanceId)), former = store.get(instanceId);
+      let previous: TwitchAppStoredDocument | undefined, unknown = false;
+      former.onsuccess = () => {
+        try {
+          if (stored.result !== undefined) {
+            try {
+              if (!validTwitchAppStoredDocument(stored.result)) throw storageError();
+              previous = { revision: stored.result.revision, document: checkedTwitchAppDocument(model, stored.result.document, instanceId) };
+            } catch { unknown = true; }
+          }
+          if (former.result !== undefined && !formerTwitchAppForget(former.result, instanceId)) {
+            if (stored.result !== undefined) unknown = true;
+            else {
+              try { previous = { revision: crypto.randomUUID(), document: migratedTwitchAppDocument(model, former.result, instanceId) }; }
+              catch { unknown = true; }
+            }
+          }
+          store.put({ revision: crypto.randomUUID(), document: clearedTwitchAppDocument(model, instanceId) }, key(instanceId));
+          if (former.result !== undefined) store.delete(instanceId);
+        } catch { tx.abort(); }
       };
-      tx.oncomplete = () => resolve({ previous, unknown }); tx.onabort = tx.onerror = () => reject(storageError());
+      tx.oncomplete = () => resolve({ ...(previous ? { previous } : {}), unknown }); tx.onabort = tx.onerror = () => reject(storageError());
     });
     this.notify(instanceId); return result;
   }

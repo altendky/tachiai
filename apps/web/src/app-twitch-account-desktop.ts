@@ -1,17 +1,19 @@
 import type { TwitchAppAccountStorage } from './twitch-app-account-store';
-import { accountRecord, validateTwitchAppGrant, validateTwitchAppStored, validTwitchAppInstance, type TwitchAppGrant,
-  type TwitchAppStoredAccount } from './twitch-app-grant';
+import { loadAppModel } from './app-model-loader';
+import { accountRecord, migratedTwitchAppDocument, validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument,
+  type TwitchAppStoredDocument } from './twitch-app-grant';
 
 // The desktop app's Twitch account bridge (apps/desktop/src/preload.cts).
 // Saved grants live in the desktop main process, encrypted with OS storage, as
 // Android keeps them in Keystore-protected storage. Only storage moves: the
 // page still makes every Twitch request. The browser app, without this
-// bridge, keeps them in IndexedDB (twitch-app-account-store.ts).
+// bridge, keeps them in IndexedDB (twitch-app-account-store.ts). Main keeps
+// the shared model's document (#991) and checks every write with the model.
 interface DesktopTwitchAccountBridge {
   read(instanceId: string): Promise<unknown>;
-  replace(instanceId: string, expectedRevision: string | null, grant: TwitchAppGrant | null): Promise<unknown>;
+  replace(instanceId: string, expectedRevision: string | null, document: string): Promise<unknown>;
   clear(instanceId: string): Promise<unknown>;
-  migrate(instanceId: string, record: TwitchAppStoredAccount): Promise<unknown>;
+  migrate(instanceId: string, record: unknown): Promise<unknown>;
   subscribe(listener: (instanceId: string) => void): () => void;
 }
 
@@ -56,37 +58,39 @@ async function legacyRecords(db: IDBDatabase): Promise<[IDBValidKey, unknown][]>
 async function deleteLegacy(db: IDBDatabase, key: IDBValidKey): Promise<void> {
   const tx = db.transaction(LEGACY_STORE, 'readwrite'); tx.objectStore(LEGACY_STORE).delete(key); await done(tx);
 }
-const readable = (key: IDBValidKey, value: unknown): TwitchAppStoredAccount | undefined => {
-  try { return validTwitchAppInstance(key) ? validateTwitchAppStored(value, key) : undefined; } catch { return undefined; }
-};
-
 // Moves every former record to main, then deletes it here: each is deleted
-// only after main has saved and read back its encrypted copy, or already has
-// a record of its own for that instance, which wins. A record that cannot be
-// read as a grant is deleted without moving; it could never be used. Once all
-// are gone the database is deleted. Any failure keeps what remains for the
-// next attempt, so a crash or unavailable OS storage never loses a grant.
+// only after main has migrated it with the model, saved and read back its
+// encrypted copy, or already has a record of its own for that instance, which
+// wins. A record the model refuses stays here, never deleted (#991 Q9), and
+// is not sent again until the next page; a record under a key that is not an
+// instance could never be read and is deleted. Once all are gone the
+// database is deleted. Any failure keeps what remains for the next attempt,
+// so a crash or unavailable OS storage never loses a grant.
 async function migrateLegacy(bridge: DesktopTwitchAccountBridge): Promise<boolean> {
   const db = await openLegacy();
   if (!db) return true;
-  let complete = true;
+  let complete = true, refused = false;
   try {
+    const model = await loadAppModel();
     for (const [key, value] of await legacyRecords(db)) {
-      const record = readable(key, value);
-      if (record) {
-        const outcome = await call(() => bridge.migrate(record.instanceId, record)).catch(() => undefined);
+      if (validTwitchAppInstance(key)) {
+        try { migratedTwitchAppDocument(model, value, key); } catch { refused = true; continue; }
+        const outcome = await call(() => bridge.migrate(key, value)).catch(() => undefined);
         if (outcome !== 'saved' && outcome !== 'kept') { complete = false; continue; }
       }
       await deleteLegacy(db, key);
     }
   } finally { db.close(); }
-  if (complete) await new Promise<void>(resolve => {
+  refusedRemain = refused;
+  if (complete && !refused) await new Promise<void>(resolve => {
     const removal = indexedDB.deleteDatabase(LEGACY_DATABASE); removal.onsuccess = removal.onerror = removal.onblocked = () => resolve();
   });
   return complete;
 }
 let migration: Promise<boolean> | undefined;
 let migrated = false;
+// A record the model refused remains, so Forget still looks for it.
+let refusedRemain = false;
 // Waits for an attempt, starting another if the last one did not finish.
 // Operations then go to main whatever its outcome: main's record is the
 // authority, and an unavailable store answers there.
@@ -99,8 +103,8 @@ function migrate(bridge: DesktopTwitchAccountBridge): Promise<void> {
 }
 // Forget also removes the instance's former record while one remains here,
 // so a later migration cannot bring a forgotten grant back.
-async function forgetLegacy(instanceId: string): Promise<{ existed: boolean; record?: TwitchAppStoredAccount }> {
-  if (migrated) return { existed: false };
+async function forgetLegacy(instanceId: string): Promise<{ existed: boolean; record?: unknown }> {
+  if (migrated && !refusedRemain) return { existed: false };
   const db = await openLegacy();
   if (!db) return { existed: false };
   try {
@@ -109,7 +113,7 @@ async function forgetLegacy(instanceId: string): Promise<{ existed: boolean; rec
     const value = await request(store.get(instanceId));
     if (value !== undefined) store.delete(instanceId);
     await done(tx);
-    return value === undefined ? { existed: false } : { existed: true, record: readable(instanceId, value) };
+    return value === undefined ? { existed: false } : { existed: true, record: value };
   } finally { db.close(); }
 }
 
@@ -140,31 +144,37 @@ export class DesktopTwitchAccountStore implements TwitchAppAccountStorage {
       if (!this.listeners.size) { this.unsubscribe?.(); this.unsubscribe = undefined; DesktopTwitchAccountStore.subscribed.delete(this); }
     };
   }
-  async read(instanceId: string): Promise<TwitchAppStoredAccount | undefined> {
+  async read(instanceId: string): Promise<TwitchAppStoredDocument | undefined> {
     if (!validTwitchAppInstance(instanceId)) throw storageError();
     await migrate(this.bridge);
     const value = await call(() => this.bridge.read(instanceId));
-    return value === null ? undefined : validateTwitchAppStored(value, instanceId);
-  }
-  async replace(instanceId: string, expectedRevision: string | null, grant: TwitchAppGrant | null): Promise<TwitchAppStoredAccount | undefined> {
-    if (!validTwitchAppInstance(instanceId)) throw storageError();
-    const checked = grant === null ? null : validateTwitchAppGrant(grant);
-    await migrate(this.bridge);
-    const value = await call(() => this.bridge.replace(instanceId, expectedRevision, checked));
     if (value === null) return undefined;
-    const committed = validateTwitchAppStored(value, instanceId);
-    this.notify(instanceId); return committed;
+    if (!validTwitchAppStoredDocument(value)) throw storageError();
+    return value;
   }
-  async clear(instanceId: string): Promise<{ previous?: TwitchAppStoredAccount; unknown: boolean }> {
+  async replace(instanceId: string, expectedRevision: string | null, document: string): Promise<TwitchAppStoredDocument | undefined> {
+    if (!validTwitchAppInstance(instanceId) || expectedRevision !== null && !validTwitchAppRevision(expectedRevision) || typeof document !== 'string')
+      throw storageError();
+    await migrate(this.bridge);
+    const value = await call(() => this.bridge.replace(instanceId, expectedRevision, document));
+    if (value === null) return undefined;
+    if (!validTwitchAppStoredDocument(value)) throw storageError();
+    this.notify(instanceId); return value;
+  }
+  async clear(instanceId: string): Promise<{ previous?: TwitchAppStoredDocument; unknown: boolean }> {
     if (!validTwitchAppInstance(instanceId)) throw storageError();
     await migrate(this.bridge);
     const value = await call(() => this.bridge.clear(instanceId));
-    if (!accountRecord(value, ['previous', 'unknown']) || typeof value.unknown !== 'boolean') throw storageError();
-    let previous = value.previous === null ? undefined : validateTwitchAppStored(value.previous, instanceId), unknown = value.unknown;
+    if (!accountRecord(value, ['previous', 'unknown']) || typeof value.unknown !== 'boolean' ||
+      value.previous !== null && !validTwitchAppStoredDocument(value.previous)) throw storageError();
+    let previous = value.previous === null ? undefined : value.previous as TwitchAppStoredDocument, unknown = value.unknown;
     try {
       const legacy = await forgetLegacy(instanceId);
-      // A grant main never received is still revoked when it can be read.
-      if (legacy.existed && !previous) { previous = legacy.record; unknown ||= !legacy.record; }
+      // A grant main never received is still revoked when the model reads it.
+      if (legacy.existed && !previous) {
+        try { previous = { revision: crypto.randomUUID(), document: migratedTwitchAppDocument(await loadAppModel(), legacy.record, instanceId) }; }
+        catch { unknown = true; }
+      }
     } finally { this.notify(instanceId); }
     return { ...(previous ? { previous } : {}), unknown };
   }

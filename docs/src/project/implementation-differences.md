@@ -210,8 +210,8 @@ converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web
 and desktop keep their setup the same way; see
 [Normal browser application storage and ownership](#normal-browser-application-storage-and-ownership).
-Their routes, pair offsets, replay positions and grants still use their own
-storage formats.
+Their routes, pair offsets, replay positions and ABEMA grants still use their
+own storage formats.
 
 Android's pair offsets and remembered replay positions are model documents too
 (`model-pair-offsets`, `model-replay-positions`), migrated the same way from
@@ -239,6 +239,16 @@ cannot be read or that the model refuses is replaced without a revocation.
 Local clearing without a route, such as removing the provider instance, drops
 the token without a request. Encryption, keys and the pending-Forget markers
 stay native.
+
+The web and desktop keep each Twitch grant as the model's record too, with
+their store's own write revision for compare-and-set: the browser under
+`model-<instance>` in its IndexedDB store, desktop in its main process
+(`model-twitch-grants/<instance>.bin`), migrated from their former records.
+Their transitions are the model's, so Check saves only an earlier
+Twitch-stated expiry, a pair Twitch rejects becomes a record that needs
+reconnecting, and Reconnect and Forget revoke as on Android, clearing the
+retiring token whether or not Twitch confirmed. Unlike Android, they keep the
+validated login for display.
 
 ## Other implementations
 

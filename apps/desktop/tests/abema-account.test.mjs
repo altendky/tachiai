@@ -10,7 +10,7 @@ import test from 'node:test';
 import {
   ABEMA_EMAIL_FILTER, AbemaAccountError, abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed,
   abemaApprovalResourceAllowed, abemaEmailRegistrationId, abemaEmailRequestFromPage, abemaEmailResult, abemaGrantDeviceId, abemaProfileResult,
-  abemaTrustedEmailPage, accountJsonContentType, accountJsonObject, decodedAbemaGrant, parseAbemaAccountEmailRegistration,
+  abemaTrustedEmailPage, accountJsonContentType, decodedAbemaGrant,
   parseAbemaAccountProfile, parseAbemaEmailCandidate, strictAccountUtf8, validAbemaInstanceId, APPROVAL_TEXT, APPROVAL_BAR_MIN_HEIGHT, approvalBarHeight,
   APPROVAL_WINDOW, approvalWindowBounds,
 } from '../dist/abema-account-policy.js';
@@ -23,6 +23,7 @@ import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from '../dist/abema-ac
 import * as myList from '../dist/abema-my-list.js';
 import { APP_ENTRY } from '../dist/policy.js';
 
+const core = loadCore();
 const NOW = 1_800_000_000_000;
 const USER = 'user_1-A';
 const INSTANCE = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
@@ -34,46 +35,35 @@ const token = (extra) => jwt(claims(extra));
 const refusedWith = category => error => error instanceof AbemaAccountError && error.category === category;
 const emailUrl = id => `https://api.p-c3-e.abema-tv.com/v1/users/${id}/email`;
 
-test('strict JSON refuses duplicates, trailing input, relaxed syntax, bad Unicode and excess size or depth', () => {
-  const value = accountJsonObject('{"a":1,"b":[true,null,"x\\u00e9"],"c":{"d":-0.5e2},"big":9223372036854775808}', 1000);
-  assert.equal(value.get('a'), 1n);
-  assert.deepEqual(value.get('b'), [true, null, 'xé']);
-  assert.equal(value.get('c').get('d'), -50);
-  assert.equal(value.get('big'), 9223372036854775808);
-  for (const text of ['{"a":1,"a":2}', '{"a":1} x', '{"a":1,}', "{'a':1}", '{"a":01}', '{"a":1.}', '{"a":+1}', '[1]', '"x"', '{"a":"\\ud800"}',
-    '{"a":"\\udc00x"}', '{"a":"\u0001"}', '{"a":"\\x"}', '{"a":NaN}', '{"a":1e999}', '{a:1}', '', '{"a":nul}',
-    '{"a":' + '['.repeat(17) + ']'.repeat(17) + '}', `{"a":[${Array(1001).fill(0).join(',')}]}`])
-    assert.throws(() => accountJsonObject(text, 100000), refusedWith('REFUSED'), text.slice(0, 40));
-  assert.throws(() => accountJsonObject('{"a":"' + 'x'.repeat(100) + '"}', 50), refusedWith('REFUSED'));
-  assert.throws(() => accountJsonObject('{"a":"' + 'é'.repeat(30) + '"}', 50), refusedWith('REFUSED'));
-  assert.throws(() => accountJsonObject(`{${Array.from({ length: 4097 }, (_, i) => `"k${i}":0`).join(',')}}`, 1_000_000), refusedWith('REFUSED'));
+// The JSON rules are the shared core's (conformance/provider/abema).
+test('account bodies must be strict UTF-8', () => {
   assert.equal(strictAccountUtf8(Buffer.from('é')), 'é');
   for (const bytes of [[0xc3], [0xc0, 0x80], [0xed, 0xa0, 0x80], [0xff]]) assert.throws(() => strictAccountUtf8(Uint8Array.from(bytes)));
 });
 
 test('a grant is the token whose sub is the URL user, with an unexpired exp; the signature is not claimed', () => {
   const value = token();
-  assert.deepEqual(decodedAbemaGrant(value, USER, NOW), { userId: USER, bearer: value, expiresAtMs: NOW + 3_600_000 });
-  assert.equal(abemaGrantDeviceId(decodedAbemaGrant(value, USER, NOW), NOW), 'device-1');
-  assert.throws(() => decodedAbemaGrant(token({ sub: 'other' }), USER, NOW), refusedWith('REFUSED'));
-  assert.throws(() => decodedAbemaGrant(token({ exp: NOW / 1000 }), USER, NOW), refusedWith('EXPIRED'));
-  assert.throws(() => decodedAbemaGrant(token({ exp: 0 }), USER, NOW), refusedWith('EXPIRED'));
-  assert.throws(() => decodedAbemaGrant(token({ exp: 9223372036854775 }), USER, NOW), refusedWith('EXPIRED'));
+  assert.deepEqual(decodedAbemaGrant(core, value, USER, NOW), { userId: USER, bearer: value, expiresAtMs: NOW + 3_600_000 });
+  assert.equal(abemaGrantDeviceId(core, decodedAbemaGrant(core, value, USER, NOW), NOW), 'device-1');
+  assert.throws(() => decodedAbemaGrant(core, token({ sub: 'other' }), USER, NOW), refusedWith('REFUSED'));
+  assert.throws(() => decodedAbemaGrant(core, token({ exp: NOW / 1000 }), USER, NOW), refusedWith('EXPIRED'));
+  assert.throws(() => decodedAbemaGrant(core, token({ exp: 0 }), USER, NOW), refusedWith('EXPIRED'));
+  assert.throws(() => decodedAbemaGrant(core, token({ exp: 9223372036854775 }), USER, NOW), refusedWith('EXPIRED'));
   for (const bad of [token({ exp: '1900000000' }), token({ exp: 1900000000.5 }), jwt({ exp: NOW / 1000 + 60 }), `${token()}.x`,
     token().split('.').slice(0, 2).join('.'), `${segment({})}..x`, `a.${segment(claims()).slice(0, -1)}!.c`, `a.${'A'.repeat(5)}.c`,
     `a.${Buffer.from([0xff, 0xfe]).toString('base64url')}.c`, `a.${segment('{"sub":"user_1-A","sub":"user_1-A","exp":1900000000}')}.c`,
     `a.${segment('[1]')}.c`, 'x'.repeat(6145), `${token()} `])
-    assert.throws(() => decodedAbemaGrant(bad, USER, NOW), refusedWith('REFUSED'), bad.slice(0, 30));
-  assert.throws(() => decodedAbemaGrant(value, 'bad id', NOW), refusedWith('REFUSED'));
-  assert.throws(() => abemaGrantDeviceId(decodedAbemaGrant(token({ dev: undefined }), USER, NOW), NOW), refusedWith('REFUSED'));
-  assert.throws(() => abemaGrantDeviceId(decodedAbemaGrant(token({ dev: 'a b' }), USER, NOW), NOW), refusedWith('REFUSED'));
+    assert.throws(() => decodedAbemaGrant(core, bad, USER, NOW), refusedWith('REFUSED'), bad.slice(0, 30));
+  assert.throws(() => decodedAbemaGrant(core, value, 'bad id', NOW), refusedWith('REFUSED'));
+  assert.throws(() => abemaGrantDeviceId(core, decodedAbemaGrant(core, token({ dev: undefined }), USER, NOW), NOW), refusedWith('REFUSED'));
+  assert.throws(() => abemaGrantDeviceId(core, decodedAbemaGrant(core, token({ dev: 'a b' }), USER, NOW), NOW), refusedWith('REFUSED'));
 });
 
 test('only ABEMA\'s own email GET with exactly one Bearer header is a candidate', () => {
   const url = emailUrl(USER), value = token();
   assert.equal(abemaEmailRegistrationId(url), USER);
-  assert.deepEqual(parseAbemaEmailCandidate(url, 'GET', { Authorization: `Bearer ${value}` }, NOW), { userId: USER, bearer: value, expiresAtMs: NOW + 3_600_000 });
-  assert.ok(parseAbemaEmailCandidate(url, 'GET', { authorization: `bEaReR ${value}`, Accept: '*/*' }, NOW));
+  assert.deepEqual(parseAbemaEmailCandidate(core, url, 'GET', { Authorization: `Bearer ${value}` }, NOW), { userId: USER, bearer: value, expiresAtMs: NOW + 3_600_000 });
+  assert.ok(parseAbemaEmailCandidate(core, url, 'GET', { authorization: `bEaReR ${value}`, Accept: '*/*' }, NOW));
   for (const [candidate, method, headers] of [
     [url, 'POST', { Authorization: `Bearer ${value}` }], [url, 'get', { Authorization: `Bearer ${value}` }],
     [url, 'GET', {}], [url, 'GET', { Authorization: `Bearer ${value}`, authorization: `Bearer ${value}` }],
@@ -85,7 +75,7 @@ test('only ABEMA\'s own email GET with exactly one Bearer header is a candidate'
     [url.replace('api.p-c3-e', 'api.p-c3-x'), 'GET', { Authorization: `Bearer ${value}` }],
     [url.replace('abema-tv.com', 'abema-tv.com:443'), 'GET', { Authorization: `Bearer ${value}` }],
     [emailUrl('a.b'), 'GET', { Authorization: `Bearer ${value}` }], [emailUrl('x'.repeat(257)), 'GET', { Authorization: `Bearer ${value}` }],
-  ]) assert.equal(parseAbemaEmailCandidate(candidate, method, headers, NOW), undefined, `${method} ${candidate.slice(-30)} ${Object.keys(headers)}`);
+  ]) assert.equal(parseAbemaEmailCandidate(core, candidate, method, headers, NOW), undefined, `${method} ${candidate.slice(-30)} ${Object.keys(headers)}`);
   assert.equal(ABEMA_EMAIL_FILTER, 'https://api.p-c3-e.abema-tv.com/v1/users/*');
 });
 
@@ -139,27 +129,27 @@ test('the sign-in window navigates only to ABEMA\'s account origins and loads on
 });
 
 test('profile and email responses map as on Android; the email itself is never returned', () => {
-  assert.equal(parseAbemaAccountProfile('{"profile":{"userId":"user_1-A","name":"x"},"other":[1]}'), USER);
+  assert.equal(parseAbemaAccountProfile(core, '{"profile":{"userId":"user_1-A","name":"x"},"other":[1]}'), USER);
   for (const body of ['{"profile":{}}', '{"profile":{"userId":"a b"}}', '{"profile":"x"}', '{"userId":"x"}', '{"profile":{"userId":"x","userId":"x"}}'])
-    assert.throws(() => parseAbemaAccountProfile(body), refusedWith('REFUSED'), body);
-  assert.deepEqual(abemaProfileResult(200, '{"profile":{"userId":"user_1-A"}}'), { kind: 'identity', id: USER });
-  assert.throws(() => abemaProfileResult(200, undefined), refusedWith('REFUSED'));
-  assert.deepEqual(abemaProfileResult(401, undefined), { kind: 'rejected' });
-  assert.deepEqual(abemaProfileResult(403, undefined), { kind: 'rejected' });
-  for (const status of [301, 404, 429, 500]) assert.deepEqual(abemaProfileResult(status, undefined), { kind: 'inconclusive' });
-  assert.equal(parseAbemaAccountEmailRegistration('{"email":"a@example.com","hasPassword":false}'), 'REGISTERED');
-  assert.equal(parseAbemaAccountEmailRegistration('{"email":null}'), 'UNREGISTERED');
-  assert.equal(parseAbemaAccountEmailRegistration('{"email":""}'), 'UNREGISTERED');
+    assert.throws(() => parseAbemaAccountProfile(core, body), refusedWith('REFUSED'), body);
+  assert.deepEqual(abemaProfileResult(core, 200, '{"profile":{"userId":"user_1-A"}}'), { kind: 'identity', id: USER });
+  assert.throws(() => abemaProfileResult(core, 200, undefined), refusedWith('REFUSED'));
+  assert.deepEqual(abemaProfileResult(core, 401, undefined), { kind: 'rejected' });
+  assert.deepEqual(abemaProfileResult(core, 403, undefined), { kind: 'rejected' });
+  for (const status of [301, 404, 429, 500]) assert.deepEqual(abemaProfileResult(core, status, undefined), { kind: 'inconclusive' });
+  assert.equal(abemaEmailResult(core, 200, '{"email":"a@example.com","hasPassword":false}'), 'REGISTERED');
+  assert.equal(abemaEmailResult(core, 200, '{"email":null}'), 'UNREGISTERED');
+  assert.equal(abemaEmailResult(core, 200, '{"email":""}'), 'UNREGISTERED');
   for (const body of ['{}', '{"email":"a b@x"}', '{"email":"a@x","other":1}', '{"email":"a@x","hasPassword":"no"}', '{"email":1}',
     `{"email":"${'a'.repeat(321)}"}`, '{"email":"a\\u200b@x"}', 'not json', '{"email":"a@x","email":"b@x"}'])
-    assert.equal(parseAbemaAccountEmailRegistration(body), 'INCONCLUSIVE', body);
-  assert.equal(abemaEmailResult(200, '{"email":"a@x"}'), 'REGISTERED');
-  assert.equal(abemaEmailResult(401), 'REJECTED');
-  assert.equal(abemaEmailResult(403), 'REJECTED');
-  assert.equal(abemaEmailResult(404), 'UNREGISTERED');
-  assert.equal(abemaEmailResult(500), 'INCONCLUSIVE');
-  for (const type of ['application/json', 'application/json; charset=utf-8', 'Application/JSON;charset="UTF-8"']) assert.ok(accountJsonContentType(type), type);
-  for (const type of [undefined, 'text/json', 'application/json; charset=latin1', 'application/json, text/html']) assert.ok(!accountJsonContentType(type), String(type));
+    assert.equal(abemaEmailResult(core, 200, body), 'INCONCLUSIVE', body);
+  assert.equal(abemaEmailResult(core, 200, '{"email":"a@x"}'), 'REGISTERED');
+  assert.equal(abemaEmailResult(core, 401), 'REJECTED');
+  assert.equal(abemaEmailResult(core, 403), 'REJECTED');
+  assert.equal(abemaEmailResult(core, 404), 'UNREGISTERED');
+  assert.equal(abemaEmailResult(core, 500), 'INCONCLUSIVE');
+  for (const type of ['application/json', 'application/json; charset=utf-8', 'Application/JSON;charset="UTF-8"']) assert.ok(accountJsonContentType(core, type), type);
+  for (const type of [undefined, 'text/json', 'application/json; charset=latin1', 'application/json, text/html']) assert.ok(!accountJsonContentType(core, type), String(type));
 });
 
 // A stand-in for safeStorage: AES-GCM with a per-test key.
@@ -179,7 +169,7 @@ test('the store keeps one encrypted account per instance, with generations, atom
   try {
     const store = new AbemaAccountStore(directory, encryptor());
     assert.equal(await store.read(INSTANCE), null);
-    const grant = decodedAbemaGrant(token(), USER, NOW);
+    const grant = decodedAbemaGrant(core, token(), USER, NOW);
     const first = await store.replace(INSTANCE, grant, NOW);
     assert.deepEqual(first, { ...grant, acceptedAtMs: NOW, generation: 1 });
     const second = await store.replace(INSTANCE, grant, NOW + 1);
@@ -293,7 +283,6 @@ function host(replies = {}) {
   return value;
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
-const core = loadCore();
 // My List through the shared core, as the accounts use it.
 const ABEMA_MY_LIST_RESPONSE_LIMIT = 512 * 1024;
 const parseAbemaMyList = body => myList.parseAbemaMyList(core, body);
@@ -329,9 +318,9 @@ test('connecting verifies the captured grant over the route on return, then save
   assert.equal(await value.connect(INSTANCE), false);
   assert.equal(await value.check(INSTANCE), false);
   // The latest observed grant is the one verified, as on Android.
-  window.attempt.candidate(decodedAbemaGrant(token({ sub: 'other_user' }), 'other_user', NOW));
+  window.attempt.candidate(decodedAbemaGrant(core, token({ sub: 'other_user' }), 'other_user', NOW));
   const bearer = token();
-  window.attempt.candidate(decodedAbemaGrant(bearer, USER, NOW));
+  window.attempt.candidate(decodedAbemaGrant(core, bearer, USER, NOW));
   window.attempt.closed();
   await settle(); await settle();
   await settle();
@@ -357,7 +346,7 @@ test('a refused, unregistered or mismatched account is not saved', async () => {
     [{ profile: 'fail' }, 'TEMPORARY']]) {
     const { value, window, store, view } = await accounts(replies);
     await value.connect(INSTANCE);
-    window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+    window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
     window.attempt.closed();
     await settle(); await settle();
     assert.equal(view().status, status, JSON.stringify(replies));
@@ -373,7 +362,7 @@ test('closing without a grant, Cancel and the deadline end the attempt and drop 
   await settle();
   assert.deepEqual([view().status, view().progress, view().canCancel, window.requests.length], ['MISSING', 'IDLE', false, 0]);
   await value.connect(INSTANCE);
-  window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+  window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
   assert.equal(value.cancel(INSTANCE), true);
   assert.equal(window.closes, 1);
   window.attempt.closed();
@@ -381,7 +370,7 @@ test('closing without a grant, Cancel and the deadline end the attempt and drop 
   assert.deepEqual([view().status, view().canCancel, window.requests.length, store.records.size], ['MISSING', false, 0, 0]);
   await value.connect(INSTANCE);
   const attempt = window.attempt;
-  attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+  attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
   time.advance(600_000);
   assert.equal(attempt.current(), false);
   assert.deepEqual([view().status, view().canCancel, window.closes], ['RECONNECT_REQUIRED', false, 2]);
@@ -390,7 +379,7 @@ test('closing without a grant, Cancel and the deadline end the attempt and drop 
   assert.equal(window.requests.length, 0);
   // The window ending the sign-in itself (route, region, TLS) verifies nothing.
   await value.connect(INSTANCE);
-  window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+  window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
   window.attempt.refused();
   window.attempt.closed();
   await settle();
@@ -405,7 +394,7 @@ test('a route change or Cancel before the save commits saves nothing', async () 
   {
     const { value, window, store, view } = await accounts();
     await value.connect(INSTANCE);
-    window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+    window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
     window.currentRoute = '1b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
     assert.equal(window.attempt.current(), false);
     window.attempt.closed();
@@ -415,7 +404,7 @@ test('a route change or Cancel before the save commits saves nothing', async () 
   const { value, window, store, view } = await accounts();
   store.beforeCommit = async () => { value.cancel(INSTANCE); };
   await value.connect(INSTANCE);
-  window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+  window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
   window.attempt.closed();
   await settle(); await settle(); await settle();
   assert.deepEqual([view().status, view().saved, store.records.size, store.calls.includes('replace')], ['MISSING', false, 0, true]);
@@ -425,11 +414,11 @@ test('a replaced route ends the sign-in as cancelled, with or without a grant', 
   for (const how of ['refused', 'closed']) {
     const { value, window, store, view } = await accounts();
     await value.connect(INSTANCE);
-    window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+    window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
     window.currentRoute = 'system#2';
     assert.equal(window.attempt.current(), false);
     // Captured after the change: refused.
-    window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+    window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
     if (how === 'refused') window.attempt.refused(); else window.attempt.closed();
     await settle(); await settle();
     assert.deepEqual([view().status, view().canCancel, window.requests.length, store.records.size], ['TEMPORARY', false, 0, 0], how);
@@ -445,9 +434,9 @@ test('a replaced route ends the sign-in as cancelled, with or without a grant', 
 
 test('deleting an instance ends its sign-in, deletes its grant and clears its browser; a racing save is not kept', async () => {
   const { value, window, store, view } = await accounts();
-  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
   await value.connect(INSTANCE);
-  window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+  window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
   let release;
   store.beforeCommit = () => new Promise(resolve => { release = resolve; });
   window.attempt.closed();
@@ -476,14 +465,14 @@ test('idle entries make room past the instance limit; busy ones do not', async (
 test('Cancel during verification drops it; a stalled check reaches its time limit', async () => {
   const { value, window, store, time, view } = await accounts({ email: 'hang' });
   await value.connect(INSTANCE);
-  window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+  window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
   window.attempt.closed();
   await settle();
   assert.deepEqual([view().progress, view().busy, view().canCancel], ['CHECKING', true, true]);
   value.cancel(INSTANCE);
   await settle();
   assert.deepEqual([view().status, view().progress, view().busy, store.records.size], ['MISSING', 'IDLE', false, 0]);
-  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW, generation: 4 });
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW, generation: 4 });
   const checking = value.check(INSTANCE);
   await settle();
   time.advance(15_000);
@@ -493,7 +482,7 @@ test('Cancel during verification drops it; a stalled check reaches its time limi
 
 test('an action publishes its progress before it returns to the page; Connect while a check runs is refused without a window', async () => {
   const store = memoryStore();
-  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
   const { value, window, time, view, changes } = await accounts({ profile: 'hang' }, store);
   // The check made when the section opens is busy from the start, as Android's
   // runAction publishes Reading… synchronously.
@@ -528,7 +517,7 @@ test('an action publishes its progress before it returns to the page; Connect wh
 
 test('checking validates the saved account; expiry needs reconnection; Forget deletes only the grant', async () => {
   const store = memoryStore();
-  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW - 1, generation: 3 });
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW - 1, generation: 3 });
   const { value, window, time, view, changes } = await accounts({}, store);
   assert.deepEqual([view().status, view().saved], ['UNVERIFIED', true]);
   assert.equal(await value.check(INSTANCE, true), true);
@@ -536,7 +525,7 @@ test('checking validates the saved account; expiry needs reconnection; Forget de
   assert.equal(window.requests.length, 3);
   // A failed later connection keeps the validated account.
   await value.connect(INSTANCE);
-  window.attempt.candidate(decodedAbemaGrant(token({ sub: 'x2' }), 'x2', NOW));
+  window.attempt.candidate(decodedAbemaGrant(core, token({ sub: 'x2' }), 'x2', NOW));
   window.attempt.closed();
   await settle(); await settle();
   assert.equal(view().status, 'CONNECTED');
@@ -557,7 +546,7 @@ test('checking validates the saved account; expiry needs reconnection; Forget de
   // Rejected and unreachable checks.
   for (const [replies, status] of [[{ profile: { status: 403 } }, 'NOT_VERIFIED'], [{ email: { status: 500 } }, 'TEMPORARY'], [{ profile: 'fail' }, 'TEMPORARY']]) {
     const saved = memoryStore();
-    saved.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
+    saved.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
     const run = await accounts(replies, saved);
     assert.equal(await run.value.check(INSTANCE), false);
     assert.equal(run.view().status, status, JSON.stringify(replies));
@@ -705,7 +694,7 @@ test('a rate-limited My List waits for Retry-After, bounded to a day, or a minut
 
 async function connectedAccounts(replies) {
   const store = memoryStore();
-  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW - 1, generation: 1 });
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW - 1, generation: 1 });
   const run = await accounts(replies, store);
   return run;
 }
@@ -844,9 +833,9 @@ test('each request accepts Android\'s content types: My List also takes utf8, th
     assert.equal(myListJsonContentType(type), false, String(type));
   // AbemaAccountTransport.kt: UTF-8 written with its hyphen only.
   for (const type of ['application/json', 'application/json; charset=utf-8', 'APPLICATION/JSON;charset="UTF-8"'])
-    assert.equal(accountJsonContentType(type), true, type);
+    assert.equal(accountJsonContentType(core, type), true, type);
   for (const type of [undefined, 'application/json; charset=utf8', 'application/json; charset="utf8"', 'text/html', 'application/json;'])
-    assert.equal(accountJsonContentType(type), false, String(type));
+    assert.equal(accountJsonContentType(core, type), false, String(type));
 });
 
 // Automatic renewal (#969), ported from Android's timer, renewal job, readiness
@@ -855,7 +844,7 @@ test('each request accepts Android\'s content types: My List also takes utf8, th
 const EXPIRY = NOW + 3_600_000;
 const later = (hours = 4) => token({ exp: NOW / 1000 + hours * 3600 });
 function saved(store = memoryStore()) {
-  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW - 3_600_000, generation: 1 });
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW - 3_600_000, generation: 1 });
   return store;
 }
 // Expired without any renewal having run: the timer waits for a route meanwhile.
@@ -873,7 +862,7 @@ test('a saved grant\'s plan is the core\'s: due 15 minutes before expiry, never 
   assert.deepEqual(ledger.entries, [{ instanceId: INSTANCE, plan: { generation: { generation: 1, acceptedWallMs: NOW - 3_600_000, expiresWallMs: EXPIRY },
     dueWallMs: EXPIRY - 900_000, attempts: 0, earlyAttempts: 0, disposition: 'due' } }]);
   const short = memoryStore();
-  short.records.set(INSTANCE, { ...decodedAbemaGrant(token({ exp: NOW / 1000 + 1200 }), USER, NOW), acceptedAtMs: NOW, generation: 3 });
+  short.records.set(INSTANCE, { ...decodedAbemaGrant(core, token({ exp: NOW / 1000 + 1200 }), USER, NOW), acceptedAtMs: NOW, generation: 3 });
   const { ledger: shortLedger } = await accounts({}, short);
   await settle();
   assert.equal(shortLedger.entries[0].plan.dueWallMs, NOW + 600_000);
@@ -887,7 +876,7 @@ test('the timer renews a saved grant 15 minutes before expiry in the hidden brow
   const renewed = later();
   window.renewWith = attempt => {
     assert.equal(attempt.instanceId, INSTANCE); assert.ok(attempt.current());
-    return decodedAbemaGrant(renewed, USER, time.now());
+    return decodedAbemaGrant(core, renewed, USER, time.now());
   };
   window.requests.length = 0; window.lists.length = 0;
   await time.flow(EXPIRY - 900_001 - NOW);
@@ -930,7 +919,7 @@ test('failed renewals keep the grant and follow Android\'s schedule: the timer\'
 test('after expiry, a renewal that could not reach ABEMA is tried again 2 and then 10 minutes later', async () => {
   const store = saved();
   const { window, time, view, ledger } = await accounts({ profile: 'fail' }, store);
-  window.renewWith = () => decodedAbemaGrant(later(), USER, time.now());
+  window.renewWith = () => decodedAbemaGrant(core, later(), USER, time.now());
   await time.flow(3 * 3_600_000);
   const plan = window.renewals.filter(renewal => renewal.at >= EXPIRY).map(renewal => (renewal.at - EXPIRY) / 1000);
   assert.deepEqual(plan, [0, 120, 720]);
@@ -947,7 +936,7 @@ test('a check that finds the grant expired renews it first, showing Renewing the
   await settle();
   assert.deepEqual([view().progress, view().busy, window.renewals.length], ['RENEWING', true, 1]);
   const renewed = later();
-  release(decodedAbemaGrant(renewed, USER, time.now()));
+  release(decodedAbemaGrant(core, renewed, USER, time.now()));
   assert.equal(await checking, true);
   await settle();
   assert.deepEqual([view().status, view().progress, view().busy, view().expired, view().myList], ['CONNECTED', 'IDLE', false, false, 'AVAILABLE']);
@@ -1030,7 +1019,7 @@ test('without a usable plan ledger nothing renews automatically, and a check sti
   const { value, window, time } = await accounts({}, saved(), ledger);
   await time.flow(EXPIRY - NOW + 1_000);
   assert.equal(window.renewals.length, 0);
-  window.renewWith = () => decodedAbemaGrant(later(), USER, time.now());
+  window.renewWith = () => decodedAbemaGrant(core, later(), USER, time.now());
   assert.equal(await value.check(INSTANCE), true);
   assert.equal(window.renewals.length, 1);
 });
@@ -1067,12 +1056,12 @@ test('only the same registered account with a later expiry replaces the grant', 
   // (not retried); a storage failure is not retried either.
   const other = token({ sub: 'other_user', exp: NOW / 1000 + 4 * 3600 });
   for (const [replies, renewWith, attempts, fail] of [
-    [{ profile: { status: 200, body: '{"profile":{"userId":"other_user"}}' } }, now => decodedAbemaGrant(other, 'other_user', now), 1],
-    [{}, now => decodedAbemaGrant(later(), USER, now), 1, 'replace'],
-    [{ profile: { status: 401 } }, now => decodedAbemaGrant(later(), USER, now), 4],
-    [{ email: { status: 200, body: '{"email":null}' } }, now => decodedAbemaGrant(later(), USER, now), 4],
-    [{ email: 'fail' }, now => decodedAbemaGrant(later(), USER, now), 4],
-    [{}, now => ({ ...decodedAbemaGrant(later(), USER, now), expiresAtMs: now + 1 }), 4],
+    [{ profile: { status: 200, body: '{"profile":{"userId":"other_user"}}' } }, now => decodedAbemaGrant(core, other, 'other_user', now), 1],
+    [{}, now => decodedAbemaGrant(core, later(), USER, now), 1, 'replace'],
+    [{ profile: { status: 401 } }, now => decodedAbemaGrant(core, later(), USER, now), 4],
+    [{ email: { status: 200, body: '{"email":null}' } }, now => decodedAbemaGrant(core, later(), USER, now), 4],
+    [{ email: 'fail' }, now => decodedAbemaGrant(core, later(), USER, now), 4],
+    [{}, now => ({ ...decodedAbemaGrant(core, later(), USER, now), expiresAtMs: now + 1 }), 4],
   ]) {
     const { value, window, time, view, store } = await expired(replies);
     store.fail = fail;
@@ -1086,7 +1075,7 @@ test('only the same registered account with a later expiry replaces the grant', 
   // Through the timer: a candidate that does not expire later is not saved.
   const store = saved();
   const { window, time } = await accounts({}, store);
-  window.renewWith = () => decodedAbemaGrant(token(), USER, time.now());
+  window.renewWith = () => decodedAbemaGrant(core, token(), USER, time.now());
   await time.flow(EXPIRY - 900_000 - NOW + 1_000);
   assert.ok(window.renewals.length >= 1);
   assert.deepEqual([store.records.get(INSTANCE).generation, store.calls.includes('replace')], [1, false]);
@@ -1114,7 +1103,7 @@ test('callers join one renewal; an unexpired grant never waits for it', async ()
   const checking = expiredValue.check(INSTANCE);
   await settle();
   assert.deepEqual([expiredView().progress, expiredWindow.renewals.length], ['RENEWING', 1]);
-  resolveRenewal(decodedAbemaGrant(later(), USER, expiredTime.now()));
+  resolveRenewal(decodedAbemaGrant(core, later(), USER, expiredTime.now()));
   assert.equal(await checking, true);
   assert.deepEqual([expiredView().status, expiredStore.records.get(INSTANCE).generation, expiredWindow.renewals.length], ['CONNECTED', 2, 1]);
 });
@@ -1135,7 +1124,7 @@ test('a sign-in, Forget, a changed route or the app closing ends a renewal witho
     if (how === 'remove') await value.remove(INSTANCE);
     assert.equal(attempt.current(), false, how);
     if (how !== 'route') assert.ok(aborted, how);
-    release(decodedAbemaGrant(later(), USER, time.now()));
+    release(decodedAbemaGrant(core, later(), USER, time.now()));
     await settle(); await settle(); await settle();
     assert.ok(!store.calls.includes('replace'), how);
     assert.equal(window.requests.filter(request => request.bearer !== token()).length, 0, how);
@@ -1143,7 +1132,7 @@ test('a sign-in, Forget, a changed route or the app closing ends a renewal witho
   // Forget while the replacement is being written: nothing is kept.
   const store = saved();
   const { value, window, time, view } = await accounts({}, store);
-  window.renewWith = () => decodedAbemaGrant(later(), USER, time.now());
+  window.renewWith = () => decodedAbemaGrant(core, later(), USER, time.now());
   store.beforeCommit = async () => { await value.forget(INSTANCE); };
   await time.flow(EXPIRY - 900_000 - NOW);
   assert.deepEqual([store.records.size, view().saved, view().status], [0, false, 'MISSING']);
@@ -1171,7 +1160,7 @@ test('startup schedules every saved account; the store lists only valid saved in
     const encrypt = { available: async () => true, encrypt: async text => Buffer.from(text), decrypt: async data => data.toString() };
     const store = new AbemaAccountStore(directory, encrypt);
     assert.deepEqual(await store.list(), []);
-    await store.replace(INSTANCE, decodedAbemaGrant(token(), USER, NOW), NOW - 3_600_000);
+    await store.replace(INSTANCE, decodedAbemaGrant(core, token(), USER, NOW), NOW - 3_600_000);
     await writeFile(join(directory, 'abema-accounts', 'not-an-instance.bin'), 'x');
     await writeFile(join(directory, 'abema-accounts', `${INSTANCE}.bin.tmp`), 'x');
     assert.deepEqual(await store.list(), [INSTANCE]);

@@ -7,7 +7,7 @@ import {
   abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, APPROVAL_TEXT, APPROVAL_WINDOW, approvalBarHeight, approvalWindowBounds,
   parseAbemaEmailCandidate, strictAccountUtf8,
 } from './abema-account-policy.js';
-import type { AbemaAccountGrant } from './abema-account-policy.js';
+import type { AbemaAccountCore, AbemaAccountGrant } from './abema-account-policy.js';
 import type {
   AbemaApprovalAttempt, AbemaApprovalHost, AbemaApprovalReply, AbemaApprovalResponseRule, AbemaApprovalWindow, AbemaRenewalAttempt,
 } from './abema-account.js';
@@ -97,7 +97,8 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   private readonly sessions = new WeakMap<Session, Owned>();
   private barSession?: Session;
   // `icon` is the app window's own icon, where the platform takes one from the window.
-  constructor(private readonly routes: RouteManager, private readonly development: boolean, private readonly icon?: string) {
+  constructor(private readonly routes: RouteManager, private readonly core: AbemaAccountCore, private readonly development: boolean,
+    private readonly icon?: string) {
     // Android's owner watch: a sign-in whose route was replaced ends at once.
     routes.subscribe(() => {
       for (const owned of this.owned.values()) {
@@ -250,7 +251,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     if (!attempt || !view || view.page.isDestroyed() || !attempt.current() || details.webContents !== view.page) return;
     if (!abemaTrustedEmailPage(view.page.getURL()) || abemaEmailRegistrationId(details.url) === undefined) return;
     if (!abemaEmailRequestFromPage(details.requestHeaders, details.initiatorOrigin)) return;
-    const candidate = parseAbemaEmailCandidate(details.url, details.method, details.requestHeaders, Date.now());
+    const candidate = parseAbemaEmailCandidate(this.core, details.url, details.method, details.requestHeaders, Date.now());
     if (attempt.current() && owned.view === view) attempt.candidate(candidate);
   }
 
@@ -260,7 +261,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     if (hidden.captured || hidden.page.isDestroyed() || !hidden.attempt.current()) return;
     if (!abemaTrustedEmailPage(hidden.page.getURL()) || abemaEmailRegistrationId(details.url) === undefined) return;
     if (!abemaEmailRequestFromPage(details.requestHeaders, details.initiatorOrigin)) return;
-    const candidate = parseAbemaEmailCandidate(details.url, details.method, details.requestHeaders, Date.now());
+    const candidate = parseAbemaEmailCandidate(this.core, details.url, details.method, details.requestHeaders, Date.now());
     if (!candidate || !hidden.attempt.current()) return;
     hidden.captured = candidate;
     setImmediate(() => hidden.finish(candidate));
@@ -462,7 +463,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   // credentials are answered only for the dispatcher; a server's challenge
   // is refused.
   async request(instanceId: string, url: string, bearer: string, signal: AbortSignal,
-    response: AbemaApprovalResponseRule = { limit: ACCOUNT_RESPONSE_LIMIT, contentType: accountJsonContentType }): Promise<AbemaApprovalReply> {
+    response: AbemaApprovalResponseRule = { limit: ACCOUNT_RESPONSE_LIMIT, contentType: value => accountJsonContentType(this.core, value) }): Promise<AbemaApprovalReply> {
     const { limit, contentType } = response;
     const owned = await this.prepare(instanceId);
     if (!await this.routes.settled('abema') || signal.aborted) throw new AbemaAccountError(signal.aborted ? 'CANCELLED' : 'TEMPORARY');

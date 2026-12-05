@@ -62,3 +62,10 @@ pub(crate) fn plain(value: &str) -> bool {
 pub(crate) fn display(value: &str, max: usize) -> bool {
     (1..=max).contains(&utf16_len(value)) && plain(value) && value.trim() == value
 }
+
+/// Kotlin's `Char.isWhitespace`: Unicode white space without U+0085, and the
+/// four separators U+001C to U+001F.
+pub(crate) fn kotlin_space(character: char) -> bool {
+    (character.is_whitespace() && character != '\u{85}')
+        || ('\u{1c}'..='\u{1f}').contains(&character)
+}

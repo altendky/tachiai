@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  AbemaAccountError, abemaEmailResult, abemaEmailUrl, abemaProfileResult, abemaProfileUrl, decodedAbemaGrant, validAbemaInstanceId,
+  AbemaAccountError, type AbemaAccountCore, abemaEmailResult, abemaEmailUrl, abemaProfileResult, abemaProfileUrl, decodedAbemaGrant, validAbemaInstanceId,
   type AbemaAccountFailure, type AbemaAccountGrant,
 } from './abema-account-policy.js';
 import type { StoredAbemaAccount } from './abema-account-store.js';
@@ -131,7 +131,7 @@ export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | '
   'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict'>;
 // The core (renewal's rules and My List's page), and where renewal plans are
 // kept between runs of the app.
-export interface AbemaRenewalDependencies { core: AbemaRenewalCore & AbemaMyListCore; ledger: AbemaRenewalLedgerStorage }
+export interface AbemaRenewalDependencies { core: AbemaRenewalCore & AbemaMyListCore & AbemaAccountCore; ledger: AbemaRenewalLedgerStorage }
 // One renewal's limit (Android's browser and readiness limit).
 const RENEWAL_MS = 90_000;
 // How often a caller waiting for the retry loop's backoff looks again
@@ -265,7 +265,7 @@ interface Entry {
 
 export class AbemaAccounts {
   private readonly entries = new Map<string, Entry>();
-  private readonly core: AbemaRenewalCore & AbemaMyListCore;
+  private readonly core: AbemaRenewalCore & AbemaMyListCore & AbemaAccountCore;
   private readonly myListResponse: ReturnType<typeof abemaMyListResponse>;
   private readonly policy: AbemaRenewalPolicy;
   private readonly ledger: AbemaRenewalLedger;
@@ -424,15 +424,15 @@ export class AbemaAccounts {
         if (entry.run !== run || entry.record !== record) throw new AbemaAccountError('CANCELLED');
       };
       let decoded: AbemaAccountGrant | undefined;
-      try { decoded = decodedAbemaGrant(record.bearer, record.userId, this.clock.now()); } catch {}
+      try { decoded = decodedAbemaGrant(this.core, record.bearer, record.userId, this.clock.now()); } catch {}
       if (!decoded || decoded.expiresAtMs !== record.expiresAtMs) throw new AbemaAccountError('EXPIRED');
       if (entry.progress !== 'CHECKING') { entry.progress = 'CHECKING'; this.publish(); }
       grantCurrent();
-      const profile = abemaProfileResult(...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(record.userId), record.bearer, deadline)));
+      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(record.userId), record.bearer, deadline)));
       grantCurrent();
       if (profile.kind === 'inconclusive') throw new AbemaAccountError('TEMPORARY');
       if (profile.kind === 'rejected' || profile.id !== record.userId) throw new AbemaAccountError('REFUSED');
-      const email = abemaEmailResult(...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(record.userId), record.bearer, deadline)));
+      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(record.userId), record.bearer, deadline)));
       grantCurrent();
       if (email === 'INCONCLUSIVE') throw new AbemaAccountError('TEMPORARY');
       if (email !== 'REGISTERED') throw new AbemaAccountError('REFUSED');
@@ -500,7 +500,7 @@ export class AbemaAccounts {
     if (entry.pending) return { kind: 'result', result: 'TEMPORARY_FAILURE' };
     // A previously accepted record whose token still decodes to its saved expiry.
     let consistent = false;
-    try { consistent = now >= record.acceptedAtMs && decodedAbemaGrant(record.bearer, record.userId, record.acceptedAtMs).expiresAtMs === record.expiresAtMs; } catch {}
+    try { consistent = now >= record.acceptedAtMs && decodedAbemaGrant(this.core, record.bearer, record.userId, record.acceptedAtMs).expiresAtMs === record.expiresAtMs; } catch {}
     if (!consistent) return { kind: 'result', result: 'FAILURE' };
     return { kind: 'launch', relaunch };
   }
@@ -576,7 +576,7 @@ export class AbemaAccounts {
       try { grant = await this.host.renew({ instanceId, current }, abort.signal); } catch { grant = undefined; }
       if (!current()) return stopped();
       if (!grant) return 'TEMPORARY_FAILURE';
-      if (decodedAbemaGrant(grant.bearer, grant.userId, this.clock.now()).expiresAtMs !== grant.expiresAtMs) return 'CANCELLED';
+      if (decodedAbemaGrant(this.core, grant.bearer, grant.userId, this.clock.now()).expiresAtMs !== grant.expiresAtMs) return 'CANCELLED';
       const candidate = grant;
       const eligible = () => current() && this.clock.now() < candidate.expiresAtMs;
       const ask = async (url: string) => {
@@ -585,9 +585,9 @@ export class AbemaAccounts {
         if (!eligible()) throw new AbemaAccountError('CANCELLED');
         return this.reply(reply);
       };
-      const profile = abemaProfileResult(...await ask(abemaProfileUrl(candidate.userId)));
+      const profile = abemaProfileResult(this.core, ...await ask(abemaProfileUrl(candidate.userId)));
       if (profile.kind !== 'identity' || profile.id !== candidate.userId) return 'TEMPORARY_FAILURE';
-      const email = abemaEmailResult(...await ask(abemaEmailUrl(candidate.userId)));
+      const email = abemaEmailResult(this.core, ...await ask(abemaEmailUrl(candidate.userId)));
       if (email !== 'REGISTERED') return 'TEMPORARY_FAILURE';
       if (profile.id !== record.userId) return eligible() ? 'INTERACTION_REQUIRED' : 'CANCELLED';
       if (!eligible()) return 'TEMPORARY_FAILURE';
@@ -854,7 +854,7 @@ export class AbemaAccounts {
     entry.busy = true; entry.progress = 'CHECKING'; this.publish();
     try {
       const began = this.clock.now();
-      if (decodedAbemaGrant(grant.bearer, grant.userId, began).expiresAtMs !== grant.expiresAtMs) throw new AbemaAccountError('REFUSED');
+      if (decodedAbemaGrant(this.core, grant.bearer, grant.userId, began).expiresAtMs !== grant.expiresAtMs) throw new AbemaAccountError('REFUSED');
       const grantCurrent = () => {
         const now = this.clock.now();
         if (now >= pending.deadline) throw new AbemaAccountError('EXPIRED');
@@ -862,10 +862,10 @@ export class AbemaAccounts {
         if (entry.run !== run || entry.pending !== pending || pending.ended || this.host.route() !== pending.route) throw new AbemaAccountError('CANCELLED');
       };
       grantCurrent();
-      const profile = abemaProfileResult(...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(grant.userId), grant.bearer, pending.deadline)));
+      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(grant.userId), grant.bearer, pending.deadline)));
       grantCurrent();
       if (profile.kind !== 'identity' || profile.id !== grant.userId) throw new AbemaAccountError('REFUSED');
-      const email = abemaEmailResult(...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(grant.userId), grant.bearer, pending.deadline)));
+      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(grant.userId), grant.bearer, pending.deadline)));
       grantCurrent();
       if (email !== 'REGISTERED') throw new AbemaAccountError('REFUSED');
       grantCurrent();

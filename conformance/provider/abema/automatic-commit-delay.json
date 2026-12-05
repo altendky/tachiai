@@ -1,0 +1,78 @@
+{
+  "function": "abema_automatic_commit_delay_ms",
+  "description": "How long an automatic renewal's started page may take to commit (Android abemaAutomaticCommitDelayMs): 30 seconds, never past the deadline; none for an interactive approval or after the deadline.",
+  "cases": [
+    {
+      "name": "far from the deadline",
+      "input": {
+        "automatic": true,
+        "nowElapsedMs": 1000,
+        "deadlineElapsedMs": 600000
+      },
+      "expected": 30000
+    },
+    {
+      "name": "near the deadline",
+      "input": {
+        "automatic": true,
+        "nowElapsedMs": 1000,
+        "deadlineElapsedMs": 6000
+      },
+      "expected": 5000
+    },
+    {
+      "name": "exactly 30 seconds left",
+      "input": {
+        "automatic": true,
+        "nowElapsedMs": 0,
+        "deadlineElapsedMs": 30000
+      },
+      "expected": 30000
+    },
+    {
+      "name": "one millisecond left",
+      "input": {
+        "automatic": true,
+        "nowElapsedMs": 999,
+        "deadlineElapsedMs": 1000
+      },
+      "expected": 1
+    },
+    {
+      "name": "at the deadline",
+      "input": {
+        "automatic": true,
+        "nowElapsedMs": 1000,
+        "deadlineElapsedMs": 1000
+      },
+      "expected": null
+    },
+    {
+      "name": "after the deadline",
+      "input": {
+        "automatic": true,
+        "nowElapsedMs": 2000,
+        "deadlineElapsedMs": 1000
+      },
+      "expected": null
+    },
+    {
+      "name": "interactive",
+      "input": {
+        "automatic": false,
+        "nowElapsedMs": 1000,
+        "deadlineElapsedMs": 600000
+      },
+      "expected": null
+    },
+    {
+      "name": "large clocks",
+      "input": {
+        "automatic": true,
+        "nowElapsedMs": 9007199254000000,
+        "deadlineElapsedMs": 9007199254740991
+      },
+      "expected": 30000
+    }
+  ]
+}

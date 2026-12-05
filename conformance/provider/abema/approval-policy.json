@@ -1,0 +1,39 @@
+{
+  "function": "abema_approval_policy",
+  "description": "The approval browser's fixed hosts and limits (Android AbemaApprovalBrowserPolicy and AbemaApprovalRegionCheck).",
+  "cases": [
+    {
+      "name": "the policy",
+      "input": {},
+      "expected": {
+        "navigationHosts": [
+          "abema.tv",
+          "auth.abema.tv"
+        ],
+        "regionHosts": [
+          "ds-glb-linear-abematv.akamaized.net",
+          "ds-linear-abematv.akamaized.net"
+        ],
+        "regionUrls": [
+          "https://ds-glb-linear-abematv.akamaized.net/region",
+          "https://ds-linear-abematv.akamaized.net/region"
+        ],
+        "regionOrigins": [
+          "https://abema.tv",
+          "https://auth.abema.tv"
+        ],
+        "gatewayHost": "gateway.p-c2-x.abema-tv.com",
+        "pageOrigin": "https://abema.tv",
+        "routeHosts": [
+          "abema.tv",
+          "auth.abema.tv",
+          "*.abema-tv.com",
+          "ds-glb-linear-abematv.akamaized.net",
+          "ds-linear-abematv.akamaized.net"
+        ],
+        "automaticCommitLimitMs": 30000,
+        "regionCheckMs": 15000
+      }
+    }
+  ]
+}

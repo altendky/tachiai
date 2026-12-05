@@ -43,9 +43,13 @@ export const viewerSheetCap = (core: TimingCore, height: number, topBarHeight: n
 export function viewerOverlayPlan(core: TimingCore, width: number, height: number, landscape: boolean, controls: boolean,
   panel: ViewerPanelSpace | undefined, fit: boolean, topBarHeight: number, bottomBarHeight: number,
   sheetWidth: number, sheetHeight: number, sideSheet: boolean): ViewerOverlayPlan {
-  const { sheet, ...plan } = core.viewerOverlayPlan({ width: px(width), height: px(height), landscape, controls, panel: panel ?? null, fit,
+  const { sheet, stage, ...plan } = core.viewerOverlayPlan({ width: px(width), height: px(height), landscape, controls, panel: panel ?? null, fit,
     topBarHeight: px(topBarHeight), bottomBarHeight: px(bottomBarHeight), sheetWidth: px(sheetWidth), sheetHeight: px(sheetHeight), sideSheet });
-  return { ...plan, ...(sheet ? { sheet } : {}) };
+  // The stage keeps the viewer's own, possibly fractional, size less what the
+  // core reserves for a panel.
+  const reserved = { width: px(width) - stage.width, height: px(height) - stage.height };
+  return { ...plan, stage: { ...stage, width: Math.max(0, width - reserved.width), height: Math.max(0, height - reserved.height) },
+    ...(sheet ? { sheet } : {}) };
 }
 
 export interface ViewerInsets { top: number; right: number; bottom: number }

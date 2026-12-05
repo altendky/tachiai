@@ -757,6 +757,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | A feed's pane and recovery button | `feed_pane`, `feed_pane_text`, `feed_pane_action_text` | `viewerFeedPane` (`ViewerFeedPane.kt`), from `PrototypeActivity`'s feed state | `feedPane` (`feed-pane.ts`) |
 | The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
 | A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
+| The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -782,6 +783,21 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   (saving, saved, reset, failed, refused) follows each field's capability
   line. Status lists the first 24 tracks the player reports. Codec
   detection, track limits, the store and its parsing stay native.
+- **The stage.** A pair's mix keeps one feed at the overall volume and
+  attenuates the other by the balance; a single feed plays at the overall
+  volume, and a muted feed is silent. Portrait stacks A over B at their
+  natural heights; landscape fills the viewer with the primary feed and
+  floats the other at a Small, Medium or Large share of the width, within
+  the range the visible bars and panels leave. Timing and Quality reserve
+  space (while Fit is on, and always in portrait); Audio and Status float
+  over the video. A panel is a right side sheet from 640 dp in landscape,
+  otherwise a bottom sheet. Geometry is in the host's whole pixels, computed
+  in single precision with Android's rounding; the web passes CSS pixels at
+  a density of 1. Only a host with a floating-size menu passes a size other
+  than Medium (UX-009 is unconfirmed; the web has no such menu). A brief
+  notice shows a new pair status or a feed becoming ready or unavailable,
+  for 3 s; an owner announcement stays first while it shows. The pair's
+  status and announcements are host text.
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing

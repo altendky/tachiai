@@ -9,7 +9,7 @@ import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
 import { pairOffsetView } from './pair-offset';
 import { feedPane, type FeedPaneRoute } from './feed-pane';
-import { MARK_HOLDING, NOTICE_FADE_MS, NOTICE_SHOWN_MS, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
+import { MARK_HOLDING, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
   adjustmentText, markStatus, pauseStatus, playStatus, qualityDetails, statusDetails, timingStatus } from './viewer-status';
 import { mediaKey, moved, remoteKey } from './viewer-transport';
 import { renderText } from './core-text';
@@ -107,7 +107,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   let barHeights = { top: 0, bottom: 0 };
   // The pair's status in Android's words, for Status and its notices.
   let playbackStatus = PLAY_REQUESTED;
-  const notices = new ViewerStatusNotices();
+  const notices = new ViewerStatusNotices(core);
   let noticeTimer: number | undefined, fadeTimer: number | undefined;
   // Keyboard focus (#617, #656): the last focused bar control to restore on a
   // reveal, never Stop; a focused control that became disabled, restored once
@@ -171,8 +171,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     notice.textContent = message; notice.dataset.state = 'shown';
     noticeTimer = window.setTimeout(() => {
       notice.dataset.state = 'fading';
-      fadeTimer = window.setTimeout(() => { notice.textContent = ''; delete notice.dataset.state; }, NOTICE_FADE_MS);
-    }, NOTICE_SHOWN_MS);
+      fadeTimer = window.setTimeout(() => { notice.textContent = ''; delete notice.dataset.state; }, notices.timing.fadeMs);
+    }, notices.timing.shownMs);
   };
   const setStatus = (value: string | undefined) => { if (value === undefined || disposed) return; playbackStatus = value; render(); };
 
@@ -187,16 +187,16 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     viewer.style.height = `${Math.max(0, window.innerHeight - usableTop)}px`;
     const { width, height } = viewer.getBoundingClientRect();
     if (!dock.hidden) barHeights = { top: element('top-bar').getBoundingClientRect().height, bottom: element('bottom-bar').getBoundingClientRect().height };
-    const open = panel !== undefined, side = viewerSideSheet(width, landscape(), open);
+    const open = panel !== undefined, side = viewerSideSheet(core, width, landscape(), open);
     const padding = parseFloat(getComputedStyle(body).paddingLeft) + parseFloat(getComputedStyle(body).paddingRight);
-    const sheetWidth = viewerSheetWidth(width, landscape(), open, padding);
+    const sheetWidth = viewerSheetWidth(core, width, landscape(), open, padding);
     // Measuring lifts the fitted height. The panel's scroll is kept, so a
     // reader further down a panel such as Status is not thrown back to the top.
     const scrollTop = body.scrollTop;
     body.style.width = `${sheetWidth}px`; body.style.height = '';
-    body.style.maxHeight = `${viewerSheetCap(height, barHeights.top, barHeights.bottom)}px`;
+    body.style.maxHeight = `${viewerSheetCap(core, height, barHeights.top, barHeights.bottom)}px`;
     const sheetHeight = open && !body.hidden ? body.getBoundingClientRect().height : 0;
-    const next = viewerOverlayPlan(width, height, landscape(), controls, panelSpace(panel), state.fitVideo,
+    const next = viewerOverlayPlan(core, width, height, landscape(), controls, panelSpace(core, panel), state.fitVideo,
       barHeights.top, barHeights.bottom, sheetWidth, sheetHeight, side);
     if (next.sheet) Object.assign(body.style, { left: `${next.sheet.left}px`, top: `${next.sheet.top}px`,
       width: `${next.sheet.width}px`, height: `${next.sheet.height}px` });
@@ -211,7 +211,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const feed = state.feeds[side];
       return feed && feed.width > 0 && feed.height > 0 ? feed.width / feed.height : 16 / 9;
     };
-    const bounds = pairBounds(next.stage.width, next.stage.height, landscape(), state.primary,
+    const bounds = pairBounds(core, next.stage.width, next.stage.height, landscape(), state.primary,
       state.floating, aspect('A'), aspect('B'), next.floatingRight, next.floatingBottom, next.floatingTop);
     // A single feed fills the stage in every orientation; its empty slot has no pane.
     if (!pair.paired) for (const side of SIDES) bounds[side] = { left: 0, top: 0, width: next.stage.width, height: next.stage.height };
@@ -220,7 +220,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       Object.assign(pane.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`,
         height: `${rect.height}px`, zIndex: landscape() && side !== state.primary ? '1' : '0' });
       // The pane's message and recovery stay clear of visible bars and panels.
-      const insets = viewerPaneInsets(rect, next.floatingTop, next.floatingRight, next.floatingBottom);
+      const insets = viewerPaneInsets(core, rect, next.floatingTop, next.floatingRight, next.floatingBottom);
       element(`message-${side}`).style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px 0`;
     }
     // Notices are centred over the video, below where the top bar appears.
@@ -267,7 +267,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     element('panel-body').hidden = panel === undefined;
     element('panel-title').textContent = panel ? `${{ audio: 'Audio', timing: 'Timing', status: 'Status', quality: 'Quality' }[panel]} controls` : '';
     // Fit applies only to a panel that keeps its own space.
-    element('fit-video').hidden = panelSpace(panel) !== 'reserve';
+    element('fit-video').hidden = panelSpace(core, panel) !== 'reserve';
     element('fit-video').textContent = `Fit video: ${state.fitVideo ? 'on' : 'off'}`;
     element('fit-video').setAttribute('aria-pressed', String(state.fitVideo));
     element('more-menu').hidden = !menu;
@@ -835,7 +835,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   }
   for (const [id, delta] of [['toward-A', -1], ['toward-B', 1]] as const) {
     const button = element<HTMLButtonElement>(id);
-    const nudge = () => { pair.setMix({ balance: Math.max(0, Math.min(100, pair.observe().mix.balance + delta)) }); reveal(); };
+    const nudge = () => { pair.setMix({ balance: core.viewerMixNudge(pair.observe().mix, delta).balance }); reveal(); };
     button.onclick = (event) => {
       const suppressed = suppressedClicks.delete(button);
       if (!suppressed || event.detail === 0) nudge();

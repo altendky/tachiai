@@ -1,6 +1,6 @@
-import type { CommandResult, Observation } from './player';
+import type { CommandResult, Observation, TimingCore } from './player';
 import type { TimingAttempt } from './pair';
-import type { SeekOutcome } from '../../../build/core/web/tachiai_core_web.js';
+import type { SeekOutcome, ViewerNoticeTiming, ViewerNoticesEvent, ViewerNoticesState } from '../../../build/core/web/tachiai_core_web.js';
 import { coreControl, coreTrack, sdkDefaultLine, type QualityKind } from './quality';
 import { renderText } from './core-text';
 
@@ -96,38 +96,29 @@ export function statusDetails(status: string, adjustment: string,
   return [status, adjustment, ...routeLines, ...qualityLines].join('\n');
 }
 
-export const NOTICE_SHOWN_MS = 3_000;
-export const NOTICE_FADE_MS = 300;
-
 // Full status lives in the Status panel. A change shows as a brief notice
 // over the video: a new pair status, or a feed becoming unavailable or ready.
-// The first observation is the opening state, not a change.
+// The first observation is the opening state, not a change. The shared core
+// holds the rule and its words (#991); an owner announcement stays first
+// while it is shown, and generic changes in the same interval join it.
 export class ViewerStatusNotices {
-  private status?: string;
-  private observed = false;
-  private readonly available = new Map<string, boolean>();
-  // An owner announcement stays first while it is shown; generic changes in
-  // the same interval join it instead of replacing it.
-  private held?: { message: string; at: number };
+  private state: ViewerNoticesState | null = null;
+  readonly timing: ViewerNoticeTiming;
 
-  hold(message: string, nowMs: number): string { this.held = { message, at: nowMs }; return message; }
+  constructor(private readonly core: TimingCore) { this.timing = core.viewerNoticeTiming(); }
+
+  hold(message: string, nowMs: number): string { return this.next({ kind: 'hold', message, nowMs: Math.floor(nowMs) }) ?? message; }
 
   observe(status: string | undefined, feeds: ReadonlyArray<readonly [string, boolean]>, nowMs?: number): string | undefined {
-    const lines: string[] = [];
-    for (const [name, now] of feeds) {
-      const before = this.available.get(name);
-      this.available.set(name, now);
-      if (before !== undefined && before !== now) lines.push(now ? `${name} ready` : `${name} unavailable`);
-    }
-    const text = status?.trim();
-    if (text) {
-      if (this.observed && text !== this.status) lines.push(text);
-      this.status = text; this.observed = true;
-    }
-    if (!lines.length) return undefined;
-    const held = this.held, announcement = held && nowMs !== undefined && nowMs - held.at >= 0 && nowMs - held.at < NOTICE_SHOWN_MS ? held.message : undefined;
-    return [...new Set([...(announcement ? [announcement] : []), ...lines])].join('\n');
+    return this.next({ kind: 'observe', status: status ?? null, feeds: feeds.map(([name, available]) => ({ name, available })),
+      nowMs: nowMs === undefined ? null : Math.floor(nowMs) });
   }
 
-  reset(): void { this.status = undefined; this.observed = false; this.available.clear(); this.held = undefined; }
+  reset(): void { this.next({ kind: 'reset' }); }
+
+  private next(event: ViewerNoticesEvent): string | undefined {
+    const update = this.core.viewerNoticesNext(this.state, event);
+    this.state = update.state;
+    return update.notice ? renderText(this.core.viewerNoticeText(update.notice)) : undefined;
+  }
 }

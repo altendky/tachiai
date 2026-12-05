@@ -1,7 +1,9 @@
 //! Provider responses: what a provider's answer says, as neutral records
 //! (#991). Ported from Android's provider adapters.
 //!
-//! Parsing only. Hosts make the request, own its route, credentials, budget
+//! Parsing and the catalog adapters' request rules only (the URLs they
+//! request, what an answer's status means for the request, paging and the
+//! checks of a page against its request). Hosts make the request, own its route, credentials, budget
 //! and cancellation, and pass the answer's status and body (and, where a
 //! rule needs one, a header or the clock). Each provider's knowledge stays in
 //! its own module; nothing here is used by the generic engines. Results carry
@@ -9,6 +11,7 @@
 //! body, and errors never carry a value from it.
 
 mod abema;
+mod catalog;
 mod json;
 mod strict;
 mod text;
@@ -17,4 +20,5 @@ mod twitch;
 mod url;
 
 pub use abema::*;
+pub use catalog::*;
 pub use twitch::*;

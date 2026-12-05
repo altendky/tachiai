@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { desktopLicenseFiles, packagedLicenseRoots, releaseNumber, serveDesktopLicenses } from '../dist/desktop-licenses.js';
 
+const COMMIT = '0123456789abcdef0123456789abcdef01234567';
+
 const base = 'tachiai://app/harness/licenses/desktop/';
 const get = (url, method = 'GET') => serveDesktopLicenses(roots, new Request(url, { method }));
 let directory, roots;
@@ -19,11 +21,23 @@ test.before(async () => {
   await mkdir(join(resources, 'desktop-licenses', 'npm', 'ms@2.1.3'), { recursive: true });
   await writeFile(join(resources, 'desktop-licenses', 'npm', 'ms@2.1.3', 'license.md'), 'MIT text\n');
   await writeFile(join(directory, 'install', 'LICENSES.chromium.html'), '<p>Chromium</p>');
+  await writeFile(join(resources, 'source-commit'), COMMIT + '\n');
   await writeFile(join(directory, 'secret.txt'), 'not a notice');
   await symlink(join(directory, 'secret.txt'), join(native, 'linked.txt'));
   roots = packagedLicenseRoots(resources, '0.1.0-pre.1316', 'linux');
 });
 test.after(() => rm(directory, { recursive: true, force: true }));
+
+test('the package names its commit only when source-commit holds one', async () => {
+  const other = await mkdtemp(join(tmpdir(), 'tachiai-commit-'));
+  try {
+    assert.equal(packagedLicenseRoots(other, '0.1.0', 'linux').commit, undefined);
+    await writeFile(join(other, 'source-commit'), 'not a commit\n');
+    assert.equal(packagedLicenseRoots(other, '0.1.0', 'linux').commit, undefined);
+    await writeFile(join(other, 'source-commit'), COMMIT + '\n');
+    assert.equal(packagedLicenseRoots(other, '0.1.0', 'linux').commit, COMMIT);
+  } finally { await rm(other, { recursive: true, force: true }); }
+});
 
 test('macOS keeps Electron\'s notices in Contents/Resources, elsewhere beside resources', () => {
   assert.equal(packagedLicenseRoots('/Tachiai.app/Contents/Resources', '0.1.0', 'darwin').electron, '/Tachiai.app/Contents/Resources');
@@ -35,7 +49,7 @@ test('the index lists the native and package notices and the Electron files pres
   assert.deepEqual(await desktopLicenseFiles(roots), files);
   const response = await get(base + 'index.json');
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { files, release: 1316 });
+  assert.deepEqual(await response.json(), { files, release: 1316, commit: COMMIT });
 });
 
 test('listed files are served as plain text, and nothing else is', async () => {

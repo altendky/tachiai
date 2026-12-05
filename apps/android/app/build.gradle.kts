@@ -115,6 +115,13 @@ android {
         versionCode = releaseNumber.getOrElse(1)
         // #879: only a build given its code names the prerelease-N source; 0 is none.
         buildConfigField("int", "RELEASE_NUMBER", releaseNumber.getOrElse(0).toString())
+        // #879: the commit a numbered build comes from, which its licenses
+        // screen links as its corresponding source. A Gradle property, so the
+        // configuration cache tracks it.
+        val sourceCommit = providers.gradleProperty("tachiai.sourceCommit")
+            .map { value -> value.also { require(Regex("[0-9a-f]{40}").matches(it)) { "Invalid tachiai.sourceCommit" } } }
+        require(!releaseNumber.isPresent || sourceCommit.isPresent) { "tachiai.versionCode needs tachiai.sourceCommit" }
+        buildConfigField("String", "SOURCE_COMMIT", "\"${sourceCommit.getOrElse("")}\"")
         versionName = providers.gradleProperty("tachiai.versionName").getOrElse("0.1.0")
         buildConfigField("boolean", "LOCAL_INSPECTION", "false")
         manifestPlaceholders["localInspectionEnabled"] = "false"

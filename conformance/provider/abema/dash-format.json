@@ -1,0 +1,182 @@
+{
+  "function": "abema_dash_format_classification",
+  "description": "Which DRM systems a protected DASH manifest names (Android abemaDashFormatClassification).",
+  "cases": [
+    {
+      "name": "Widevine",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection schemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed'/></MPD>"
+      },
+      "expected": "dashWidevineMarkers"
+    },
+    {
+      "name": "a 403",
+      "input": {
+        "status": 403,
+        "body": "<MPD><ContentProtection schemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed'/></MPD>"
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "HTML",
+      "input": {
+        "status": 200,
+        "body": "<html/>"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "no protection",
+      "input": {
+        "status": 200,
+        "body": "<MPD></MPD>"
+      },
+      "expected": "dashMarkers"
+    },
+    {
+      "name": "an unknown scheme",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection schemeIdUri='other'/></MPD>"
+      },
+      "expected": "dashProtectionMarkers"
+    },
+    {
+      "name": "common encryption",
+      "input": {
+        "status": 200,
+        "body": "<dash:MPD><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:mpeg:dash:mp4protection:2011\"/></dash:MPD>"
+      },
+      "expected": "dashCommonEncryptionMarkers"
+    },
+    {
+      "name": "PlayReady",
+      "input": {
+        "status": 200,
+        "body": "<dash:MPD><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95\"/></dash:MPD>"
+      },
+      "expected": "dashPlayreadyMarkers"
+    },
+    {
+      "name": "ClearKey",
+      "input": {
+        "status": 200,
+        "body": "<dash:MPD><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:e2719d58-a985-b3c9-781a-b030af78d30e\"/></dash:MPD>"
+      },
+      "expected": "dashClearkeyMarkers"
+    },
+    {
+      "name": "Marlin",
+      "input": {
+        "status": 200,
+        "body": "<dash:MPD><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:5e629af5-38da-4063-8977-97ffbd9902d4\"/></dash:MPD>"
+      },
+      "expected": "dashMarlinMarkers"
+    },
+    {
+      "name": "an unknown UUID",
+      "input": {
+        "status": 200,
+        "body": "<dash:MPD><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:unknown\"/></dash:MPD>"
+      },
+      "expected": "dashProtectionMarkers"
+    },
+    {
+      "name": "two systems",
+      "input": {
+        "status": 200,
+        "body": "<MPD><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"/><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95\"/></MPD>"
+      },
+      "expected": "dashMultipleDrmMarkers"
+    },
+    {
+      "name": "one system twice",
+      "input": {
+        "status": 200,
+        "body": "<MPD><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"/><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"/></MPD>"
+      },
+      "expected": "dashWidevineMarkers"
+    },
+    {
+      "name": "common encryption beside a system",
+      "input": {
+        "status": 200,
+        "body": "<MPD><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:mpeg:dash:mp4protection:2011\"/><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"/></MPD>"
+      },
+      "expected": "dashWidevineMarkers"
+    },
+    {
+      "name": "an upper-case scheme and attribute",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection SCHEMEIDURI = 'URN:UUID:EDEF8BA9-79D6-4ACE-A3C8-27DCD51D21ED'/></MPD>"
+      },
+      "expected": "dashWidevineMarkers"
+    },
+    {
+      "name": "a lower-case element still names its scheme",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection></ContentProtection><contentprotection schemeIdUri='urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95'/></MPD>"
+      },
+      "expected": "dashPlayreadyMarkers"
+    },
+    {
+      "name": "mixed quotes",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection schemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"/></MPD>"
+      },
+      "expected": "dashWidevineMarkers"
+    },
+    {
+      "name": "an attribute ending in schemeIdUri is not it",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection xschemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed'/></MPD>"
+      },
+      "expected": "dashProtectionMarkers"
+    },
+    {
+      "name": "the scheme after the tag closes is not read",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection></ContentProtection> schemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed'</MPD>"
+      },
+      "expected": "dashProtectionMarkers"
+    },
+    {
+      "name": "the last scheme attribute of a tag",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection schemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed' schemeIdUri='urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95'/></MPD>"
+      },
+      "expected": "dashPlayreadyMarkers"
+    },
+    {
+      "name": "a value may hold >",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection schemeIdUri='a>b'/><dash:ContentProtection cenc:default_KID='fixture' schemeIdUri=\"urn:uuid:5e629af5-38da-4063-8977-97ffbd9902d4\"/></MPD>"
+      },
+      "expected": "dashMarlinMarkers"
+    },
+    {
+      "name": "ContentProtectionX is another element",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection></ContentProtection><ContentProtectionX schemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed'/></MPD>"
+      },
+      "expected": "dashProtectionMarkers"
+    },
+    {
+      "name": "an unterminated value",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection schemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed/></MPD>"
+      },
+      "expected": "dashProtectionMarkers"
+    }
+  ]
+}

@@ -32,6 +32,9 @@ internal class SourceSetupStore(private val store: PrivateSecretStore, private v
 
     fun read(): Map<PrototypeSource, SourceSetup> = locked { readUnlocked() }
 
+    // The record as stored, for the provider registry's legacy view (#991).
+    fun record(): ByteArray? = locked { store.read() }
+
     private fun readUnlocked(): Map<PrototypeSource, SourceSetup> {
         val bytes = store.read() ?: return defaultSourceSetups()
         check(bytes.size <= PRIVATE_SECRET_LIMIT)

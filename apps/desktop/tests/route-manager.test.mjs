@@ -701,6 +701,46 @@ test('a sidecar still stopping keeps the manager active', { skip: !built && 'npm
   }
 });
 
+// The cleanup timeout runs from the stop itself: a playback route stopped
+// while its sidecar is still starting (here slower than the timeout) waits
+// for that start first, and the wait does not count against the timeout.
+test('a route stop waiting for its sidecar to start does not count against the cleanup timeout', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
+  const route = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const quick = new Proxy(core, { get: (target, key) => key === 'cleanupRecoveryPolicy' ? () => ({ timeoutMs: 200 }) : target[key] });
+  const { manager } = managed(session, [saved(ROUTE, 'Tokyo 1', route.port)], { core: quick });
+  const start = RouteProcess.start;
+  RouteProcess.start = async function (...args) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    return start.apply(this, args);
+  };
+  try {
+    await manager.open();
+    // No instance walks the route; the saved routes are read.
+    await manager.settings([]);
+    // The engine's StartRoute and StopRoute for the route, called directly
+    // while its sidecar is still starting.
+    const key = manager.saved.get(ROUTE).key;
+    manager.startRoute(key);
+    const transport = manager.transports.get(key);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(transport.state, 'starting');
+    let stopped = false;
+    manager.subscribe(() => { stopped ||= manager.routesStopping(); });
+    manager.stopRoute(key);
+    await until(() => stopped && !manager.routesStopping());
+    // The start, already running, stops its own sidecar once it finds the
+    // route released.
+    assert.equal(await transport.started, false);
+    await until(() => children('route-sidecar').length === 0);
+    assert.equal(manager.routeCleanupUnconfirmed(), false);
+  } finally {
+    RouteProcess.start = start;
+    await manager.stopAll();
+    route.close();
+  }
+});
+
 // A page's provider read that failed gets its request's network error as
 // transport evidence (D6), never its URL. Route-unavailability evidence walks
 // on from the instance's next route, as Android's walk does; after the last

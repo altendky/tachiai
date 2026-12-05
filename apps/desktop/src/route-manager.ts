@@ -389,7 +389,7 @@ export class RouteManager {
     const playback = transport.playback === true, tabled = this.tabled;
     if (playback) { this.stopping++; this.changed(); }
     this.stoppingTransports.add(transport);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined, late: (confirmed: boolean) => void = () => {};
     const unconfirmed = () => {
       if (playback && !this.cleanupUnconfirmed) { this.cleanupUnconfirmed = true; this.changed(); }
       return false;
@@ -397,7 +397,12 @@ export class RouteManager {
     const exited: Promise<void> = (async () => {
       await tabled.catch(() => {});
       await transport.started.catch(() => false);
-      await transport.process?.stop();
+      const process = transport.process;
+      // The cleanup timeout runs from the stop itself, as Android's runs from
+      // the viewer's end: waiting for the table or for this sidecar's own
+      // start does not count against it.
+      if (playback && process) timer = setTimeout(() => late(unconfirmed()), this.core.cleanupRecoveryPolicy().timeoutMs);
+      await process?.stop();
     })().finally(() => {
       clearTimeout(timer);
       this.stoppingTransports.delete(transport);
@@ -408,11 +413,9 @@ export class RouteManager {
     this.stops.set(transport.key, settled);
     const stopped = exited.then(() => true, unconfirmed);
     if (!playback) return stopped;
-    const late = new Promise<boolean>(resolve => {
-      timer = setTimeout(() => resolve(unconfirmed()), this.core.cleanupRecoveryPolicy().timeoutMs);
-    });
-    return Promise.race([stopped, late]);
+    return Promise.race([stopped, new Promise<boolean>(resolve => { late = resolve; })]);
   }
+
 
   private startRoute(route: string): void {
     const ok = (value: boolean) => queueMicrotask(() => this.post({ kind: 'routeStarted', route, ok: value }));

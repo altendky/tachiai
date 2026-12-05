@@ -667,7 +667,8 @@ mechanisms are each platform's own.
   the core's category, code and message; a later exit does not clear it.
   Android times its cached viewer's whole cleanup from when the viewer
   ends, and fails a route session's close at once; main times each sidecar
-  stop from when it is released, and reports such a stop to the route
+  stop from when it begins, after the table push and the sidecar's own
+  start it waits for, and reports such a stop to the route
   engine as unconfirmed, as Android reports a failed close. Quitting, as
   Restart does, waits for the routes to stop for at most that timeout; the
   process's exit then kills what is left, where Android's Restart ends its

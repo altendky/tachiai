@@ -13,8 +13,14 @@ const entry = 'tachiai://app/harness/app.html';
 // Electron's Chromium sandbox needs unprivileged user namespaces on Linux.
 // CI hosts that disallow them document that separately; never pass --no-sandbox.
 // The fixed-key password store keeps the app away from the user's keyring.
+// Linux runs on a virtual display (with-xvfb.sh), where the GPU process can
+// fail to start and sometimes is not started again. The window then never
+// paints, so it is never shown and gets no animation frames, and a click
+// waits forever for the element to be stable. Software compositing needs no
+// GPU process start.
+const gpu = process.platform === 'linux' ? ['--disable-gpu'] : [];
 async function launch(main: string, env: Record<string, string>): Promise<ElectronApplication> {
-  return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', main], cwd: desktop, env: { ...process.env, ...env } as Record<string, string> });
+  return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', ...gpu, main], cwd: desktop, env: { ...process.env, ...env } as Record<string, string> });
 }
 
 test.describe('product shell', () => {

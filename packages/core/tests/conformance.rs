@@ -374,6 +374,10 @@ functions! {
     viewer_status_text(status);
     viewer_transport_next(state, event);
     viewer_transport_shown_ms(state, holding, scrubbing_ms, position_ms);
+    viewer_transport_mode(paired, ready_a, ready_b);
+    viewer_transport_offer(mode);
+    viewer_transport_mode_status(mode, playing);
+    viewer_transport_playing(mode);
 }
 
 fn camel_case(snake: &str) -> String {

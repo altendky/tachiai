@@ -761,6 +761,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
 | The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); a pair's held skip refusals (`pair.ts`) |
 | Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
+| Which controller runs the transport, what it offers and the status a change leaves | `viewer_transport_mode`, `viewer_transport_offer`, `viewer_transport_mode_status`, `viewer_transport_playing` | `PrototypePlaybackController` `setMember` and `play`; `NativePairViewer`'s Timing steps, Mark and adjustment line | `transportMode` and `autoPlay` (`pair.ts`); the status, Timing steps, Mark and adjustment line (`shared-viewer.ts`); `playStatus`, `pauseStatus` (`viewer-status.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -822,6 +823,18 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   busy says “Wait for the current adjustment to finish.” Hosts read their
   players for the inputs and carry out the action (UX-025 for the web's
   Live without a position row).
+- **Transport mode.** `viewer_transport_mode` decides which controller runs
+  the transport (UX-027): a pair's while both of a pair's feeds are ready,
+  otherwise the single-feed controller over the one ready feed, as Android's
+  `PrototypePlaybackController` holds a `NativeMixedPair` only while both
+  members are attached. `viewer_transport_offer` gives its statuses' scope
+  and whether Timing's steps, Mark and a requested adjustment are offered (a
+  pair's only); skips, Live and Start over stay, and a pair missing a feed
+  refuses them, naming it. `viewer_transport_mode_status` is the status a
+  change of mode leaves: "No playable feeds.", the one feed's prepared or
+  playing words, or a pair's "Prepared paused; press Play." A pair that forms
+  while its first feed plays keeps that feed's words until Play runs for
+  both, and `viewer_transport_playing` words what Play then reports.
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing

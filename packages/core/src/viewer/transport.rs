@@ -7,7 +7,7 @@
 //! press and observation with what it read from its players, and carries out
 //! the returned action (dispatching the move, a notice, a position flash).
 
-use crate::{FeedSide, SKIP_END_MARGIN_MS, export};
+use crate::{FeedSide, SKIP_END_MARGIN_MS, ViewerStatus, ViewerStatusScope, export};
 
 /// What the transport bar follows: its feed's position and span, whether it
 /// is live, and whether any selected feed is live.
@@ -269,4 +269,86 @@ pub fn viewer_transport_shown_ms(
             .expected_position_ms
             .filter(|_| state.skip_in_flight && holding))
         .unwrap_or(position_ms)
+}
+
+/// Which controller runs the viewer's transport (UX-027; user decision
+/// 2026-12-05, "match android"): a pair's while both of a pair's feeds are
+/// ready, otherwise the single-feed controller over the one ready feed.
+/// Ported from Android's `PrototypePlaybackController`, which holds a
+/// `NativeMixedPair` only while both of its members are attached. A feed is
+/// ready once it has prepared, until it fails, waits or is replaced.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewerTransportMode {
+    /// No feed is ready.
+    NoFeed,
+    /// Both of a pair's feeds are ready.
+    Pair,
+    /// One feed is ready. `single`: the viewer shows one feed; otherwise the
+    /// pair's other feed is unavailable.
+    Feed { single: bool },
+}
+
+/// The transport's mode: `paired` is a viewer of two feeds, and `ready_a`
+/// and `ready_b` which of them are ready.
+#[export]
+pub fn viewer_transport_mode(paired: bool, ready_a: bool, ready_b: bool) -> ViewerTransportMode {
+    match (ready_a, ready_b) {
+        (false, false) => ViewerTransportMode::NoFeed,
+        (true, true) if paired => ViewerTransportMode::Pair,
+        _ => ViewerTransportMode::Feed { single: !paired },
+    }
+}
+
+/// What the transport offers in a mode.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViewerTransportOffer {
+    /// Whose transport its statuses word: the pair's, or the one feed's.
+    pub scope: ViewerStatusScope,
+    /// Timing's steps and Mark, and a requested adjustment: a pair's only.
+    /// Without them the adjustment line reads that relative timing needs two
+    /// playable feeds. Skips, Live and Start over stay; a pair missing a feed
+    /// refuses them, naming that feed, rather than move one feed alone.
+    pub timing: bool,
+}
+
+/// What the transport offers in `mode`.
+#[export]
+pub fn viewer_transport_offer(mode: ViewerTransportMode) -> ViewerTransportOffer {
+    let pair = mode == ViewerTransportMode::Pair;
+    ViewerTransportOffer {
+        scope: if pair {
+            ViewerStatusScope::Pair
+        } else {
+            ViewerStatusScope::Feed
+        },
+        timing: pair,
+    }
+}
+
+/// The status that stands when the transport's mode becomes `mode`
+/// (Android's `PrototypePlaybackController.setMember`). `playing`: a ready
+/// feed's play is requested. A pair that forms while its first feed plays
+/// keeps that feed's words until Play runs for both.
+#[export]
+pub fn viewer_transport_mode_status(mode: ViewerTransportMode, playing: bool) -> ViewerStatus {
+    match mode {
+        ViewerTransportMode::NoFeed => ViewerStatus::NoPlayableFeeds,
+        ViewerTransportMode::Pair if playing => ViewerStatus::FeedPlaying { single: false },
+        ViewerTransportMode::Pair => ViewerStatus::Prepared,
+        ViewerTransportMode::Feed { single } if playing => ViewerStatus::FeedPlaying { single },
+        ViewerTransportMode::Feed { single } => ViewerStatus::FeedPrepared { single },
+    }
+}
+
+/// The status once Play ran for the transport's ready feeds: the pair's
+/// "Play requested", or the one feed's playing.
+#[export]
+pub fn viewer_transport_playing(mode: ViewerTransportMode) -> ViewerStatus {
+    match mode {
+        ViewerTransportMode::NoFeed => ViewerStatus::NoPlayableFeeds,
+        ViewerTransportMode::Pair => ViewerStatus::PlayRequested,
+        ViewerTransportMode::Feed { single } => ViewerStatus::FeedPlaying { single },
+    }
 }

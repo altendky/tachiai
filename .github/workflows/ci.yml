@@ -20,7 +20,6 @@ env:
 jobs:
   mise:
     name: Mise / Lockfile
-    if: github.head_ref != 'apple-ci-seed' # TEMPORARY: Apple CI iteration
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -54,7 +53,6 @@ jobs:
 
   routebridge:
     name: Android / Route library
-    if: github.head_ref != 'apple-ci-seed' # TEMPORARY: Apple CI iteration
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -180,7 +178,6 @@ jobs:
   # each library's ABI, page alignment and dependencies.
   android-core:
     name: Android / Core library
-    if: github.head_ref != 'apple-ci-seed' # TEMPORARY: Apple CI iteration
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -706,7 +703,6 @@ jobs:
 
   core:
     name: Core / Rust and browser bindings
-    if: github.head_ref != 'apple-ci-seed' # TEMPORARY: Apple CI iteration
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -749,7 +745,6 @@ jobs:
   # tests. The harness job saves the caches this job restores.
   web-build:
     name: Web / Build
-    if: github.head_ref != 'apple-ci-seed' # TEMPORARY: Apple CI iteration
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -806,7 +801,6 @@ jobs:
 
   web:
     name: Web / ${{ matrix.name }}
-    if: github.head_ref != 'apple-ci-seed' # TEMPORARY: Apple CI iteration
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -978,7 +972,6 @@ jobs:
   # missing; fetch-sources.sh checks every pinned hash.
   native-sources:
     name: Desktop / Native sources
-    if: github.head_ref != 'apple-ci-seed' # TEMPORARY: Apple CI iteration
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1392,7 +1385,7 @@ jobs:
 
   all:
     name: all
-    if: ${{ !cancelled() && github.head_ref != 'apple-ci-seed' }} # TEMPORARY: Apple CI iteration
+    if: ${{ !cancelled() }}
     needs: [mise, repository, routebridge, android-core, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, desktop, apple-device]
     runs-on: ubuntu-latest
     steps:

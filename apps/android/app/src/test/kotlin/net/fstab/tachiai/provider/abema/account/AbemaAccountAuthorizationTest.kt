@@ -55,16 +55,16 @@ class AbemaAccountAuthorizationTest {
     @Test fun emailRegistrationProjectsOnlyBoundedStatusWithoutRequiringALegacyPassword() {
         for (body in listOf("""{"email":"fixture@example.test","hasPassword":false}""",
             """{"email":"fixture@example.test","hasPassword":true}""", """{"email":"fixture@example.test"}"""))
-            assertEquals(AbemaAccountEmailResult.REGISTERED, parseAbemaAccountEmailRegistration(body))
+            assertEquals(AbemaAccountEmailResult.REGISTERED, abemaAccountEmailResult(200, body))
         for (body in listOf("""{"email":null,"hasPassword":false}""", """{"email":""}"""))
-            assertEquals(AbemaAccountEmailResult.UNREGISTERED, parseAbemaAccountEmailRegistration(body))
+            assertEquals(AbemaAccountEmailResult.UNREGISTERED, abemaAccountEmailResult(200, body))
         for (body in listOf("{}", """{"email":1}""", """{"email":"fixture@example.test","hasPassword":null}""",
             """{"email":"fixture@example.test","hasPassword":"false"}""", """{"email":" fixture@example.test"}""",
             """{"email":"fixture\u200e@example.test"}""", """{"email":"fixture@example.test","other":1}""",
             """{"email":"fixture@example.test","email":"other@example.test"}""",
             """{"email":"fixture\ud800@example.test"}""", """{"email":"fixture@example.test"}{}""",
             "{\"email\":\"${"x".repeat(321)}\"}", " ".repeat(65537)))
-            assertEquals(AbemaAccountEmailResult.INCONCLUSIVE, parseAbemaAccountEmailRegistration(body))
+            assertEquals(AbemaAccountEmailResult.INCONCLUSIVE, abemaAccountEmailResult(200, body))
     }
     @Test fun internalProviderIdentitiesRemainExactAndSeparateFromEmailSignIn() {
         for (id in listOf("A", "fixture-account_123", "a".repeat(256))) {

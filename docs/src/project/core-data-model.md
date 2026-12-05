@@ -1282,7 +1282,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 36 | Twitch device flow | A: `interval` optional, default 5 s, at most 300 s; `user_code` `[A-Za-z0-9-]{4,64}`; host `www.twitch.tv` only; `slow_down` capped at expiry; 16 KiB responses; 10 s connect, 15 s read, 30 s budget. W: `interval` required, at most 60 s; `user_code` `[A-Z0-9]{4,16}`; `twitch.tv` also accepted; cap one hour; 64 KiB; 10 s total | Phase 3, A |
 | 37 | Twitch poll `invalid_device_code` | A `INVALID_CODE`; W invalid response | Phase 3, A |
 | 38 | ABEMA `acceptedAtMs` | A ≥ 0; D > 0 | A |
-| 39 | ABEMA `exp` upper bound | A `Long.MAX/1000`; D `MAX_SAFE_INTEGER/1000` | JavaScript-safe bound (no realistic effect) |
+| 39 | ABEMA `exp` upper bound | A `Long.MAX/1000` (now the shared bound: both read bearers through the core); D `MAX_SAFE_INTEGER/1000` | JavaScript-safe bound (no realistic effect) |
 | 40 | ABEMA forget | A writes an empty record; D deletes the file | A |
 | 41 | ABEMA replace guards | A expected revision and clock rollback; D neither in the store | A |
 | 42 | ABEMA renewal plan | A persisted ledger; D in memory | Phase 3 |

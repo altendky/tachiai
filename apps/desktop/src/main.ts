@@ -224,7 +224,7 @@ if (!app.requestSingleInstanceLock()) {
       if (now !== current) { current = now; routesChanged(); }
     });
     installRouteIpc(ipcMain, appWindows, store, routes);
-    approvals = new AbemaApprovalBrowsers(routes, development, windowIcon());
+    approvals = new AbemaApprovalBrowsers(routes, core, development, windowIcon());
     const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption);
     // ABEMA renewal's plans are kept with the same encryption.
     accounts = new AbemaAccounts(accountStore, approvals, () => {

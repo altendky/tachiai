@@ -3,13 +3,16 @@ package net.fstab.tachiai.provider.abema.account
 import java.io.ByteArrayOutputStream
 import java.net.CookieHandler
 import java.net.URL
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.AbemaProfileAnswer
+import net.fstab.tachiai.core.abemaAccountContentType
+import net.fstab.tachiai.core.abemaProfileAnswer
 import net.fstab.tachiai.platform.network.providerTransportEvidence
 
 internal sealed interface AbemaAccountProfileResult {
@@ -179,7 +182,7 @@ internal class AbemaAccountHttpTransport(
             // Unknown success/refusal/redirect never opens a response body.
             if (status != 200 && !(body != null && status == 400)) return Reply(status, null)
             val type = connection.contentType ?: accountRefused()
-            if (!type.matches(Regex("application/json(?:\\s*;\\s*charset\\s*=\\s*(?:UTF-8|utf-8|\"UTF-8\"|\"utf-8\"))?", RegexOption.IGNORE_CASE))) accountRefused()
+            if (!abemaAccountContentType(type)) accountRefused()
             val length = connection.contentLengthLong
             if (length > 65536) accountRefused()
             input = if (status == 400) connection.errorStream ?: accountRefused() else connection.inputStream
@@ -210,30 +213,25 @@ internal class AbemaAccountHttpTransport(
     override fun profile(id: String, bearer: String): AbemaAccountProfileResult {
         if (!accountId(id)) accountRefused()
         val result = request(URL("https://api.p-c3-e.abema-tv.com/v1/users/$id"), bearer)
-        return when (result.status) {
-            200 -> AbemaAccountProfileResult.Identity(parseAbemaAccountProfile(result.body ?: accountRefused()))
-            401, 403 -> AbemaAccountProfileResult.Rejected
-            else -> AbemaAccountProfileResult.Inconclusive
+        return when (abemaProfileAnswer(result.status)) {
+            AbemaProfileAnswer.READ -> AbemaAccountProfileResult.Identity(parseAbemaAccountProfile(result.body ?: accountRefused()))
+            AbemaProfileAnswer.REJECTED -> AbemaAccountProfileResult.Rejected
+            AbemaProfileAnswer.INCONCLUSIVE -> AbemaAccountProfileResult.Inconclusive
         }
     }
     override fun subscriptionProfile(id: String, bearer: String): AbemaSubscriptionProfileResult {
         if (!accountId(id)) accountRefused()
         val result = request(URL("https://api.p-c3-e.abema-tv.com/v1/users/$id"), bearer)
-        return when (result.status) {
-            200 -> parseAbemaSubscriptionProfile(result.body ?: accountRefused(), id, wallMs())
-            401, 403 -> AbemaSubscriptionProfileResult.Rejected
-            else -> AbemaSubscriptionProfileResult.Inconclusive
+        return when (abemaProfileAnswer(result.status)) {
+            AbemaProfileAnswer.READ -> parseAbemaSubscriptionProfile(result.body ?: accountRefused(), id, wallMs())
+            AbemaProfileAnswer.REJECTED -> AbemaSubscriptionProfileResult.Rejected
+            AbemaProfileAnswer.INCONCLUSIVE -> AbemaSubscriptionProfileResult.Inconclusive
         }
     }
     override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult {
         if (!accountId(id)) accountRefused()
         val result = request(URL("https://api.p-c3-e.abema-tv.com/v1/users/$id/email"), bearer)
-        return when (result.status) {
-            200 -> parseAbemaAccountEmailRegistration(result.body ?: accountRefused())
-            401, 403 -> AbemaAccountEmailResult.REJECTED
-            404 -> AbemaAccountEmailResult.UNREGISTERED
-            else -> AbemaAccountEmailResult.INCONCLUSIVE
-        }
+        return abemaAccountEmailResult(result.status, result.body)
     }
     override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult {
         if (!validAbemaTokenBody(challenge.tokenBody, challenge.clientId, challenge.deviceCode)) accountRefused()

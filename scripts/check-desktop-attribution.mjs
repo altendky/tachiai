@@ -111,7 +111,10 @@ const goBinary = /^route-(sidecar|dispatcher|sidecar-native)(\.exe)?$/;
 const library = /\.(so(\.\d+)*|dylib|dll)$/;
 const electronResources = new Set(existsSync(join(electronDist, platform === 'darwin' ? 'Electron.app/Contents/Resources' : 'resources'))
   ? readdirSync(join(electronDist, platform === 'darwin' ? 'Electron.app/Contents/Resources' : 'resources')) : []);
-const ownResources = new Set(['app.asar', 'app-update.yml', 'icon.png', 'icon.icns', 'package-repository', 'web', 'native-licenses', NOTICES]);
+// Tachiai's own files, and the deb and rpm packages' generated AppArmor
+// profile and package-type marker, which hold no third-party code.
+const ownResources = new Set(['app.asar', 'app-update.yml', 'icon.png', 'icon.icns', 'package-repository', 'web', 'native-licenses', NOTICES,
+  'apparmor-profile', 'package-type']);
 for (const name of readdirSync(resources)) {
   if (ownResources.has(name) || electronResources.has(name)) continue;
   if (goBinary.test(name)) {

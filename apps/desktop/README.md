@@ -72,7 +72,9 @@ run against real providers yet.
     outside 2xx is answered as allowed; the request itself still goes to the
     server, which decides it.
 - **Routes** (#830). Saved routes live in the main process, encrypted with
-  Electron `safeStorage` in the profile directory (`route-profiles.bin`). On
+  Electron `safeStorage` in the profile directory (`route-inventory.bin`, the
+  shared model's route inventory document; the former `route-profiles.bin`
+  is migrated once). On
   Linux, Chromium's fixed-key `basic_text` fallback protects nothing, so
   saved routes are then unavailable (the Routes screen says so) rather than
   stored weakly; the backend must be a keyring and the ciphertext its `v11`

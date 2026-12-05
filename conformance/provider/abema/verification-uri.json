@@ -1,0 +1,328 @@
+{
+  "function": "abema_verification_uri_valid",
+  "description": "The device-authorization page ABEMA names (Android validAbemaVerificationUri).",
+  "cases": [
+    {
+      "name": "a transfer page",
+      "input": {
+        "text": "https://abema.tv/account/transfer?code=private-code"
+      },
+      "expected": true
+    },
+    {
+      "name": "the root path",
+      "input": {
+        "text": "https://abema.tv/"
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty port",
+      "input": {
+        "text": "https://abema.tv:/a"
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty port and repeated slashes",
+      "input": {
+        "text": "https://abema.tv://"
+      },
+      "expected": false
+    },
+    {
+      "name": "leading slashes",
+      "input": {
+        "text": "https://abema.tv//a"
+      },
+      "expected": false
+    },
+    {
+      "name": "path characters",
+      "input": {
+        "text": "https://abema.tv/a-_.!~*'():@&=+$,;b"
+      },
+      "expected": true
+    },
+    {
+      "name": "query characters",
+      "input": {
+        "text": "https://abema.tv/a?x=[y]&z=/?:@"
+      },
+      "expected": true
+    },
+    {
+      "name": "an escaped UTF-8 character",
+      "input": {
+        "text": "https://abema.tv/a?x=%E3%81%82"
+      },
+      "expected": true
+    },
+    {
+      "name": "an escaped plus",
+      "input": {
+        "text": "https://abema.tv/a?x=%2B+y"
+      },
+      "expected": true
+    },
+    {
+      "name": "three dots",
+      "input": {
+        "text": "https://abema.tv/.../a"
+      },
+      "expected": true
+    },
+    {
+      "name": "2048 characters",
+      "input": {
+        "text": "https://abema.tv/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": true
+    },
+    {
+      "name": "2049 characters",
+      "input": {
+        "text": "https://abema.tv/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "text": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "plain HTTP",
+      "input": {
+        "text": "http://abema.tv/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "an upper-case scheme",
+      "input": {
+        "text": "HTTPS://abema.tv/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "port 443",
+      "input": {
+        "text": "https://abema.tv:443/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "an upper-case host",
+      "input": {
+        "text": "https://ABEMA.tv/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "another host",
+      "input": {
+        "text": "https://abema.tv.example.test/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "user information",
+      "input": {
+        "text": "https://u@abema.tv/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "the host as user information",
+      "input": {
+        "text": "https://abema.tv@example.test/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "no path",
+      "input": {
+        "text": "https://abema.tv"
+      },
+      "expected": false
+    },
+    {
+      "name": "a query without a path",
+      "input": {
+        "text": "https://abema.tv?x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "text": "https://abema.tv/a#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a backslash",
+      "input": {
+        "text": "https://abema.tv/a\\b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a space",
+      "input": {
+        "text": "https://abema.tv/a b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-ASCII character",
+      "input": {
+        "text": "https://abema.tv/あ"
+      },
+      "expected": false
+    },
+    {
+      "name": "a bracket in the path",
+      "input": {
+        "text": "https://abema.tv/[a]"
+      },
+      "expected": false
+    },
+    {
+      "name": "a brace in the query",
+      "input": {
+        "text": "https://abema.tv/a?{x}"
+      },
+      "expected": false
+    },
+    {
+      "name": "a quote",
+      "input": {
+        "text": "https://abema.tv/a?x=\"y\""
+      },
+      "expected": false
+    },
+    {
+      "name": "a lone percent",
+      "input": {
+        "text": "https://abema.tv/a?x=%"
+      },
+      "expected": false
+    },
+    {
+      "name": "a percent with one digit",
+      "input": {
+        "text": "https://abema.tv/a?x=%4"
+      },
+      "expected": false
+    },
+    {
+      "name": "a percent with a non-hex digit",
+      "input": {
+        "text": "https://abema.tv/a?x=%4G"
+      },
+      "expected": false
+    },
+    {
+      "name": "an invalid UTF-8 escape",
+      "input": {
+        "text": "https://abema.tv/a?x=%ff"
+      },
+      "expected": false
+    },
+    {
+      "name": "a split UTF-8 escape",
+      "input": {
+        "text": "https://abema.tv/a?x=%E3%81x%82"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped supplementary format character",
+      "input": {
+        "text": "https://abema.tv/a?x=%F3%A0%80%81"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped BMP format character",
+      "input": {
+        "text": "https://abema.tv/a?x=%E2%80%8E"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped control character",
+      "input": {
+        "text": "https://abema.tv/a?x=%0A"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped backslash",
+      "input": {
+        "text": "https://abema.tv/a?x=%5C"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped replacement character",
+      "input": {
+        "text": "https://abema.tv/a?x=%EF%BF%BD"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "text": "https://abema.tv/./a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot-dot segment",
+      "input": {
+        "text": "https://abema.tv/a/../b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing dot segment",
+      "input": {
+        "text": "https://abema.tv/a/."
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped dot-dot segment",
+      "input": {
+        "text": "https://abema.tv/%2e%2e/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped slash before dot-dot",
+      "input": {
+        "text": "https://abema.tv/a%2F..%2Fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "a repeated slash",
+      "input": {
+        "text": "https://abema.tv/a//b"
+      },
+      "expected": false
+    },
+    {
+      "name": "dot-dot in the query",
+      "input": {
+        "text": "https://abema.tv/a?x=/../"
+      },
+      "expected": true
+    }
+  ]
+}

@@ -36,7 +36,7 @@ const MAX_EXP_SECONDS: i64 = 9_007_199_254_740_991 / 1000;
 /// Android's `AbemaAccountJson`: a strict JSON object of at most `limit`
 /// UTF-8 bytes, nested at most 16 deep, with at most 4096 values, 1000
 /// elements per array and every number within a double.
-fn object(text: &str, limit: usize) -> Result<Strict, AbemaAccountError> {
+pub(super) fn object(text: &str, limit: usize) -> Result<Strict, AbemaAccountError> {
     if text.len() > limit {
         return Err(Refused);
     }
@@ -53,7 +53,7 @@ fn object(text: &str, limit: usize) -> Result<Strict, AbemaAccountError> {
 }
 
 /// `[A-Za-z0-9_-]{1,256}`.
-fn account_id(value: &str) -> bool {
+pub(super) fn account_id(value: &str) -> bool {
     (1..=256).contains(&value.len())
         && value
             .bytes()
@@ -61,7 +61,7 @@ fn account_id(value: &str) -> bool {
 }
 
 /// `min..=max` printable ASCII characters (0x21 to 0x7E).
-fn printable(value: &str, min: usize, max: usize) -> bool {
+pub(super) fn printable(value: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&value.len()) && value.bytes().all(|byte| (0x21..=0x7E).contains(&byte))
 }
 

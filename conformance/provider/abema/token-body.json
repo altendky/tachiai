@@ -1,0 +1,141 @@
+{
+  "function": "abema_token_body_valid",
+  "description": "The runtime's device-code token request body (Android validAbemaTokenBody).",
+  "cases": [
+    {
+      "name": "the request",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": true
+    },
+    {
+      "name": "another key order",
+      "input": {
+        "body": "{\"device_type\":3,\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_code\":\"private-code\",\"client_id\":\"guest\"}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": true
+    },
+    {
+      "name": "white space",
+      "input": {
+        "body": "{\"client_id\": \"guest\", \"device_code\": \"private-code\", \"grant_type\": \"urn:ietf:params:oauth:grant-type:device_code\", \"device_type\": 3}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": true
+    },
+    {
+      "name": "a string device type",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":\"3\"}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fractional device type",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3.0}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "device type 2",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":2}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "another client",
+      "input": {
+        "body": "{\"client_id\":\"other\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "another code",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3}",
+        "clientId": "guest",
+        "deviceCode": "other-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "another grant type",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"password\",\"device_type\":3}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "another field",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3,\"scope\":\"x\"}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "a missing field",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "trailing input",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3}{}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "a repeated key",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3,\"device_type\":3}",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    },
+    {
+      "name": "8 KiB",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  ",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": true
+    },
+    {
+      "name": "8 KiB and a byte",
+      "input": {
+        "body": "{\"client_id\":\"guest\",\"device_code\":\"private-code\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   ",
+        "clientId": "guest",
+        "deviceCode": "private-code"
+      },
+      "expected": false
+    }
+  ]
+}

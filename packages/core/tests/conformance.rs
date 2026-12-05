@@ -273,7 +273,17 @@ functions! {
     twitch_validation_status(status, allow_refresh);
     // Provider responses (#991).
     abema_channels(body_text) -> Result;
+    abema_account_challenge_deadline(text, began_elapsed_ms, now_elapsed_ms) -> Result;
+    reveal_abema_account_challenge_value(text, began_elapsed_ms, now_elapsed_ms, field) -> Result;
     abema_playback_window(text, expected_uri, require_expiry, wall_ms);
+    reveal_abema_subscription_chase_ids(body, expected_user_id, now_ms);
+    abema_subscription_profile(body, expected_user_id, now_ms);
+    abema_token_answer(status, body, guest_id, now_ms) -> Result;
+    reveal_abema_token_bearer(body, guest_id) -> Result;
+    abema_token_body_valid(body, client_id, device_code);
+    reveal_abema_token_user_id(body, guest_id) -> Result;
+    reveal_abema_validation_context_value(text, deadline_elapsed_ms, now_elapsed_ms, field) -> Result;
+    abema_verification_uri_valid(text);
     abema_replay_length_projection(text, request);
     abema_schedule_projection(text, channel_id);
     abema_search_projection(text, module_page);

@@ -1,6 +1,6 @@
 import './app-style.css';
-import { AppConfigStore, configuredSources, createProvider, defaultAppConfig, isDefaultProvider, providerName,
-  providerNames, sameEpisode, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource,
+import { AppConfigStore, appLimits, configuredSources, defaultAppConfig, isDefaultProvider, providerName,
+  providerNames, sameEpisode, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource, type AppSetupEdit,
   type AppEpisodeChoice, type AppProvider, type AppService, type AppSide, type AppStream } from './app-config';
 import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
   type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection } from './app-picker';
@@ -131,7 +131,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   let updateDialog: object | undefined;
   // A provider's name or route change that could not be saved: Retry saving
   // runs it again (Android's ProviderPreferencesController error).
-  let unsaved: ((current: AppConfig) => AppConfig) | undefined, saveFailureDialog: object | undefined;
+  let unsaved: ((edit: AppSetupEdit) => void) | undefined, saveFailureDialog: object | undefined;
   let licenses: Promise<{ groups: LicenseGroup[]; release?: number }> | undefined, licenseView: { screen: Screen; value: HTMLElement } | undefined;
   const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
   const routes = new AppRouteSettings(() => render(), (title, text) => info(title, text));
@@ -199,7 +199,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const shown = pickerSetup(); if (!shown || !picker) return;
     const next = structuredClone((event ? pickerApply(picker, shown, event).config : shown).assignments), revision = ++assignmentRevision;
     draft = { assignments: next, revision }; render();
-    void store.change(value => { value.assignments = structuredClone(next); return value; }).then(saved => {
+    void store.change(edit => edit.setAssignments(structuredClone(next))).then(saved => {
       if (revision !== assignmentRevision) return;
       draft = undefined; assignmentsUnsaved = false; if (config) config = { ...config, assignments: saved.assignments }; render();
     }, () => { if (revision === assignmentRevision) { assignmentsUnsaved = true; render(); } });
@@ -214,7 +214,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // How a failed save is reported: the global notice, Android's "Changes
   // could not be saved" dialog for a provider's name or routes, or by the
   // caller (configured streams use Find streams' notice, as on Android).
-  const perform = async (update: (current: AppConfig) => AppConfig, report: 'notice' | 'preference' | 'caller' = 'notice'): Promise<boolean> => {
+  const perform = async (update: (edit: AppSetupEdit) => void, report: 'notice' | 'preference' | 'caller' = 'notice'): Promise<boolean> => {
     writes++; if (report === 'notice') error = ''; render();
     try { config = await store.change(update); await appRoutes?.settings(config.providers, id => routes.label(id)); accounts?.sync(config.providers);
       playback?.configChanged?.(configuredSources(config), config.providers.map(provider => provider.id)); return true; }
@@ -225,24 +225,17 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     }
     finally { writes--; render(); }
   };
-  const savePreference = (update: (current: AppConfig) => AppConfig) => { void perform(update, 'preference'); };
+  const savePreference = (update: (edit: AppSetupEdit) => void) => { void perform(update, 'preference'); };
   // A configured stream change, reported in Find streams' notice when it fails.
-  const saveStreams = (update: (current: AppConfig) => AppConfig) => perform(update, discovery ? 'caller' : 'notice')
+  const saveStreams = (update: (edit: AppSetupEdit) => void) => perform(update, discovery ? 'caller' : 'notice')
     .then(ok => { if (!ok) discovery?.saveFailed(); return ok; });
-  const discovery = accounts ? new AppStreamDiscovery(accounts, (provider, entry) => perform(value => {
-    const current = value.providers.find(item => item.id === provider.id);
-    if (!current || current.service !== provider.service || current.streams.length >= 32 || current.streams.some(stream => samePublicResource(stream.resource, entry.resource))) throw Error('Stream unavailable');
-    current.streams.push({ ...structuredClone(entry), id: crypto.randomUUID() }); return value;
-  }, 'caller'), () => render(), (provider, id, entry) => perform(value => {
-    // Refresh keeps the item's identity, order and choices, and replaces its
-    // title, availability, scheduled start and length (Android's refresh).
-    const current = value.providers.find(item => item.id === provider.id)?.streams.find(item => item.id === id);
-    if (!current || !samePublicResource(current.resource, entry.resource)) throw Error('Stream changed');
-    current.title = entry.title; current.availability = entry.availability;
-    if (entry.scheduledStartMs !== undefined) current.scheduledStartMs = entry.scheduledStartMs; else delete current.scheduledStartMs;
-    if (entry.durationSeconds !== undefined) current.durationSeconds = entry.durationSeconds; else delete current.durationSeconds;
-    return value;
-  }, 'caller')) : undefined;
+  // The model's add (a stream already configured is not added twice; the
+  // 33rd is refused) and refresh, as on Android.
+  const discovery = accounts ? new AppStreamDiscovery(accounts, (provider, entry) => perform(edit => edit.addStream(provider.id, entry), 'caller'),
+    () => render(),
+    // Refresh keeps the item's identity, order, quality and choices, and
+    // replaces its title, availability, scheduled start and length.
+    (provider, id, entry) => perform(edit => edit.refreshStream(provider.id, { ...entry, id }), 'caller')) : undefined;
   const read = async () => {
     const version = ++readVersion;
     try { const value = await store.read(); if (version === readVersion) await appRoutes?.settings(value.providers, id => routes.label(id));
@@ -350,8 +343,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     handle.onpointercancel = handle.onlostpointercapture = () => { if (gesture) cancel(); };
     return anchor;
   };
-  const removeConfirmation = (title: string, description: string, update: (current: AppConfig) => AppConfig, removed?: () => void,
-    confirm: { text: string; label?: string; save?: (update: (current: AppConfig) => AppConfig) => Promise<boolean> } = { text: 'Delete' }) => {
+  const removeConfirmation = (title: string, description: string, update: (edit: AppSetupEdit) => void, removed?: () => void,
+    confirm: { text: string; label?: string; save?: (update: (edit: AppSetupEdit) => void) => Promise<boolean> } = { text: 'Delete' }) => {
     openDialog(title, description); const actions = node('div', undefined, 'dialog-actions');
     actions.append(button('Cancel', () => dialog.close()), button(confirm.text, () => {
       if (busy()) return;
@@ -398,10 +391,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       const duplicate = config?.providers.some(other => other.id !== provider.id && other.service === provider.service && providerName(other).toLowerCase() === effective.toLowerCase());
       if (!validName(effective) || duplicate) { input.setAttribute('aria-invalid', 'true'); hint.textContent = 'Use a unique name, up to 64 printable characters.'; return; }
       input.removeAttribute('aria-invalid'); hint.textContent = 'Saving changes…';
-      void perform(value => {
-        const found = value.providers.find(item => item.id === provider.id); if (!found) throw Error('Provider unavailable');
-        found.customName = name || null; return value;
-      }, 'preference').then(ok => { if (revision === current) hint.textContent = ok ? 'Changes save automatically.' : 'Changes could not be saved. Retry. Close to retry.'; });
+      void perform(edit => edit.renameProvider(provider.id, name || null), 'preference').then(ok => { if (revision === current) hint.textContent = ok ? 'Changes save automatically.' : 'Changes could not be saved. Retry. Close to retry.'; });
     };
     const actions = node('div', undefined, 'dialog-actions'); actions.append(button('Done', () => {
       void store.read().then(() => dialog.close(), () => { hint.textContent = 'Changes could not be read. Try again.'; });
@@ -438,7 +428,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             preview.append(button('Edit link', () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = ''; submit.disabled = false; input.focus(); }));
             const current = config?.providers.find(item => item.id === provider.id);
             feedback.textContent = current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)) ? 'This stream is already configured.' :
-              (current?.streams.length ?? 32) >= 32 ? 'Remove a configured stream before adding another.' : '';
+              (current?.streams.length ?? appLimits().streams) >= appLimits().streams ? 'Remove a configured stream before adding another.' : '';
           } catch {
             if (lifetime.signal.aborted) return;
             resolved = undefined; input.disabled = false;
@@ -448,11 +438,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         })(); return;
       }
       const entry = resolved; saving = committing = true; submit.disabled = true; cancel.disabled = true; feedback.textContent = 'Saving stream…';
-      void perform(value => {
-        const current = value.providers.find(item => item.id === provider.id);
-        if (!current || current.service !== provider.service || current.streams.length >= 32 || current.streams.some(item => samePublicResource(item.resource, entry.resource))) throw Error('Stream unavailable');
-        current.streams.push({ ...structuredClone(entry), id: crypto.randomUUID() }); return value;
-      }, 'caller').then(ok => {
+      void perform(edit => edit.addStream(provider.id, entry), 'caller').then(ok => {
         saving = committing = false; cancel.disabled = false;
         if (ok) dialog.close(); else { submit.disabled = false; feedback.textContent = 'Stream could not be saved. Nothing was replaced. Try again.'; }
       });
@@ -591,10 +577,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (!config) { container.append(node('p', 'Provider setup is unavailable.')); return; }
     if (!config.providers.length) container.append(node('p', 'No providers configured.'));
     const list = node('div'), ids = config.providers.map(provider => provider.id);
-    const reorder = (next: string[]) => { void perform(value => {
-      if (next.length !== value.providers.length || next.some(id => !value.providers.some(provider => provider.id === id))) throw Error('Provider list changed');
-      value.providers = next.map(id => value.providers.find(provider => provider.id === id)!); return value;
-    }); };
+    const reorder = (next: string[]) => { void perform(edit => edit.reorderProviders(next)); };
     for (const provider of config.providers) {
       const row = node('div', undefined, 'settings-row'); row.dataset.id = provider.id;
       const open = button('', () => { void navigate(`provider/${provider.id}`); }, 'Configure ' + inlineName(provider), 'row-open');
@@ -602,15 +585,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       open.append(node('strong', inlineName(provider)), node('small', provider.routes.length ? routeLabel(provider.routes[0]) : 'Route choice required'));
       row.append(reorderHandle(inlineName(provider), ids, provider.id, list, reorder), open, menuButton('Options for ' + inlineName(provider), [
         { text: 'Delete…', disabled: busy(), run: () => removeConfirmation('Delete ' + providerName(provider) + '?',
-          'Remove this provider and its configured streams from this setup? Shared routes and other providers are kept.', value => {
-            if (!value.providers.some(item => item.id === provider.id)) throw Error('Provider unavailable');
-            value.providers = value.providers.filter(item => item.id !== provider.id); return value;
-          }, () => { if (provider.service === 'abema') void abemaAccounts?.remove(provider.id); }) },
+          'Remove this provider and its configured streams from this setup? Shared routes and other providers are kept.',
+          edit => edit.removeProvider(provider.id), () => { if (provider.service === 'abema') void abemaAccounts?.remove(provider.id); }) },
       ])); list.append(row);
     }
     container.append(list); const actions = node('div', undefined, 'button-stack');
     for (const service of ['abema', 'twitch'] as const) {
-      const add = button('Add ' + serviceTitle(service) + ' instance', () => { void perform(value => createProvider(value, service)); }); add.disabled = busy() || config.providers.length >= 16; actions.append(add);
+      const add = button('Add ' + serviceTitle(service) + ' instance', () => { void perform(edit => edit.createProvider(service)); }); add.disabled = busy() || config.providers.length >= appLimits().providers; actions.append(add);
     }
     actions.append(button('Routes · import / setup', () => { void navigate('routes'); })); container.append(actions);
   };
@@ -668,14 +649,15 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const status = node('span', accounts?.connectionStatus?.(provider) ?? (provider.routes.length ? 'Waiting for route' : 'Choose a route'), 'section-status');
     status.setAttribute('role', 'status'); connection.heading.insertBefore(status, connection.heading.lastElementChild);
     const list = node('div'), ids = [...provider.routes];
-    const reorder = (next: string[]) => savePreference(value => {
-      const current = value.providers.find(item => item.id === provider.id); if (!current || next.length !== current.routes.length || next.some(id => !current.routes.includes(id))) throw Error('Routes changed');
-      current.routes = next; return value;
+    const reorder = (next: string[]) => savePreference(edit => {
+      const current = edit.current.providers.find(item => item.id === provider.id);
+      if (!current || next.length !== current.routes.length || next.some(id => !current.routes.includes(id))) throw Error('Routes changed');
+      edit.setRoutes(provider.id, next);
     });
     if (!ids.length) list.append(node('p', 'Choose a route.'));
     ids.forEach((route, index) => {
       const row = node('div', undefined, 'settings-row'); row.dataset.id = route;
-      const remove = button('', () => { if (!busy()) savePreference(value => { const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes = current.routes.filter(item => item !== route); return value; }); }, 'Remove route: ' + routeLabel(route), 'icon-button');
+      const remove = button('', () => { if (!busy()) savePreference(edit => { const current = edit.current.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); edit.setRoutes(provider.id, current.routes.filter(item => item !== route)); }); }, 'Remove route: ' + routeLabel(route), 'icon-button');
       remove.append(icon(CLOSE)); remove.disabled = busy();
       // A saved route that no longer exists asks to be removed or restored.
       const copy = node('div', undefined, 'row-copy'); copy.append(node('span', `${index + 1}. ${routeLabel(route)}`));
@@ -687,8 +669,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // those already added.
     const addRoute = menuButton('Add ' + serviceTitle(provider.service) + ' route', [
       ...[{ id: 'system', name: 'System network' }, ...routes.summaries()].filter(route => !provider.routes.includes(route.id)).map(route => ({ text: route.name,
-        disabled: busy() || provider.routes.length >= 8, run: () => savePreference(value => {
-          const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes.push(route.id); return value;
+        disabled: busy() || provider.routes.length >= appLimits().routes, run: () => savePreference(edit => {
+          const current = edit.current.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); edit.setRoutes(provider.id, [...current.routes, route.id]);
         }) })),
       { text: 'Setup / import routes', run: () => { void navigate('routes'); } },
     ]);
@@ -750,13 +732,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // Add link, with Android's link icon, where the provider looks up links.
     if (capabilities?.lookup !== false) {
       const add = button('', () => addLink(provider), 'Add link', 'text-button compact-action'); add.append(icon(LINK, 18), node('span', 'Add link'));
-      add.disabled = streamsBusy() || provider.streams.length >= 32; streams.heading.insertBefore(add, streams.heading.lastElementChild);
+      add.disabled = streamsBusy() || provider.streams.length >= appLimits().streams; streams.heading.insertBefore(add, streams.heading.lastElementChild);
     }
     const streamList = node('div'), streamIds = provider.streams.map(stream => stream.id);
-    const reorderStreams = (next: string[]) => { void saveStreams(value => {
-      const current = value.providers.find(item => item.id === provider.id); if (!current || next.length !== current.streams.length || next.some(id => !current.streams.some(stream => stream.id === id))) throw Error('Streams changed');
-      current.streams = next.map(id => current.streams.find(stream => stream.id === id)!); return value;
-    }); };
+    const reorderStreams = (next: string[]) => { void saveStreams(edit => edit.reorderStreams(provider.id, next)); };
     if (!provider.streams.length) streamList.append(node('p', 'No configured streams. Add an item below to show it on your selection page.'));
     for (const stream of provider.streams) {
       const row = node('div', undefined, 'settings-row configured-row'); row.dataset.id = stream.id;
@@ -771,9 +750,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       const refresh = button('', () => { if (!streamsBusy()) discovery?.refresh(provider, stream); }, 'Refresh metadata for ' + stream.title, 'icon-button');
       refresh.append(icon(REFRESH));
       refresh.disabled = streamsBusy() || !accounts?.refresh || refreshAccess !== 'AVAILABLE';
-      const remove = button('', () => removeConfirmation('Remove stream?', `Remove “${shown}” from your configured streams?`, value => {
-        const current = value.providers.find(item => item.id === provider.id); if (!current || !current.streams.some(item => item.id === stream.id)) throw Error('Stream unavailable');
-        current.streams = current.streams.filter(item => item.id !== stream.id); return value;
+      const remove = button('', () => removeConfirmation('Remove stream?', `Remove “${shown}” from your configured streams?`, edit => {
+        if (!edit.current.providers.find(item => item.id === provider.id)?.streams.some(item => item.id === stream.id)) throw Error('Stream unavailable');
+        edit.removeStream(provider.id, stream.id);
       }, undefined, { text: 'Remove', label: 'Confirm remove ' + shown, save: saveStreams }), 'Remove ' + stream.title, 'icon-button');
       remove.append(icon(CLOSE)); remove.disabled = streamsBusy();
       const handle = reorderHandle('stream: ' + stream.title, streamIds, stream.id, streamList, reorderStreams);

@@ -19,4 +19,5 @@ pub use abema::*;
 pub use abema_readiness::*;
 pub use abema_session::*;
 pub use twitch::*;
+pub(crate) use twitch::{CATALOG_SCOPE, SMART_TV_CLIENT_ID};
 pub use twitch_device::*;

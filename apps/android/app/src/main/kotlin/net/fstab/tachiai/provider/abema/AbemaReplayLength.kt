@@ -2,9 +2,10 @@ package net.fstab.tachiai.provider.abema
 
 import android.os.Bundle
 import java.util.Collections
+import net.fstab.tachiai.core.AbemaSlotKey
+import net.fstab.tachiai.core.abemaReplayLengthProjection
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
-import org.json.JSONTokener
 
 // Replay lengths of listed broadcasts (#672). A finished broadcast's listed
 // length is its reserved slot span; the real length exists only in its replay
@@ -48,75 +49,12 @@ internal interface AbemaReplayLengthTransport : AutoCloseable {
 internal const val ABEMA_REPLAY_LENGTH_PROJECTION_BYTES = 8192
 
 // Strict normalized projection: {"lengths":[{"channelId","slotId","durationSeconds"}],"unread":n}
-// in request order, each requested broadcast at most once.
+// in request order, each requested broadcast at most once, read by the shared core (#991).
 internal fun decodeAbemaReplayLengthProjection(text: String, request: AbemaReplayLengthRequest): AbemaReplayLengths? = try {
-    if (text.length > ABEMA_REPLAY_LENGTH_PROJECTION_BYTES ||
-        text.toByteArray(Charsets.UTF_8).size > ABEMA_REPLAY_LENGTH_PROJECTION_BYTES) null
-    else ReplayLengthReader(text).read(request)
+    abemaReplayLengthProjection(text, request.slots.map { AbemaSlotKey(it.channelId, it.slotId) })?.let { value ->
+        AbemaReplayLengths(request, value.lengths.associate { request.slots[it.index].resource to it.seconds }, value.unread)
+    }
 } catch (_: Throwable) { null }
-
-private class ReplayLengthReader(private val text: String) {
-    private var at = 0
-    private fun space() { while (at < text.length && text[at] in " \t\r\n") at++ }
-    private fun take(char: Char): Boolean { space(); if (text.getOrNull(at) != char) return false; at++; return true }
-    private fun need(char: Char) { check(take(char)) }
-    private fun string(): String {
-        space()
-        val start = at
-        need('"')
-        while (at < text.length) {
-            val character = text[at++]
-            if (character == '"') return JSONTokener(text.substring(start, at)).nextValue() as String
-            check(character.code >= 32)
-            if (character == '\\') {
-                val escaped = text.getOrNull(at++)
-                if (escaped == 'u') {
-                    check(at + 4 <= text.length && text.substring(at, at + 4).all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' })
-                    at += 4
-                } else check(escaped != null && escaped in "\"\\/bfnrt")
-            }
-        }
-        error("Replay length projection refused")
-    }
-    private fun seconds(): Long {
-        space()
-        val start = at
-        while (at < text.length && text[at] in '0'..'9') at++
-        val digits = text.substring(start, at)
-        check(digits.length in 1..6 && digits[0] != '0')
-        return digits.toLong().also { check(it in 1..MAX_CATALOG_DURATION_SECONDS) }
-    }
-    private fun fields(names: List<String>, value: (String) -> Unit) {
-        need('{')
-        names.forEachIndexed { index, name -> if (index > 0) need(','); check(string() == name); need(':'); value(name) }
-        need('}')
-    }
-    fun read(request: AbemaReplayLengthRequest): AbemaReplayLengths {
-        val seconds = linkedMapOf<CatalogResource, Long>()
-        var last = -1
-        var unread = 0
-        fields(listOf("lengths", "unread")) { field ->
-            if (field == "unread") { space(); unread = if (text.getOrNull(at) == '0') { at++; 0 } else seconds().toInt()
-                check(unread <= request.slots.size); return@fields }
-            need('[')
-            if (!take(']')) {
-                do {
-                    var channel: String? = null; var slot: String? = null; var duration: Long? = null
-                    fields(listOf("channelId", "slotId", "durationSeconds")) { name -> when (name) {
-                        "channelId" -> channel = string(); "slotId" -> slot = string(); else -> duration = seconds()
-                    } }
-                    val requested = checkNotNull(request.slot(checkNotNull(channel), checkNotNull(slot)))
-                    val position = request.slots.indexOf(requested)
-                    check(position > last); last = position
-                    seconds[requested.resource] = checkNotNull(duration)
-                } while (take(','))
-                need(']')
-            }
-        }
-        space(); check(at == text.length)
-        return AbemaReplayLengths(request, seconds, unread)
-    }
-}
 
 // Written by hand: the reader requires this field order, which org.json does not keep.
 internal fun encodeAbemaReplayLengthProjection(lengths: AbemaReplayLengths): String =

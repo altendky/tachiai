@@ -273,6 +273,14 @@ functions! {
     twitch_validation_status(status, allow_refresh);
     // Provider responses (#991).
     abema_channels(body_text) -> Result;
+    abema_playback_window(text, expected_uri, require_expiry, wall_ms);
+    abema_replay_length_projection(text, request);
+    abema_schedule_projection(text, channel_id);
+    abema_search_projection(text, module_page);
+    abema_series_projection(text);
+    abema_slot_binding_mode(text, channel_id, slot_id, allow_linear);
+    abema_slot_binding_uri(text, channel_id, slot_id, allow_linear);
+    abema_source_binding_uri(text, owner, expected_id);
     abema_account_content_type(value);
     abema_bearer_device_id(bearer, user_id, expires_at_ms, now_ms) -> Result;
     abema_bearer_expiry_ms(bearer, user_id, now_ms) -> Result;

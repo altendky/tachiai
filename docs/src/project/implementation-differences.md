@@ -210,8 +210,9 @@ converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web
 and desktop keep their setup the same way; see
 [Normal browser application storage and ownership](#normal-browser-application-storage-and-ownership).
-Their routes, pair offsets, replay positions and grants still use their own
-storage formats.
+Their saved routes are the model's route inventory document too
+([routes](#normal-browser-application-storage-and-ownership)); their pair
+offsets, replay positions and grants still use their own storage formats.
 
 Android's pair offsets and remembered replay positions are model documents too
 (`model-pair-offsets`, `model-replay-positions`), migrated the same way from
@@ -555,14 +556,25 @@ Android uses its encrypted no-backup stores and Keystore. Browser origin storage
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.
 
-Imported route configuration is separately encrypted with AES-GCM and an
-origin-local nonextractable IndexedDB key. The shared model's import checks
-(Android's rules, including WireGuard's admit rules), explicit preview/Save,
-bounded inventory and revision comparison precede publication of
-credential-free route summaries. A saved profile only has to restore as its
-kind by the model's parse rules, as on Android; it is no longer required to
-equal the parser's canonical text. The key remains usable by trusted same-origin
-code. This implements configuration storage, not a tunnel or browser route
+Saved routes are the shared model's route inventory document
+([#991](https://github.com/altendky/tachiai/issues/991)), as on Android
+(`model-route-inventory`): its canonical storage bytes, encrypted with AES-GCM
+and an origin-local nonextractable IndexedDB key (`tachiai-route-profiles` /
+`profiles` / `model-inventory`). Adding and removing a route are the model's
+functions, with Android's bounds: eight routes of up to 8 KiB each, with no
+smaller total (the former web store also refused an inventory over 8192
+bytes in all). The shared model's import checks (Android's rules, including
+WireGuard's admit rules), explicit preview/Save and revision comparison
+precede publication of credential-free route summaries. A route of a kind
+this version does not run stays in the document and is not listed, as on
+Android. The former schema-1 `inventory` record migrates once, as the setup
+does: the document is checked to read back as itself and is written, under the
+same key, in the transaction that deletes the former record; a former record
+the model cannot migrate stays untouched and saved routes are unavailable.
+Desktop keeps the same document in the main process (`route-inventory.bin`,
+encrypted with `safeStorage`); its former `route-profiles.bin` is deleted only
+after the new file is written and read back. The key remains usable by trusted
+same-origin code. This implements configuration storage, not a tunnel or browser route
 transport. The [route transport requirement](web-accounts-and-routes.md#browser-route-transport-remains-a-requirement)
 remains unresolved; the native raw-socket backends are not inherited by a page.
 

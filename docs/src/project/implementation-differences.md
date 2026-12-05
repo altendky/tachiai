@@ -187,12 +187,13 @@ Scrub previews (#673) remain Android-only: the web has no ABEMA timeline
 sprite or Twitch storyboard source, and no provider replay it can scrub.
 
 Android keeps its provider registry, each instance's stream list, the viewer
-selection and the provider text settings as the shared model's documents
+selection, the provider text settings and the saved route profiles as the
+shared model's documents
 ([#991](https://github.com/altendky/tachiai/issues/991),
 [core data model](core-data-model.md#canonical-serialization)) in new
 encrypted slots (`model-provider-registry`, `model-stream-list-<instance>`,
-`model-viewer-selection`, `model-text-settings`), under the stores' existing
-locks. The model's helpers migrate each former binary record once, on its
+`model-viewer-selection`, `model-text-settings`, `model-route-inventory`),
+under the stores' existing locks. The model's helpers migrate each former binary record once, on its
 first read, following the [migration procedure](core-data-model.md#procedure):
 the document is written, read back and compared, and only then is the binary
 record deleted. A binary record the model cannot migrate stays untouched and

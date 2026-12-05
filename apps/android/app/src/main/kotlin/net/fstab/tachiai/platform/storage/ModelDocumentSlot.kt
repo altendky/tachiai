@@ -20,6 +20,8 @@ internal class ModelDocumentSlot<T>(
     private val parse: (ByteArray) -> T,
     private val encode: (T) -> ByteArray,
     private val migrate: (ByteArray) -> T,
+    // Whether a read-back equals the migrated value; opaque values compare otherwise.
+    private val same: (T, T) -> Boolean = { stored, migrated -> stored == migrated },
 ) {
     // A document read under the lock, decrypted and parsed by open() (#771).
     // A document migrated by this read is already open.
@@ -59,7 +61,7 @@ internal class ModelDocumentSlot<T>(
         try {
             current.write(bytes)
             val stored = checkNotNull(current.read())
-            check(stored.contentEquals(bytes) && parse(stored) == migrated)
+            check(stored.contentEquals(bytes) && same(parse(stored), migrated))
         } catch (error: Exception) {
             runCatching(current::delete)
             throw error

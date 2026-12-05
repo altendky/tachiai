@@ -13,6 +13,8 @@ export const BEFORE_CORE = Object.freeze({
   waitingForRoute: 'Waiting for route',
   // picker_status_lines of a setup that could not be read.
   setupUnread: 'Provider setup must be read successfully before playback.',
+  // twitch_forget_notice_text of RevocationUnconfirmed.
+  twitchRevocationUnconfirmed: 'Account cleared locally; Twitch revocation could not be confirmed.',
 });
 
 export interface TextFormats {

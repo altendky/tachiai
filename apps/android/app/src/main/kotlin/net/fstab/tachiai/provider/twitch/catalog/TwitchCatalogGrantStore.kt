@@ -268,18 +268,20 @@ internal class TwitchCatalogGrantStore(
     // revocation, then clear it from the record whether or not Twitch confirmed
     // it, including when the request could not be sent. The request runs
     // without the store lock; a token another transition has since replaced is
-    // left for its own attempt.
-    fun revokeRetiring(revoke: (String) -> Unit) {
+    // left for its own attempt. Answers whether Twitch confirmed the
+    // revocation, or none was needed.
+    fun revokeRetiring(revoke: (String) -> Boolean): Boolean {
         val token = locked {
             val record = openUnlocked { slot.read() } ?: return@locked null
             transition { revealTwitchRetiringAccessToken(record) }
-        } ?: return
-        try { revoke(token) } catch (_: Exception) { }
+        } ?: return true
+        val confirmed = try { revoke(token) } catch (_: Exception) { false }
         locked {
             val record = openUnlocked { slot.read() } ?: return@locked
             val retired = transition { twitchGrantRetiredToken(record, token) }
             if (twitchGrantInfo(retired).retiringAccessToken != twitchGrantInfo(record).retiringAccessToken) writeUnlocked(retired)
         }
+        return confirmed
     }
 
     fun beginConnection(): TwitchCatalogConnectionAttempt {

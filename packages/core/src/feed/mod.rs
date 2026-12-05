@@ -11,6 +11,7 @@ mod airing;
 mod auto_recovery;
 mod failure;
 mod latch;
+mod outcome;
 mod retry_intent;
 mod waiting;
 
@@ -18,5 +19,6 @@ pub use airing::*;
 pub use auto_recovery::*;
 pub use failure::*;
 pub use latch::*;
+pub use outcome::*;
 pub use retry_intent::*;
 pub use waiting::*;

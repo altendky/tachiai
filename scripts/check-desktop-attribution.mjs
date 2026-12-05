@@ -22,10 +22,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { licenseAllowed, pendingReview } from './license-policy.mjs';
 
 const desktop = resolve(process.argv[2] ?? 'apps/desktop');
-const { asarPackages, SOURCE_SENTENCE, NOTICES } = await import(join(desktop, 'packaging', 'desktop-notices.mjs'));
+const { asarPackages, SOURCE_SENTENCE, NOTICES } = await import(pathToFileURL(join(desktop, 'packaging', 'desktop-notices.mjs')).href);
 const require = createRequire(join(desktop, 'package.json'));
 const installers = join(desktop, 'build', 'installers');
 const problems = [], warnings = new Set();
@@ -111,9 +112,9 @@ const goBinary = /^route-(sidecar|dispatcher|sidecar-native)(\.exe)?$/;
 const library = /\.(so(\.\d+)*|dylib|dll)$/;
 const electronResources = new Set(existsSync(join(electronDist, platform === 'darwin' ? 'Electron.app/Contents/Resources' : 'resources'))
   ? readdirSync(join(electronDist, platform === 'darwin' ? 'Electron.app/Contents/Resources' : 'resources')) : []);
+const electronNoticeFiles = ['LICENSE.electron.txt', 'LICENSES.chromium.html'];
 // Tachiai's own files, and the deb and rpm packages' generated AppArmor
 // profile and package-type marker, which hold no third-party code.
-const electronNoticeFiles = ['LICENSE.electron.txt', 'LICENSES.chromium.html'];
 const ownResources = new Set(['app.asar', 'app-update.yml', 'icon.png', 'icon.icns', 'package-repository', 'web', 'native-licenses', NOTICES,
   'apparmor-profile', 'package-type']);
 for (const name of readdirSync(resources)) {
@@ -172,7 +173,7 @@ try {
   } else if (platform === 'win32') {
     const installer = join(installers, 'tachiai-win-x64.exe');
     const list = archive => execFileSync('7z', ['l', '-slt', archive], { encoding: 'utf8', maxBuffer: 1 << 28 })
-      .split('\n').filter(line => line.startsWith('Path = ')).map(line => line.slice(7).replace(/\\/g, '/')).slice(1);
+      .split(/\r?\n/).filter(line => line.startsWith('Path = ')).map(line => line.slice(7).replace(/\\/g, '/')).slice(1);
     for (const path of list(installer)) {
       const name = path.split('/').at(-1);
       if (path.startsWith('$PLUGINSDIR/') && name.endsWith('.dll') && !componentFiles.has(name)) problem(`installer plug-in ${name} has no notice in ${NOTICES}`);

@@ -120,17 +120,27 @@ test('persistent account uses provider identity, native retention and a prefille
   expect(JSON.stringify(result)).not.toMatch(/SYNTHETIC_ACCESS|SYNTHETIC_REFRESH|SYNTHETIC_DEVICE/);
 });
 
-test('simple/full activation instructions keep only canonical destination and exact public code', async ({ page }) => {
-  for (const flags of [{}, { fullUri: 'https://www.twitch.tv/activate?public=true&device-code=OWNED1234' }]) {
+// The shared core's activation link (twitch_activation_link), as Android
+// reads verification_uri; verification_uri_complete is not read.
+test('activation instructions keep only the canonical destination and the exact public code', async ({ page }) => {
+  for (const [flags, link] of [
+    [{}, 'https://www.twitch.tv/activate?device-code=OWNED1234'],
+    [{ uri: 'https://www.twitch.tv/activate?public=true&device-code=OWNED1234' }, 'https://www.twitch.tv/activate?public=true&device-code=OWNED1234'],
+    [{ uri: 'https://www.twitch.tv/activate?public=true' }, 'https://www.twitch.tv/activate?public=true&device-code=OWNED1234'],
+    [{ fullUri: 'https://www.twitch.tv/activate?public=true&device-code=WRONG123' }, 'https://www.twitch.tv/activate?device-code=OWNED1234'],
+  ] as const) {
     await fixture(page, flags); expect(await page.evaluate(() => (window as any).accountTest.account.connect())).toBe('challenge');
     const observation = await page.evaluate(() => (window as any).accountTest.account.observe());
-    expect(observation.challenge.verificationUri).toBe('https://www.twitch.tv/activate?public=true&device-code=OWNED1234');
+    expect(observation.challenge.verificationUri).toBe(link);
     expect(observation.challenge.userCode).toBe('OWNED1234'); expect(JSON.stringify(observation)).not.toContain('SYNTHETIC_DEVICE');
     await page.evaluate(() => (window as any).accountTest.account.dispose());
   }
-  await fixture(page, { fullUri: 'https://www.twitch.tv/activate?public=true&device-code=WRONG123' });
-  expect(await page.evaluate(() => (window as any).accountTest.account.connect())).toBe('failed');
-  expect(await page.evaluate(() => (window as any).accountTest.counts.token)).toBe(0);
+  for (const uri of ['https://www.twitch.tv/activate?public=true&device-code=WRONG123', 'https://twitch.tv/activate']) {
+    await fixture(page, { uri });
+    expect(await page.evaluate(() => (window as any).accountTest.account.connect())).toBe('failed');
+    expect(await page.evaluate(() => (window as any).accountTest.counts.token)).toBe(0);
+    await page.evaluate(() => (window as any).accountTest.account.dispose());
+  }
 });
 
 // User decision 2026-12-02: only Twitch limits a grant's lifetime. Without a
@@ -607,6 +617,20 @@ test('poll answers follow Twitch\'s error and message codes as on Android', asyn
       const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000; return f.account.poll();
     });
     expect(answer, JSON.stringify(body)).toBe(result);
+    await page.evaluate(() => (window as any).accountTest.account.dispose());
+  }
+});
+
+// The core's InvalidCode is Android's INVALID_CODE, with its own reason
+// rather than an invalid response.
+test('a rejected device code fails with the invalid-code reason', async ({ page }) => {
+  for (const body of [{ error: 'invalid_device_code' }, { message: 'invalid device code' }]) {
+    await fixture(page, { pollBody: body });
+    const result = await page.evaluate(async () => {
+      const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000;
+      return { answer: await f.account.poll(), reason: f.account.observe().reason };
+    });
+    expect(result, JSON.stringify(body)).toEqual({ answer: 'failed', reason: 'invalid-code' });
     await page.evaluate(() => (window as any).accountTest.account.dispose());
   }
 });

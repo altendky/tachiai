@@ -1,0 +1,195 @@
+{
+  "function": "abema_approval_region_reply",
+  "description": "A region answer (Android AbemaApprovalRegionCheck): 200 allowed, 403 rejected, redirects refused, other statuses outside 100-599 or an unexpected or repeated Access-Control-Allow-Origin invalid.",
+  "cases": [
+    {
+      "name": "200",
+      "input": {
+        "status": 200,
+        "allowOrigins": []
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "403",
+      "input": {
+        "status": 403,
+        "allowOrigins": []
+      },
+      "expected": "rejected"
+    },
+    {
+      "name": "204",
+      "input": {
+        "status": 204,
+        "allowOrigins": []
+      },
+      "expected": "other"
+    },
+    {
+      "name": "404",
+      "input": {
+        "status": 404,
+        "allowOrigins": []
+      },
+      "expected": "other"
+    },
+    {
+      "name": "100",
+      "input": {
+        "status": 100,
+        "allowOrigins": []
+      },
+      "expected": "other"
+    },
+    {
+      "name": "599",
+      "input": {
+        "status": 599,
+        "allowOrigins": []
+      },
+      "expected": "other"
+    },
+    {
+      "name": "200 granting any origin",
+      "input": {
+        "status": 200,
+        "allowOrigins": [
+          "*"
+        ]
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "200 granting ABEMA's page",
+      "input": {
+        "status": 200,
+        "allowOrigins": [
+          "https://abema.tv"
+        ]
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "403 granting the sign-in origin",
+      "input": {
+        "status": 403,
+        "allowOrigins": [
+          "https://auth.abema.tv"
+        ]
+      },
+      "expected": "rejected"
+    },
+    {
+      "name": "200 granting another origin",
+      "input": {
+        "status": 200,
+        "allowOrigins": [
+          "https://evil.invalid"
+        ]
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "200 granting null",
+      "input": {
+        "status": 200,
+        "allowOrigins": [
+          "null"
+        ]
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "200 granting an origin with a port",
+      "input": {
+        "status": 200,
+        "allowOrigins": [
+          "https://abema.tv:443"
+        ]
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "200 granting twice",
+      "input": {
+        "status": 200,
+        "allowOrigins": [
+          "*",
+          "*"
+        ]
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "200 granting an empty origin",
+      "input": {
+        "status": 200,
+        "allowOrigins": [
+          ""
+        ]
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "301",
+      "input": {
+        "status": 301,
+        "allowOrigins": []
+      },
+      "expected": "redirectRefused"
+    },
+    {
+      "name": "302 granting any origin",
+      "input": {
+        "status": 302,
+        "allowOrigins": [
+          "*"
+        ]
+      },
+      "expected": "redirectRefused"
+    },
+    {
+      "name": "399 granting another origin",
+      "input": {
+        "status": 399,
+        "allowOrigins": [
+          "https://evil.invalid"
+        ]
+      },
+      "expected": "redirectRefused"
+    },
+    {
+      "name": "99",
+      "input": {
+        "status": 99,
+        "allowOrigins": []
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "600",
+      "input": {
+        "status": 600,
+        "allowOrigins": []
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "0",
+      "input": {
+        "status": 0,
+        "allowOrigins": []
+      },
+      "expected": "invalid"
+    },
+    {
+      "name": "negative",
+      "input": {
+        "status": -1,
+        "allowOrigins": []
+      },
+      "expected": "invalid"
+    }
+  ]
+}

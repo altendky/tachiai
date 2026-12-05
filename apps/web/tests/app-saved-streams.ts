@@ -29,7 +29,7 @@ export const withSavedStreams = (name: string) => `{ const saved = ${JSON.string
 export async function saveStreams(page: Page): Promise<void> {
   await page.evaluate(async saved => {
     const { AppConfigStore } = await import('/harness/src/app-config.ts');
-    await new AppConfigStore().change(config => {
+    await new AppConfigStore().changeConfig(config => {
       config.providers[0].streams = structuredClone(saved.abema) as any; config.providers[1].streams = structuredClone(saved.twitch) as any;
       config.assignments = { A: { itemId: saved.abema[0].id, instanceId: config.providers[0].id }, B: { itemId: saved.twitch[0].id, instanceId: config.providers[1].id } };
       return config;

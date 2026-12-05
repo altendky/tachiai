@@ -31,9 +31,9 @@ async function boot(page: Page, options: { series?: boolean } = {}) {
       } };
     const playback = { async watch(selection, sources) { fake.watched.push(JSON.parse(JSON.stringify(selection))); } };
     const store = new AppConfigStore();
-    if (!(await store.read()).providers[1].streams.length) await store.change(config => { ${withSavedStreams('config')} return config; });
+    if (!(await store.read()).providers[1].streams.length) await store.changeConfig(config => { ${withSavedStreams('config')} return config; });
     if (${options.series !== false} && !(await store.read()).providers[0].streams.some(stream => stream.id === '${SERIES}'))
-      await store.change(config => {
+      await store.changeConfig(config => {
         config.providers[0].streams.push({ id: '${SERIES}', title: 'ABEMA大相撲2026', resource: { kind: 'series', identity: '189-85', intent: 'COLLECTION' }, availability: 'UNKNOWN' });
         config.assignments.A = null; config.assignments.B = null; return config;
       });
@@ -170,11 +170,13 @@ test('setup saved before episode choice still loads, and invalid episode choices
   await boot(page, { series: false });
   await expect(page.locator('#app-source-list input')).toHaveCount(12);
   const result = await page.evaluate(async () => {
-    const { validateAppConfig, defaultAppConfig } = await import('/harness/src/app-config.ts');
+    const { AppConfigStore } = await import('/harness/src/app-config.ts'), model = await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
     const { loadPickerCore, pickerApply, pickerSetupRead } = await import('/harness/src/app-picker.ts'), core = await loadPickerCore();
+    const store = new AppConfigStore(), save = (value: any) => store.changeConfig(() => structuredClone(value));
     const resolved = (value: any) => pickerApply(core, value, pickerSetupRead(value)).config.assignments.A?.episode;
-    const old = defaultAppConfig(); old.assignments.A = { itemId: '75bd57ba-c5fc-3463-bd77-095104506aa6', instanceId: old.providers[0].id };
-    const refused = (value: unknown) => { try { validateAppConfig(value); return false; } catch { return true; } };
+    const old = await store.read(); old.assignments.A = { itemId: '75bd57ba-c5fc-3463-bd77-095104506aa6', instanceId: old.providers[0].id };
+    // The former web record's episode checks, in the model's migration.
+    const refused = (value: unknown) => { try { model.migrateFromWebAppConfig(JSON.stringify(value), null); return false; } catch { return true; } };
     const collection = { kind: 'series', identity: '189-85', intent: 'COLLECTION' }, episode = { kind: 'episode', identity: '189-85_s1_p1', intent: 'VIDEO' };
     const withEpisode = (value: unknown) => { const next = structuredClone(old) as any; next.assignments.A = { ...next.assignments.A, episode: value }; return next; };
     const series = structuredClone(old) as any;
@@ -182,11 +184,12 @@ test('setup saved before episode choice still loads, and invalid episode choices
     series.assignments.A = { itemId: '11111111-1111-4111-8111-111111111111', instanceId: series.providers[0].id, episode: { collection, episode, title: 'Day 1' } };
     // An episode survives only while its item still holds that collection.
     const moved = structuredClone(series); moved.providers[0].streams.at(-1).resource = { ...collection, identity: '189-86' };
+    const savedOld = await save(old), savedSeries = await save(series), savedMoved = await save(moved);
     return {
-      old: JSON.stringify(validateAppConfig(JSON.parse(JSON.stringify(old)))) === JSON.stringify(old),
-      valid: JSON.stringify(validateAppConfig(series).assignments.A),
-      kept: resolved(validateAppConfig(series))?.title ?? null,
-      dropped: resolved(validateAppConfig(moved)) ?? null,
+      old: JSON.stringify(savedOld.assignments.A) === JSON.stringify(old.assignments.A),
+      valid: JSON.stringify(savedSeries.assignments.A),
+      kept: resolved(savedSeries)?.title ?? null,
+      dropped: resolved(savedMoved) ?? null,
       refused: [withEpisode(null), withEpisode({ collection, episode }), withEpisode({ collection, episode, title: '' }),
         withEpisode({ collection: episode, episode, title: 'x' }), withEpisode({ collection, episode: collection, title: 'x' }),
         withEpisode({ collection, episode: { ...episode, identity: '../x' }, title: 'x' }), withEpisode({ collection, episode, title: 'x', extra: 1 })].map(refused),

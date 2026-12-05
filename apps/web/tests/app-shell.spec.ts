@@ -34,7 +34,7 @@ test('a new setup has Android\'s default instances, with no configured streams a
   expect(await page.locator('video,iframe').count()).toBe(0);
   const committed = await page.evaluate(() => new Promise(resolve => {
     const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
-      const db = open.result, read = db.transaction('setup').objectStore('setup').get('config'); read.onsuccess = () => { db.close(); resolve(read.result === undefined); };
+      const db = open.result, read = db.transaction('setup').objectStore('setup').getAllKeys(); read.onsuccess = () => { db.close(); resolve(read.result.length === 0); };
     };
   }));
   expect(committed).toBe(true);
@@ -196,16 +196,12 @@ test('public links preview before Add, persist only normalized resources and rej
 // including a pasted trailing tab or newline, and any scheme case are
 // accepted; an empty userinfo is refused (Android).
 test('public links accept surrounding white space and any scheme case but refuse empty userinfo', async ({ page }) => {
-  // The model's module loads on first use, not with the app page.
-  const modelLoaded = () => page.evaluate(() => performance.getEntriesByType('resource').some(entry => entry.name.includes('tachiai_model_web')));
-  expect(await modelLoaded()).toBe(false);
   await openProvider(page);
   await page.getByRole('button', { name: 'Add link', exact: true }).click();
   const field = page.getByRole('textbox', { name: 'Provider URL or channel', exact: true });
   await field.fill('https://@abema.tv/video/episode/394-72_s10_p9999');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('Enter a supported public ABEMA URL.');
-  expect(await modelLoaded()).toBe(true);
   await field.fill('HTTPS://abema.tv/video/episode/394-72_s10_p9999\t');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('ABEMA episode · 394-72_s10_p9999');
@@ -305,32 +301,33 @@ test('stream removal requires confirmation and an explicit empty catalogue stays
   expect((await setup(page)).providers[0].streams).toEqual([]);
 });
 
-test('public schema preserves native bounds, ordered route references and rejects malformed configuration', async ({ page }) => {
+// The shared model's limits and the former web record's checks (#991).
+test('setup keeps the model\'s bounds and ordered route references, and the former record\'s malformed forms are refused', async ({ page }) => {
   const checks = await page.evaluate(async () => {
-    const { defaultAppConfig, validateAppConfig, createProvider } = await import('/harness/src/app-config.ts');
-    const rejected = (value: unknown) => { try { validateAppConfig(value); return false; } catch { return true; } };
-    let providers = defaultAppConfig(); for (let i = 2; i < 16; i++) providers = createProvider(providers, 'twitch');
-    let tooManyProviders = false; try { createProvider(providers, 'twitch'); } catch { tooManyProviders = true; }
-    const routes = defaultAppConfig(); routes.providers[0].routes = ['system', ...Array.from({ length: 7 }, () => crypto.randomUUID())];
-    const retained = validateAppConfig(routes).providers[0].routes;
-    const tooManyRoutes = structuredClone(routes); tooManyRoutes.providers[0].routes.push(crypto.randomUUID());
-    const streams = defaultAppConfig(); streams.providers[0].streams = Array.from({ length: 32 }, (_, index) => ({
-      id: crypto.randomUUID(), title: 'Owned public resource ' + index, availability: 'UNKNOWN' as const,
-      resource: { kind: 'episode', identity: 'owned-' + index, intent: 'VIDEO' as const },
-    }));
-    validateAppConfig(streams); const tooManyStreams = structuredClone(streams); tooManyStreams.providers[0].streams.push({ ...streams.providers[0].streams[0], id: crypto.randomUUID() });
+    const { AppConfigStore, defaultAppConfig } = await import('/harness/src/app-config.ts'), model = await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
+    const store = new AppConfigStore(), refused = (edit: (value: any) => void) => store.change(edit).then(() => false, () => true);
+    for (let i = 2; i < 16; i++) await store.change(edit => edit.createProvider('twitch'));
+    const tooManyProviders = await refused(edit => edit.createProvider('twitch'));
+    const id = defaultAppConfig().providers[0].id, routes = ['system', ...Array.from({ length: 7 }, () => crypto.randomUUID())];
+    const retained = (await store.change(edit => edit.setRoutes(id, routes))).providers[0].routes;
+    const tooManyRoutes = await refused(edit => edit.setRoutes(id, [...routes, crypto.randomUUID()]));
+    // The setup holds its saved streams already; the list fills to 32.
+    for (let index = (await store.read()).providers[0].streams.length; index < 32; index++) await store.change(edit => edit.addStream(id, { title: 'Owned public resource ' + index, availability: 'UNKNOWN',
+      resource: { kind: 'episode', identity: 'owned-' + index, intent: 'VIDEO' } }));
+    const tooManyStreams = await refused(edit => edit.addStream(id, { title: 'Another', availability: 'UNKNOWN', resource: { kind: 'episode', identity: 'owned-32', intent: 'VIDEO' } }));
+    const former = (value: unknown) => { try { model.migrateFromWebAppConfig(JSON.stringify(value), null); return false; } catch { return true; } };
     const malformed = defaultAppConfig() as any; malformed.providers[0].unexpected = 'controlled';
     const sparse = defaultAppConfig() as any; delete sparse.providers[0]; sparse.providers.extra = 'controlled';
-    return { count: providers.providers.length, tooManyProviders, ordered: JSON.stringify(retained) === JSON.stringify(routes.providers[0].routes),
-      tooManyRoutes: rejected(tooManyRoutes), tooManyStreams: rejected(tooManyStreams), malformed: rejected(malformed), sparse: rejected(sparse) };
+    return { count: (await store.read()).providers.length, tooManyProviders, ordered: JSON.stringify(retained) === JSON.stringify(routes),
+      tooManyRoutes, streams: (await store.read()).providers[0].streams.length, tooManyStreams, malformed: former(malformed), sparse: former(sparse) };
   });
-  expect(checks).toEqual({ count: 16, tooManyProviders: true, ordered: true, tooManyRoutes: true, tooManyStreams: true, malformed: true, sparse: true });
+  expect(checks).toEqual({ count: 16, tooManyProviders: true, ordered: true, tooManyRoutes: true, streams: 32, tooManyStreams: true, malformed: true, sparse: true });
 });
 
 test('corrupt existing storage refuses adoption without replacing the record with defaults', async ({ page }) => {
   await page.evaluate(() => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
-      const db = open.result, tx = db.transaction('setup', 'readwrite'); tx.objectStore('setup').put(new Map([['controlled', true]]), 'config');
+      const db = open.result, tx = db.transaction('setup', 'readwrite'); tx.objectStore('setup').put(new Map([['controlled', true]]), 'bundle');
       tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(Error('Owned write failed'));
     };
   }));
@@ -345,7 +342,7 @@ test('corrupt existing storage refuses adoption without replacing the record wit
   await expect(page.locator('.source-group-heading h3')).toHaveText(['ABEMA', 'Twitch']);
   expect(await page.evaluate(() => new Promise(resolve => {
     const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
-      const db = open.result, read = db.transaction('setup').objectStore('setup').get('config'); read.onsuccess = () => { db.close(); resolve(read.result instanceof Map); };
+      const db = open.result, read = db.transaction('setup').objectStore('setup').get('bundle'); read.onsuccess = () => { db.close(); resolve(read.result instanceof Map); };
     };
   }))).toBe(true);
 });

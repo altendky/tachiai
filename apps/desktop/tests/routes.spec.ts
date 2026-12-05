@@ -99,8 +99,9 @@ const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(asyn
   try { await window.loadURL(url); return 'reached'; } catch { return 'failed'; } finally { window.destroy(); }
 }, url);
 
-// The page's saved setup, as a user's earlier session left it, written into
-// its own store; the page reads it again and reports its routes to main.
+// The page's saved setup, as a user's earlier session left it in the former
+// web record, written into its own store; the page migrates it and reports
+// its routes to main.
 const TWITCH_INSTANCE = 'c0000000-0000-4000-8000-000000000001', ABEMA_INSTANCE = 'c0000000-0000-4000-8000-000000000002';
 // A broadcaster: a stream that names a login cannot play, as on Android (#991).
 const STREAM = { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Virtual Japan · Live', resource: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, availability: 'UNKNOWN' };
@@ -115,7 +116,7 @@ async function setup(page: Page, twitch: string[] | null, abema: string[] = ['sy
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const tx = open.result.transaction('setup', 'readwrite');
-        tx.objectStore('setup').put(config, 'config');
+        tx.objectStore('setup').put(config, 'config'); tx.objectStore('setup').delete('bundle');
         tx.oncomplete = () => { open.result.close(); resolve(); }; tx.onerror = () => reject(tx.error);
       };
     });

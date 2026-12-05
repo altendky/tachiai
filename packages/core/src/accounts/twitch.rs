@@ -20,7 +20,12 @@ const MAINTENANCE_RETRY_MS: i64 = 60_000;
 /// result's admission window.
 pub(super) const ACCEPTANCE_MS: i64 = 30_000;
 /// The scope a catalog grant must hold, exactly.
-const CATALOG_SCOPE: &str = "user:read:follows";
+pub(crate) const CATALOG_SCOPE: &str = "user:read:follows";
+/// The public client every Twitch connection uses: Twitch's Smart TV client,
+/// observed in independent clients. Not Tachiai's registration or a secret.
+pub(crate) const SMART_TV_CLIENT_ID: &str = "ue6666qo983tsx6so1t0vnawi233wa"; // gitleaks:allow public client identifier, not a token
+/// The longest answer read from an authorization endpoint.
+const RESPONSE_LIMIT_BYTES: i64 = 16 * 1024;
 
 /// Twitch's account schedule and request limits.
 #[export]
@@ -36,6 +41,8 @@ pub struct TwitchAccountPolicy {
     /// Authorization and refresh must be accepted within this of their token
     /// request; a maintenance result is admitted within this of its request.
     pub acceptance_ms: i64,
+    /// The public OAuth client every Twitch connection uses.
+    pub client_id: String,
     /// The scope a catalog grant must hold, exactly.
     pub catalog_scope: String,
     /// HTTP connection timeout for Twitch's authorization endpoints.
@@ -44,6 +51,8 @@ pub struct TwitchAccountPolicy {
     pub read_timeout_ms: i64,
     /// One request, from opening to its last byte, is abandoned after this.
     pub response_budget_ms: i64,
+    /// The longest answer read from those endpoints, in bytes.
+    pub response_limit_bytes: i64,
     /// A device authorization polls this often when Twitch states no interval.
     pub device_default_interval_ms: i64,
     /// The longest device poll interval Twitch may state.
@@ -62,10 +71,12 @@ pub fn twitch_account_policy() -> TwitchAccountPolicy {
         maintenance_lead_ms: MAINTENANCE_LEAD_MS,
         maintenance_retry_ms: MAINTENANCE_RETRY_MS,
         acceptance_ms: ACCEPTANCE_MS,
+        client_id: SMART_TV_CLIENT_ID.to_owned(),
         catalog_scope: CATALOG_SCOPE.to_owned(),
         connect_timeout_ms: 10_000,
         read_timeout_ms: 15_000,
         response_budget_ms: 30_000,
+        response_limit_bytes: RESPONSE_LIMIT_BYTES,
         device_default_interval_ms: super::twitch_device::DEFAULT_INTERVAL_MS,
         device_maximum_interval_ms: super::twitch_device::MAXIMUM_INTERVAL_S * 1000,
         device_maximum_expires_ms: super::twitch_device::MAXIMUM_EXPIRES_S * 1000,

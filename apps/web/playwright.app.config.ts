@@ -9,7 +9,7 @@ process.env.TACHIAI_APP_PORT ??= process.env.TACHIAI_APP_EXISTING_SERVER === '1'
 { encoding: 'utf8' });
 const origin = `http://127.0.0.1:${process.env.TACHIAI_APP_PORT}`;
 export default defineConfig({
-  testDir: './tests', testMatch: ['app-shell.spec.ts', 'app-integration.spec.ts', 'twitch-app-account.spec.ts', 'app-twitch-account-desktop.spec.ts', 'app-viewer.spec.ts', 'app-route.spec.ts', 'app-playback.spec.ts', 'abema-app-catalog.spec.ts', 'app-updates.spec.ts', 'app-abema-account.spec.ts', 'app-pair-offset.spec.ts', 'app-replay-positions.spec.ts', 'app-transport.spec.ts', 'app-twitch-seek.spec.ts', 'app-episodes.spec.ts', 'app-feed-states.spec.ts', 'app-picker.spec.ts', 'app-providers.spec.ts'], workers: 1, outputDir: 'build/app-results',
+  testDir: './tests', testMatch: ['app-shell.spec.ts', 'app-integration.spec.ts', 'twitch-app-account.spec.ts', 'app-twitch-account-desktop.spec.ts', 'app-viewer.spec.ts', 'app-route.spec.ts', 'app-playback.spec.ts', 'abema-app-catalog.spec.ts', 'app-updates.spec.ts', 'app-abema-account.spec.ts', 'app-pair-offset.spec.ts', 'app-replay-positions.spec.ts', 'app-transport.spec.ts', 'app-twitch-seek.spec.ts', 'app-episodes.spec.ts', 'app-feed-states.spec.ts', 'app-picker.spec.ts', 'app-providers.spec.ts', 'app-setup-migration.spec.ts'], workers: 1, outputDir: 'build/app-results',
   use: { channel: 'chrome', baseURL: `${origin}/harness/`, screenshot: 'off', video: 'off', trace: 'off' },
   webServer: { command: `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${process.env.TACHIAI_APP_PORT} --strictPort`,
     url: `${origin}/harness/app.html`, reuseExistingServer: process.env.TACHIAI_APP_EXISTING_SERVER === '1' },

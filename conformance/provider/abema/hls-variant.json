@@ -1,0 +1,55 @@
+{
+  "function": "abema_first_hls_variant",
+  "description": "The line naming a master playlist's first variant (Android abemaFirstHlsVariant, before the host resolves and allows it).",
+  "cases": [
+    {
+      "name": "the first variant",
+      "input": {
+        "body": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\n360/playlist.m3u8\n"
+      },
+      "expected": "360/playlist.m3u8"
+    },
+    {
+      "name": "a media playlist",
+      "input": {
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "a protected master",
+      "input": {
+        "body": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\n360/playlist.m3u8\n#EXT-X-KEY:METHOD=SAMPLE-AES"
+      },
+      "expected": null
+    },
+    {
+      "name": "a tag after the variant tag",
+      "input": {
+        "body": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n# comment\nx.m3u8\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "no line after the variant tag",
+      "input": {
+        "body": "#EXTM3U\n#EXTINF:6\nx.ts\n#EXT-X-STREAM-INF:BANDWIDTH=1\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "only the first variant",
+      "input": {
+        "body": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttps://other.example/x.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2\n360/playlist.m3u8\n"
+      },
+      "expected": "https://other.example/x.m3u8"
+    },
+    {
+      "name": "trimmed",
+      "input": {
+        "body": "#EXTM3U\r\n#EXT-X-STREAM-INF:BANDWIDTH=1\r\n  a b.m3u8  \r\n"
+      },
+      "expected": "a b.m3u8"
+    }
+  ]
+}

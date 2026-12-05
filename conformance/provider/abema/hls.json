@@ -1,0 +1,190 @@
+{
+  "function": "abema_hls_classification",
+  "description": "An HLS playlist's lexical hints (Android abemaHlsClassification).",
+  "cases": [
+    {
+      "name": "a master playlist",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\n360/playlist.m3u8\n"
+      },
+      "expected": "hlsMasterMarkers"
+    },
+    {
+      "name": "a media playlist",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n"
+      },
+      "expected": "hlsMediaMarkers"
+    },
+    {
+      "name": "a byte-order mark and blank line",
+      "input": {
+        "status": 200,
+        "body": "﻿\r\n#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\n360/playlist.m3u8\n"
+      },
+      "expected": "hlsMasterMarkers"
+    },
+    {
+      "name": "CR line ends",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\r#EXT-X-STREAM-INF:BANDWIDTH=100000\r360/playlist.m3u8\r"
+      },
+      "expected": "hlsMasterMarkers"
+    },
+    {
+      "name": "indented tags",
+      "input": {
+        "status": 200,
+        "body": "  #EXTM3U \n\t#EXTINF:6.0,\nsegment.ts"
+      },
+      "expected": "hlsMediaMarkers"
+    },
+    {
+      "name": "information separators are trimmed",
+      "input": {
+        "status": 200,
+        "body": "\u001f#EXTM3U\u001c\n#EXTINF:6\nx.ts"
+      },
+      "expected": "hlsMediaMarkers"
+    },
+    {
+      "name": "NEL is not trimmed",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXTINF:6\nx.ts"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "HTML",
+      "input": {
+        "status": 200,
+        "body": "<html/>"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "JSON",
+      "input": {
+        "status": 200,
+        "body": "{}"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "no header",
+      "input": {
+        "status": 200,
+        "body": "#EXTINF:6\nfile.ts"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "only a header",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "a longer header",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3Uevil\n#EXTINF:6\nx.ts"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "a redirect",
+      "input": {
+        "status": 302,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n"
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a 401",
+      "input": {
+        "status": 401,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n"
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a 403",
+      "input": {
+        "status": 403,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n"
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "METHOD=NONE is no key",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n#EXT-X-KEY:METHOD=NONE\n"
+      },
+      "expected": "hlsMediaMarkers"
+    },
+    {
+      "name": "ABEMA's license scheme",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n#EXT-X-KEY:METHOD=AES-128,URI=\"abematv-license://fixture\"\n"
+      },
+      "expected": "hlsAbemaKeyMarkers"
+    },
+    {
+      "name": "ABEMA's scheme in a session key",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\n360/playlist.m3u8\n#EXT-X-SESSION-KEY:METHOD=AES-128,URI=\"abematv-license://x\"\n"
+      },
+      "expected": "hlsAbemaKeyMarkers"
+    },
+    {
+      "name": "a key: #EXT-X-KEY:METHOD=AES-128,URI=\"https://example.test/key\"",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n  #EXT-X-KEY:METHOD=AES-128,URI=\"https://example.test/key\"\n"
+      },
+      "expected": "hlsProtectionMarkers"
+    },
+    {
+      "name": "a key: #EXT-X-KEY:METHOD=SAMPLE-AES",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n  #EXT-X-KEY:METHOD=SAMPLE-AES\n"
+      },
+      "expected": "hlsProtectionMarkers"
+    },
+    {
+      "name": "a key: #EXT-X-KEY:",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n  #EXT-X-KEY:\n"
+      },
+      "expected": "hlsProtectionMarkers"
+    },
+    {
+      "name": "a key: #EXT-X-SESSION-KEY:METHOD=NONE",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n  #EXT-X-SESSION-KEY:METHOD=NONE\n"
+      },
+      "expected": "hlsProtectionMarkers"
+    },
+    {
+      "name": "a key: #EXT-X-KEY:METHOD=NONE,URI=\"key\"",
+      "input": {
+        "status": 200,
+        "body": "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n  #EXT-X-KEY:METHOD=NONE,URI=\"key\"\n"
+      },
+      "expected": "hlsProtectionMarkers"
+    }
+  ]
+}

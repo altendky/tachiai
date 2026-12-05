@@ -308,8 +308,8 @@ generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
 The core writes the English for its own messages once (#991; user decision
 2026-12-04): feed failures, recovery actions and waiting panes, route
 startup, Status and pane notices, the viewer's transport and timing notices,
-Mark, the pair offset session's status line and the picker's selection and
-status lines. Each structured message has a text function
+Mark, the pair offset session's status line, the picker's selection and
+status lines and a catalog item's listed length (`catalog_duration_text`). Each structured message has a text function
 (`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
 English literals in order, with typed holes for what follows the device's
 locale:

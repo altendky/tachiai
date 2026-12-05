@@ -13,7 +13,8 @@ type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // With the English the picker and Watch show: its status lines, and the
 // startup status, route Status line and pane notices of a starting viewer.
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
-  'pickerLegacyTwitchLive' | 'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText'>;
+  'pickerLegacyTwitchLive' | 'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
+  'catalogDuration' | 'catalogDurationText'>;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus };
 
 let loading: Promise<PickerCore> | undefined;

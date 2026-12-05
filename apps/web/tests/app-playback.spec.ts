@@ -293,6 +293,14 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
   await expect.poll(async () => (await events()).at(-1)).toBe('stop 5');
+  await expect(page.locator('#app-picker-status')).toBeHidden();
+
+  // The engine stopping the viewer returns to the picker with its reason, in
+  // Android's words (viewerStopMessage).
+  await page.locator('#watch').click(); await expect(page.locator('video')).toHaveCount(2, { timeout: 15000 });
+  await emit('run', { run: 5, effects: [{ kind: 'stopViewer', reason: 'providerConnectionStopped' }] });
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.locator('#app-picker-status')).toHaveText('The provider connection stopped. Check its routes and retry.');
 });
 
 // The plain web build runs the route engine on its page: a saved route is a

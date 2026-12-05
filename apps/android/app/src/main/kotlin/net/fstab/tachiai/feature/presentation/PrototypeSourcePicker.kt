@@ -77,6 +77,10 @@ import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.formatCatalogDuration
 import net.fstab.tachiai.core.pickerSelectionFailureText
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.CatalogNotice
+import net.fstab.tachiai.core.PlaybackNotice
+import net.fstab.tachiai.core.catalogNoticeText
+import net.fstab.tachiai.core.playbackNoticeText
 import net.fstab.tachiai.core.pickerStatusLines as corePickerStatusLines
 
 @Composable
@@ -207,7 +211,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Watch") }
             }
         }
-        message?.takeUnless { it == "Playback stopped." }?.let { Text(it) }
+        message?.takeUnless { it == playbackNoticeText(PlaybackNotice.Stopped).render() }?.let { Text(it) }
         if (onRecovery != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             recoveryMessage?.let { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall) }
@@ -395,7 +399,7 @@ private fun CollectionEpisodesPage(source: ConfiguredSource, episodes: Collectio
         }
         state.status?.takeIf { state.loading }?.let { Text(it) }
         state.failure?.takeUnless { state.loading }?.let { Text(it) }
-        if (state.loaded && !state.loading && state.failure == null && state.entries.isEmpty()) Text("This collection has no episodes.")
+        if (state.loaded && !state.loading && state.failure == null && state.entries.isEmpty()) Text(catalogNoticeText(CatalogNotice.NO_EPISODES).render())
         if (footerShown) {
             // One button whose action follows the state; clicks while loading are ignored.
             val retry = state.failure != null || state.entries.isEmpty()

@@ -1,5 +1,5 @@
 import type { CatalogResourceKey, PickerAssignmentEvent, PickerAssignments, PickerCapabilities, PickerEpisode, PickerSelection,
-  PickerSelectionFailure, PickerSlot, PickerStatus, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
+  PickerSelectionFailure, PickerSlot, PickerStatus, PlaybackNotice, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppChoice, AppConfig, AppEpisodeChoice, AppResource, AppService, AppSide } from './app-config';
 import { renderText } from './core-text';
 
@@ -12,11 +12,14 @@ import { renderText } from './core-text';
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // With the English the picker and Watch show: its status lines; the startup
 // status, route Status line and pane notices of a starting viewer; and
-// cleanup recovery's category, code and English.
+// cleanup recovery's category, code and English; and Find streams, Episodes
+// and playback notices (Android's StreamManagementScreen, CollectionEpisodes
+// and PrototypeActivity).
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
   'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
-  'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText'>;
-export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus };
+  'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText' | 'catalogFailureText' | 'catalogMetadataRefreshText' |
+  'catalogNoticeText' | 'collectionEpisodesFailureText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice'>;
+export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus, PlaybackNotice };
 
 let loading: Promise<PickerCore> | undefined;
 export function loadPickerCore(): Promise<PickerCore> {

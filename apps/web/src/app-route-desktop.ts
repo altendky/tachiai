@@ -93,6 +93,10 @@ export class DesktopAppRoutes implements AppRoutes {
   private reported?: { key: string; sent: Promise<void> };
   private routes: Partial<Record<AppService, { route: string; name: FailureRoute }>> = {};
   private walks: Partial<Record<AppService, { instanceId: string; status: RouteStartupStatus; progress: number }>> = {};
+  // Main's route sidecars still stopping, and this page's run stops main has
+  // not answered yet, after which main's state is read again.
+  private stoppingRoutes = false;
+  private unansweredStops = 0;
   readonly runsSavedRoutes = true;
   private readonly listeners = new Set<() => void>();
   private readonly runs = new Map<number, AppRouteRun>();
@@ -123,7 +127,8 @@ export class DesktopAppRoutes implements AppRoutes {
   private async readCurrent(): Promise<void> {
     try {
       const value = await this.bridge.current();
-      if (!record(value, ['abema', 'twitch']) && !record(value, ['abema', 'twitch', 'walks'])) return;
+      if (!record(value, ['abema', 'twitch']) && !record(value, ['abema', 'twitch', 'walks']) &&
+        !record(value, ['abema', 'twitch', 'walks', 'stopping'])) return;
       const abema = currentRoute(value.abema), twitch = currentRoute(value.twitch);
       this.routes = { ...(abema ? { abema } : {}), ...(twitch ? { twitch } : {}) };
       // Main's latest walk for each provider, the status line its Connection
@@ -131,8 +136,10 @@ export class DesktopAppRoutes implements AppRoutes {
       const walks = record(value.walks, ['abema', 'twitch']) ? value.walks : undefined;
       const walked = { abema: walkStatus(walks?.abema), twitch: walkStatus(walks?.twitch) };
       this.walks = { ...(walked.abema ? { abema: walked.abema } : {}), ...(walked.twitch ? { twitch: walked.twitch } : {}) };
+      this.stoppingRoutes = value.stopping === true;
     } catch {}
   }
+  stopping(): boolean { return this.stoppingRoutes || this.unansweredStops > 0; }
   // Whether this desktop build runs a kind of route. Import refuses the others.
   offers(kind: AppRouteKind): boolean { return this.offered.includes(kind); }
   private notify() { for (const listener of this.listeners) { try { listener(); } catch {} } }
@@ -226,7 +233,14 @@ export class DesktopAppRoutes implements AppRoutes {
         if (!record(result, ['ok', 'run']) || result.ok !== true || typeof result.run !== 'number') return undefined;
         const id = result.run;
         const run = new AppRouteRun(id, event => { void this.bridge.event(id, event).catch(() => {}); },
-          () => { this.runs.delete(id); this.early.delete(id); this.ended.add(id); void this.bridge.stop(id).catch(() => {}); });
+          () => {
+            this.runs.delete(id); this.early.delete(id); this.ended.add(id);
+            // Main releases the run's routes before it answers; until its
+            // state is read again, Watch treats them as still stopping.
+            this.unansweredStops++;
+            void this.bridge.stop(id).catch(() => {}).then(() => this.readCurrent())
+              .finally(() => { this.unansweredStops--; this.notify(); });
+          });
         this.runs.set(id, run);
         for (const message of this.early.get(id) ?? []) run.receive(message.effects, message.feeds);
         this.early.delete(id);

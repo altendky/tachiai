@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 
 // A playback whose Watch the test drives: its startup steps, entry, exit and
 // end, and its recovery category.
-async function bootFake(page: Page, options: { change?: string; desktopRestart?: boolean; inputs?: number } = {}) {
+async function bootFake(page: Page, options: { change?: string; desktopRestart?: boolean; inputs?: number; routes?: boolean } = {}) {
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
@@ -28,7 +28,8 @@ async function bootFake(page: Page, options: { change?: string; desktopRestart?:
       watch: (selection, sources, startup) => new Promise((resolve, reject) => {
         fake.watches++; fake.selection = selection; fake.startup = startup; fake.resolve = resolve; fake.reject = reject;
         startup.signal.addEventListener('abort', () => { fake.aborted = true; reject(Error('Stopped')); });
-      }) });
+      }), subscribe: changed => { fake.changed = changed; return () => {}; } }, undefined,
+      ${options.routes ? '{ settings: async () => {}, stopping: () => fake.routesStopping === true }' : 'undefined'});
   ` }));
   await page.goto('app.html');
   await expect(page.locator('#app-source-list input')).toHaveCount(options.inputs ?? 12);
@@ -161,6 +162,20 @@ test('a Twitch feed without a connected account opens the viewer and fails there
   await expect(page.locator('#retry-B')).toBeHidden();
   const state: any = await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation());
   expect(state.failures.B).toEqual({ stage: 'account', phase: 'setup', reason: 'login-missing' });
+});
+
+// Desktop: once the viewer's cleanup has ended, a route the run released may
+// still be stopping in main. Watch waits for it with Android's line.
+test('a route still stopping after the viewer closed keeps Watch back, as on Android', async ({ page }) => {
+  await bootFake(page, { routes: true });
+  await watch(page).click(); await drive(page, 'pickerFake.startup.entered()');
+  await drive(page, 'pickerFake.startup.exited(); pickerFake.routesStopping = true; pickerFake.resolve()');
+  await expect(page.locator('#picker')).toBeVisible();
+  await expect(page.locator('#app-recovery')).toHaveText('The previous route is still stopping. Please wait.'); await expect(watch(page)).toBeDisabled();
+  await watch(page).click({ force: true }); expect(await drive(page, 'pickerFake.watches')).toBe(1);
+  await drive(page, 'pickerFake.routesStopping = false; pickerFake.changed()');
+  await expect(page.locator('#app-recovery')).toBeHidden(); await expect(watch(page)).toBeEnabled();
+  await watch(page).click(); expect(await drive(page, 'pickerFake.watches')).toBe(2);
 });
 
 test('while Watch starts the picker shows its status, and Back asks before stopping it', async ({ page }) => {

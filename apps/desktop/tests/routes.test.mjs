@@ -132,7 +132,8 @@ test('the routes bridge answers only the app window top frame, with exact argume
     current: () => ({ abema: null, twitch: null }),
     readEvidence: async (...args) => (calls.push(['evidence', ...args]), { failure: 'dns', phase: 'dns', localCancellation: false }),
     advance: (...args) => (calls.push(['advance', ...args]), true),
-    walkStatuses: () => ({ abema: { instanceId: 'a0000000-0000-4000-8000-000000000001', status: { kind: 'allFailed' }, progress: 3 }, twitch: null }), bind: async (...args) => (calls.push(['bind', ...args]), 3), check: async (...args) => (calls.push(['check', ...args]), true),
+    walkStatuses: () => ({ abema: { instanceId: 'a0000000-0000-4000-8000-000000000001', status: { kind: 'allFailed' }, progress: 3 }, twitch: null }),
+    routesStopping: () => true, bind: async (...args) => (calls.push(['bind', ...args]), 3), check: async (...args) => (calls.push(['check', ...args]), true),
     unbind: (...args) => { calls.push(['unbind', ...args]); }, release: prefix => { calls.push(['release', prefix]); },
     startup: async (key, instances, progress) => { calls.push(['startup', key, instances]); progress(instances[0].instanceId, { kind: 'waitingForRoute' }, false); return [{ instanceId: instances[0].instanceId, scope: 4 }]; },
     play: (owner, startup, feeds, sink) => { calls.push(['play', owner, startup, feeds]); sink(9).effects([{ kind: 'notice' }]); return 9; },
@@ -151,9 +152,11 @@ test('the routes bridge answers only the app window top frame, with exact argume
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.settings)(app, instances), { ok: true });
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.ready)(app, 'abema'), { ok: true });
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.kinds)(app), ['socks5', 'wireguard']);
-  // Each provider's route, and its latest walk for Connection.
+  // Each provider's route, its latest walk for Connection, and whether a
+  // released route is still stopping, which holds Watch back.
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.current)(app), { abema: null, twitch: null,
-    walks: { abema: { instanceId: 'a0000000-0000-4000-8000-000000000001', status: { kind: 'allFailed' }, progress: 3 }, twitch: null } });
+    walks: { abema: { instanceId: 'a0000000-0000-4000-8000-000000000001', status: { kind: 'allFailed' }, progress: 3 }, twitch: null },
+    stopping: true });
   assert.deepEqual(calls, [['list'], ['add', 'Name', 'http://127.0.0.1:9'], ['remove', id], ['settings', instances], ['ready', 'abema']]);
   calls.length = 0;
   // A failed read's evidence by provider and time only, and its walk on to the next route.

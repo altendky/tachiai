@@ -38,8 +38,8 @@ and a compatible ABI is used in place of the shipped one.
 
 ## Rebuilding
 
-Each release carries `tachiai-<target>-native-source.tar.xz` for each desktop
-target. It holds:
+The corresponding source is `tachiai-<target>-native-source.tar.xz`, published with each release for each desktop target.
+It holds:
 
 - the pinned upstream archives;
 - this repository's patches, adapters and build recipe

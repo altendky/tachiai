@@ -400,15 +400,11 @@ if [[ "${TACHIAI_NATIVE_TESTS:-}" == 1 && "$task_target" != windows-x86_64 ]]; t
 fi
 
 # --- Licenses and corresponding source -------------------------------------
-# The same notices Android packages, without the NDK's, and the desktop
-# relinking notes.
-cp "$task_bridge/THIRD-PARTY-NOTICES.md" "$task_root/apps/desktop/NATIVE-RELINKING.md" "$task_out/licenses/"
-for task_license in "$task_bridge/licenses/"*.txt; do
-  [[ "${task_license##*/}" == NDK* ]] || cp "$task_license" "$task_out/licenses/"
-done
-mkdir -p "$task_out/licenses/openconnect"
-cp "$task_fixture/COPYING.LGPL" "$task_out/licenses/openconnect/OPENCONNECT-LGPL-2.1.txt"
-cp "$task_fixture/notices/"*.txt "$task_out/licenses/openconnect/"
+# This build's notices (#879): its Go modules, pinned libraries and shipped
+# library files, with their license texts, and the desktop relinking notes.
+# Windows also names its toolchain, whose runtime it links statically.
+python3 "$task_root/scripts/desktop-native-notices.py" "$task_target" "$task_out" "$task_out/licenses" \
+  ${task_mingw:+"$task_work/$task_mingw"}
 task_companion="$task_work/companion/tachiai-$task_target-native-source"
 rm -rf "$task_work/companion"
 mkdir -p "$task_companion/downloads" "$task_companion/recipes"
@@ -422,7 +418,7 @@ cp "$task_downloads/"*.tar.* "$task_companion/downloads/"
     apps/android/routebridge/native/adapter.cpp apps/android/routebridge/native/adapter.h \
     apps/android/routebridge/native/packet_pipe.c apps/android/routebridge/native/packet_pipe.h \
     apps/android/routebridge/native/openvpn3-desktop.patch \
-    apps/desktop/NATIVE-RELINKING.md | tar -xf - -C "$task_companion/recipes"
+    scripts/desktop-native-notices.py apps/desktop/NATIVE-RELINKING.md | tar -xf - -C "$task_companion/recipes"
 )
 printf '%s\n' "$task_inputs" > "$task_companion/build-inputs.txt"
 (cd "$task_out" && sha256sum route-sidecar-native* $(ls | grep -E '\.(so|dylib|dll)' || true)) > "$task_companion/artifacts.sha256"

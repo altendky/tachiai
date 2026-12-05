@@ -1,7 +1,8 @@
 import type { CommandResult, Observation } from './player';
 import type { TimingAttempt } from './pair';
 import type { SeekOutcome } from '../../../build/core/web/tachiai_core_web.js';
-import { observedQualityTitle, qualityExplanation, qualityTitle, type QualityControl } from './quality';
+import { coreControl, coreTrack, sdkDefaultLine, type QualityKind } from './quality';
+import { renderText } from './core-text';
 
 // Android's viewer status text: the pair's play and timing status, the
 // Status panel (#732) and its brief notices (NativePairViewer, NativeMixedPair).
@@ -66,32 +67,34 @@ export function markStatus(result: CommandResult, attempt: TimingAttempt | undef
   return `Marked alignment refused: ${outcomeName(attempt.planned)}.`;
 }
 
-function capability(control: QualityControl): string {
-  return (control.options.length <= 1 ? 'No separate quality alternatives exposed; bundled tracks may be coupled' :
-    'Supported alternatives in the current content group; independent audio/video changes are not guaranteed') +
-    (control.omitted ? `. ${control.omitted} additional options omitted` : '');
-}
-
-// One feed's quality lines, as NativeQualitySnapshot.details: actual formats,
-// the bandwidth estimate, available tracks and each kind's requested quality.
-export function qualityDetails(feed: Observation): string {
-  const formats = feed.playheadFormats, quality = feed.quality;
-  const bandwidth = quality.bandwidthEstimateBps === undefined ? 'unavailable' : `${Math.floor(quality.bandwidthEstimateBps / 1000)} kb/s`;
-  const tracks = [...quality.video.options, ...quality.audio.options].map(track => `${track.kind.toUpperCase()}: ${qualityTitle(track)}`);
-  const omitted = quality.video.omitted + quality.audio.omitted;
-  return `Video: ${observedQualityTitle(formats.video)}; audio: ${observedQualityTitle(formats.audio)}\n` +
-    `Bandwidth estimate: ${bandwidth}.\n` +
-    `Available tracks: ${tracks.length ? tracks.join('; ') : 'none reported'}${omitted ? ` (+${omitted} omitted)` : ''}` +
-    (['video', 'audio'] as const).map(kind => `\n${kind.toUpperCase()} requested: ${qualityTitle(quality[kind].requested)}. ` +
-      `${qualityExplanation(quality[kind])}. ${capability(quality[kind])}.`).join('');
+// One feed's quality lines, as NativeQualitySnapshot.details, in the shared
+// core's English (#991): the formats buffered at the playhead, the bandwidth
+// estimate, the alternatives offered and each kind's requested quality. A
+// player that keeps its default selection words its own request lines.
+export type QualityDetailsCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'qualityDetails' | 'qualityDetailsText' | 'qualityRequestText'>;
+export function qualityDetails(core: QualityDetailsCore, feed: Observation): string {
+  const formats = feed.playheadFormats, quality = feed.quality, kinds = ['video', 'audio'] as const;
+  const estimate = quality.bandwidthEstimateBps;
+  const manual = (kind: QualityKind) => quality[kind].selectionPolicy === undefined;
+  const offered = [...quality.video.options, ...quality.audio.options];
+  const text = renderText(core.qualityDetailsText(core.qualityDetails({
+    video: formats.video ? coreTrack(formats.video) : null, audio: formats.audio ? coreTrack(formats.audio) : null,
+    // Android's form: an initial estimate until a download is measured.
+    bandwidth: estimate === undefined ? { kind: 'unavailable' } : quality.bandwidthSample ?
+      { kind: 'sampled', estimateBps: estimate, sample: quality.bandwidthSample } : { kind: 'initial', estimateBps: estimate },
+    available: offered.map(track => ({ track: coreTrack(track), supported: true, selected: false })),
+    availableCount: offered.length + quality.video.omitted + quality.audio.omitted,
+    controls: kinds.filter(manual).map(kind => coreControl(kind, quality[kind])),
+  })));
+  return text + kinds.filter(kind => !manual(kind)).map(kind => `\n${sdkDefaultLine(core, kind, quality[kind])}`).join('');
 }
 
 // The Status panel's text: audio warning and play status, the requested
 // adjustment, one route line per selected feed and each feed's quality.
 export function statusDetails(status: string, adjustment: string,
-  routes: ReadonlyArray<readonly [string, string | undefined]>, quality: ReadonlyArray<readonly [string, Observation | undefined]>): string {
+  routes: ReadonlyArray<readonly [string, string | undefined]>, quality: ReadonlyArray<readonly [string, string | undefined]>): string {
   const routeLines = routes.flatMap(([feed, route]) => route === undefined ? [] : [`${feed} route: ${route}`]);
-  const qualityLines = quality.flatMap(([feed, value]) => value ? [`${feed} quality:\n${qualityDetails(value)}`] : []);
+  const qualityLines = quality.flatMap(([feed, details]) => details === undefined ? [] : [`${feed} quality:\n${details}`]);
   return [status, adjustment, ...routeLines, ...qualityLines].join('\n');
 }
 

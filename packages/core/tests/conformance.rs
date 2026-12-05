@@ -108,6 +108,8 @@ functions! {
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
     catalog_duration(seconds);
+    catalog_failure_notice(failure, retry_at_epoch_ms);
+    collection_episodes_failure(failure);
     catalog_limits();
     catalog_navigation_apply(state, events);
     catalog_page_apply(state, events);
@@ -243,6 +245,22 @@ functions! {
     viewer_scrub_step_ms(held_ms, duration_ms);
     viewer_tap_apply(state, events);
     // Account schedules (#991 phase 3).
+    abema_account_base_status(foreground, saved);
+    abema_account_checking_text();
+    abema_account_compact(status, progress, busy, ready);
+    abema_account_detail_text(status, progress);
+    abema_account_failure_status(failure);
+    abema_account_help_text(status, progress);
+    abema_account_observed_status(status, usable);
+    abema_account_progress_text(progress);
+    abema_account_readiness_text(readiness);
+    abema_account_status_text(status);
+    abema_account_wall_usable(accepted_wall_ms, expires_wall_ms, last_wall_ms, now_wall_ms);
+    abema_approval_text(line);
+    abema_readiness_apply(config, memo, events);
+    abema_readiness_config();
+    abema_readiness_cooldown_ms(config, temporary, cleanup_refused);
+    abema_readiness_evidence(memo, instance, matching);
     abema_joined_renewal_outcome(completion);
     abema_renewal_consume(plan, generation, wall_ms);
     abema_renewal_due_times(generation);
@@ -337,6 +355,22 @@ functions! {
     twitch_playback_access_request(kind, resource);
     twitch_playback_resource_valid(kind, resource);
     reveal_twitch_playback_uri(kind, resource, body);
+    catalog_retry_at_ms(retry_at_ms, now_wall_ms);
+    catalog_search_query(search);
+    twitch_helix_cursor_step(visited, next);
+    twitch_helix_exact_user(page, key);
+    twitch_helix_exact_video(page, id);
+    twitch_helix_live_check(page, user_id, login);
+    twitch_helix_operation(query);
+    twitch_helix_status_plan(operation, status, retry_at_ms, retries, now_wall_ms);
+    twitch_helix_url(query);
+    twitch_helix_url_valid(url);
+    twitch_helix_videos_owned(page, broadcaster_id);
+    twitch_live_ids_step(ids, state, page);
+    abema_channel_lookup_id(input, imported_channel_id);
+    abema_channel_page(offset, total);
+    abema_channel_search(channels, search);
+    abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
     twitch_access_token_valid(token);
     twitch_activation_link(verification_uri, user_code);
     twitch_device_code_valid(device_code);
@@ -348,6 +382,15 @@ functions! {
     reveal_twitch_revoke_form(access_token);
     twitch_user_code_valid(user_code);
     reveal_twitch_validate_authorization(access_token);
+    // The viewer's panes and controls (#991).
+    feed_pane(input);
+    pair_offset_readback_view(readback);
+    quality_request_valid(kind, request);
+    quality_resolve(input);
+    quality_readback(kind, stream_default, feed_override);
+    quality_choices(readback, control);
+    quality_field(input);
+    quality_details(input);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -391,7 +434,11 @@ macro_rules! texts {
 }
 
 texts! {
+    abema_account_compact_text(AbemaAccountCompact);
+    abema_account_status_text(AbemaAccountStatus);
     catalog_duration_text(CatalogDuration);
+    catalog_failure_text(CatalogFailureNotice);
+    collection_episodes_failure_text(CollectionEpisodesFailure);
     feed_failure_text(FeedFailureMessage);
     feed_recovery_action_text(FeedRecoveryAction);
     feed_waiting_text(FeedWaitingMessage, title);
@@ -414,12 +461,26 @@ texts! {
     start_over_notice_text(StartOverNotice);
     transport_position_description(TransportPosition);
     transport_position_text(TransportPosition);
+    feed_pane_text(FeedPaneMessage, title, account);
+    feed_pane_action_text(FeedPaneAction);
+    pair_offset_readback_text(Vec<PairOffsetReadbackLine>, host);
+    pair_offset_toggle_state_text(PairOffsetToggleState);
+    pair_offset_toggle_text(PairOffsetToggle);
+    quality_track_text(QualityTrack);
+    quality_request_text(QualityRequest);
+    quality_scope_text(QualityScope);
+    quality_choices_text(Vec<QualityChoice>);
+    quality_field_choose_text(QualityField);
+    quality_field_readback_text(QualityField);
+    quality_field_capability_text(QualityField);
+    quality_message_text(QualityMessage);
+    quality_details_text(QualityDetails);
 }
 
 const DAY_MS: i64 = 86_400_000;
 
 /// Renders a `Text` with the vectors' fixed formats: times as tokens
-/// (`{time:N}`, `{timeSeconds:N}`, `{weekday:N}`), the local day in UTC and a
+/// (`{time:N}`, `{timeSeconds:N}`, `{weekday:N}`, `{dateTime:N}`), the local day in UTC and a
 /// full stop before tenths.
 fn render(text: &Text) -> String {
     let mut rendered = String::new();
@@ -431,6 +492,9 @@ fn render(text: &Text) -> String {
                 rendered.push_str(&format!("{{timeSeconds:{epoch_ms}}}"))
             }
             TextPart::Weekday { epoch_ms } => rendered.push_str(&format!("{{weekday:{epoch_ms}}}")),
+            TextPart::DateTime { epoch_ms } => {
+                rendered.push_str(&format!("{{dateTime:{epoch_ms}}}"))
+            }
             TextPart::Tenths { tenths } => {
                 rendered.push_str(&format!("{}.{}", tenths / 10, tenths % 10))
             }

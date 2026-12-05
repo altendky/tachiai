@@ -186,7 +186,7 @@ test('a replay paired with a live feed skips both by one amount; Start over move
   expect(restarted.desiredPlaying).toBe(true);
   expect(restarted.adjustmentValid).toBe(false);
   expect(restarted.pairOffset.appliedOffsetMs).toBeNull();
-  expect(restarted.pairOffset.message).toBe('Offset baseline is unavailable; saved preference retained.');
+  expect(restarted.pairOffset.hostText).toBe('Offset baseline is unavailable; saved preference retained.');
   // The saved offset is not changed.
   expect(await page.evaluate(key => (window as any).transportOwned.offsets.get(key), key)).toEqual({ offsetMs: 1000, enabled: true });
   // Each live feed's own Back to live names it; the replay has none.

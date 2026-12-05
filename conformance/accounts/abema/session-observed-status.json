@@ -1,0 +1,151 @@
+{
+  "function": "abema_account_observed_status",
+  "text": "abema_account_status_text",
+  "description": "A status as read (AbemaAccountSession.status), and its sentence (AbemaAccountConnectionScreen).",
+  "cases": [
+    {
+      "name": "missing, usable",
+      "input": {
+        "status": "missing",
+        "usable": true
+      },
+      "expected": "missing",
+      "text": "No ABEMA account is connected."
+    },
+    {
+      "name": "missing, unusable",
+      "input": {
+        "status": "missing",
+        "usable": false
+      },
+      "expected": "missing",
+      "text": "No ABEMA account is connected."
+    },
+    {
+      "name": "unverified, usable",
+      "input": {
+        "status": "unverified",
+        "usable": true
+      },
+      "expected": "unverified",
+      "text": "Saved ABEMA account needs fresh validation."
+    },
+    {
+      "name": "unverified, unusable",
+      "input": {
+        "status": "unverified",
+        "usable": false
+      },
+      "expected": "unverified",
+      "text": "Saved ABEMA account needs fresh validation."
+    },
+    {
+      "name": "paused, usable",
+      "input": {
+        "status": "paused",
+        "usable": true
+      },
+      "expected": "paused",
+      "text": "ABEMA requests are paused."
+    },
+    {
+      "name": "paused, unusable",
+      "input": {
+        "status": "paused",
+        "usable": false
+      },
+      "expected": "paused",
+      "text": "ABEMA requests are paused."
+    },
+    {
+      "name": "connected, usable",
+      "input": {
+        "status": "connected",
+        "usable": true
+      },
+      "expected": "connected",
+      "text": "ABEMA account validated for this instance."
+    },
+    {
+      "name": "connected, unusable",
+      "input": {
+        "status": "connected",
+        "usable": false
+      },
+      "expected": "reconnectRequired",
+      "text": "ABEMA account needs reconnection."
+    },
+    {
+      "name": "reconnect required, usable",
+      "input": {
+        "status": "reconnectRequired",
+        "usable": true
+      },
+      "expected": "reconnectRequired",
+      "text": "ABEMA account needs reconnection."
+    },
+    {
+      "name": "reconnect required, unusable",
+      "input": {
+        "status": "reconnectRequired",
+        "usable": false
+      },
+      "expected": "reconnectRequired",
+      "text": "ABEMA account needs reconnection."
+    },
+    {
+      "name": "not verified, usable",
+      "input": {
+        "status": "notVerified",
+        "usable": true
+      },
+      "expected": "notVerified",
+      "text": "ABEMA authorization could not be verified. No new account was saved."
+    },
+    {
+      "name": "not verified, unusable",
+      "input": {
+        "status": "notVerified",
+        "usable": false
+      },
+      "expected": "notVerified",
+      "text": "ABEMA authorization could not be verified. No new account was saved."
+    },
+    {
+      "name": "temporary, usable",
+      "input": {
+        "status": "temporary",
+        "usable": true
+      },
+      "expected": "temporary",
+      "text": "ABEMA could not be reached or the action was cancelled."
+    },
+    {
+      "name": "temporary, unusable",
+      "input": {
+        "status": "temporary",
+        "usable": false
+      },
+      "expected": "temporary",
+      "text": "ABEMA could not be reached or the action was cancelled."
+    },
+    {
+      "name": "storage failed, usable",
+      "input": {
+        "status": "storageFailed",
+        "usable": true
+      },
+      "expected": "storageFailed",
+      "text": "ABEMA account storage could not be confirmed. Retry validation or Forget."
+    },
+    {
+      "name": "storage failed, unusable",
+      "input": {
+        "status": "storageFailed",
+        "usable": false
+      },
+      "expected": "storageFailed",
+      "text": "ABEMA account storage could not be confirmed. Retry validation or Forget."
+    }
+  ]
+}

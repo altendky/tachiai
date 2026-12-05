@@ -197,7 +197,8 @@ class NativePlaybackQualityTest {
             intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
         val control = resolveNativeQuality(single, NativeQualityPreferences()).controls[NativeQualityKind.AUDIO]!!
         assertEquals(1, control.options.size)
-        assertTrue(control.capability.contains("bundled tracks may be coupled"))
+        assertTrue(NativeQualitySnapshot(null, null, 0, null, emptyList(), 0, mapOf(NativeQualityKind.AUDIO to control))
+            .details().contains("bundled tracks may be coupled"))
         val ambiguous = Tracks(single.groups + Tracks.Group(TrackGroup("other-content", audio(192_000)), false,
             intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))
         assertTrue(resolveNativeQuality(ambiguous, NativeQualityPreferences()).controls[NativeQualityKind.AUDIO]!!.options.isEmpty())

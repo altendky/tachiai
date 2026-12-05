@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { saveStreams } from './app-saved-streams';
+import { APP_ORIGIN } from './app-origin';
 
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 async function setup(page: Page) {
   return page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
 }

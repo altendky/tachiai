@@ -2,6 +2,7 @@ import type { CatalogEntrySource, CatalogListingKind, CatalogNavigationEvent, Ca
   CatalogPageOutcome, CatalogPageState, CatalogShownListing } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppProvider, AppStream } from './app-config';
 import type { AppCatalogFailure, AppCatalogQuery } from './app-services';
+import { renderText } from './core-text';
 
 // Find streams' paging and navigation rules come from the shared core
 // (#991), as on Android (CatalogPaging.kt): the 500-result rule,
@@ -9,7 +10,8 @@ import type { AppCatalogFailure, AppCatalogQuery } from './app-services';
 // failures clear discovery, the child-list depth and the kept tab listings.
 // Discovery keeps the entries and frames.
 export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
-  'catalogLimits' | 'catalogPageApply' | 'catalogNavigationApply' | 'catalogDuration' | 'catalogDurationText'>;
+  'catalogLimits' | 'catalogPageApply' | 'catalogNavigationApply' | 'catalogDuration' | 'catalogDurationText' | 'catalogFailureNotice' |
+  'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText'>;
 export type { CatalogPageState };
 
 let loading: Promise<CatalogCore> | undefined;
@@ -54,3 +56,11 @@ export const catalogShownListing = (tab: string | undefined, query: AppCatalogQu
 
 export const catalogNavigation = (core: CatalogCore, childLists: number, tabs: Iterable<string>, event: CatalogNavigationEvent): CatalogNavigationOutcome =>
   core.catalogNavigationApply({ childLists, tabs: [...tabs] }, [event]).outcomes[0];
+
+// A failed request in Find streams and a collection's episode listing
+// failure, in the shared core's English (#991) as on Android; a retry time
+// in the device's medium date and time.
+export const catalogFailureExplanation = (core: CatalogCore, failure: AppCatalogFailure, retryAtMs?: number): string =>
+  renderText(core.catalogFailureText(core.catalogFailureNotice(pageFailure(failure), retryAtMs ?? null)));
+export const collectionEpisodesFailureMessage = (core: CatalogCore, failure: AppCatalogFailure): string =>
+  renderText(core.collectionEpisodesFailureText(core.collectionEpisodesFailure(pageFailure(failure))));

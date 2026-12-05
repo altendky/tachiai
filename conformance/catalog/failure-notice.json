@@ -1,0 +1,127 @@
+{
+  "function": "catalog_failure_notice",
+  "text": "catalog_failure_text",
+  "description": "A failed catalog request in Find streams (Android's StreamManagementScreen catalogFailureExplanation). `{dateTime:N}` is epoch N as the device's medium local date and time.",
+  "cases": [
+    {
+      "name": "accessRequired",
+      "input": {
+        "failure": "accessRequired",
+        "retryAtEpochMs": null
+      },
+      "expected": {
+        "failure": "accessRequired",
+        "retryAtEpochMs": null
+      },
+      "text": "Catalog account access is required. Your configured streams are retained."
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "failure": "unsupported",
+        "retryAtEpochMs": null
+      },
+      "expected": {
+        "failure": "unsupported",
+        "retryAtEpochMs": null
+      },
+      "text": "This catalog operation is not supported."
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "failure": "notVerified",
+        "retryAtEpochMs": null
+      },
+      "expected": {
+        "failure": "notVerified",
+        "retryAtEpochMs": null
+      },
+      "text": "Provider catalog access has not been verified."
+    },
+    {
+      "name": "notFound",
+      "input": {
+        "failure": "notFound",
+        "retryAtEpochMs": null
+      },
+      "expected": {
+        "failure": "notFound",
+        "retryAtEpochMs": null
+      },
+      "text": "No matching item was found. Your configured streams are retained."
+    },
+    {
+      "name": "rateLimited",
+      "input": {
+        "failure": "rateLimited",
+        "retryAtEpochMs": null
+      },
+      "expected": {
+        "failure": "rateLimited",
+        "retryAtEpochMs": null
+      },
+      "text": "The provider asked us to wait. Try again later."
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "failure": "temporary",
+        "retryAtEpochMs": null
+      },
+      "expected": {
+        "failure": "temporary",
+        "retryAtEpochMs": null
+      },
+      "text": "The catalog could not be loaded. Retry; your configured streams are retained."
+    },
+    {
+      "name": "invalidInput",
+      "input": {
+        "failure": "invalidInput",
+        "retryAtEpochMs": null
+      },
+      "expected": {
+        "failure": "invalidInput",
+        "retryAtEpochMs": null
+      },
+      "text": "The input or catalog selection is invalid."
+    },
+    {
+      "name": "a rate limit names its retry time",
+      "input": {
+        "failure": "rateLimited",
+        "retryAtEpochMs": 1795226400000
+      },
+      "expected": {
+        "failure": "rateLimited",
+        "retryAtEpochMs": 1795226400000
+      },
+      "text": "The provider asked us to wait. Retry after {dateTime:1795226400000}."
+    },
+    {
+      "name": "a retry time before the epoch is dropped",
+      "input": {
+        "failure": "rateLimited",
+        "retryAtEpochMs": -1
+      },
+      "expected": {
+        "failure": "rateLimited",
+        "retryAtEpochMs": null
+      },
+      "text": "The provider asked us to wait. Try again later."
+    },
+    {
+      "name": "only a rate limit keeps a retry time",
+      "input": {
+        "failure": "temporary",
+        "retryAtEpochMs": 1795226400000
+      },
+      "expected": {
+        "failure": "temporary",
+        "retryAtEpochMs": null
+      },
+      "text": "The catalog could not be loaded. Retry; your configured streams are retained."
+    }
+  ]
+}

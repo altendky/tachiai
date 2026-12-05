@@ -1,6 +1,17 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.abemaAccountBaseStatus
+import net.fstab.tachiai.core.abemaAccountFailureStatus
+import net.fstab.tachiai.core.abemaAccountWallUsable
+
 internal enum class AbemaAccountStatus { MISSING, UNVERIFIED, PAUSED, CONNECTED, RECONNECT_REQUIRED, NOT_VERIFIED, TEMPORARY, STORAGE_FAILED }
+internal fun AbemaAccountStatus.core() = net.fstab.tachiai.core.AbemaAccountStatus.valueOf(name)
+internal fun net.fstab.tachiai.core.AbemaAccountStatus.android() = AbemaAccountStatus.valueOf(name)
+internal fun AbemaAccountFailure.core() = net.fstab.tachiai.core.AbemaAccountFailure.valueOf(name)
+// A saved grant is usable from its acceptance (and the session's latest
+// accepted wall time, so a rolled-back clock is refused) until it expires.
+internal fun wallUsable(record: AbemaStoredAccount, lastWall: Long, now: Long) =
+    abemaAccountWallUsable(record.acceptedWallMs, record.grant.expiresAtMs, lastWall, now)
 internal class AbemaAccountLease internal constructor(val grant: AbemaAccountGrant, private val current: () -> Boolean) {
     fun usable() = current()
     override fun toString() = "AbemaAccountLease(redacted)"
@@ -23,7 +34,7 @@ internal class AbemaAccountSession(private val store: AbemaAccountGrantStore,
         val value = record
         if (status == AbemaAccountStatus.CONNECTED && value != null) {
             val now = wallMs()
-            if (loadedRevision?.let(store::usable) != true || now < maxOf(value.acceptedWallMs, lastWall) || now >= value.grant.expiresAtMs) {
+            if (loadedRevision?.let(store::usable) != true || !wallUsable(value, lastWall, now)) {
                 validatedRevision = null; status = AbemaAccountStatus.RECONNECT_REQUIRED
             }
         }
@@ -35,18 +46,20 @@ internal class AbemaAccountSession(private val store: AbemaAccountGrantStore,
             val snapshot = store.readSnapshot()
             synchronized(lock) { if (generation == run) {
                 record = snapshot.record; loadedRevision = snapshot.revision
-                status = if (!foreground) AbemaAccountStatus.PAUSED else if (record == null) AbemaAccountStatus.MISSING else AbemaAccountStatus.UNVERIFIED
+                status = baseStatus()
             } }
         } catch (_: Exception) { synchronized(lock) { if (generation == run) { record = null; status = AbemaAccountStatus.STORAGE_FAILED } } }
     }
     fun setForeground(value: Boolean) = synchronized(lock) {
         foreground = value; generation++; validatedRevision = null
-        status = if (!value) AbemaAccountStatus.PAUSED else if (record == null) AbemaAccountStatus.MISSING else AbemaAccountStatus.UNVERIFIED
+        status = baseStatus()
     }
     fun invalidateValidation() = synchronized(lock) {
         generation++; validatedRevision = null
-        status = if (!foreground) AbemaAccountStatus.PAUSED else if (record == null) AbemaAccountStatus.MISSING else AbemaAccountStatus.UNVERIFIED
+        status = baseStatus()
     }
+    // Paused in the background, else missing or unverified (the shared core's rule).
+    private fun baseStatus() = abemaAccountBaseStatus(foreground, record != null).android()
     private class Snapshot(val record: AbemaStoredAccount, val revision: Long, val generation: Long, val lastWall: Long, val validated: Boolean)
     // Only scalar checks run under the session monitor. Protected owner checks,
     // decoding and serialized disk I/O happen after capturing this generation.
@@ -67,7 +80,7 @@ internal class AbemaAccountSession(private val store: AbemaAccountGrantStore,
     private fun valid(value: Snapshot): Long? {
         if (!synchronized(lock) { current(value) }) return null
         val now = wallMs()
-        val valid = canUse() && now >= maxOf(value.record.acceptedWallMs, value.lastWall) && now < value.record.grant.expiresAtMs &&
+        val valid = canUse() && wallUsable(value.record, value.lastWall, now) &&
             runCatching { decodedAbemaGrant(value.record.grant.bearer, value.record.grant.userId, now).expiresAtMs == value.record.grant.expiresAtMs }.getOrDefault(false)
         return synchronized(lock) {
             if (!current(value)) null
@@ -110,7 +123,7 @@ internal class AbemaAccountSession(private val store: AbemaAccountGrantStore,
                 if (!currentGeneration(run) || !canUse() || !canCommit() || !currentGeneration(run)) false
                 else synchronized(lock) {
                     if (!foreground || generation != run || !store.usable(snapshot.revision) ||
-                        now < maxOf(replacement.acceptedWallMs, lastWall) || now >= replacement.grant.expiresAtMs) false
+                        !wallUsable(replacement, lastWall, now)) false
                     else {
                         record = replacement; loadedRevision = snapshot.revision; validatedRevision = snapshot.revision
                         lastWall = now; status = AbemaAccountStatus.CONNECTED; true
@@ -130,7 +143,7 @@ internal class AbemaAccountSession(private val store: AbemaAccountGrantStore,
             value.grant.expiresAtMs != original.grant.expiresAtMs || value.acceptedWallMs != original.acceptedWallMs || value.generation != original.generation) return
         if (!currentGeneration(run) || !store.usable(restored.revision) || !canUse() || !currentGeneration(run)) return
         val now = wallMs()
-        if (now < maxOf(value.acceptedWallMs, prior.lastWall) || now >= value.grant.expiresAtMs ||
+        if (!wallUsable(value, prior.lastWall, now) ||
             runCatching { decodedAbemaGrant(value.grant.bearer, value.grant.userId, now).expiresAtMs == value.grant.expiresAtMs }.getOrDefault(false) != true) return
         synchronized(lock) {
             if (!foreground || generation != run || record !== original || loadedRevision != prior.revision || !store.usable(restored.revision) || now < lastWall) return
@@ -157,12 +170,7 @@ internal class AbemaAccountSession(private val store: AbemaAccountGrantStore,
         // owner check is outside the monitor so pause/Forget can revoke it.
         if (lease() != null) return
         synchronized(lock) { if (generation == run) {
-            status = when (category) {
-                AbemaAccountFailure.EXPIRED -> AbemaAccountStatus.RECONNECT_REQUIRED
-                AbemaAccountFailure.STORAGE_FAILED -> AbemaAccountStatus.STORAGE_FAILED
-                AbemaAccountFailure.NOT_VERIFIED, AbemaAccountFailure.REFUSED -> AbemaAccountStatus.NOT_VERIFIED
-                else -> AbemaAccountStatus.TEMPORARY
-            }
+            status = abemaAccountFailureStatus(category.core()).android()
         } }
     }
     override fun toString() = "AbemaAccountSession(redacted)"

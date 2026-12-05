@@ -108,7 +108,10 @@ provider response bodies. The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
-build retains their notices (`packages/core-ffi/collect-licenses.py`).
+build retains their notices (`packages/core-ffi/collect-licenses.py`). The
+Apple build collects them again for the Apple targets and the FFI library
+alone, and both apps bundle the tree as `tachiai-core-licenses/`, Android's
+asset path; nothing presents it in the Apple apps yet.
 
 The core's release build is optimized for size in one codegen unit
 (`[profile.release.package.tachiai-core]`): its exported types'

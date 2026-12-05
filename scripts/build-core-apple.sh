@@ -38,3 +38,11 @@ for task_target in "${task_targets[@]}"; do
   task_libraries+=(-library "$CARGO_TARGET_DIR/$task_target/release/libtachiai_core_ffi.a" -headers "$task_output/headers")
 done
 xcodebuild -create-xcframework "${task_libraries[@]}" -output "$task_output/TachiaiCoreFFI.xcframework"
+
+# The notices for what these slices link; the apps bundle the tree as
+# tachiai-core-licenses/, the asset path Android ships.
+task_platforms=()
+for task_target in "${task_targets[@]}"; do
+  task_platforms+=(--platform "$task_target")
+done
+uv run packages/core-ffi/collect-licenses.py "${task_platforms[@]}" --package tachiai-core-ffi --output "$task_output/licenses"

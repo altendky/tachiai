@@ -17,6 +17,8 @@
 		536255AF5D19B3026DACCDF9 /* TachiaiCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5676A34361F44ACBF7E3A48 /* TachiaiCore.swift */; };
 		22D144F3627EFF83E0B70205 /* TachiaiModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D44879C9823D9FAB21329E61 /* TachiaiModel.swift */; };
 		00F55E72AA41605B19E94048 /* TachiaiCoreFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BAEE702A6BD5D154C2AB9B01 /* TachiaiCoreFFI.xcframework */; };
+		80204EAC3CEBD66BFB921A6A /* tachiai-core-licenses in Resources */ = {isa = PBXBuildFile; fileRef = A9FBDD179A3ECDDA4AB2C410 /* tachiai-core-licenses */; };
+		D66C2900D2E110F64F53D3E9 /* tachiai-core-licenses in Resources */ = {isa = PBXBuildFile; fileRef = A9FBDD179A3ECDDA4AB2C410 /* tachiai-core-licenses */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,6 +48,7 @@
 		E5676A34361F44ACBF7E3A48 /* TachiaiCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TachiaiCore.swift; path = bindings/swift/TachiaiCore.swift; sourceTree = "<group>"; };
 		D44879C9823D9FAB21329E61 /* TachiaiModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TachiaiModel.swift; path = bindings/swift/TachiaiModel.swift; sourceTree = "<group>"; };
 		BAEE702A6BD5D154C2AB9B01 /* TachiaiCoreFFI.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = TachiaiCoreFFI.xcframework; path = apple/TachiaiCoreFFI.xcframework; sourceTree = "<group>"; };
+		A9FBDD179A3ECDDA4AB2C410 /* tachiai-core-licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "tachiai-core-licenses"; path = "apple/licenses/tachiai-core-licenses"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -111,6 +114,7 @@
 				E5676A34361F44ACBF7E3A48 /* TachiaiCore.swift */,
 				D44879C9823D9FAB21329E61 /* TachiaiModel.swift */,
 				BAEE702A6BD5D154C2AB9B01 /* TachiaiCoreFFI.xcframework */,
+				A9FBDD179A3ECDDA4AB2C410 /* tachiai-core-licenses */,
 			);
 			name = Core;
 			path = ../../build/core;
@@ -125,6 +129,7 @@
 			buildPhases = (
 				DBABE4ABB73F4741BD52084C /* Sources */,
 				425D769F0F22392A8314C7A0 /* Frameworks */,
+				9F8A31A3F661436662BEFC4E /* Resources */,
 			);
 			buildRules = (
 			);
@@ -143,6 +148,7 @@
 			buildPhases = (
 				BA48C8BCBC896AF3B2BC31F8 /* Sources */,
 				95931B005E1317A48BF0B873 /* Frameworks */,
+				67EC7B6B8280F085A1858D9B /* Resources */,
 			);
 			buildRules = (
 			);
@@ -229,6 +235,25 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		67EC7B6B8280F085A1858D9B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				80204EAC3CEBD66BFB921A6A /* tachiai-core-licenses in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9F8A31A3F661436662BEFC4E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D66C2900D2E110F64F53D3E9 /* tachiai-core-licenses in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		BA48C8BCBC896AF3B2BC31F8 /* Sources */ = {

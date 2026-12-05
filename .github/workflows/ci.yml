@@ -1369,8 +1369,17 @@ jobs:
           SCHEME: ${{ matrix.scheme }}
           RUNTIME: ${{ matrix.runtime }}
         run: |
+          products="$RUNNER_TEMP/apple-device-build"
           xcodebuild build -project Tachiai.xcodeproj -scheme "$SCHEME" \
-            -destination "generic/platform=$RUNTIME" CODE_SIGNING_ALLOWED=NO
+            -destination "generic/platform=$RUNTIME" -derivedDataPath "$products" \
+            CODE_SIGNING_ALLOWED=NO
+          # The app ships the core's dependency notices verbatim.
+          app="$(find "$products/Build/Products" -maxdepth 2 -type d -name "$SCHEME.app")"
+          if [ -z "$app" ] || [ "$(printf '%s\n' "$app" | wc -l)" -ne 1 ]; then
+            printf 'Expected one %s.app, found:\n%s\n' "$SCHEME" "$app" >&2
+            exit 1
+          fi
+          diff -r ../../build/core/apple/licenses/tachiai-core-licenses "$app/tachiai-core-licenses"
 
       - name: Upload device test output
         if: failure()

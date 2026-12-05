@@ -1298,10 +1298,12 @@ jobs:
           - device: phone
             scheme: Tachiai-iOS
             runtime: iOS
+            rust-target: aarch64-apple-ios-sim
             simulator: iPhone 17
           - device: tv
             scheme: Tachiai-tvOS
             runtime: tvOS
+            rust-target: aarch64-apple-tvos-sim
             simulator: Apple TV 4K (3rd generation) (at 1080p)
     defaults:
       run:
@@ -1310,6 +1312,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: apple-${{ matrix.device }}
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
+        with:
+          install_args: uv
+          cache: true
+
+      # Only the Simulator slice this job runs.
+      - name: Build the Rust core
+        working-directory: .
+        env:
+          RUST_TARGET: ${{ matrix.rust-target }}
+        run: bash scripts/build-core-apple.sh "$RUST_TARGET"
 
       - name: Report the Xcode environment
         run: |

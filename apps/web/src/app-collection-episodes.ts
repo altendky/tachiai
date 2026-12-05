@@ -1,6 +1,7 @@
 import type { AppConfiguredSource } from './app-config';
-import { renderText } from './core-text';
-import { AppEpisodesError, type AppEpisodeEntry, type AppEpisodePage, type AppEpisodesFailure } from './app-services';
+import { BEFORE_CORE, renderText } from './core-text';
+import { collectionEpisodesFailureMessage, loadCatalogCore } from './app-catalog-paging';
+import { AppEpisodesError, type AppEpisodeEntry, type AppEpisodePage } from './app-services';
 
 // One collection's episode list on the main picker (#550), newest first in the
 // provider's own order, as Android's CollectionEpisodes. Pages already loaded
@@ -17,17 +18,6 @@ export interface CollectionEpisodesState {
   group?: string;
 }
 const empty = (): CollectionEpisodesState => ({ entries: [], loading: false, loaded: false, more: false, groups: [] });
-
-// Android's collectionEpisodesFailureMessage.
-export function collectionEpisodesFailureMessage(reason: AppEpisodesFailure): string {
-  switch (reason) {
-    case 'NOT_FOUND': return 'This collection was not found.';
-    case 'RATE_LIMITED': return 'The provider is limiting requests. Try again shortly.';
-    case 'UNSUPPORTED': case 'NOT_VERIFIED': return 'Episodes are not available for this collection now. Check its route in Providers.';
-    // Includes a load interrupted by leaving the app.
-    case 'ACCESS_REQUIRED': case 'TEMPORARY': case 'INVALID_INPUT': return 'Episodes could not be loaded.';
-  }
-}
 
 // A listed length in the shared core's English (#991), as on Android:
 // `1h 58m`, `45m`, or `40s` under a minute; minutes round to the nearest
@@ -88,11 +78,14 @@ export class PickerCollectionEpisodes {
         loading: false, loaded: true, more: page.cursor !== undefined, groups: page.groups,
         group: page.group ?? (group !== undefined && page.groups.some(item => item.id === group) ? group : undefined) });
       this.changed();
-    }, error => {
+    }, async error => {
+      // Android's collectionEpisodesFailureMessage: the shared core's rule
+      // and English (#991), loaded with the picker.
+      const reason = error instanceof AppEpisodesError ? error.failure : 'TEMPORARY';
+      const failure = await loadCatalogCore().then(core => collectionEpisodesFailureMessage(core, reason), () => BEFORE_CORE.episodesUnloaded);
       if (!latest()) return;
       const previous = this.states.get(key) ?? empty();
-      this.states.set(key, { ...previous, loading: false, loaded: true, more: false,
-        failure: collectionEpisodesFailureMessage(error instanceof AppEpisodesError ? error.failure : 'TEMPORARY') });
+      this.states.set(key, { ...previous, loading: false, loaded: true, more: false, failure });
       this.changed();
     });
   }

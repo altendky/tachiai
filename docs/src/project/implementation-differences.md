@@ -643,14 +643,17 @@ mechanisms are each platform's own.
 - **Playback.** The viewer reports each feed's ready, failure, a minute of
   sustained playback, pause and stream removal, and carries out the
   engine's effects: a switch's retired feeds stop their requests and show
-  the switch's pane with Retry disabled, its retry plays them again, "Now
+  the switch's pane with a disabled "Retrying…", its retry plays them again, "Now
   using …" is the viewer's brief notice (an owner announcement, as Android's
   `announce`), and Status's per-feed `A route: …` line (#732) is the engine's
   route line. Each feed's automatic retry burst
   runs on the feed engine's rules (`feed_auto_recovery_apply`) beside the
   route engine, in desktop main or on the page; the viewer's own record of
   the feed playing in the last five seconds stands in for Android's player
-  samples, and sustained playback resets the burst.
+  samples, and sustained playback resets the burst. The run reports each
+  feed's move and burst with its route line, for the pane's automatic attempt
+  and what recovery does next; the user's Retry or a waiting check cancels
+  the burst (a `manualRetry` run event), as Android's `requestFeedRetry`.
 - **Transport evidence (D6).** Desktop's evidence for a feed failure is the
   provider's latest Chromium network error, mapped by
   `chromium_transport_evidence`: the dispatcher's refusal of a route that is

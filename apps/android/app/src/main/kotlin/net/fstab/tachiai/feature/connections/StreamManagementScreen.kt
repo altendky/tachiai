@@ -1,5 +1,8 @@
 package net.fstab.tachiai.feature.connections
 
+import net.fstab.tachiai.core.catalogFailureNotice
+import net.fstab.tachiai.core.catalogFailureText
+import net.fstab.tachiai.core.render
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -104,16 +107,9 @@ internal fun catalogAccessExplanation(access: CatalogAccess): String = when (acc
     CatalogAccess.UNSUPPORTED -> "This list is not supported."
     CatalogAccess.NOT_VERIFIED -> "Access to this list has not been verified."
 }
-internal fun catalogFailureExplanation(failure: CatalogResult.Failure): String = when (failure.reason) {
-    CatalogFailure.ACCESS_REQUIRED -> "Catalog account access is required. Your configured streams are retained."
-    CatalogFailure.UNSUPPORTED -> "This catalog operation is not supported."
-    CatalogFailure.NOT_VERIFIED -> "Provider catalog access has not been verified."
-    CatalogFailure.NOT_FOUND -> "No matching item was found. Your configured streams are retained."
-    CatalogFailure.INVALID_INPUT -> "The input or catalog selection is invalid."
-    CatalogFailure.RATE_LIMITED -> "The provider asked us to wait." + (failure.retryAtEpochMs?.let {
-        " Retry after ${DateFormat.getDateTimeInstance().format(Date(it))}." } ?: " Try again later.")
-    CatalogFailure.TEMPORARY -> "The catalog could not be loaded. Retry; your configured streams are retained."
-}
+// The shared core's English (#991), with the retry time in the device's zone and locale.
+internal fun catalogFailureExplanation(failure: CatalogResult.Failure): String =
+    catalogFailureText(catalogFailureNotice(failure.reason.page(), failure.retryAtEpochMs)).render()
 private fun metadataRefreshExplanation(access: CatalogAccess?): String? = when (access) {
     CatalogAccess.AVAILABLE -> null
     CatalogAccess.AUTHORIZATION_REQUIRED -> "Refresh metadata: Connect a catalog account."

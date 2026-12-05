@@ -41,6 +41,10 @@ class TwitchCatalogMetadataTest {
             assertInvalid { parseTwitchUsers(refused) }
         }
         assertInvalid { parseTwitchScheduleStart(TwitchHelixResponse(503), "123", 0) }
+        // A body the core cannot receive (an unpaired surrogate) is refused, not thrown through.
+        val unpaired = TwitchHelixResponse(200, "{\"data\":[],\"x\":\"\ud800\"}")
+        assertInvalid { parseTwitchUsers(unpaired) }
+        assertInvalid { parseTwitchScheduleStart(unpaired, "123", 0) }
     }
 
     @Test fun ScheduleStartComesFromTheCore() {

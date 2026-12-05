@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
+import java.nio.charset.CharacterCodingException
 import net.fstab.tachiai.core.TwitchHelixBroadcaster
 import net.fstab.tachiai.core.TwitchHelixBroadcasterPage
 import net.fstab.tachiai.core.TwitchHelixResponseException
@@ -41,8 +42,10 @@ private fun validTwitchCatalogText(value: String) = value == value.trim() && val
 
 // Helix bodies are read by the shared core (#991), as on web/desktop: only
 // the needed public fields leave it, and a refusal carries nothing from the body.
+// A body with an unpaired surrogate cannot reach the core; it is malformed.
 private fun <T> parsed(parse: () -> T): T = try { parse() }
     catch (_: TwitchHelixResponseException) { throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE) }
+    catch (_: CharacterCodingException) { throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE) }
 
 private fun TwitchHelixBroadcaster.catalog() = TwitchCatalogBroadcaster(id, login, name, live)
 private fun TwitchHelixBroadcasterPage.catalog() = TwitchHelixPage(items.map { it.catalog() }, nextCursor)

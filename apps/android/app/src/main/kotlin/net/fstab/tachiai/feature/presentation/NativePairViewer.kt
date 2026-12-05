@@ -84,6 +84,10 @@ import net.fstab.tachiai.presentation.ViewerOverlayPlan
 import net.fstab.tachiai.presentation.ViewerPanelSpace
 import net.fstab.tachiai.presentation.ViewerStatusNotices
 import net.fstab.tachiai.core.ViewerPanel
+import net.fstab.tachiai.core.ViewerStatus
+import net.fstab.tachiai.core.pairAdjustment
+import net.fstab.tachiai.core.pairAdjustmentText
+import net.fstab.tachiai.core.viewerStatusText
 import net.fstab.tachiai.core.viewerPanelSpace
 import net.fstab.tachiai.presentation.ViewerHiddenKey
 import net.fstab.tachiai.presentation.ViewerTap
@@ -132,7 +136,7 @@ internal class NativePairViewer(
     private val onStop: () -> Unit,
     private val onLandscape: (Boolean) -> Unit,
     private val setupLabel: String = "Setup / diagnostics",
-    private val statusOverride: () -> String? = { null },
+    private val statusOverride: () -> ViewerStatus? = { null },
     private val members: () -> List<NativePairMember?> = { listOf(pair()?.a, pair()?.b) },
     private val volumeRequest: (NativeMixedSide, Float) -> Boolean = { side, value -> pair()?.setVolume(side, value) == true },
     private val feedMessage: (NativeMixedSide) -> String? = { null },
@@ -1489,12 +1493,9 @@ internal class NativePairViewer(
         markResult.text = eventMarkNoticeText(eventMarkNotice(eventMarks.markedA, eventMarks.markedB, playbackBusy(),
             markedOffset, markAlignmentMessage)).render()
         markResult.contentDescription = "Event marks for $labelA and $labelB: ${markResult.text}"
-        val adjustment = when {
-            current == null -> "Relative timing requires two playable feeds."
-            !current.requestedAdjustmentValid -> "Earlier adjustment total is unknown. Fresh marks can still align the feeds."
-            else -> "Requested A relative to B: ${current.requestedAdjustmentMs / 1_000.0} s (not measured)."
-        }
-        val playbackStatus = statusOverride() ?: current?.status ?: "Use setup to prepare playback."
+        val adjustment = pairAdjustmentText(pairAdjustment(current != null, current?.requestedAdjustmentValid == true,
+            current?.requestedAdjustmentMs ?: 0L)).render()
+        val playbackStatus = viewerStatusText(statusOverride() ?: current?.statusMessage ?: ViewerStatus.NoPlayback).render()
         val audioWarning = if (volumeFailed) "Volume request failed; shown mix is requested, not confirmed.\n" else ""
         // Full status is in the Status panel; its changes show as brief notices.
         notices.observe(audioWarning + playbackStatus, selectedSides.associate { side ->

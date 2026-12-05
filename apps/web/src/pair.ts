@@ -3,7 +3,7 @@ import { copyRequest, validRequest, type QualityKind, type QualityRequest } from
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
-import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState } from '../../../build/core/web/tachiai_core_web.js';
+import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, SkipHoldRefusal } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { renderText } from './core-text';
@@ -75,7 +75,7 @@ export interface PairObservation {
 // feed is live.
 export interface TransportTarget { side: Side; positionMs: number; durationMs: number; live: boolean; anyLive: boolean }
 // A move's plan; reason: why a pair refused after holding both feeds, naming the feed.
-export interface PairMove { plan: PairSkipPlan; reason?: string }
+export interface PairMove { plan: PairSkipPlan; reason?: SkipHoldRefusal }
 // Mark (#973): each side's Mark, whether both feeds can be marked now, and
 // the line under the Mark buttons.
 export interface MarkView { marked: Record<Side, boolean>; canMark: boolean; notice: EventMarkNotice }
@@ -1191,35 +1191,27 @@ export class PairFixture {
     this.holdFeeds();
     const held = this.samples(sides);
     const unheld = sides.find(side => !this.core.heldReady(held[side]));
-    if (unheld) return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(unheld) }, `${unheld} wasn't ready once held`, resume);
+    if (unheld) return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(unheld) },
+      { kind: 'notReady', side: coreSide(unheld) }, resume);
     // A playing feed's position moves on between the two reads, so targets
     // agree within the core's tolerance; the held plan is the one used.
     const fresh = planner(feedSamples(held));
-    if (!moved(fresh)) return this.refuseUnmoved(fresh, this.heldRefusal(fresh), resume);
+    if (!moved(fresh)) return this.refuseUnmoved(fresh, this.core.skipHoldRefusal(fresh), resume);
     const drift = this.core.skipPlanDrift(initial, fresh);
     if (drift) {
       // Name the feed whose own move changed; a shared move changes for both.
       const named = sides.find(side => this.core.skipPlanDrift(planner(feedSamples({ [side]: pre[side] })),
         planner(feedSamples({ [side]: held[side] }))) !== null) ?? webSide(drift);
-      return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(named) }, `${named} changed while holding both feeds`, resume);
+      return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(named) },
+        { kind: 'changed', side: coreSide(named) }, resume);
     }
     return this.dispatchMove(fresh, resume);
   }
 
   // Nothing was sought: name the reason and let playback go on.
-  private refuseUnmoved(plan: PairSkipPlan, reason: string, resume: boolean): PairMove {
+  private refuseUnmoved(plan: PairSkipPlan, reason: SkipHoldRefusal, resume: boolean): PairMove {
     if (resume && this.desiredPlaying) void this.play(true);
     return { plan, reason };
-  }
-  private heldRefusal(plan: PairSkipPlan): string {
-    const side = plan.blockedBy ?? plan.limitedBy, subject = side === null ? 'A feed' : webSide(side);
-    switch (plan.outcome) {
-      case 'adBlocked': return `${subject} started an advertisement while holding both feeds`;
-      case 'unsupported': return `${subject} can no longer skip`;
-      case 'outsideWindow': return `${subject} is outside its window`;
-      case 'noChange': return plan.limitedAtLive ? `${subject} is live` : `${subject} can't move any further`;
-      default: return `${subject} wasn't ready once held`;
-    }
   }
 
   // Seeks each target by its planned movement in the same turn as the plan,
@@ -1255,7 +1247,10 @@ export class PairFixture {
         }
         if (this.move !== owner || generation !== this.generation) return;
         this.adjustmentValid = wasValid && restored;
-        if (moves.length > 1) { this.hold(); this.announce(`Skip refused by ${moves[refused].side}; both paused.`); }
+        if (moves.length > 1) {
+          this.hold();
+          this.announce(renderText(this.core.viewerStatusText({ kind: 'skipRefusedBy', side: coreSide(moves[refused].side) })));
+        }
       }
       this.move = undefined; ++this.settlements;
       if (refused < 0 && resume && this.desiredPlaying) void this.play(true);

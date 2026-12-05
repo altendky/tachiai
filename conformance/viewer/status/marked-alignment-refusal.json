@@ -1,0 +1,105 @@
+{
+  "function": "marked_alignment_refusal",
+  "text": "viewer_status_text",
+  "description": "Why a marked alignment moved nothing before holding (Android's NativeMixedPair.alignRelative).",
+  "cases": [
+    {
+      "name": "a requested plan is not refused",
+      "input": {
+        "plan": {
+          "outcome": "requested",
+          "targets": [],
+          "availableMagnitudeMs": null,
+          "delayLimited": false
+        },
+        "deltaMs": 5000
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "no change needs no adjustment",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "targets": [],
+          "availableMagnitudeMs": null,
+          "delayLimited": false
+        },
+        "deltaMs": 0
+      },
+      "expected": {
+        "kind": "markNoChange"
+      },
+      "text": "No adjustment needed for the marked event."
+    },
+    {
+      "name": "the delay limit wins",
+      "input": {
+        "plan": {
+          "outcome": "outsideWindow",
+          "targets": [],
+          "availableMagnitudeMs": 42500,
+          "delayLimited": true
+        },
+        "deltaMs": -400000
+      },
+      "expected": {
+        "kind": "delayLimited"
+      },
+      "text": "Delay is limited to 6:00"
+    },
+    {
+      "name": "a step larger than the windows",
+      "input": {
+        "plan": {
+          "outcome": "outsideWindow",
+          "targets": [],
+          "availableMagnitudeMs": 42500,
+          "delayLimited": false
+        },
+        "deltaMs": -90000
+      },
+      "expected": {
+        "kind": "markUnavailable",
+        "requestedMs": -90000,
+        "availableMs": 42500
+      },
+      "text": "Marked alignment unavailable: requested 90.0 s; combined current windows allow 42.5 s."
+    },
+    {
+      "name": "otherwise the outcome",
+      "input": {
+        "plan": {
+          "outcome": "adBlocked",
+          "targets": [],
+          "availableMagnitudeMs": null,
+          "delayLimited": false
+        },
+        "deltaMs": 3000
+      },
+      "expected": {
+        "kind": "markRefused",
+        "outcome": "adBlocked"
+      },
+      "text": "Marked alignment refused: AD_BLOCKED."
+    },
+    {
+      "name": "an unavailable plan",
+      "input": {
+        "plan": {
+          "outcome": "unavailable",
+          "targets": [],
+          "availableMagnitudeMs": null,
+          "delayLimited": false
+        },
+        "deltaMs": 3000
+      },
+      "expected": {
+        "kind": "markRefused",
+        "outcome": "unavailable"
+      },
+      "text": "Marked alignment refused: UNAVAILABLE."
+    }
+  ]
+}

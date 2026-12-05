@@ -1277,10 +1277,116 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+  # UI tests on Simulators, one iPhone and one Apple TV in parallel: the
+  # counterpart of android-device. The UI tests switch the Simulators to dark
+  # mode. The builds are unsigned.
+  apple-device:
+    name: Apple / Device tests (${{ matrix.device }})
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: phone
+            scheme: Tachiai-iOS
+            runtime: iOS
+            rust-target: aarch64-apple-ios-sim
+            rust-device-target: aarch64-apple-ios
+            simulator: iPhone 17
+          - device: tv
+            scheme: Tachiai-tvOS
+            runtime: tvOS
+            rust-target: aarch64-apple-tvos-sim
+            rust-device-target: aarch64-apple-tvos
+            simulator: Apple TV 4K (3rd generation) (at 1080p)
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: apple-${{ matrix.device }}
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
+        with:
+          install_args: uv
+          cache: true
+
+      # The Simulator slice this job runs and the device slice it builds.
+      - name: Build the Rust core
+        working-directory: .
+        env:
+          RUST_TARGET: ${{ matrix.rust-target }}
+          RUST_DEVICE_TARGET: ${{ matrix.rust-device-target }}
+        run: bash scripts/build-core-apple.sh "$RUST_TARGET" "$RUST_DEVICE_TARGET"
+
+      - name: Report the Xcode environment
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes available
+          xcrun simctl list devices available
+
+      # The newest installed runtime's device of that name.
+      - name: Boot the Simulator
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+          SIMULATOR: ${{ matrix.simulator }}
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r --arg runtime "$RUNTIME" --arg name "$SIMULATOR" '
+            .devices | to_entries
+            | map(select(.key | test("SimRuntime\\." + $runtime + "-[0-9-]+$")))
+            | sort_by(.key | capture("-(?<v>[0-9-]+)$").v | split("-") | map(tonumber))
+            | map(.value[] | select(.name == $name)) | last | .udid // empty')
+          if [ -z "$udid" ]; then echo "No available $RUNTIME Simulator named $SIMULATOR" >&2; exit 1; fi
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Run UI tests
+        env:
+          SCHEME: ${{ matrix.scheme }}
+          RESULTS: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult
+        run: |
+          xcodebuild test -project Tachiai.xcodeproj -scheme "$SCHEME" \
+            -destination "id=$SIMULATOR_UDID,arch=arm64" -resultBundlePath "$RESULTS" \
+            CODE_SIGNING_ALLOWED=NO
+
+      # Compiles and links for hardware; unsigned, so not installable.
+      - name: Build for devices
+        env:
+          SCHEME: ${{ matrix.scheme }}
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          products="$RUNNER_TEMP/apple-device-build"
+          xcodebuild build -project Tachiai.xcodeproj -scheme "$SCHEME" \
+            -destination "generic/platform=$RUNTIME" -derivedDataPath "$products" \
+            CODE_SIGNING_ALLOWED=NO
+          # The app ships the core's dependency notices verbatim.
+          app="$(find "$products/Build/Products" -maxdepth 2 -type d -name "$SCHEME.app")"
+          if [ -z "$app" ] || [ "$(printf '%s\n' "$app" | wc -l)" -ne 1 ]; then
+            printf 'Expected one %s.app, found:\n%s\n' "$SCHEME" "$app" >&2
+            exit 1
+          fi
+          diff -r ../../build/core/apple/licenses/tachiai-core-licenses "$app/tachiai-core-licenses"
+
+      - name: Upload device test output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: apple-device-test-output-${{ matrix.device }}-${{ github.sha }}
+          path: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-core, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, desktop]
+    needs: [mise, repository, routebridge, android-core, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, desktop, apple-device]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

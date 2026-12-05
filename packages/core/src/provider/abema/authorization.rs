@@ -12,6 +12,7 @@ use super::account::{abema_bearer_expiry_ms, account_id, object, printable};
 use crate::export;
 use crate::provider::strict::Strict;
 use crate::provider::text;
+use crate::provider::url::{escaped_within, mark, percent_decoded};
 
 /// The longest runtime projection read.
 const PROJECTION_BYTES: usize = 24576;
@@ -40,52 +41,6 @@ fn guest_bearer(value: &str) -> bool {
 }
 
 // The verification page.
-
-/// `-_.!~*'()`, Java's URI marks.
-fn mark(byte: u8) -> bool {
-    matches!(
-        byte,
-        b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
-    )
-}
-
-/// Every byte allowed or a `%` with two hex digits.
-fn escaped_within(part: &str, allowed: impl Fn(u8) -> bool) -> bool {
-    let bytes = part.as_bytes();
-    let mut at = 0;
-    while at < bytes.len() {
-        if bytes[at] == b'%' {
-            let digits = bytes.get(at + 1..at + 3);
-            if !digits.is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit)) {
-                return false;
-            }
-            at += 3;
-        } else if allowed(bytes[at]) {
-            at += 1;
-        } else {
-            return false;
-        }
-    }
-    true
-}
-
-/// `%XX` decoded as bytes; other bytes kept.
-fn percent_decoded(part: &str) -> Option<String> {
-    let bytes = part.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        if bytes[at] == b'%' {
-            let digits = part.get(at + 1..at + 3)?;
-            out.push(u8::from_str_radix(digits, 16).ok()?);
-            at += 3;
-        } else {
-            out.push(bytes[at]);
-            at += 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
 
 /// Android's `validAbemaVerificationUri`: the device-authorization page ABEMA
 /// names, shown to the user. 1 to 2048 printable ASCII characters without

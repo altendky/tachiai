@@ -15,4 +15,5 @@ mod twitch_device;
 
 pub use abema::*;
 pub use twitch::*;
+pub(crate) use twitch::{CATALOG_SCOPE, SMART_TV_CLIENT_ID};
 pub use twitch_device::*;

@@ -1,21 +1,25 @@
-import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE, type PollResult } from './twitch-proof';
+import type { PollResult } from './twitch-proof';
 import { admittedTwitchApi, createClosedBrowserFetch } from './twitch-transport';
 import { TwitchAppAccountStore, validTwitchAppAccess, validTwitchAppRefresh,
   validTwitchAppInstance, validTwitchAppLogin, validTwitchAppUser, type TwitchAppAccountStorage, type TwitchAppGrant,
   type TwitchAppStoredAccount } from './twitch-app-account-store';
-import type { TwitchCodeField, TwitchFieldMatch, TwitchNumberField } from '../../../build/core/web/tachiai_core_web.js';
+import type { TwitchCodeField, TwitchFieldMatch, TwitchNumberField, TwitchOauthEndpoint } from '../../../build/core/web/tachiai_core_web.js';
 
 // Twitch's account rules come from the shared core (#991), as on Android
 // (TwitchAccountCore.kt): the device challenge's lifetime and poll interval,
 // poll pacing and answers, the acceptance budget, what token and validation
 // answers mean, when a saved pair is validated or refreshed, and the
-// authorization endpoints' request limits. Only metadata enters it: numbers,
-// status and error codes, scope names and whether identifiers and tokens are
-// well formed and match. Tokens, refresh tokens and device codes stay here.
+// authorization endpoints' request limits, URLs and form bodies, and the
+// device challenge's codes and activation link. Tokens, refresh tokens and
+// device codes enter it only to be checked or written into a request by its
+// reveal functions; responses enter it only as metadata: numbers, status and
+// error codes, scope names and whether identifiers and tokens match.
 export type TwitchAccountCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
   'twitchAccountPolicy' | 'twitchAdmissionDeadlineMs' | 'twitchAuthFailureReconnects' | 'twitchDeviceAcceptance' | 'twitchDeviceChallenge' |
   'twitchDeviceDeadlineMs' | 'twitchDeviceNextIntervalMs' | 'twitchDevicePoll' | 'twitchDeviceWait' | 'twitchTokenResponse' |
-  'twitchValidationPlan' | 'twitchValidationResponse' | 'twitchValidationStatus'>;
+  'twitchValidationPlan' | 'twitchValidationResponse' | 'twitchValidationStatus' | 'twitchActivationLink' | 'twitchDeviceCodeValid' |
+  'twitchDeviceForm' | 'twitchOauthUrl' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
+  'revealTwitchValidateAuthorization'>;
 let loadingCore: Promise<TwitchAccountCore> | undefined;
 export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
   const loading = loadingCore ??= (async () => {
@@ -28,7 +32,7 @@ export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
   return loading;
 }
 
-export type TwitchAppAccountReason = 'network' | 'invalid-response' | 'validation-failed' | 'expired' | 'denied' |
+export type TwitchAppAccountReason = 'network' | 'invalid-response' | 'invalid-code' | 'validation-failed' | 'expired' | 'denied' |
   'cancelled' | 'storage-failed' | 'stale' | 'busy' | 'cleanup-unconfirmed';
 export type TwitchAppAccountState = 'disconnected' | 'restoring' | 'requesting' | 'challenge' | 'polling' | 'checking' | 'connected' | 'forgetting' | 'failed';
 export interface TwitchAppChallenge { userCode: string; verificationUri: string; expiresInSeconds: number; intervalSeconds: number }
@@ -87,18 +91,6 @@ function requestLimits(timing: HttpTiming) {
     read() { if (timing.readMs === undefined) return; if (waiting !== undefined) { clearTimeout(waiting); timers.delete(waiting); } waiting = after(timing.readMs); },
     end() { for (const timer of timers) clearTimeout(timer); timers.clear(); } };
 }
-function activation(raw: unknown, userCode: string): string {
-  if (typeof raw !== 'string' || raw.length > 2048) return failure('invalid-response');
-  const url = new URL(raw);
-  if (url.protocol !== 'https:' || !['twitch.tv', 'www.twitch.tv'].includes(url.hostname) || url.port || url.username || url.password || url.hash ||
-    url.pathname !== '/activate' || [...url.searchParams.keys()].some(key => !['public', 'device-code'].includes(key)) ||
-    url.searchParams.getAll('public').length > 1 || url.searchParams.getAll('device-code').length > 1 ||
-    url.searchParams.has('public') && url.searchParams.get('public') !== 'true' ||
-    url.searchParams.has('device-code') && url.searchParams.get('device-code') !== userCode) return failure('invalid-response');
-  url.searchParams.set('public', 'true'); url.searchParams.set('device-code', userCode);
-  return url.href;
-}
-
 export function admittedTwitchAppApi(url: URL, method: string): boolean {
   if (admittedTwitchApi(url, method)) return true;
   if (url.origin !== 'https://api.twitch.tv' || url.port || url.username || url.password || url.hash || method !== 'GET' || url.href.length > 8192) return false;
@@ -292,13 +284,15 @@ export class TwitchAppAccount {
   // The authorization endpoints take Android's request limits from the core:
   // a fetch cannot tell connecting from waiting, so the response must begin
   // within the connect and read timeouts together.
-  private async oauth(path: string, fields?: Record<string, string>, token?: string, signal?: AbortSignal) {
-    const policy = (await this.loadCore()).twitchAccountPolicy();
-    return this.http('https://id.twitch.tv/oauth2/' + path, { method: fields ? 'POST' : 'GET',
-      headers: fields ? { 'Content-Type': 'application/x-www-form-urlencoded' } : token ? { Authorization: 'OAuth ' + token } : {},
-      body: fields ? new URLSearchParams(fields) : undefined }, signal, undefined,
+  private async oauth(endpoint: TwitchOauthEndpoint, form?: string, authorization?: string, signal?: AbortSignal) {
+    const core = await this.loadCore(), policy = core.twitchAccountPolicy();
+    return this.http(core.twitchOauthUrl(endpoint), { method: endpoint === 'validate' ? 'GET' : 'POST',
+      headers: form !== undefined ? { 'Content-Type': 'application/x-www-form-urlencoded' } : authorization ? { Authorization: authorization } : {},
+      body: form }, signal, policy.responseLimitBytes,
       { budgetMs: policy.responseBudgetMs, headersMs: policy.connectTimeoutMs + policy.readTimeoutMs, readMs: policy.readTimeoutMs });
   }
+  // The shared core's client and scope for every Twitch connection.
+  private policy() { return this.loaded().twitchAccountPolicy(); }
   private loadCore(): Promise<TwitchAccountCore> {
     if (this.core) return Promise.resolve(this.core);
     return this.coreLoading ??= Promise.resolve().then(this.coreSource).then(core => { this.core = core; return core; },
@@ -307,7 +301,10 @@ export class TwitchAppAccount {
   // The core, once an operation has loaded it.
   private loaded(): TwitchAccountCore { return this.core ?? failure('network'); }
   private async revoke(token: string): Promise<boolean> {
-    try { const response = await this.oauth('revoke', { client_id: TWITCH_PROOF_CLIENT, token }); return response.status === 200; }
+    try {
+      const form = (await this.loadCore()).revealTwitchRevokeForm(token);
+      return form != null && (await this.oauth('revoke', form)).status === 200;
+    }
     catch { return false; }
   }
   private async cleanup(attempt: Attempt): Promise<boolean> {
@@ -345,7 +342,8 @@ export class TwitchAppAccount {
     check: () => void): Promise<TwitchAppGrant | 'unauthorized'> {
     const core = this.loaded();
     if (core.twitchValidationPlan(grant.savedAtMs, grant.providerExpiresAtMs, this.wall(), false, false) !== 'validate') failure('expired');
-    const started = this.wall(), response = await this.oauth('validate', undefined, grant.accessToken, signal);
+    const authorization = core.revealTwitchValidateAuthorization(grant.accessToken) ?? failure('invalid-response');
+    const started = this.wall(), response = await this.oauth('validate', undefined, authorization, signal);
     check();
     // Only 200 and Twitch's 400/401 answers describe the grant. Rate limits,
     // edge refusals, redirects and 5xx are temporary and keep the saved pair.
@@ -357,7 +355,7 @@ export class TwitchAppAccount {
     }
     const body = response.status === 200 ? await this.json(response) : {}; check();
     const client = typeof body.client_id !== 'string' || !body.client_id.length || body.client_id.length > 64 ? 'invalid' :
-      body.client_id === TWITCH_PROOF_CLIENT ? 'match' : 'mismatch';
+      body.client_id === core.twitchAccountPolicy().clientId ? 'match' : 'mismatch';
     const user: TwitchFieldMatch = !validTwitchAppUser(body.user_id) ? 'invalid' : grant.userId && body.user_id !== grant.userId ? 'mismatch' : 'match';
     const answer = core.twitchValidationResponse({ status: response.status, errorFields: errorFields(body), client, user,
       scopes: scopeNames(body.scopes), loginValid: body.login === undefined || body.login === null || validTwitchAppLogin(body.login),
@@ -445,13 +443,13 @@ export class TwitchAppAccount {
     try {
       const inBudget = () => this.now() >= began && this.now() < admission;
       const requested = this.now(), started = this.wall();
-      const response = await this.oauth('token', { client_id: TWITCH_PROOF_CLIENT, grant_type: 'refresh_token', refresh_token: old.refreshToken });
+      const response = await this.oauth('token', core.revealTwitchRefreshForm(old.refreshToken) ?? failure('expired'));
       if (!inBudget() || response.status !== 200) failure('expired');
       const body = await this.json(response);
       const answer = core.twitchTokenResponse(tokenAnswer(response.status, body));
       if (answer.kind === 'failed') return failure('invalid-response');
       const ttl = answer.lifetimeMs, acceptance = Math.min(admission, requested + (ttl ?? Infinity));
-      const replacement: TwitchAppGrant = { clientId: TWITCH_PROOF_CLIENT, userId: old.userId, login: old.login, scopes: [TWITCH_PROOF_SCOPE],
+      const replacement: TwitchAppGrant = { clientId: this.policy().clientId, userId: old.userId, login: old.login, scopes: [this.policy().catalogScope],
         accessToken: body.access_token as string, refreshToken: body.refresh_token as string,
         retiringAccessToken: old.retiringAccessToken === body.access_token ? null : old.retiringAccessToken,
         savedAtMs: started, validatedAtMs: started, providerExpiresAtMs: ttl === null ? null : started + ttl };
@@ -501,14 +499,16 @@ export class TwitchAppAccount {
       const reservation = await this.write(previous?.revision ?? null, previous?.grant ?? null); this.active(attempt);
       if (!reservation) failure('stale'); attempt.reservation = reservation.revision;
       ++this.cancellation; this.stored = reservation; this.invalidate('cancelled');
-      const started = this.now(), response = await this.oauth('device', { client_id: TWITCH_PROOF_CLIENT, scopes: TWITCH_PROOF_SCOPE }, undefined, attempt.abort.signal);
+      const started = this.now(), response = await this.oauth('device', this.loaded().twitchDeviceForm(), undefined, attempt.abort.signal);
       const body = await this.json(response); this.active(attempt);
       // A lifetime of 1 to 3,600 seconds, and a poll interval of 1 to 300
       // seconds or 5 when Twitch states none.
       const core = this.loaded(), timing = core.twitchDeviceChallenge(numberField(body, 'expires_in'), numberField(body, 'interval'));
-      if (response.status !== 200 || body.error != null || body.message != null || !validTwitchAppAccess(body.device_code) ||
-        typeof body.user_code !== 'string' || !/^[A-Z0-9]{4,16}$/.test(body.user_code) || !timing) return failure('invalid-response');
-      const simple = activation(body.verification_uri, body.user_code), full = body.verification_uri_complete === undefined ? simple : activation(body.verification_uri_complete, body.user_code);
+      // The core's user code, device code and verification URI checks, and the
+      // activation link Android shows (parseDeviceChallenge, twitchActivationUri).
+      if (response.status !== 200 || typeof body.device_code !== 'string' || !core.twitchDeviceCodeValid(body.device_code) ||
+        typeof body.user_code !== 'string' || typeof body.verification_uri !== 'string' || !timing) return failure('invalid-response');
+      const full = core.twitchActivationLink(body.verification_uri, body.user_code) ?? failure('invalid-response');
       const deadline = core.twitchDeviceDeadlineMs(started, timing.expiresMs) ?? failure('invalid-response'), now = this.now();
       const first = core.twitchDeviceWait(deadline, now, timing.intervalMs);
       if (first.kind === 'expired') failure('expired');
@@ -535,8 +535,8 @@ export class TwitchAppAccount {
       attempt.reservation = challenge.revision;
       attempt.previous = challenge.previous; attempt.previousCurrent = challenge.previousCurrent;
       attempt.tokenRequested = true;
-      const pollStarted = this.now(), started = this.wall(), response = await this.oauth('token', { client_id: TWITCH_PROOF_CLIENT, scopes: TWITCH_PROOF_SCOPE,
-        device_code: challenge.deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }, undefined, attempt.abort.signal);
+      const pollStarted = this.now(), started = this.wall(), response = await this.oauth('token',
+        core.revealTwitchDeviceTokenForm(challenge.deviceCode) ?? failure('invalid-response'), undefined, attempt.abort.signal);
       const body = await this.json(response); attempt.tokenParsed = true;
       if (response.status === 200 && validTwitchAppAccess(body.access_token)) attempt.candidate = body.access_token;
       this.active(attempt); if (core.twitchDeviceWait(challenge.deadline, this.now(), challenge.interval).kind === 'expired') failure('expired');
@@ -554,13 +554,15 @@ export class TwitchAppAccount {
         this.challenge = undefined; this.state = 'disconnected'; this.reason = answer; this.publish();
         return answer;
       }
-      // An invalid device code, another status or an unrecognized or conflicting answer.
+      // Android's INVALID_CODE: the device code was rejected or already used.
+      if (answer === 'invalidCode') return failure('invalid-code');
+      // Another status or an unrecognized or conflicting answer.
       if (answer !== 'granted' || !attempt.candidate) return failure('invalid-response');
       const token = core.twitchTokenResponse(tokenAnswer(response.status, body));
       if (token.kind === 'failed') return failure('invalid-response');
       const ttl = token.lifetimeMs;
-      const initial: TwitchAppGrant = { clientId: TWITCH_PROOF_CLIENT, accessToken: attempt.candidate, refreshToken: body.refresh_token as string,
-        retiringAccessToken: null, userId: '', login: null, scopes: [TWITCH_PROOF_SCOPE], savedAtMs: started, validatedAtMs: started,
+      const initial: TwitchAppGrant = { clientId: this.policy().clientId, accessToken: attempt.candidate, refreshToken: body.refresh_token as string,
+        retiringAccessToken: null, userId: '', login: null, scopes: [this.policy().catalogScope], savedAtMs: started, validatedAtMs: started,
         providerExpiresAtMs: ttl === null ? null : started + ttl };
       // Native accepts an unspecified token TTL only after exact validation
       // within 30 seconds; only Twitch's rejection then ends the grant.
@@ -604,7 +606,7 @@ export class TwitchAppAccount {
         if (signal.aborted) failure('cancelled');
         const response = await this.http(url.href, { method, body: options.body,
           headers: url.origin === 'https://gql.twitch.tv' ? { Authorization: 'OAuth ' + grant.accessToken, 'Client-ID': '', 'Content-Type': 'application/json' } :
-            { Authorization: 'Bearer ' + grant.accessToken, 'Client-ID': TWITCH_PROOF_CLIENT } }, signal, 1048576);
+            { Authorization: 'Bearer ' + grant.accessToken, 'Client-ID': this.policy().clientId } }, signal, 1048576);
         this.active(attempt); if (signal.aborted) failure('cancelled'); await this.verifyRevision(); if (!this.current()) failure('expired');
         // As Android's catalog does, a Helix 401 refreshes the pair once and
         // repeats the request; a second 401 is returned to the caller.

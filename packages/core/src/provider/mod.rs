@@ -14,6 +14,7 @@ mod strict;
 mod text;
 mod time;
 mod twitch;
+mod url;
 
 pub use abema::*;
 pub use twitch::*;

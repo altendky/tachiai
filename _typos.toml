@@ -11,6 +11,8 @@ trun = "trun"
 secur = "secur"
 # GnuPG --with-colons fingerprint record type.
 fpr = "fpr"
+# Simulator device identifier field in `xcrun simctl` output.
+udid = "udid"
 
 [files]
 # Upstream notices, copyright names and patch context must remain verbatim, and

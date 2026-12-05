@@ -40,6 +40,16 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "42B6D0B98EA89002C49022CF"
+               BuildableName = "Tachiai-iOS-UITests.xctest"
+               BlueprintName = "Tachiai-iOS-UITests"
+               ReferencedContainer = "container:Tachiai.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

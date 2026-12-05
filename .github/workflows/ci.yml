@@ -1277,10 +1277,77 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+  # UI tests on Simulators, one iPhone and one Apple TV in parallel: the
+  # counterpart of android-device, also in dark mode. The builds are unsigned.
+  apple-device:
+    name: Apple / Device tests (${{ matrix.device }})
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: phone
+            scheme: Tachiai-iOS
+            runtime: iOS
+            simulator: iPhone 17
+          - device: tv
+            scheme: Tachiai-tvOS
+            runtime: tvOS
+            simulator: Apple TV 4K (3rd generation) (at 1080p)
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Report the Xcode environment
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes available
+          xcrun simctl list devices available
+
+      # The newest installed runtime's device of that name.
+      - name: Boot the Simulator in dark mode
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+          SIMULATOR: ${{ matrix.simulator }}
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r --arg runtime "$RUNTIME" --arg name "$SIMULATOR" '
+            .devices | to_entries
+            | map(select(.key | test("SimRuntime\\." + $runtime + "-[0-9-]+$")))
+            | sort_by(.key | capture("-(?<v>[0-9-]+)$").v | split("-") | map(tonumber))
+            | map(.value[] | select(.name == $name)) | last | .udid // empty')
+          if [ -z "$udid" ]; then echo "No available $RUNTIME Simulator named $SIMULATOR" >&2; exit 1; fi
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          xcrun simctl ui "$udid" appearance dark
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Run UI tests
+        env:
+          SCHEME: ${{ matrix.scheme }}
+          RESULTS: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult
+        run: |
+          xcodebuild test -project Tachiai.xcodeproj -scheme "$SCHEME" \
+            -destination "id=$SIMULATOR_UDID" -resultBundlePath "$RESULTS" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload device test output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: apple-device-test-output-${{ matrix.device }}-${{ github.sha }}
+          path: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-core, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, desktop]
+    needs: [mise, repository, routebridge, android-core, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, desktop, apple-device]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

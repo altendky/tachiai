@@ -9,12 +9,34 @@
 /* Begin PBXBuildFile section */
 		7D52CA01ED4FFCA873ED644E /* TachiaiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472F936563973CFF2268D429 /* TachiaiApp.swift */; };
 		93ADE2511167A9596314159F /* TachiaiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472F936563973CFF2268D429 /* TachiaiApp.swift */; };
+		199CC72030B4B611DBF0FEC1 /* TachiaiUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */; };
+		34FCE45516A1340EC11CB0EB /* TachiaiUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A408B1D3DD0278628B24A381 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C2761A7907358F673B44ADCA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DB15167F1EBD09B17183153B;
+			remoteInfo = "Tachiai-iOS";
+		};
+		150D59E63CD5C0E4E21614E4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C2761A7907358F673B44ADCA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1E121AE806D256DA5D096993;
+			remoteInfo = "Tachiai-tvOS";
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		35D604EBCF642BAFF5F89D2A /* Tachiai-iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Tachiai-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		472F936563973CFF2268D429 /* TachiaiApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TachiaiApp.swift; sourceTree = "<group>"; };
 		599C52230FBBB08D52D26293 /* Tachiai-tvOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Tachiai-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		EC1E7330DD6E45C68CA9B847 /* Tachiai-iOS-UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Tachiai-iOS-UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		FA3E97F8404C3275F4AADF37 /* Tachiai-tvOS-UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Tachiai-tvOS-UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TachiaiUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -23,6 +45,8 @@
 			children = (
 				35D604EBCF642BAFF5F89D2A /* Tachiai-iOS.app */,
 				599C52230FBBB08D52D26293 /* Tachiai-tvOS.app */,
+				EC1E7330DD6E45C68CA9B847 /* Tachiai-iOS-UITests.xctest */,
+				FA3E97F8404C3275F4AADF37 /* Tachiai-tvOS-UITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -39,8 +63,17 @@
 			isa = PBXGroup;
 			children = (
 				A4DEC8DED0BD4E32702288A1 /* Sources */,
+				6722C8AC119819CF60DC9EEC /* UITests */,
 				0911AA6C4707E2A8EBE2B06F /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		6722C8AC119819CF60DC9EEC /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */,
+			);
+			path = UITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -80,6 +113,42 @@
 			productReference = 35D604EBCF642BAFF5F89D2A /* Tachiai-iOS.app */;
 			productType = "com.apple.product-type.application";
 		};
+		42B6D0B98EA89002C49022CF /* Tachiai-iOS-UITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DD95EAE899E1535CB849265A /* Build configuration list for PBXNativeTarget "Tachiai-iOS-UITests" */;
+			buildPhases = (
+				1EC74E2108A6E8BCB7C97D8A /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				64753F0366C9CDC59F40F9AA /* PBXTargetDependency */,
+			);
+			name = "Tachiai-iOS-UITests";
+			packageProductDependencies = (
+			);
+			productName = "Tachiai-iOS-UITests";
+			productReference = EC1E7330DD6E45C68CA9B847 /* Tachiai-iOS-UITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		40D59CC50207AAB36E37BEB4 /* Tachiai-tvOS-UITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 89E6B3403CB4CAA236A3520E /* Build configuration list for PBXNativeTarget "Tachiai-tvOS-UITests" */;
+			buildPhases = (
+				3BF6CCAAA0BE718A79952B6F /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FF69BFC56EF3291F3A156676 /* PBXTargetDependency */,
+			);
+			name = "Tachiai-tvOS-UITests";
+			packageProductDependencies = (
+			);
+			productName = "Tachiai-tvOS-UITests";
+			productReference = FA3E97F8404C3275F4AADF37 /* Tachiai-tvOS-UITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -89,6 +158,12 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					42B6D0B98EA89002C49022CF = {
+						TestTargetID = DB15167F1EBD09B17183153B;
+					};
+					40D59CC50207AAB36E37BEB4 = {
+						TestTargetID = 1E121AE806D256DA5D096993;
+					};
 				};
 			};
 			buildConfigurationList = 8B15786CF720E97A04CAD472 /* Build configuration list for PBXProject "Tachiai" */;
@@ -107,6 +182,8 @@
 			targets = (
 				DB15167F1EBD09B17183153B /* Tachiai-iOS */,
 				1E121AE806D256DA5D096993 /* Tachiai-tvOS */,
+				42B6D0B98EA89002C49022CF /* Tachiai-iOS-UITests */,
+				40D59CC50207AAB36E37BEB4 /* Tachiai-tvOS-UITests */,
 			);
 		};
 /* End PBXProject section */
@@ -128,7 +205,36 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1EC74E2108A6E8BCB7C97D8A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				199CC72030B4B611DBF0FEC1 /* TachiaiUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3BF6CCAAA0BE718A79952B6F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				34FCE45516A1340EC11CB0EB /* TachiaiUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		64753F0366C9CDC59F40F9AA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DB15167F1EBD09B17183153B /* Tachiai-iOS */;
+			targetProxy = A408B1D3DD0278628B24A381 /* PBXContainerItemProxy */;
+		};
+		FF69BFC56EF3291F3A156676 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1E121AE806D256DA5D096993 /* Tachiai-tvOS */;
+			targetProxy = 150D59E63CD5C0E4E21614E4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		67A576AD5432C646C790B47F /* Release */ = {
@@ -320,6 +426,70 @@
 			};
 			name = Release;
 		};
+		0BE8DAC94B282F32C0EC309F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "Tachiai-iOS";
+			};
+			name = Debug;
+		};
+		EAF02448E1009D6A1557E48C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "Tachiai-iOS";
+			};
+			name = Release;
+		};
+		660B1D89DEE46C75A75364F2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.tvos.uitests;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = "Tachiai-tvOS";
+			};
+			name = Debug;
+		};
+		1A418A8B047423D32C0E2C24 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.tvos.uitests;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = "Tachiai-tvOS";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -346,6 +516,24 @@
 			buildConfigurations = (
 				861D80CED65C530F583041D0 /* Debug */,
 				75D0D4D3B18E8CE4027FC40E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DD95EAE899E1535CB849265A /* Build configuration list for PBXNativeTarget "Tachiai-iOS-UITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0BE8DAC94B282F32C0EC309F /* Debug */,
+				EAF02448E1009D6A1557E48C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		89E6B3403CB4CAA236A3520E /* Build configuration list for PBXNativeTarget "Tachiai-tvOS-UITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				660B1D89DEE46C75A75364F2 /* Debug */,
+				1A418A8B047423D32C0E2C24 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

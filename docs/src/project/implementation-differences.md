@@ -210,6 +210,14 @@ converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web
 and desktop still keep their own storage formats.
 
+Android's pair offsets and remembered replay positions are model documents too
+(`model-pair-offsets`, `model-replay-positions`), migrated the same way from
+the binary `pair-offsets` and `replay-positions` records. A full pair-offset
+store holds its 64 records with their largest evidence
+([Q3](core-data-model.md#decisions-2026-12-03)). A replay-position record the
+model cannot migrate still reads as empty: it stays until the next save writes
+the document, and the read after that deletes it.
+
 ## Other implementations
 
 No iOS or tvOS application implementation differences are established here.

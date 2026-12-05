@@ -2,20 +2,13 @@ package net.fstab.tachiai.provider.abema.account
 
 import android.content.Context
 import android.os.SystemClock
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileNotFoundException
 import java.net.URL
-import java.security.KeyStore
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Executors
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 import net.fstab.tachiai.feature.connections.*
 import net.fstab.tachiai.platform.diagnostics.FailureDiagnostics
 import net.fstab.tachiai.platform.diagnostics.FailureStage
@@ -41,44 +34,14 @@ internal object AbemaAccountWorkers {
 
 // Distinct per-instance AES-GCM binding, no-backup AtomicFile and durable
 // pending-Forget marker. Neither browser cookies nor refresh tokens are stored.
-internal class AndroidAbemaAccountStorage(context: Context, instanceId: String) : AbemaAccountStorage {
+// The record is the shared-model grant (model-abema-grant-<id>, #991); the
+// marker keeps its original abema-account-<id> name.
+internal class AndroidAbemaAccountStorage private constructor(context: Context, instanceId: String,
+    private val record: AndroidPrivateSecretStore) : AbemaAccountStorage, PrivateSecretStore by record {
+    constructor(context: Context, instanceId: String) :
+        this(context, instanceId, AndroidPrivateSecretStore.modelAbemaGrant(context, instanceId))
     init { require(validProviderInstanceId(instanceId)) }
-    private val name = "abema-account-$instanceId"
-    private val file = AtomicFile(File(context.noBackupFilesDir, "$name.enc"))
-    private val pending = AtomicFile(File(context.noBackupFilesDir, "$name.forget-pending"))
-    private val alias = "tachiai.$name.v1"
-    private val binding = "${context.packageName}:$name:v1".toByteArray(Charsets.UTF_8)
-    private fun key(create: Boolean): SecretKey {
-        val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keys.getKey(alias, null) as? SecretKey)?.let { return it }
-        check(create)
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256).setRandomizedEncryptionRequired(true).build())
-        }.generateKey()
-    }
-    override fun read(): ByteArray? {
-        val stream = try { file.openRead() } catch (error: FileNotFoundException) {
-            if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists() && file.baseFile.parentFile?.canRead() == true) return null
-            throw AbemaAccountException(AbemaAccountFailure.STORAGE_FAILED)
-        }
-        val encrypted = stream.use {
-            val out = ByteArrayOutputStream(); val buffer = ByteArray(1024)
-            try { while (true) {
-                val count = it.read(buffer); if (count < 0) break
-                check(out.size() + count <= PRIVATE_SECRET_LIMIT + 29); out.write(buffer, 0, count)
-            }; out.toByteArray() } finally { buffer.fill(0) }
-        }
-        try { return decryptPrivateSecret(key(false), binding, encrypted) } finally { encrypted.fill(0) }
-    }
-    override fun write(plaintext: ByteArray) {
-        val encrypted = encryptPrivateSecret(key(true), binding, plaintext)
-        try {
-            val out = file.startWrite()
-            try { out.write(encrypted); file.finishWrite(out) } catch (error: Throwable) { file.failWrite(out); throw error }
-        } finally { encrypted.fill(0) }
-    }
+    private val pending = AtomicFile(File(context.noBackupFilesDir, "abema-account-$instanceId.forget-pending"))
     override fun markForgetPending() {
         val out = pending.startWrite()
         try { out.write(1); pending.finishWrite(out) } catch (error: Throwable) { pending.failWrite(out); throw error }
@@ -94,11 +57,19 @@ internal class AndroidAbemaAccountStorage(context: Context, instanceId: String) 
     override fun toString() = "AndroidAbemaAccountStorage(redacted)"
 }
 
+// The instance's account store, migrating the legacy abema-account-<id>
+// record to the shared-model grant on first read (#991).
+internal fun androidAbemaAccountGrantStore(context: Context, instanceId: String): AbemaAccountGrantStore {
+    val application = context.applicationContext
+    return AbemaAccountGrantStore(instanceId, AndroidAbemaAccountStorage(application, instanceId),
+        AndroidPrivateSecretStore.legacyAbemaAccount(application, instanceId))
+}
+
 internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: String,
     expectedOwnerProof: String? = null,
     renewalEgressFactory: (() -> RouteNetworkEgress)? = null): AbemaAccountConnectionBinding {
     val application = context.applicationContext
-    val store = AbemaAccountGrantStore(instanceId, AndroidAbemaAccountStorage(application, instanceId))
+    val store = androidAbemaAccountGrantStore(application, instanceId)
     val poisoned = AbemaAccountWorkers.poisoned(instanceId)
     val routeAdmission = ProviderRouteAdmission(expectedOwnerProof)
     fun readOwner(expected: String?) = captureAbemaCatalogRouteOwner(instanceId,
@@ -153,7 +124,7 @@ internal fun androidAbemaAccountInstanceRemoved(context: Context, instanceId: St
     } catch (_: Exception) { failed() }
     try {
         AbemaAccountInstanceRemoval(instanceId,
-            AbemaAccountGrantStore(instanceId, AndroidAbemaAccountStorage(application, instanceId)),
+            androidAbemaAccountGrantStore(application, instanceId),
             AndroidAbemaEmailGrantHandoff.inbox, AbemaAccountWorkers.worker,
             { AndroidAbemaRenewalJobs.forgotten(application, instanceId) }, ::failed).remove()
     } catch (_: Exception) { failed() }

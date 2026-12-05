@@ -192,6 +192,10 @@
    "reason": "Reveal function of the opaque token grant; no TypeScript equivalent."
   },
   {
+   "suites": "twitch-token-response/twitch-token-grant.json",
+   "reason": "A pair Android checked itself enters the opaque token grant; the web parses whole responses (parse-twitch-token-response)."
+  },
+  {
    "suites": "twitch-token-response/twitch-token-info.json",
    "reason": "View of the opaque token grant; the lifetime is compared in parse-twitch-token-response."
   },

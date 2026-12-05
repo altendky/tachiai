@@ -29,7 +29,7 @@ async function bootFake(page: Page, options: { change?: string; desktopRestart?:
         fake.watches++; fake.selection = selection; fake.startup = startup; fake.resolve = resolve; fake.reject = reject;
         startup.signal.addEventListener('abort', () => { fake.aborted = true; reject(Error('Stopped')); });
       }), subscribe: changed => { fake.changed = changed; return () => {}; } }, undefined,
-      ${options.routes ? '{ settings: async () => {}, stopping: () => fake.routesStopping === true }' : 'undefined'});
+      ${options.routes ? '{ settings: async () => {}, stopping: () => fake.routesStopping === true, cleanupUnconfirmed: () => fake.routeCleanup === true }' : 'undefined'});
   ` }));
   await page.goto('app.html');
   await expect(page.locator('#app-source-list input')).toHaveCount(options.inputs ?? 12);
@@ -180,6 +180,32 @@ test('a route still stopping after the viewer closed keeps Watch back, as on And
   await drive(page, 'pickerFake.routesStopping = false; pickerFake.changed()');
   await expect(page.locator('#app-recovery')).toBeHidden(); await expect(watch(page)).toBeEnabled();
   await watch(page).click(); expect(await drive(page, 'pickerFake.watches')).toBe(2);
+});
+
+// Desktop: a released route whose stop outlasts the core's cleanup timeout
+// raises Android's ROUTE_CLEANUP_UNCONFIRMED, which blocks playback until the
+// app restarts, even once the stop finishes.
+test('a route stop main could not confirm blocks playback with Android\'s Recovery options', async ({ page }) => {
+  await bootFake(page, { routes: true, desktopRestart: true });
+  await watch(page).click(); await drive(page, 'pickerFake.startup.entered()');
+  await drive(page, 'pickerFake.startup.exited(); pickerFake.routesStopping = true; pickerFake.resolve()');
+  await expect(page.locator('#app-recovery')).toHaveText('The previous route is still stopping. Please wait.');
+  await drive(page, 'pickerFake.routeCleanup = true; pickerFake.changed()');
+  const dialog = page.getByRole('dialog');
+  await expect(page.getByRole('heading', { name: 'Playback recovery required', exact: true })).toBeVisible();
+  await expect(dialog.locator('p')).toHaveText(['Route cleanup could not be confirmed. Restart Tachiai before opening the viewer again. Saved app data will be kept.',
+    'Ignore dismisses this dialog; playback stays blocked. Restart returns to the main menu and preserves your saved setup and picker choices.',
+    'Recovery category: ROUTE_CLEANUP_UNCONFIRMED.']);
+  await page.getByRole('button', { name: 'Ignore', exact: true }).click(); await expect(dialog).toBeHidden();
+  // A late finish is not a receipt: playback stays blocked.
+  await drive(page, 'pickerFake.routesStopping = false; pickerFake.routeCleanup = false; pickerFake.changed()');
+  await expect(page.locator('#app-recovery span')).toHaveText('Playback blocked. Recovery category: ROUTE_CLEANUP_UNCONFIRMED.');
+  await expect(watch(page)).toBeDisabled(); await expect(dialog).toBeHidden();
+  await watch(page).click({ force: true }); expect(await drive(page, 'pickerFake.watches')).toBe(1);
+  await page.getByRole('button', { name: 'Recovery options', exact: true }).click();
+  await page.getByRole('button', { name: 'Restart', exact: true }).click();
+  await expect(dialog.locator('p').last()).toHaveText('Restart could not be completed. Playback remains blocked; your saved setup was not cleared.');
+  expect(await drive(page, 'pickerFake.restarts')).toBe(1);
 });
 
 test('while Watch starts the picker shows its status, and Back asks before stopping it', async ({ page }) => {

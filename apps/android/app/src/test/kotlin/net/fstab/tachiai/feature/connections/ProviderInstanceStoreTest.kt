@@ -31,7 +31,7 @@ class ProviderInstanceStoreTest {
     private fun document(memory: Memory) = String(checkNotNull(memory.bytes), Charsets.UTF_8)
     private val japan = SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION,
         "12345678-1234-1234-1234-123456789abc", "Japan")
-    private fun defaults() = legacyProviderSetups(defaultSourceSetups())
+    private fun defaults() = LegacySetups.ABSENT
 
     @Test fun mutationWakeupsRunAfterStorageAndLocksAndCannotChangeTheSaveResult() {
         val memory = Memory(); val file = temporary.newFile("mutation.lock")
@@ -107,14 +107,14 @@ class ProviderInstanceStoreTest {
             override fun read(): ByteArray? { held(); reads++; return memory.read() }
             override fun write(plaintext: ByteArray) { held(); memory.write(plaintext) }
         }, file)
-        val previous = mutableListOf(japan)
+        val sources = SourceSetupStore(Memory()).apply { save(PrototypeSource.TWITCH_REPLAY, SourceSetup("Replay", japan)) }
         val legacy = store.readSnapshot {
             held()
-            defaults() + (PrototypeService.TWITCH to ProviderSetup(SourceRouteChoice.system, previous))
+            LegacySetups(null, sources.record())
         }
         assertFalse(legacy.committed); assertEquals(1, reads)
-        previous.clear()
-        assertEquals(listOf(japan), legacy.instances.single { it.service == PrototypeService.TWITCH }.setup.previousRoutes)
+        assertEquals(listOf(SourceRouteChoice.system, japan),
+            legacy.instances.single { it.service == PrototypeService.TWITCH }.setup.previousRoutes)
         assertThrows(UnsupportedOperationException::class.java) { (legacy.instances as MutableList<*>).clear() }
         assertThrows(UnsupportedOperationException::class.java) {
             (legacy.instances.single { it.service == PrototypeService.TWITCH }.setup.previousRoutes as MutableList<*>).clear()
@@ -134,12 +134,12 @@ class ProviderInstanceStoreTest {
     @Test fun migrationIsReadOnlyAndFirstExplicitWritePreservesPendingChoicesAndLegacyBytes() {
         val sourcesMemory = Memory(); val sources = SourceSetupStore(sourcesMemory)
         sources.save(PrototypeSource.ABEMA_REPLAY, SourceSetup("My sumo", japan))
-        val providersMemory = Memory(); val providers = ProviderSetupStore(providersMemory)
-        providers.save(PrototypeService.TWITCH, japan, sources.read())
+        val providersMemory = Memory().apply { bytes = legacyProviderSetup(mapOf(PrototypeService.TWITCH to japan)) }
+        val providers = ProviderSetupStore(providersMemory)
         val originalSources = sourcesMemory.bytes!!.copyOf()
         val originalProviders = providersMemory.bytes!!.copyOf()
         val memory = Memory(); val store = ProviderInstanceStore(memory)
-        fun legacy() = providers.read(sources.read())
+        fun legacy() = LegacySetups(providers.record(), sources.record())
         val initial = store.read(::legacy)
         assertEquals(0, memory.writes)
         assertNull(initial.first { it.service == PrototypeService.ABEMA }.setup.route)

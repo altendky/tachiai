@@ -231,14 +231,14 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
             stable()
             // Read-only: the app has already migrated its records to the model's documents (#991).
             return ProviderInstanceStore(slot(PrivateAuthorizationSlot.MODEL_PROVIDER_REGISTRY), optionalLock("provider-instances.lock")).read {
-                val setups = SourceSetupStore(slot(PrivateAuthorizationSlot.SOURCE_SETUP), optionalLock("source-setup.lock")).read()
-                ProviderSetupStore(slot(PrivateAuthorizationSlot.PROVIDER_SETUP), optionalLock("provider-setup.lock")).read(setups)
+                LegacySetups(ProviderSetupStore(slot(PrivateAuthorizationSlot.PROVIDER_SETUP), optionalLock("provider-setup.lock")).record(),
+                    SourceSetupStore(slot(PrivateAuthorizationSlot.SOURCE_SETUP), optionalLock("source-setup.lock")).record())
             }
         }
         fun readOwner(): TwitchCatalogRouteOwner {
             stable()
             return readTwitchCatalogRouteOwner(instanceId, ::instances) { id ->
-                ConnectionProfileStore(slot(PrivateAuthorizationSlot.CONNECTION_PROFILES), optionalLock("connection-profiles.lock")).selected(id)
+                ConnectionProfileStore(slot(PrivateAuthorizationSlot.MODEL_ROUTE_INVENTORY), optionalLock("connection-profiles.lock")).selected(id)
             }
         }
         fun sources(instance: ProviderInstance): List<ConfiguredSource> {

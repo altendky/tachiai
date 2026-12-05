@@ -10,7 +10,6 @@ import net.fstab.tachiai.platform.media.NativeQualityPreferences
 import net.fstab.tachiai.platform.media.NativeQualityRequest
 import net.fstab.tachiai.platform.media.NativeQualityTrack
 import net.fstab.tachiai.platform.network.CONNECTION_IMPORT_LIMIT
-import net.fstab.tachiai.platform.network.ConnectionProfileStore
 import net.fstab.tachiai.platform.network.validConnectionName
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.ConfiguredEpisodeChoice
@@ -126,7 +125,6 @@ internal object ModelDifferentialAdapters {
         else -> throw NotApplicable()
     }
 
-    private fun kindTag(id: String) = if (id == "http-connect") "httpConnect" else id
     private fun playbackKind(intent: CatalogIntent) = when (intent) {
         CatalogIntent.CHANNEL -> PrototypePlaybackKind.LIVE
         CatalogIntent.BROADCAST, CatalogIntent.VIDEO -> PrototypePlaybackKind.REPLAY
@@ -382,14 +380,6 @@ internal object ModelDifferentialAdapters {
                 refusedOrOk(expected) { value ->
                     ((value as Map<*, *>)["entries"] as List<*>).map { (it as Map<*, *>).let { entry -> listOf(entry["key"], entry["positionMs"]) } }
                 })
-        },
-        "migrate-android-routes/migrate-from-android-route-inventory.json" to { input, expected ->
-            Compared(outcome {
-                ConnectionProfileStore(Memory(bytes(input.getJSONObject("plain")))).summaries().map {
-                    mapOf("id" to it.id, "name" to it.name, "kind" to mapOf("kind" to kindTag(it.kind.id)), "endpoint" to it.endpoint,
-                        "publicKey" to it.publicKey)
-                }
-            }, refusedOrOk(expected))
         },
     )
 }

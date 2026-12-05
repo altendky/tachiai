@@ -1,16 +1,17 @@
 package net.fstab.tachiai.platform.network
 
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
+import net.fstab.tachiai.feature.connections.LegacyMemory
+import net.fstab.tachiai.model.MigrationException
+import net.fstab.tachiai.model.RecordException
 import net.fstab.tachiai.platform.storage.EnvelopeSecretStore
+import net.fstab.tachiai.platform.storage.MODEL_DOCUMENT_LIMIT
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
-import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.platform.storage.encryptPrivateSecret
 import net.fstab.tachiai.platform.storage.decryptPrivateSecret
 import org.junit.Assert.*
@@ -19,10 +20,23 @@ import org.junit.Test
 class ConnectionProfileStoreTest {
     private class MemorySecrets : PrivateSecretStore {
         var bytes: ByteArray? = null
+        var writes = 0
         override fun read() = bytes?.copyOf()
-        override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf() }
+        override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf(); writes++ }
+        override fun delete() { bytes = null }
     }
     private fun profile() = parseConnectionProfile(fixtureWireGuard().toByteArray())
+    private fun document(secrets: MemorySecrets) = String(checkNotNull(secrets.bytes), Charsets.UTF_8)
+    // Android's binary `connection-profiles` record, as the store wrote it before
+    // the shared model's route inventory replaced it (#991).
+    private fun legacyRecord(version: Int, vararg profiles: Triple<String, String, Pair<String?, String>>) =
+        ByteArrayOutputStream().also { output -> DataOutputStream(output).use { data ->
+            data.writeInt(version); data.writeInt(profiles.size)
+            profiles.forEach { (id, name, route) ->
+                data.writeUTF(id); data.writeUTF(name)
+                route.first?.let(data::writeUTF); data.writeUTF(route.second)
+            }
+        } }.toByteArray()
 
     @Test fun mutationWakeupObservesTheCommittedProfileOutsideItsLockAndIsIsolated() {
         val memory = MemorySecrets(); val worker = Executors.newSingleThreadExecutor()
@@ -85,14 +99,15 @@ class ConnectionProfileStoreTest {
         val store = ConnectionProfileStore(secrets)
         repeat(8) { store.add("Connection $it", profile()) }
         val original = secrets.bytes!!.copyOf()
-        assertThrows(IllegalStateException::class.java) { store.add("Ninth", profile()) }
+        assertThrows(RecordException::class.java) { store.add("Ninth", profile()) }
         assertArrayEquals(original, secrets.bytes)
         secrets.bytes = byteArrayOf(1, 2)
         assertThrows(Exception::class.java) { store.add("Replacement", profile()) }
         assertArrayEquals(byteArrayOf(1, 2), secrets.bytes)
     }
 
-    @Test fun totalStorageBoundAndFailedWritesKeepPreviousRecord() {
+    // Q3: the documented count of the largest profiles fits (core-data-model.md).
+    @Test fun eightLargeProfilesFitAndFailedWritesKeepPreviousRecord() {
         val secrets = MemorySecrets()
         val store = ConnectionProfileStore(secrets)
         val large = fixtureWireGuard().replace("AllowedIPs = 0.0.0.0/0, ::/0",
@@ -100,11 +115,12 @@ class ConnectionProfileStoreTest {
             // Import admission requires the DNS server to stay inside the peer's routes.
             .replace("DNS = 10.2.0.1, fd00::1", "DNS = 2001:db8:1234:5678:1234:5678:1234:5678")
         val imported = parseConnectionProfile(large.toByteArray())
-        repeat(6) { store.add("Long connection name $it", imported) }
+        repeat(8) { store.add("Long connection name $it", imported) }
         val previous = secrets.bytes!!.copyOf()
-        assertTrue(previous.size <= PRIVATE_SECRET_LIMIT)
-        assertThrows(IllegalStateException::class.java) { repeat(2) { store.add("Long connection name next", imported) } }
-        assertTrue(secrets.bytes!!.size <= PRIVATE_SECRET_LIMIT)
+        assertTrue(previous.size <= MODEL_DOCUMENT_LIMIT)
+        assertEquals(8, store.summaries().size)
+        assertThrows(RecordException::class.java) { store.add("Long connection name next", imported) }
+        assertArrayEquals(previous, secrets.bytes)
         // A failed storage write must not be reported as success.
         val unavailable = object : PrivateSecretStore {
             override fun read() = previous
@@ -217,47 +233,81 @@ class ConnectionProfileStoreTest {
         assertEquals(routeConflictKey(original), routeConflictKey(endpointChanged))
     }
 
-    @Test fun legacyRecordsAreReadWithoutRewritingAndExplicitMutationPreservesRemainingProfiles() {
+    @Test fun legacyRecordsMigrateOnceAndExplicitMutationPreservesRemainingProfiles() {
         val wireGuardId = "12345678-1234-1234-1234-123456789abc"
         val proxyId = "abcdefab-abcd-abcd-abcd-abcdefabcdef"
-        val secrets = MemorySecrets()
-        secrets.bytes = ByteArrayOutputStream().also { output ->
-            DataOutputStream(output).use { data ->
-                data.writeInt(1); data.writeInt(2)
-                data.writeUTF(wireGuardId); data.writeUTF("Legacy WireGuard"); data.writeUTF(fixtureWireGuard())
-                data.writeUTF(proxyId); data.writeUTF("Legacy proxy"); data.writeUTF("http://user:secret@proxy.example.test:3128")
-            }
-        }.toByteArray()
-        val legacy = secrets.bytes!!.copyOf()
-        val store = ConnectionProfileStore(secrets)
-        assertEquals(listOf(wireGuardId, proxyId), store.summaries().map { it.id })
-        assertEquals(ConnectionKind.WIREGUARD, store.selected(wireGuardId).kind)
-        assertEquals(ConnectionKind.HTTP_PROXY, store.selected(proxyId).kind)
-        assertArrayEquals(legacy, secrets.bytes)
+        for (version in 1..2) {
+            val legacy = LegacyMemory(legacyRecord(version,
+                Triple(wireGuardId, "Legacy WireGuard", (if (version == 2) "wireguard" else null) to fixtureWireGuard()),
+                Triple(proxyId, "Legacy proxy", (if (version == 2) "http-connect" else null) to "http://user:secret@proxy.example.test:3128")))
+            val secrets = MemorySecrets()
+            val store = ConnectionProfileStore(secrets, legacyRecord = legacy)
+            assertEquals(listOf(wireGuardId, proxyId), store.summaries().map { it.id })
+            assertNull(legacy.bytes); assertEquals(1, legacy.deletes); assertEquals(1, secrets.writes)
+            assertTrue(document(secrets).startsWith("{\"format\":\"tachiai-route-inventory\""))
+            assertEquals(ConnectionKind.WIREGUARD, store.selected(wireGuardId).kind)
+            assertEquals(ConnectionKind.HTTP_PROXY, store.selected(proxyId).kind)
+            assertEquals(1, secrets.writes)
 
-        store.remove(wireGuardId)
-        DataInputStream(ByteArrayInputStream(secrets.bytes!!)).use { assertEquals(2, it.readInt()) }
-        val reloaded = ConnectionProfileStore(secrets)
-        assertEquals(proxyId, reloaded.summaries().single().id)
-        assertEquals("Legacy proxy", reloaded.summaries().single().name)
-        assertEquals("http://user:secret@proxy.example.test:3128", reloaded.selected(proxyId).configuration)
+            store.remove(wireGuardId)
+            val reloaded = ConnectionProfileStore(secrets, legacyRecord = legacy)
+            assertEquals(proxyId, reloaded.summaries().single().id)
+            assertEquals("Legacy proxy", reloaded.summaries().single().name)
+            assertEquals("http://user:secret@proxy.example.test:3128", reloaded.selected(proxyId).configuration)
+            assertEquals(1, legacy.deletes)
+        }
     }
 
-    @Test fun unknownOrMismatchedPersistedProtocolsFailClosedWithoutOverwriting() {
-        val secrets = MemorySecrets()
+    @Test fun unknownOrMismatchedLegacyProtocolsFailClosedWithoutOverwriting() {
         listOf("unknown-protocol", "wireguard").forEach { protocolId ->
-            secrets.bytes = ByteArrayOutputStream().also { output ->
-                DataOutputStream(output).use { data ->
-                    data.writeInt(2); data.writeInt(1)
-                    data.writeUTF("12345678-1234-1234-1234-123456789abc"); data.writeUTF("Existing")
-                    data.writeUTF(protocolId); data.writeUTF("http://proxy.example.test:3128")
-                }
-            }.toByteArray()
-            val previous = secrets.bytes!!.copyOf()
-            val store = ConnectionProfileStore(secrets)
-            assertThrows(Exception::class.java) { store.summaries() }
-            assertThrows(Exception::class.java) { store.add("New", profile()) }
-            assertArrayEquals(previous, secrets.bytes)
+            val legacy = LegacyMemory(legacyRecord(2,
+                Triple("12345678-1234-1234-1234-123456789abc", "Existing", protocolId to "http://proxy.example.test:3128")))
+            val previous = legacy.bytes!!.copyOf()
+            val secrets = MemorySecrets()
+            val store = ConnectionProfileStore(secrets, legacyRecord = legacy)
+            assertThrows(MigrationException::class.java) { store.summaries() }
+            assertThrows(MigrationException::class.java) { store.add("New", profile()) }
+            assertArrayEquals(previous, legacy.bytes); assertEquals(0, legacy.deletes)
+            assertNull(secrets.bytes)
         }
+    }
+
+    // An interrupted migration: a valid document wins and the legacy record goes;
+    // an invalid document is replaced by migrating the legacy record again.
+    @Test fun interruptedMigrationKeepsAValidDocumentAndRetriesFromAnInvalidOne() {
+        val id = "12345678-1234-1234-1234-123456789abc"
+        val record = legacyRecord(2, Triple(id, "Legacy", "http-connect" to "http://proxy.example.test:3128"))
+        val secrets = MemorySecrets()
+        ConnectionProfileStore(secrets).add("Saved", profile())
+        val saved = secrets.bytes!!.copyOf()
+        val valid = LegacyMemory(record.copyOf())
+        assertEquals(listOf("Saved"), ConnectionProfileStore(secrets, legacyRecord = valid).summaries().map { it.name })
+        assertNull(valid.bytes); assertArrayEquals(saved, secrets.bytes)
+        secrets.bytes = byteArrayOf(1, 2)
+        val retried = LegacyMemory(record.copyOf())
+        assertEquals(listOf(id), ConnectionProfileStore(secrets, legacyRecord = retried).summaries().map { it.id })
+        assertNull(retried.bytes)
+    }
+
+    // A kind a later version added is kept in the document and out of the lists.
+    @Test fun unsupportedKindsStayInTheDocumentAndOutOfTheLists() {
+        val future = "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e53"
+        val secrets = MemorySecrets()
+        secrets.bytes = ("{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[" +
+            "{\"id\":\"$future\",\"name\":\"Future\",\"kind\":\"future-kind\",\"configuration\":\"opaque\"}]}").toByteArray()
+        val store = ConnectionProfileStore(secrets)
+        assertTrue(store.summaries().isEmpty())
+        assertThrows(IllegalStateException::class.java) { store.selected(future) }
+        val added = store.add("Current", profile()).single()
+        assertTrue(document(secrets).contains("future-kind"))
+        store.remove(added.id)
+        assertTrue(document(secrets).contains("future-kind"))
+    }
+
+    // The binding would turn a lone surrogate into '?'; the store refuses it first.
+    @Test fun aNameThatIsNotWellFormedIsRefusedBeforeTheModel() {
+        val secrets = MemorySecrets()
+        assertThrows(IllegalStateException::class.java) { ConnectionProfileStore(secrets).add("Bad \uD800", profile()) }
+        assertNull(secrets.bytes)
     }
 }

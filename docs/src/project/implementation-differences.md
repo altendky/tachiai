@@ -187,18 +187,24 @@ Scrub previews (#673) remain Android-only: the web has no ABEMA timeline
 sprite or Twitch storyboard source, and no provider replay it can scrub.
 
 Android keeps its provider registry, each instance's stream list, the viewer
-selection and the provider text settings as the shared model's documents
+selection, the provider text settings and the saved route profiles as the
+shared model's documents
 ([#991](https://github.com/altendky/tachiai/issues/991),
 [core data model](core-data-model.md#canonical-serialization)) in new
 encrypted slots (`model-provider-registry`, `model-stream-list-<instance>`,
-`model-viewer-selection`, `model-text-settings`), under the stores' existing
-locks. The model's helpers migrate each former binary record once, on its
+`model-viewer-selection`, `model-text-settings`, `model-route-inventory`),
+under the stores' existing locks. The model's helpers migrate each former binary record once, on its
 first read, following the [migration procedure](core-data-model.md#procedure):
 the document is written, read back and compared, and only then is the binary
 record deleted. A binary record the model cannot migrate stays untouched and
-its store reports it as before. There is no path back to the binary records
-([Q5](core-data-model.md#decisions-2026-12-03)): an older build installed
-afterwards starts without those settings.
+its store reports it as unreadable; this includes a record holding a value the
+shared rules refuse, such as a lone surrogate in a name. An undecodable
+selected episode is dropped and its picker slot kept
+([Q9](core-data-model.md#decisions-2026-12-03)). There is no path back to the
+binary records ([Q5](core-data-model.md#decisions-2026-12-03)): an older build
+installed afterwards starts without those settings. While no registry is
+stored, the model also builds its read-only view from the legacy
+`provider-setup` and `source-setup` records, which are never rewritten.
 The list, registry and selection rules and changes are the model's; Android
 converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web

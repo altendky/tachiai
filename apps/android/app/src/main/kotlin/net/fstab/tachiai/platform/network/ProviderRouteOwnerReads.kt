@@ -1,13 +1,12 @@
 package net.fstab.tachiai.platform.network
 
+import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceRegistrySnapshot
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.diagnostics.OperationStats
 import net.fstab.tachiai.platform.storage.PrivateSecretRevision
 import net.fstab.tachiai.platform.storage.StoreLockStats
-import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.ProviderInstance
-import net.fstab.tachiai.presentation.ProviderSetup
 
 // Repeated route-owner checks of the provider-instance and connection-profile
 // stores (#745). A full read decrypts and decodes both stores, and a non-null
@@ -22,7 +21,7 @@ import net.fstab.tachiai.presentation.ProviderSetup
 internal class ProviderRouteOwnerReads(
     private val instances: ProviderInstanceStore,
     private val profiles: ConnectionProfileStore,
-    private val legacy: () -> Map<PrototypeService, ProviderSetup>,
+    private val legacy: () -> LegacySetups,
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val maxAgeMs: Long = VERDICT_MAX_AGE_MS,
 ) {

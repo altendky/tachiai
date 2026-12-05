@@ -40,7 +40,7 @@ private fun accountInstance(name: String): String? = when {
 private fun encryptedFamily(name: String): AbemaRenewalRecordFamily? {
     PrivateAuthorizationSlot.entries.singleOrNull { it.bindingName + ".enc" == name }?.let { slot ->
         return when (slot) {
-            PrivateAuthorizationSlot.CONNECTION_PROFILES -> AbemaRenewalRecordFamily.ROUTE_PROFILES
+            PrivateAuthorizationSlot.CONNECTION_PROFILES, PrivateAuthorizationSlot.MODEL_ROUTE_INVENTORY -> AbemaRenewalRecordFamily.ROUTE_PROFILES
             PrivateAuthorizationSlot.SOURCE_SETUP, PrivateAuthorizationSlot.PROVIDER_SETUP,
             PrivateAuthorizationSlot.VIEWER_SELECTION, PrivateAuthorizationSlot.MODEL_VIEWER_SELECTION -> AbemaRenewalRecordFamily.LEGACY_SETUP
             PrivateAuthorizationSlot.PROVIDER_INSTANCES, PrivateAuthorizationSlot.MODEL_PROVIDER_REGISTRY -> AbemaRenewalRecordFamily.PROVIDER_REGISTRY

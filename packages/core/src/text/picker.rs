@@ -1,7 +1,7 @@
-//! The picker's selection and status lines.
+//! The picker's selection and status lines, and its cleanup recovery.
 
 use super::Text;
-use crate::{PickerSelectionFailure, PickerStatus, export};
+use crate::{CleanupRecovery, PickerSelectionFailure, PickerStatus, export};
 
 /// Why a selection cannot play.
 #[export]
@@ -34,4 +34,18 @@ pub fn picker_status_lines(status: PickerStatus) -> Vec<Text> {
         .into_iter()
         .chain(setup)
         .collect()
+}
+
+/// What "Playback recovery required" says a category's cleanup left behind
+/// (Android's `PrototypeRecoveryKind` messages).
+#[export]
+pub fn cleanup_recovery_text(recovery: CleanupRecovery) -> Text {
+    Text::from(match recovery {
+        CleanupRecovery::PlaybackCleanupUnconfirmed => {
+            "Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept."
+        }
+        CleanupRecovery::RouteCleanupUnconfirmed => {
+            "Route cleanup could not be confirmed. Restart Tachiai before opening the viewer again. Saved app data will be kept."
+        }
+    })
 }

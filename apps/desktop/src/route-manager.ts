@@ -4,7 +4,7 @@ import type { AppRouteKind } from '#shared/app-route-profile';
 import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
 import type {
   ConfiguredRoute, FailureRoute, InstanceRoutes, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
-  RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
+  CleanupRecoveryPolicy, RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
 } from '../../../build/core/node/tachiai_core_web.js';
 import type { RouteResult, SavedRoute } from './route-store.js';
 import { RouteProcess, freshCredentials, routeKinds, type ProxyCredentials } from './route-process.js';
@@ -31,6 +31,7 @@ export interface RouteManagerCore extends RouteCore {
   routePool(instance: InstanceRoutes): RoutePool;
   routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus;
   chromiumTransportEvidence(error: string): RouteTransportEvidence | null;
+  cleanupRecoveryPolicy(): CleanupRecoveryPolicy;
 }
 
 // One provider instance's configured routes as the page reports them, in
@@ -133,6 +134,10 @@ export class RouteManager {
   // Playback routes whose sidecar stop is still running. Watch waits for
   // them, as Android's picker does while a previous route is stopping.
   private stopping = 0;
+  // A playback route's stop that did not finish within the core's cleanup
+  // timeout (Android's ROUTE_CLEANUP_UNCONFIRMED): playback stays blocked
+  // until the app restarts, even if that stop finishes later.
+  private cleanupUnconfirmed = false;
   // Every sidecar still stopping, and each configuration's latest stop: a
   // new sidecar for the same configuration (the same tunnel identity)
   // starts only once the old one has exited.
@@ -377,23 +382,40 @@ export class RouteManager {
   // names it is pushed, beside the serial queue, so other routes' starts do
   // not wait for it. Until a playback route's sidecar has exited,
   // routesStopping() holds Watch back; a route only walks or reads used
-  // does not, as on Android.
-  private stopTransport(transport: Transport): Promise<void> {
+  // does not, as on Android. True once it has exited; false once a playback
+  // route's stop outlasts the core's cleanup timeout or fails, which leaves
+  // route cleanup unconfirmed.
+  private stopTransport(transport: Transport): Promise<boolean> {
     const playback = transport.playback === true, tabled = this.tabled;
     if (playback) { this.stopping++; this.changed(); }
     this.stoppingTransports.add(transport);
-    const stopped: Promise<void> = (async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined, late: (confirmed: boolean) => void = () => {};
+    const unconfirmed = () => {
+      if (playback && !this.cleanupUnconfirmed) { this.cleanupUnconfirmed = true; this.changed(); }
+      return false;
+    };
+    const exited: Promise<void> = (async () => {
       await tabled.catch(() => {});
       await transport.started.catch(() => false);
-      await transport.process?.stop();
+      const process = transport.process;
+      // The cleanup timeout runs from the stop itself, as Android's runs from
+      // the viewer's end: waiting for the table or for this sidecar's own
+      // start does not count against it.
+      if (playback && process) timer = setTimeout(() => late(unconfirmed()), this.core.cleanupRecoveryPolicy().timeoutMs);
+      await process?.stop();
     })().finally(() => {
+      clearTimeout(timer);
       this.stoppingTransports.delete(transport);
-      if (this.stops.get(transport.key) === stopped) this.stops.delete(transport.key);
+      if (this.stops.get(transport.key) === settled) this.stops.delete(transport.key);
       if (playback) { this.stopping--; this.changed(); }
     });
-    this.stops.set(transport.key, stopped);
-    return stopped;
+    const settled = exited.then(() => {}, () => {});
+    this.stops.set(transport.key, settled);
+    const stopped = exited.then(() => true, unconfirmed);
+    if (!playback) return stopped;
+    return Promise.race([stopped, new Promise<boolean>(resolve => { late = resolve; })]);
   }
+
 
   private startRoute(route: string): void {
     const ok = (value: boolean) => queueMicrotask(() => this.post({ kind: 'routeStarted', route, ok: value }));
@@ -405,7 +427,7 @@ export class RouteManager {
   }
 
   private stopRoute(route: string): void {
-    const stopped = () => queueMicrotask(() => this.post({ kind: 'routeStopped', route, confirmed: true }));
+    const stopped = (confirmed = true) => queueMicrotask(() => this.post({ kind: 'routeStopped', route, confirmed }));
     const transport = this.transports.get(route);
     if (route === SYSTEM || !transport) { stopped(); return; }
     transport.held = false;
@@ -720,6 +742,11 @@ export class RouteManager {
   // keeps Watch unavailable until it has (Android's "The previous route is
   // still stopping").
   routesStopping(): boolean { return this.stopping > 0; }
+
+  // Whether a playback route's stop outlasted the core's cleanup timeout or
+  // failed (Android's ROUTE_CLEANUP_UNCONFIRMED). It stays true until the app
+  // restarts.
+  routeCleanupUnconfirmed(): boolean { return this.cleanupUnconfirmed; }
 
   // Each provider's latest walk (main's own, or a Watch startup's): its
   // status line and the instance it walked. A page's Connection shows it

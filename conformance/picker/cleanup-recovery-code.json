@@ -1,0 +1,20 @@
+{
+  "function": "cleanup_recovery_code",
+  "description": "Each cleanup recovery category's code, as the picker's \"Playback blocked. Recovery category: …\" line and \"Playback recovery required\" name it (PrototypeRecoveryKind.code).",
+  "cases": [
+    {
+      "name": "playback cleanup",
+      "input": {
+        "recovery": "playbackCleanupUnconfirmed"
+      },
+      "expected": "PLAYBACK_CLEANUP_UNCONFIRMED"
+    },
+    {
+      "name": "route cleanup",
+      "input": {
+        "recovery": "routeCleanupUnconfirmed"
+      },
+      "expected": "ROUTE_CLEANUP_UNCONFIRMED"
+    }
+  ]
+}

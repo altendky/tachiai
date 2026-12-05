@@ -13,10 +13,12 @@
 
 mod assignments;
 mod legacy;
+mod recovery;
 mod selection;
 
 pub use assignments::*;
 pub use legacy::*;
+pub use recovery::*;
 pub use selection::*;
 
 use crate::{CatalogResourceKey, export};

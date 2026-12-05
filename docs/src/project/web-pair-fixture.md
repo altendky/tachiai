@@ -262,7 +262,8 @@ reported separately, without claiming an actual format change.
 
 The browser policy wraps the configured Shaka 5.3.2 ABR factory after SDK support
 and content-group filtering. The original SDK owns bandwidth samples and video
-adaptation. With video present, Audio Auto retains one highest declared-bitrate
+adaptation; the policy only notes the last measured download, which Status
+reports in Android's form (an initial estimate until a download is measured). With video present, Audio Auto retains one highest declared-bitrate
 audio stream within the SDK-comparable group; audio-only Auto retains adaptation.
 Manual preferences restrict that admitted set. Video Auto retains the SDK's
 physical-screen restriction; manual video choices retain physical-screen bounds.

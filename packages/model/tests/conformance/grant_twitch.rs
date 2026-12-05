@@ -16,10 +16,12 @@ crate::functions! {
     twitch_grant_reconnecting(opaque grant, plain generation) -> opaque or error;
     twitch_grant_forget(opaque grant, plain generation) -> opaque or error;
     twitch_grant_begin_refresh(opaque grant) -> opaque or error;
+    twitch_grant_abandon(opaque grant) -> opaque or error;
     twitch_grant_complete_connection(opaque grant, opaque token, plain validation, plain saved_at_ms, plain provider_expires_at_ms) -> opaque or error;
     twitch_grant_complete_refresh(opaque grant, opaque token, plain validation, plain generation, plain saved_at_ms, plain provider_expires_at_ms) -> opaque or error;
     twitch_grant_tighten(opaque grant, plain expires_at_ms, plain now_ms) -> opaque or error;
     twitch_grant_retired(opaque grant) -> opaque;
+    twitch_grant_retired_token(opaque grant, plain token) -> opaque;
     reveal_twitch_access_token(opaque grant) -> plain;
     reveal_twitch_refresh_token(opaque grant) -> plain;
     reveal_twitch_retiring_access_token(opaque grant) -> plain;

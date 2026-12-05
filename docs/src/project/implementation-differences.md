@@ -228,10 +228,17 @@ ABEMA account's in `model-abema-grant-<instance>`, migrated the same way from
 with their generations kept exactly. Every change to a Twitch grant is one of
 the model's transitions; the pair Android has already checked enters the model
 through `twitch_token_grant`, and no login is stored. A record bound to another
-Twitch client still migrates as such and still needs reconnecting. Android
-revokes nothing yet, so its records never hold a token awaiting revocation
-([Q4](core-data-model.md#decisions-2026-12-03) is Phase 3). Encryption, keys
-and the pending-Forget markers stay native.
+Twitch client still migrates as such and still needs reconnecting. As
+[Q4](core-data-model.md#decisions-2026-12-03) requires, Reconnect and Forget
+leave the replaced access token in the record as its retiring token; Android
+then asks Twitch to revoke it and clears it whether or not Twitch confirmed. A
+refresh that is lost or rejected, or a pair Twitch rejects, keeps the old token
+until the next Reconnect or Forget; a successful refresh drops it without a
+revocation. A record that
+cannot be read or that the model refuses is replaced without a revocation.
+Local clearing without a route, such as removing the provider instance, drops
+the token without a request. Encryption, keys and the pending-Forget markers
+stay native.
 
 ## Other implementations
 

@@ -2,8 +2,8 @@
 // store and the connection state machine, with synthetic unsigned tokens and
 // stand-ins for the window and the route. No real provider is reached.
 import assert from 'node:assert/strict';
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -16,6 +16,7 @@ import {
 } from '../dist/abema-account-policy.js';
 import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
+import { syncDirectory, writeSynced } from '../dist/durable-file.js';
 import { AbemaAccounts } from '../dist/abema-account.js';
 import { AbemaRenewalLedgerStore } from '../dist/abema-renewal-ledger.js';
 import { loadCore } from '../dist/core.js';
@@ -284,7 +285,39 @@ test('a former file the model refuses stays untouched; a refused record beside a
     await writeFile(join(directory, GRANTS, `${INSTANCE}.bin`), kept);
     await assert.rejects(store.read(INSTANCE), refusedWith('STORAGE_FAILED'));
     assert.deepEqual(await readFile(join(directory, GRANTS, `${INSTANCE}.bin`)), kept);
+    // A refused record beside a former file the model also refuses: both stay as they were.
+    await writeFile(former, refused);
+    await assert.rejects(store.read(INSTANCE), refusedWith('STORAGE_FAILED'));
+    assert.deepEqual(await readFile(join(directory, GRANTS, `${INSTANCE}.bin`)), kept);
+    assert.deepEqual(await readFile(former), refused);
   });
+});
+
+test('Forget deletes the temporary files an interrupted write left for the grant, and startup deletes every one', async () => {
+  await withFormer(async (directory, crypto) => {
+    const store = new AbemaAccountStore(directory, crypto), other = '00000000-0000-0000-0000-000000000003';
+    await store.read(INSTANCE);
+    const leftovers = [[GRANTS, `${INSTANCE}.bin.${randomUUID()}.tmp`], [FORMER_GRANTS, `${INSTANCE}.bin.${randomUUID()}.tmp`],
+      [GRANTS, `${other}.bin.${randomUUID()}.tmp`]];
+    for (const [folder, name] of leftovers) await writeFile(join(directory, folder, name), 'encrypted bearer');
+    await store.forget(INSTANCE);
+    assert.deepEqual(await readdir(join(directory, GRANTS)), [leftovers[2][1]]);
+    assert.deepEqual(await readdir(join(directory, FORMER_GRANTS)), []);
+    assert.deepEqual(await store.list(), []);
+    assert.deepEqual(await readdir(join(directory, GRANTS)), []);
+  });
+});
+
+test('durable writes refuse an existing file and keep the written bytes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-durable-'));
+  try {
+    const file = join(directory, 'record.bin');
+    await writeSynced(file, Buffer.from('first'));
+    await assert.rejects(writeSynced(file, Buffer.from('second')), { code: 'EEXIST' });
+    assert.equal(await readFile(file, 'utf8'), 'first');
+    if (process.platform !== 'win32') assert.equal((await stat(file)).mode & 0o777, 0o600);
+    await syncDirectory(directory);
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test('a valid record beside a former file keeps the record and deletes the former file', async () => {
@@ -1256,6 +1289,7 @@ test('startup schedules every saved account; the store lists only valid saved in
     await writeFile(join(directory, GRANTS, 'not-an-instance.bin'), 'x');
     await writeFile(join(directory, GRANTS, `${INSTANCE}.bin.tmp`), 'x');
     assert.deepEqual(await store.list(), [INSTANCE]);
+    assert.deepEqual((await readdir(join(directory, GRANTS))).sort(), [`${INSTANCE}.bin`, 'not-an-instance.bin']);
   } finally { await rm(directory, { recursive: true, force: true }); }
   const time = clock(), window = host();
   window.clock = time;

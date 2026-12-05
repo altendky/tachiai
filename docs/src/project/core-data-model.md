@@ -1037,6 +1037,9 @@ process runs its own:
 
 Desktop writes stay temp-file-then-rename with mode 0600 and refuse to write
 without OS encryption, as now (`D/route-store.ts:85-92`, `D/policy.ts:394-408`).
+The migrating stores flush the temporary file before the rename, and the
+directory before a former file is deleted (`D/durable-file.ts`), so a power
+cut cannot leave an empty document after the former file is gone.
 
 ## Rust API sketch
 

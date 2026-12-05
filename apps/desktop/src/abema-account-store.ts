@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { withHandle } from '#shared/app-model';
 import { AbemaAccountError, accountId, accountToken, validAbemaInstanceId, type AbemaAccountGrant } from './abema-account-policy.js';
 import { loadModel, type TachiaiModel } from './core.js';
+import { syncDirectory, writeSynced } from './durable-file.js';
 import type { RouteEncryption } from './route-store.js';
 
 // One saved ABEMA account per provider instance. The bearer never leaves the
@@ -16,6 +17,9 @@ const DIRECTORY = 'model-abema-grants', FORMER = 'abema-accounts';
 // The model's largest grant document, and the former file's bound.
 const DOCUMENT_LIMIT = 16 * 1024, FORMER_LIMIT = 8192;
 type Grant = ReturnType<TachiaiModel['abemaGrantEmpty']>;
+// A replacement's temporary file, `<id>.bin.<uuid>.tmp`; one left by an
+// interrupted write may hold an encrypted bearer.
+const temporary = (name: string) => /^.+\.bin\..*tmp$/.test(name);
 const time = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 const failed = (): never => { throw new AbemaAccountError('STORAGE_FAILED'); };
 const refused = (): never => { throw new AbemaAccountError('REFUSED'); };
@@ -56,6 +60,18 @@ export class AbemaAccountStore {
     this.queue = next.catch(() => {});
     return next;
   }
+  private async names(directory: string): Promise<string[]> {
+    try { return await readdir(directory); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; return failed(); }
+  }
+  // Deletes the temporary files an interrupted write left, those of
+  // `instanceId` or, without it, every one. Runs in the queue, so no write is
+  // in progress.
+  private async sweep(instanceId?: string): Promise<void> {
+    for (const directory of [this.directory, this.formerDirectory])
+      for (const name of await this.names(directory))
+        if (temporary(name) && (instanceId === undefined || name.startsWith(`${instanceId}.bin.`))) await rm(join(directory, name), { force: true });
+  }
   private files(instanceId: string): { file: string; former: string } {
     if (!validAbemaInstanceId(instanceId)) refused();
     return { file: join(this.directory, `${instanceId}.bin`), former: join(this.formerDirectory, `${instanceId}.bin`) };
@@ -80,7 +96,7 @@ export class AbemaAccountStore {
     const partial = `${file}.${randomUUID()}.tmp`;
     try {
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
-      await writeFile(partial, await this.encryption.encrypt(plaintext), { mode: 0o600, flag: 'wx' });
+      await writeSynced(partial, await this.encryption.encrypt(plaintext));
       if (await this.encryption.decrypt(await readFile(partial)) !== plaintext) failed();
       if (!canCommit()) throw new AbemaAccountError('CANCELLED');
       await rename(partial, file);
@@ -94,7 +110,9 @@ export class AbemaAccountStore {
   // file is deleted. A former file the model cannot migrate stays untouched
   // and the account is unavailable. A record the model refuses is a storage
   // failure and is kept, unless a former file beside it shows an interrupted
-  // migration, which then runs again. The caller frees the record.
+  // migration, which then runs again and replaces the record only once the
+  // former file is accepted. The record and its rename are flushed to disk
+  // before a former file is deleted. The caller frees the record.
   private async readNow(model: TachiaiModel, instanceId: string): Promise<Grant | null> {
     const { file, former } = this.files(instanceId);
     if (!await this.encryption.available()) failed();
@@ -104,11 +122,10 @@ export class AbemaAccountStore {
       try { grant = parsed(current, bytes => model.abemaGrantFromStorageBytes(bytes, instanceId)); } catch {}
       if (grant) {
         // A former file left by an interrupted migration is already in the record.
-        try { await rm(former, { force: true }); } catch { grant.free(); return failed(); }
+        try { await syncDirectory(this.directory); await rm(former, { force: true }); } catch { grant.free(); return failed(); }
         return grant;
       }
       if (await this.load(former, FORMER_LIMIT) === undefined) return failed();
-      await rm(file, { force: true });
     }
     const formerText = await this.load(former, FORMER_LIMIT);
     if (formerText === undefined) return null;
@@ -116,6 +133,7 @@ export class AbemaAccountStore {
     try { grant = parsed(formerText, bytes => model.migrateFromDesktopAbemaGrant(bytes, instanceId)); } catch { return failed(); }
     try {
       await this.write(model, file, grant);
+      await syncDirectory(this.directory);
       await rm(former, { force: true });
     } catch (error) { grant.free(); throw error; }
     return grant;
@@ -129,13 +147,11 @@ export class AbemaAccountStore {
   // The instances with a saved account, for the renewal timer at startup:
   // those with a file in either place, less those whose record has no
   // account. One that cannot be read is listed, so its failure is reported.
+  // Temporary files left by an interrupted write are deleted first.
   list(): Promise<string[]> {
     return this.run(async () => {
-      const names = async (directory: string) => {
-        try { return await readdir(directory); }
-        catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; return failed(); }
-      };
-      const ids = [...new Set([...await names(this.directory), ...await names(this.formerDirectory)]
+      await this.sweep();
+      const ids = [...new Set([...await this.names(this.directory), ...await this.names(this.formerDirectory)]
         .map(name => /^(.+)\.bin$/.exec(name)?.[1]).filter(validAbemaInstanceId))].sort();
       const model = this.model(), saved: string[] = [];
       for (const id of ids) {
@@ -181,12 +197,14 @@ export class AbemaAccountStore {
   }
   // Deletes the saved grant only; the sign-in browser's login is kept. The
   // former file goes first, so an interrupted Forget never brings an older
-  // grant back. Neither needs the OS encryption.
+  // grant back; then any temporary file an interrupted write left for it.
+  // None of this needs the OS encryption.
   forget(instanceId: string): Promise<void> {
     return this.run(async () => {
       const { file, former } = this.files(instanceId);
       await rm(former, { force: true });
       await rm(file, { force: true });
+      await this.sweep(instanceId);
     });
   }
 }

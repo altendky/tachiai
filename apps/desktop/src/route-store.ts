@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { APP_ROUTE_KINDS, AppRouteError, admitAppRoute, appKind, appRouteFromParsed, privateAppRouteConfiguration,
   type AppRouteFailure, type AppRouteKind } from '#shared/app-route-profile';
 import { modelError, withHandle } from '#shared/app-model';
 import { loadModel, type TachiaiModel } from './core.js';
+import { syncDirectory, writeSynced } from './durable-file.js';
 import { ROUTE_TEXT_LIMIT, validRouteId, validRouteName } from './policy.js';
 
 // publicKey: a non-secret key to match against the provider's list (WireGuard),
@@ -95,7 +96,7 @@ export class RouteStore {
     if (!await this.encryption.available()) fail('STORAGE');
     const partial = `${this.file}.${randomUUID()}.tmp`;
     try {
-      await writeFile(partial, await this.encryption.encrypt(text), { mode: 0o600, flag: 'wx' });
+      await writeSynced(partial, await this.encryption.encrypt(text));
       if (await this.decrypt(await readFile(partial), DOCUMENT_LIMIT) !== text) fail('STORAGE');
       await rename(partial, this.file);
     } catch {
@@ -112,7 +113,7 @@ export class RouteStore {
     const raw = await this.load(FILE);
     if (raw) {
       // A former file left by an interrupted migration is already in the document.
-      await rm(join(this.directory, FORMER), { force: true }).catch(() => {});
+      await syncDirectory(this.directory).then(() => rm(join(this.directory, FORMER), { force: true })).catch(() => {});
       try { return parse(model, await this.decrypt(raw, DOCUMENT_LIMIT)); } catch { return fail('STORAGE'); }
     }
     const former = await this.load(FORMER);
@@ -124,6 +125,7 @@ export class RouteStore {
     } catch { return fail('STORAGE'); }
     try {
       await this.save(storageText(model, inventory));
+      await syncDirectory(this.directory);
       await rm(join(this.directory, FORMER), { force: true });
     } catch { inventory.free(); return fail('STORAGE'); }
     return inventory;

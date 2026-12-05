@@ -49,6 +49,7 @@ SOURCE_SENTENCE = (
 GO_MODULE_LICENSES = {
     "github.com/google/btree": "Apache-2.0",
     "golang.org/x/": "BSD-3-Clause",
+    "golang.zx2c4.com/wintun": "MIT",
     "golang.zx2c4.com/wireguard": "MIT",
     "gvisor.dev/gvisor": "Apache-2.0 AND BSD-3-Clause",
 }

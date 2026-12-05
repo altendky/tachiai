@@ -34,4 +34,7 @@ printf '{ "type": "commonjs" }\n' > build/core/node/package.json
   --typescript tachiai_core=build/core/node/tachiai_core_web.d.ts \
   --typescript tachiai_model=build/core/web/tachiai_model_web.d.ts \
   --typescript tachiai_model=build/core/node/tachiai_model_web.d.ts
-uv run packages/core-ffi/collect-licenses.py
+# The Rust crates in the WebAssembly modules, which the browser interface and
+# the desktop app (its interface and main process) ship.
+uv run packages/core-ffi/collect-licenses.py --target wasm32-unknown-unknown \
+  --package tachiai-core-web --package tachiai-model-web

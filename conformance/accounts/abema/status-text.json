@@ -1,0 +1,118 @@
+{
+  "function": "abema_account_status_text",
+  "description": "The account's status in a sentence (AbemaAccountConnectionScreen accountStatusMessage).",
+  "cases": [
+    {
+      "name": "missing",
+      "input": {
+        "status": "missing"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No ABEMA account is connected."
+          }
+        ]
+      }
+    },
+    {
+      "name": "unverified",
+      "input": {
+        "status": "unverified"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved ABEMA account needs fresh validation."
+          }
+        ]
+      }
+    },
+    {
+      "name": "paused",
+      "input": {
+        "status": "paused"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA requests are paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "connected",
+      "input": {
+        "status": "connected"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA account validated for this instance."
+          }
+        ]
+      }
+    },
+    {
+      "name": "reconnect required",
+      "input": {
+        "status": "reconnectRequired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA account needs reconnection."
+          }
+        ]
+      }
+    },
+    {
+      "name": "not verified",
+      "input": {
+        "status": "notVerified"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA authorization could not be verified. No new account was saved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "status": "temporary"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA could not be reached or the action was cancelled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "storage failed",
+      "input": {
+        "status": "storageFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA account storage could not be confirmed. Retry validation or Forget."
+          }
+        ]
+      }
+    }
+  ]
+}

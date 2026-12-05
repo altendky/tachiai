@@ -210,8 +210,8 @@ converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web
 and desktop keep their setup the same way; see
 [Normal browser application storage and ownership](#normal-browser-application-storage-and-ownership).
-Their routes, pair offsets, replay positions and grants still use their own
-storage formats.
+Their routes, pair offsets, replay positions and ABEMA grants still use their
+own storage formats.
 
 Android's pair offsets and remembered replay positions are model documents too
 (`model-pair-offsets`, `model-replay-positions`), migrated the same way from
@@ -228,10 +228,28 @@ ABEMA account's in `model-abema-grant-<instance>`, migrated the same way from
 with their generations kept exactly. Every change to a Twitch grant is one of
 the model's transitions; the pair Android has already checked enters the model
 through `twitch_token_grant`, and no login is stored. A record bound to another
-Twitch client still migrates as such and still needs reconnecting. Android
-revokes nothing yet, so its records never hold a token awaiting revocation
-([Q4](core-data-model.md#decisions-2026-12-03) is Phase 3). Encryption, keys
-and the pending-Forget markers stay native.
+Twitch client still migrates as such and still needs reconnecting. As
+[Q4](core-data-model.md#decisions-2026-12-03) requires, Reconnect and Forget
+leave the replaced access token in the record as its retiring token; Android
+then asks Twitch to revoke it and clears it whether or not Twitch confirmed. A
+refresh that is lost or rejected, or a pair Twitch rejects, keeps the old token
+until the next Reconnect or Forget; a successful refresh drops it without a
+revocation. A record that
+cannot be read or that the model refuses is replaced without a revocation.
+Local clearing without a route, such as removing the provider instance, drops
+the token without a request. Encryption, keys and the pending-Forget markers
+stay native.
+
+The web and desktop keep each Twitch grant as the model's record too, with
+their store's own write revision for compare-and-set: the browser under
+`model-<instance>` in its IndexedDB store, desktop in its main process
+(`model-twitch-grants/<instance>.bin`), migrated from their former records.
+Their transitions are the model's, so Check saves only an earlier
+Twitch-stated expiry, a pair Twitch rejects becomes a record that needs
+reconnecting, and Reconnect and Forget revoke as on Android, clearing the
+retiring token whether or not Twitch confirmed. As on Android, Connect
+replaces a record the model cannot read; reads keep it. Unlike Android, they
+keep the validated login for display.
 
 ## Other implementations
 

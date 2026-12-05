@@ -1,5 +1,5 @@
 import type { IpcMain, WebContents } from 'electron';
-import { validateTwitchAppGrant, validateTwitchAppStored, validTwitchAppInstance, validTwitchAppRevision } from '#shared/twitch-app-grant';
+import { TWITCH_APP_DOCUMENT_LIMIT, validTwitchAppInstance, validTwitchAppRevision } from '#shared/twitch-app-grant';
 import { isAppUrl } from './policy.js';
 import { fromAppFrame } from './route-ipc.js';
 import type { TwitchAccountResult, TwitchAccountStore } from './twitch-account-store.js';
@@ -13,12 +13,15 @@ export const TWITCH_ACCOUNT_CHANNELS = {
   changed: 'tachiai:twitch-account:changed',
 } as const;
 
-const checked = (check: () => unknown): boolean => { try { check(); return true; } catch { return false; } };
+// The former record's bound: the largest JSON the former store accepted.
+const FORMER_LIMIT = 16384;
+const formerSize = (value: unknown): boolean => { try { return JSON.stringify(value).length <= FORMER_LIMIT; } catch { return false; } };
 
 // Registers the bridge's handlers. Like the routes bridge, every call is
 // refused unless it comes from the app's top frame with exactly the expected
 // arguments: one provider instance id, and for a replacement the expected
-// revision and a grant the shared record rules accept. The page reads and
+// revision and a document; the store checks every document with the shared
+// model (#991). The page reads and
 // writes one instance's record at a time; Twitch requests stay in the page.
 // After a change, the instance id (only) goes to the other app windows, as
 // the browser's BroadcastChannel tells its other tabs.
@@ -33,8 +36,8 @@ export function installTwitchAccountIpc(ipc: IpcMain, appWindows: ReadonlySet<We
     });
   handle(TWITCH_ACCOUNT_CHANNELS.read, args => args.length === 1, ([id]) => store.read(id));
   handle(TWITCH_ACCOUNT_CHANNELS.replace, args => args.length === 3 && (args[1] === null || validTwitchAppRevision(args[1])) &&
-    (args[2] === null || checked(() => validateTwitchAppGrant(args[2]))), ([id, revision, grant]) => store.replace(id, revision, grant), true);
+    typeof args[2] === 'string' && args[2].length <= TWITCH_APP_DOCUMENT_LIMIT, ([id, revision, document]) => store.replace(id, revision, document), true);
   handle(TWITCH_ACCOUNT_CHANNELS.clear, args => args.length === 1, ([id]) => store.clear(id), true);
-  handle(TWITCH_ACCOUNT_CHANNELS.migrate, args => args.length === 2 && checked(() => validateTwitchAppStored(args[1], args[0] as string)),
+  handle(TWITCH_ACCOUNT_CHANNELS.migrate, args => args.length === 2 && formerSize(args[1]),
     ([id, record]) => store.migrate(id, record), true);
 }

@@ -4,11 +4,14 @@ import SwiftUI
 struct TachiaiApp: App {
     var body: some Scene {
         WindowGroup {
+            // SwiftUI.Text: the core's bindings, compiled into this module,
+            // define their own Text.
             VStack {
-                Text("Tachiai")
+                SwiftUI.Text("Tachiai")
                     .font(.largeTitle)
-                // A value computed by the Rust core, showing that it loaded.
-                Text("Core catalog limit: \(catalogLimits().maxResults)")
+                // Values computed by the Rust core and model libraries,
+                // showing that both loaded and passed their binding checks.
+                SwiftUI.Text("Core \(catalogLimits().maxResults), model \(utf16Length(value: "Tachiai"))")
                     .accessibilityIdentifier("core-status")
             }
         }

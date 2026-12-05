@@ -10,6 +10,6 @@ final class TachiaiUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Tachiai"].waitForExistence(timeout: 30))
         let core = app.staticTexts["core-status"]
         XCTAssertTrue(core.waitForExistence(timeout: 5))
-        XCTAssertEqual(core.label, "Core catalog limit: 500")
+        XCTAssertEqual(core.label, "Core 500, model 7")
     }
 }

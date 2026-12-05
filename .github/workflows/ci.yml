@@ -1299,11 +1299,13 @@ jobs:
             scheme: Tachiai-iOS
             runtime: iOS
             rust-target: aarch64-apple-ios-sim
+            rust-device-target: aarch64-apple-ios
             simulator: iPhone 17
           - device: tv
             scheme: Tachiai-tvOS
             runtime: tvOS
             rust-target: aarch64-apple-tvos-sim
+            rust-device-target: aarch64-apple-tvos
             simulator: Apple TV 4K (3rd generation) (at 1080p)
     defaults:
       run:
@@ -1322,12 +1324,13 @@ jobs:
           install_args: uv
           cache: true
 
-      # Only the Simulator slice this job runs.
+      # The Simulator slice this job runs and the device slice it builds.
       - name: Build the Rust core
         working-directory: .
         env:
           RUST_TARGET: ${{ matrix.rust-target }}
-        run: bash scripts/build-core-apple.sh "$RUST_TARGET"
+          RUST_DEVICE_TARGET: ${{ matrix.rust-device-target }}
+        run: bash scripts/build-core-apple.sh "$RUST_TARGET" "$RUST_DEVICE_TARGET"
 
       - name: Report the Xcode environment
         run: |
@@ -1359,6 +1362,15 @@ jobs:
           xcodebuild test -project Tachiai.xcodeproj -scheme "$SCHEME" \
             -destination "id=$SIMULATOR_UDID" -resultBundlePath "$RESULTS" \
             CODE_SIGNING_ALLOWED=NO
+
+      # Compiles and links for hardware; unsigned, so not installable.
+      - name: Build for devices
+        env:
+          SCHEME: ${{ matrix.scheme }}
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          xcodebuild build -project Tachiai.xcodeproj -scheme "$SCHEME" \
+            -destination "generic/platform=$RUNTIME" CODE_SIGNING_ALLOWED=NO
 
       - name: Upload device test output
         if: failure()

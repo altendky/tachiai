@@ -179,7 +179,7 @@ every Apple framework or that adding a system VPN preserves route independence.
 
 Current routebridge builds Android ARM64/x86-64 outputs. An iOS port would need
 device and Simulator framework slices, Apple-specific C/C++ linking and its own
-native-source/license companion. A successful Go compilation alone would not
+native source pointers and license notices. A successful Go compilation alone would not
 verify the embedded OpenVPN/OpenConnect transport closure.
 
 Personal-device Xcode installation and public distribution are separate tasks.

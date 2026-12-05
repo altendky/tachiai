@@ -1216,8 +1216,9 @@ apps. No physical Apple device has run the library.
 Wasm/JavaScript checks do not establish provider playback in a browser. The
 library adds no new ABEMA/Twitch account, DRM, origin or route capability.
 
-Required native dependency notices accompany the library; the application's
-native source companion also includes the Rust workspace and rebuild inputs.
+Required native dependency notices accompany the library; the repository
+commit the application's `SOURCES.md` names also holds the Rust workspace and
+rebuild inputs.
 Rust and JNA native libraries must meet the application's ABI and 16 KiB page
 requirements, as well as its existing APK certificate checks.
 

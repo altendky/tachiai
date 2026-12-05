@@ -90,7 +90,7 @@ fn user_code_valid(value: &str) -> bool {
 
 /// `application/x-www-form-urlencoded`, as Java's `URLEncoder` and the URL
 /// standard's `URLSearchParams` both write it.
-fn form_encoded(value: &str) -> String {
+pub(super) fn form_encoded(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         match byte {

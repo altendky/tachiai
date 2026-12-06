@@ -477,6 +477,19 @@ pair-only controls, never opens a player for that slot, and narrows its
 toolbar grid to the five remaining buttons. Both give the selected feed the
 whole stage and overall gain directly. This adds no UX exception.
 
+### Viewer transport controller
+
+Android's viewer and the web viewer both keep the core's
+`ViewerTransportState` and ask `viewer_transport_next` what a skip, Live or
+Start over press does while their own move settles. Each host reads its own
+players for the inputs. On Android, “settling” is the pair's hold, or a moved
+feed still buffering, within the settle limit. On the web it is the pair's
+`skipping` observation. On Android, “busy” is the pair's playback hold without
+a building delay. On the web it is a Timing or offset run, or the pair's move
+hold. Android passes a single live feed's side for Back to live when there is
+no position row. The web passes none (UX-025), because its Back to live needs
+the live range that the missing row lacks.
+
 ### Feed failure reasons and waiting in the browser viewer
 
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))

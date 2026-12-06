@@ -415,6 +415,8 @@ functions! {
     relative_nudge_refusal(outcome, delay_limited);
     pair_adjustment(paired, valid, requested_ms);
     viewer_status_text(status);
+    viewer_transport_next(state, event);
+    viewer_transport_shown_ms(state, holding, scrubbing_ms, position_ms);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -505,6 +507,7 @@ texts! {
     skip_hold_refusal_text(SkipHoldRefusal);
     viewer_status_text(ViewerStatus);
     pair_adjustment_text(PairAdjustment);
+    viewer_transport_notice_text(ViewerTransportNotice);
 }
 
 const DAY_MS: i64 = 86_400_000;

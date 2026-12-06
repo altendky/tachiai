@@ -167,9 +167,11 @@ refusals, redirects, 5xx and network failures from validation are temporary:
 they keep the saved pair and require no reconnection.
 
 Before the refresh request the saved record is replaced, by compare-and-set,
-with the same pair carrying a refresh marker. The replacement must validate the
-same client, user and scope within 30 seconds of the refresh starting before it
-atomically replaces the marker, carrying only its own provider-stated bound
+with the shared model's refresh marker (#991), which keeps no usable pair,
+only the old access token for Reconnect or Forget to revoke; a completed
+refresh drops that token without a revocation (decision Q4). The replacement
+must validate the same client, user and scope within 30 seconds of the
+refresh starting before it atomically replaces the marker, carrying only its own provider-stated bound
 anchored at that refresh (none for zero or an omitted lifetime). Any other
 outcome after the marker leaves it in place, and a marker that outlasts the
 refresh requires reconnecting: Twitch's rejection (for example
@@ -182,7 +184,8 @@ Concurrent users share one refresh: requests of one controller are serialized,
 controllers in one page share the flight for the same stored pair, and a
 per-instance Web Lock covers other tabs and windows of the origin. A user that
 finds another's marker waits for the lock and then uses its result. Reconnect
-replaces a marker and revokes its old access token; Forget clears it.
+replaces a marker and revokes its old access token; Forget clears it and
+revokes that token.
 
 The web status reuses its existing labels: a lapsed pair shows the existing
 unverified status, and a marker the existing expired-authorization status that

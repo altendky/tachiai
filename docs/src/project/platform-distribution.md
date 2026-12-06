@@ -52,8 +52,8 @@ additional applications already delivered by this repository.
 ## What exists in Tachiai today
 
 The current CI workflow builds the ordinary Android application. Main/manual
-jobs produce an **unsigned release APK** and a debug-signed APK with the matching
-native-source companion; artifacts have limited retention. An unsigned release
+jobs produce an **unsigned release APK** and a debug-signed APK whose notices
+name where its native sources are published; artifacts have limited retention. An unsigned release
 APK is not a ready-to-install production release, and a debug-signed artifact is
 not a public release identity. The local inspection build is intentionally
 excluded from CI/distribution. See [Android development](android-development.md).

@@ -158,6 +158,15 @@ in memory; returning does not reload that list or undo an accepted local Add.
 An accepted write continues to its existing atomic save boundary while returning.
 Ordinary rows are about 72–80 dp high; long content and larger fonts may grow them.
 
+A listing reads its next page automatically as the user nears its end (#1179):
+one of its last five entries, or its end, comes on screen by scrolling or by
+remote or keyboard focus moving down. There is no **More items** button. Rows
+stay usable and focus stays where it is while the page is read and its rows are
+added. A failed page shows its failure in place with **Retry catalog**; it is
+not read again until then. The end of a listing says **No more items.**, or
+when the 500-result limit withheld results, shows that notice in place of a
+snackbar. The shared core decides each step, the same on every platform.
+
 The controller retains at most eight preceding discovery contexts, each subject
 to the existing 500-result bound. Starting a root query, refreshing metadata,
 observing access loss or closing management discards retained navigation.

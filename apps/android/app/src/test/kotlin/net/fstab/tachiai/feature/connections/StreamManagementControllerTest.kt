@@ -128,7 +128,7 @@ class StreamManagementControllerTest {
         StreamManagementController(catalog.instance, catalog, store(memory, catalog.instance), { emptyList() }, scope, io, diagnostics,
             clockMs = clockMs, lengthCache = lengthCache)
     private suspend fun idle(controller: StreamManagementController) = withTimeout(5_000) {
-        controller.state.first { !it.loading && !it.saving }
+        controller.state.first { !it.loading && !it.saving && it.pageRequest == null }
     }
     private suspend fun linkIdle(controller: StreamManagementController) = withTimeout(5_000) {
         controller.state.first { !it.loading && !it.saving && it.link?.loading != true }

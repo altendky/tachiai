@@ -67,7 +67,7 @@ class AbemaMyListManagementTest {
         val controller = StreamManagementController(instance, catalog, store, { emptyList() }, scope, Dispatchers.Unconfined)
     }
     private suspend fun idle(controller: StreamManagementController) = withTimeout(5_000) {
-        controller.state.first { !it.loading && !it.saving }
+        controller.state.first { !it.loading && !it.saving && it.pageRequest == null }
     }
 
     @Test fun browsingNeverWritesExplicitAddDeduplicatesAndRetainsKindsQualityAndLocalRemoval() = runBlocking {

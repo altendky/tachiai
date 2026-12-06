@@ -74,7 +74,7 @@ class HistoryManagementControllerTest {
         val controller = StreamManagementController(instance, history, store, { emptyList() }, scope, io)
     }
     private suspend fun idle(controller: StreamManagementController) = withTimeout(5_000) {
-        controller.state.first { !it.loading && !it.saving }
+        controller.state.first { !it.loading && !it.saving && it.pageRequest == null }
     }
 
     @Test fun populatedEmptyAndPagedHistoryUseExplicitAddWithExactUnavailableIdentities() = runBlocking {

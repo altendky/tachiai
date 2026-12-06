@@ -20,6 +20,10 @@ import net.fstab.tachiai.core.twitchHelixLiveCheck
 import net.fstab.tachiai.core.twitchHelixStatusPlan
 import net.fstab.tachiai.core.twitchHelixVideosOwned
 import net.fstab.tachiai.core.twitchLiveIdsStep
+import net.fstab.tachiai.core.TwitchFollowingStep
+import net.fstab.tachiai.core.TwitchHelixQuery
+import net.fstab.tachiai.core.twitchFollowingStart
+import net.fstab.tachiai.core.twitchFollowingStep
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
@@ -265,13 +269,8 @@ internal class TwitchProviderCatalog(
                 if (!twitchHelixVideosOwned(videos.videoPage(), scope.parent.identity)) throw Abort(CatalogFailure.TEMPORARY)
                 page(context, scope, cursor, videos.items.map(::videoEntry), videos.nextCursor)
             }
-            scope.collection == "following" -> {
-                val following = parseTwitchFollowing(execute(context, TwitchHelixRequest.following(context.lease.userId, cursor?.raw)))
-                val live = liveIds(context, following.items.map { it.id }.distinct())
-                page(context, scope, cursor, following.items.map {
-                    broadcasterEntry(it, if (it.id in live) CatalogAvailability.LIVE else CatalogAvailability.OFFLINE)
-                }, following.nextCursor)
-            }
+            // Read whole and sorted, so it offers no continuation (#1178).
+            scope.collection == "following" -> page(context, scope, cursor, following(context), null)
             scope.search != null -> {
                 val found = parseTwitchSearch(execute(context, TwitchHelixRequest.search(scope.search, cursor?.raw)))
                 page(context, scope, cursor, found.items.map {
@@ -285,6 +284,25 @@ internal class TwitchProviderCatalog(
             else -> {
                 val live = parseTwitchStreams(execute(context, TwitchHelixRequest.streams(after = cursor?.raw)))
                 page(context, scope, cursor, live.items.map { broadcasterEntry(it.broadcaster, CatalogAvailability.LIVE) }, live.nextCursor)
+            }
+        }
+    }
+
+    // The shared core plans the reads and orders the listing: live channels
+    // first, then offline ones, each by name (#1178).
+    private fun following(context: Context): List<CatalogEntry> {
+        var state = twitchFollowingStart(context.lease.userId)
+        while (true) {
+            val response = execute(context, TwitchHelixRequest.of(state.request))
+            val answer = if (state.request is TwitchHelixQuery.Following) twitchFollowingPage(response)
+                else twitchFollowedStreamsPage(response)
+            when (val step = twitchFollowingStep(state, answer)) {
+                is TwitchFollowingStep.Request -> state = step.state
+                is TwitchFollowingStep.Done -> return step.channels.map {
+                    broadcasterEntry(TwitchCatalogBroadcaster(it.id, it.login, it.name),
+                        if (it.live == true) CatalogAvailability.LIVE else CatalogAvailability.OFFLINE)
+                }
+                TwitchFollowingStep.Refused -> throw Abort(CatalogFailure.TEMPORARY)
             }
         }
     }

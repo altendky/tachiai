@@ -14,6 +14,17 @@
       "expected": "followed"
     },
     {
+      "name": "followed live streams",
+      "input": {
+        "query": {
+          "kind": "followedStreams",
+          "userId": "123",
+          "after": null
+        }
+      },
+      "expected": "followedStreams"
+    },
+    {
       "name": "search",
       "input": {
         "query": {

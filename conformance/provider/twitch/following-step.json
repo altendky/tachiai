@@ -1,0 +1,891 @@
+{
+  "function": "twitch_following_step",
+  "description": "The Following listing's Helix reads: followed channels in Twitch's order until more than 500 are known or none remain, then the followed live streams; cursors given before or too many pages refuse it, and the listing is returned in Following's order.",
+  "cases": [
+    {
+      "name": "a last followed page reads the followed live streams",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "followed",
+          "page": {
+            "items": [
+              {
+                "id": "202",
+                "login": "two",
+                "name": "two",
+                "live": null
+              },
+              {
+                "id": "101",
+                "login": "one",
+                "name": "One",
+                "live": null
+              }
+            ],
+            "nextCursor": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "request",
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            },
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        }
+      }
+    },
+    {
+      "name": "no followed channel is an empty listing without a live read",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "followed",
+          "page": {
+            "items": [],
+            "nextCursor": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "done",
+        "channels": []
+      }
+    },
+    {
+      "name": "a followed page with a cursor reads the next one",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "followed",
+          "page": {
+            "items": [
+              {
+                "id": "202",
+                "login": "two",
+                "name": "two",
+                "live": null
+              }
+            ],
+            "nextCursor": "page-2"
+          }
+        }
+      },
+      "expected": {
+        "kind": "request",
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": "page-2"
+          },
+          "channels": [
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [
+            "0f6724ab77e487b74587299fac8c3336030f4157c86202d5a3f5ca64a6059442"
+          ],
+          "pages": 1
+        }
+      }
+    },
+    {
+      "name": "an empty page that continues reads on",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "followed",
+          "page": {
+            "items": [],
+            "nextCursor": "page-2"
+          }
+        }
+      },
+      "expected": {
+        "kind": "request",
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": "page-2"
+          },
+          "channels": [],
+          "live": [],
+          "visited": [
+            "0f6724ab77e487b74587299fac8c3336030f4157c86202d5a3f5ca64a6059442"
+          ],
+          "pages": 1
+        }
+      }
+    },
+    {
+      "name": "a channel listed again keeps its first place",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": "page-2"
+          },
+          "channels": [
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [
+            "0f6724ab77e487b74587299fac8c3336030f4157c86202d5a3f5ca64a6059442"
+          ],
+          "pages": 1
+        },
+        "answer": {
+          "kind": "followed",
+          "page": {
+            "items": [
+              {
+                "id": "101",
+                "login": "one",
+                "name": "One",
+                "live": null
+              },
+              {
+                "id": "202",
+                "login": "two",
+                "name": "two",
+                "live": null
+              }
+            ],
+            "nextCursor": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "request",
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            },
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        }
+      }
+    },
+    {
+      "name": "a cursor given before is refused",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": "page-2"
+          },
+          "channels": [
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [
+            "0f6724ab77e487b74587299fac8c3336030f4157c86202d5a3f5ca64a6059442"
+          ],
+          "pages": 1
+        },
+        "answer": {
+          "kind": "followed",
+          "page": {
+            "items": [
+              {
+                "id": "101",
+                "login": "one",
+                "name": "One",
+                "live": null
+              }
+            ],
+            "nextCursor": "page-2"
+          }
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "more than 32 followed pages are refused",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": "page-32"
+          },
+          "channels": [
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [
+            "525cd0c5fb77b92aa94fabc0228ba3cf49c57981e7395a8b80afaa8e19f7f2e7"
+          ],
+          "pages": 31
+        },
+        "answer": {
+          "kind": "followed",
+          "page": {
+            "items": [
+              {
+                "id": "101",
+                "login": "one",
+                "name": "One",
+                "live": null
+              }
+            ],
+            "nextCursor": "page-33"
+          }
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "the 32nd followed page may still end the listing",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": "page-32"
+          },
+          "channels": [
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [
+            "525cd0c5fb77b92aa94fabc0228ba3cf49c57981e7395a8b80afaa8e19f7f2e7"
+          ],
+          "pages": 31
+        },
+        "answer": {
+          "kind": "followed",
+          "page": {
+            "items": [
+              {
+                "id": "101",
+                "login": "one",
+                "name": "One",
+                "live": null
+              }
+            ],
+            "nextCursor": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "request",
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            },
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        }
+      }
+    },
+    {
+      "name": "an answer to another request is refused",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "following",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "liveFollowed",
+          "page": {
+            "items": [],
+            "nextCursor": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a followed page answering the live read is refused",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "followed",
+          "page": {
+            "items": [
+              {
+                "id": "202",
+                "login": "two",
+                "name": "two",
+                "live": null
+              }
+            ],
+            "nextCursor": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a state waiting for another request is refused",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "streams",
+            "userIds": [],
+            "after": null
+          },
+          "channels": [],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "liveFollowed",
+          "page": {
+            "items": [],
+            "nextCursor": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "live streams mark their channels live and the listing is ordered",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            },
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            },
+            {
+              "id": "303",
+              "login": "three",
+              "name": "Three",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "liveFollowed",
+          "page": {
+            "items": [
+              {
+                "id": "9303",
+                "broadcaster": {
+                  "id": "303",
+                  "login": "three",
+                  "name": "Three",
+                  "live": true
+                }
+              }
+            ],
+            "nextCursor": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "done",
+        "channels": [
+          {
+            "id": "303",
+            "login": "three",
+            "name": "Three",
+            "live": true
+          },
+          {
+            "id": "101",
+            "login": "one",
+            "name": "One",
+            "live": false
+          },
+          {
+            "id": "202",
+            "login": "two",
+            "name": "two",
+            "live": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a live stream of a channel not read is ignored",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            },
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "liveFollowed",
+          "page": {
+            "items": [
+              {
+                "id": "9404",
+                "broadcaster": {
+                  "id": "404",
+                  "login": "four",
+                  "name": "Four",
+                  "live": true
+                }
+              },
+              {
+                "id": "9202",
+                "broadcaster": {
+                  "id": "202",
+                  "login": "two",
+                  "name": "two",
+                  "live": true
+                }
+              }
+            ],
+            "nextCursor": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "done",
+        "channels": [
+          {
+            "id": "202",
+            "login": "two",
+            "name": "two",
+            "live": true
+          },
+          {
+            "id": "101",
+            "login": "one",
+            "name": "One",
+            "live": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "live streams continue while a read channel is not found live",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            },
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "liveFollowed",
+          "page": {
+            "items": [
+              {
+                "id": "9202",
+                "broadcaster": {
+                  "id": "202",
+                  "login": "two",
+                  "name": "two",
+                  "live": true
+                }
+              }
+            ],
+            "nextCursor": "live-2"
+          }
+        }
+      },
+      "expected": {
+        "kind": "request",
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": "live-2"
+          },
+          "channels": [
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            },
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [
+            "202"
+          ],
+          "visited": [
+            "d1a6be6f8744065664b8b3274c870fe63cc711987092395a0dcf5c5dd5995ffa"
+          ],
+          "pages": 1
+        }
+      }
+    },
+    {
+      "name": "live streams stop once every read channel is live",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": null
+          },
+          "channels": [
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            },
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [],
+          "pages": 0
+        },
+        "answer": {
+          "kind": "liveFollowed",
+          "page": {
+            "items": [
+              {
+                "id": "9202",
+                "broadcaster": {
+                  "id": "202",
+                  "login": "two",
+                  "name": "two",
+                  "live": true
+                }
+              },
+              {
+                "id": "9101",
+                "broadcaster": {
+                  "id": "101",
+                  "login": "one",
+                  "name": "One",
+                  "live": true
+                }
+              },
+              {
+                "id": "9202",
+                "broadcaster": {
+                  "id": "202",
+                  "login": "two",
+                  "name": "two",
+                  "live": true
+                }
+              }
+            ],
+            "nextCursor": "live-2"
+          }
+        }
+      },
+      "expected": {
+        "kind": "done",
+        "channels": [
+          {
+            "id": "101",
+            "login": "one",
+            "name": "One",
+            "live": true
+          },
+          {
+            "id": "202",
+            "login": "two",
+            "name": "two",
+            "live": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "a repeated live cursor is refused",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": "live-2"
+          },
+          "channels": [
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            },
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [
+            "202"
+          ],
+          "visited": [
+            "d1a6be6f8744065664b8b3274c870fe63cc711987092395a0dcf5c5dd5995ffa"
+          ],
+          "pages": 1
+        },
+        "answer": {
+          "kind": "liveFollowed",
+          "page": {
+            "items": [],
+            "nextCursor": "live-2"
+          }
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "more than 16 live pages are refused",
+      "input": {
+        "state": {
+          "request": {
+            "kind": "followedStreams",
+            "userId": "9000",
+            "after": "live-16"
+          },
+          "channels": [
+            {
+              "id": "101",
+              "login": "one",
+              "name": "One",
+              "live": null
+            },
+            {
+              "id": "202",
+              "login": "two",
+              "name": "two",
+              "live": null
+            }
+          ],
+          "live": [],
+          "visited": [
+            "74884e941c3a91c2a99257d2abc661cc04e89a2a2fa1b102d2c908e7d87fdf9f"
+          ],
+          "pages": 15
+        },
+        "answer": {
+          "kind": "liveFollowed",
+          "page": {
+            "items": [],
+            "nextCursor": "live-17"
+          }
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.twitch.catalog
 import java.nio.charset.CharacterCodingException
 import net.fstab.tachiai.core.TwitchHelixBroadcaster
 import net.fstab.tachiai.core.TwitchHelixBroadcasterPage
+import net.fstab.tachiai.core.TwitchFollowingAnswer
 import net.fstab.tachiai.core.TwitchHelixResponseException
 import net.fstab.tachiai.core.TwitchHelixStream
 import net.fstab.tachiai.core.TwitchHelixStreamPage
@@ -56,6 +57,11 @@ private fun TwitchHelixBroadcasterPage.catalog() = TwitchHelixPage(items.map { i
 
 internal fun parseTwitchFollowing(response: TwitchHelixResponse) =
     parsed { twitchHelixFollowing(response.status, response.body) }.catalog()
+// A Following listing's answers, for the shared core's plan (twitchFollowingStep).
+internal fun twitchFollowingPage(response: TwitchHelixResponse) =
+    TwitchFollowingAnswer.Followed(parsed { twitchHelixFollowing(response.status, response.body) })
+internal fun twitchFollowedStreamsPage(response: TwitchHelixResponse) =
+    TwitchFollowingAnswer.LiveFollowed(parsed { twitchHelixStreams(response.status, response.body) })
 internal fun parseTwitchSearch(response: TwitchHelixResponse) =
     parsed { twitchHelixSearch(response.status, response.body) }.catalog()
 internal fun parseTwitchUsers(response: TwitchHelixResponse) =

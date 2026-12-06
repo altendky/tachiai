@@ -656,8 +656,13 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
     const sent: string[] = [], reset = Math.floor(Date.now() / 1000) + 600;
     const account = { request: async (raw: string) => {
       const url = new URL(raw); sent.push(url.pathname + url.search);
-      if (url.pathname === '/helix/channels/followed') return Response.json({ data: [{ broadcaster_id: '1', broadcaster_login: 'one', broadcaster_name: 'One' },
-        { broadcaster_id: '2', broadcaster_login: 'two', broadcaster_name: 'Two' }], pagination: {} });
+      // Following is read whole and sorted (#1178): live first, then by name without case.
+      if (url.pathname === '/helix/channels/followed') return Response.json(url.searchParams.get('after') === 'p2' ?
+        { data: [{ broadcaster_id: '3', broadcaster_login: 'three', broadcaster_name: 'alpha' }], pagination: {} } :
+        { data: [{ broadcaster_id: '1', broadcaster_login: 'one', broadcaster_name: 'One' },
+          { broadcaster_id: '2', broadcaster_login: 'two', broadcaster_name: 'Two' }], pagination: { cursor: 'p2' } });
+      if (url.pathname === '/helix/streams/followed') return Response.json({ data: [{ id: '93', user_id: '3', user_login: 'three', user_name: 'alpha', type: 'live' },
+        { id: '98', user_id: '8', user_login: 'eight', user_name: 'Eight', type: 'live' }], pagination: {} });
       if (url.pathname === '/helix/streams' && url.searchParams.has('user_id')) return Response.json({ data: url.searchParams.getAll('user_id').filter(id => id === '1')
         .map(id => ({ id: '9' + id, user_id: id, user_login: 'one', user_name: 'One', type: 'live' })), pagination: {} });
       if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '93', user_id: '3', user_login: 'three', user_name: 'Three', type: 'live' }] });
@@ -687,7 +692,9 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
         admit('user_id=1&user_id=2&first=20&first=20'), admit('user_id=1&user_id=2&first=100')] };
   });
   expect(result).toEqual({
-    following: [['One', 'LIVE', null], ['Two', 'OFFLINE', null]], followingSent: ['/helix/channels/followed?user_id=12345&first=20', '/helix/streams?user_id=1&user_id=2&first=20'],
+    following: [['alpha', 'LIVE', null], ['One', 'OFFLINE', null], ['Two', 'OFFLINE', null]],
+    followingSent: ['/helix/channels/followed?user_id=12345&first=100', '/helix/channels/followed?user_id=12345&first=100&after=p2',
+      '/helix/streams/followed?user_id=12345&first=100'],
     live: [['Three', 'LIVE', null]], search: [['Four', 'OFFLINE', null]], videos: [['Nine', 'AVAILABLE', 3723]],
     lookup: [['Two', 'OFFLINE', null], ['Nine', 'AVAILABLE', 3723]], gone: [['Unavailable Twitch channel 404', 'UNAVAILABLE'], ['Unavailable Twitch video 404', 'UNAVAILABLE']],
     limited: { name: 'AppCatalogError', failure: 'RATE_LIMITED', reset: true },

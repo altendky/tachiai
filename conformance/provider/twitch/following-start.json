@@ -1,0 +1,23 @@
+{
+  "function": "twitch_following_start",
+  "description": "A new Following listing first reads the user's followed channels from the first page.",
+  "cases": [
+    {
+      "name": "the first request is the first followed-channels page",
+      "input": {
+        "userId": "9000"
+      },
+      "expected": {
+        "request": {
+          "kind": "following",
+          "userId": "9000",
+          "after": null
+        },
+        "channels": [],
+        "live": [],
+        "visited": [],
+        "pages": 0
+      }
+    }
+  ]
+}

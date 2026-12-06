@@ -11,7 +11,7 @@
           "after": "opaque/&+=?"
         }
       },
-      "expected": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=20&after=opaque%2F%26%2B%3D%3F"
+      "expected": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=100&after=opaque%2F%26%2B%3D%3F"
     },
     {
       "name": "followed channels, first page",
@@ -22,7 +22,29 @@
           "after": null
         }
       },
-      "expected": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=20"
+      "expected": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=100"
+    },
+    {
+      "name": "followed live streams with a cursor",
+      "input": {
+        "query": {
+          "kind": "followedStreams",
+          "userId": "123",
+          "after": "opaque/&+=?"
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/streams/followed?user_id=123&first=100&after=opaque%2F%26%2B%3D%3F"
+    },
+    {
+      "name": "followed live streams, first page",
+      "input": {
+        "query": {
+          "kind": "followedStreams",
+          "userId": "123",
+          "after": null
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/streams/followed?user_id=123&first=100"
     },
     {
       "name": "a search is form-encoded",

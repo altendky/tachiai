@@ -346,6 +346,9 @@ functions! {
     abema_my_list(body_text) -> Result;
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);
+    twitch_following_order(channels);
+    twitch_following_start(user_id);
+    twitch_following_step(state, answer);
     twitch_helix_following(status, body) -> Result;
     twitch_helix_limits();
     twitch_helix_retry_at_ms(reset_header, now_wall_ms);

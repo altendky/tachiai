@@ -76,7 +76,7 @@ test('Connection shows the route startup status; without a route only the route 
   for (const name of ['ABEMA account', 'Configured streams', 'Find streams']) await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
   // Provider details have no page help; Connection's Info is Android's.
   await expect(page.locator('#app-help')).toBeHidden();
-  await section(page, 'Connection').getByRole('button', { name: 'Connection info', exact: true }).click();
+  await section(page, 'Connection').getByRole('button', { name: 'Info about Connection', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('Only confirmed transport availability failures can try another route; authentication, entitlement, DRM, TLS and unknown failures stop.');
 });
 
@@ -242,7 +242,7 @@ test('Find streams always shows its tabs with their access, and explains a list 
   await expect(snackbar).toHaveCSS('position', 'fixed');
   await snackbar.getByRole('button', { name: 'Dismiss stream notice', exact: true }).click();
   await expect(snackbar).toHaveCount(0);
-  await find.getByRole('button', { name: 'Find streams info', exact: true }).click();
+  await find.getByRole('button', { name: 'Info about Find streams', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('Following: Connect a catalog account to access this list.');
   await expect(page.getByRole('dialog')).toContainText('History: Access to this list has not been verified.');
   await expect(page.getByRole('dialog')).not.toContainText('Results use this provider instance');
@@ -611,11 +611,11 @@ test('Android\'s provider labels: Delete…, Remove stream?, help, first route, 
   await page.getByRole('button', { name: 'Confirm remove Saved video', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(configured.getByText('No configured streams. Add an item below to show it on your selection page.', { exact: true })).toBeVisible();
-  await configured.getByRole('button', { name: 'Configured streams info', exact: true }).click();
+  await configured.getByRole('button', { name: 'Info about Configured streams', exact: true }).click();
   await expect(dialog).toContainText('Add items to your selection page. Changes stay in Tachiai and do not change provider favorites.');
   await expect(dialog).toContainText('Up to 32 streams can be configured.');
   await expect(dialog).toContainText('Connect Twitch account in Providers for Following');
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   // Add link, with its icon, only where links are looked up; it shows the found item's details.
   const add = configured.getByRole('button', { name: 'Add link', exact: true });
   await expect(add.locator('svg')).toHaveCount(1);
@@ -654,15 +654,15 @@ test('Routes: Proton and Windscribe setup with their steps, Android\'s status li
   await page.getByRole('button', { name: 'Routes', exact: true }).click();
   await page.locator('#app-help').click();
   await expect(page.getByRole('dialog')).toContainText('Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy or OpenVPN or OpenConnect route configurations, then assign one in Providers.');
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Set up Proton' })).toHaveCount(0);
   const popup = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Set up Proton', exact: true }).click();
   expect((await popup).url()).toBe('https://account.protonvpn.com/downloads');
   for (const [name, text] of [['Proton setup', '2. Downloads → WireGuard configuration'], ['Windscribe setup', 'Paid Windscribe account required']]) {
-    await page.getByRole('button', { name: name + ' info', exact: true }).click();
+    await page.getByRole('button', { name: 'Info about ' + name, exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText(text);
-    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
   }
   const save = async (name: string, port: number) => {
     await page.locator('input[type=file]').setInputFiles({ name: 'proxy.txt', mimeType: 'text/plain', buffer: Buffer.from(`socks5://proxy.example:${port}`) });
@@ -671,9 +671,9 @@ test('Routes: Proton and Windscribe setup with their steps, Android\'s status li
     await page.getByRole('button', { name: 'Save route', exact: true }).click();
   };
   await page.locator('input[type=file]').setInputFiles({ name: 'proxy.txt', mimeType: 'text/plain', buffer: Buffer.from('socks5://proxy.example:1080') });
-  await page.getByRole('button', { name: 'Saving a route info', exact: true }).click();
+  await page.getByRole('button', { name: 'Info about Saving a route', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('Saved locally with encryption, excluded from backups.');
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Discard import', exact: true }).click();
   for (let index = 0; index < 8; index++) {
     await save('Proxy ' + index, 1000 + index);

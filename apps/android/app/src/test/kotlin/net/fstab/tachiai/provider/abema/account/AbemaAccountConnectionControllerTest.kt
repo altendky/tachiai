@@ -793,6 +793,20 @@ class AbemaAccountConnectionControllerTest {
         assertFalse(f.profileBearers.contains("tachiai-invalid-bearer"))
         assertEquals(revision, f.store.revision()); assertArrayEquals(before, f.storage.bytes)
     }
+    // The core's abema_account_expiry_wait_ms (#1245): the shown status is read
+    // again when the saved grant expires, at least every five minutes.
+    @Test fun connectedStatusIsReadAgainWhenTheSavedGrantExpires() {
+        val f = Fixture(); f.save(); f.controller.load(); f.pump()
+        assertEquals(AbemaAccountStatus.CONNECTED, f.controller.state.value.status)
+        val expiry = f.store.read()!!.grant.expiresAtMs
+        assertTrue(expiry - f.wall > 300_000)
+        f.now += 300_000; f.wall += 300_000; f.pump()
+        assertEquals(AbemaAccountStatus.CONNECTED, f.controller.state.value.status)
+        f.wall = expiry; f.now += 300_000; f.pump()
+        assertEquals(AbemaAccountStatus.RECONNECT_REQUIRED, f.controller.state.value.status)
+        assertEquals(1, f.profileIds.size)
+        f.controller.close(); assertNotNull(f.store.read())
+    }
     @Test fun duplicateForegroundAndBusyManualValidationCoalesceWithoutRevokingTheCompletedSession() {
         val f = Fixture(); f.save(); f.controller.load()
         f.controller.load(); f.controller.revalidate(); f.controller.setForeground(true)

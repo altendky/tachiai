@@ -259,6 +259,15 @@ retiring token whether or not Twitch confirmed. As on Android, Connect
 replaces a record the model cannot read; reads keep it. Unlike Android, they
 keep the validated login for display.
 
+A Connect that ends without keeping the access token Twitch issued to its
+poll, because validation failed, the user cancelled or the save failed, asks
+Twitch to revoke that token on every platform (the core's
+`twitch_sign_in_revokes`, [#1245](https://github.com/altendky/tachiai/issues/1245)).
+The request is best effort and its answer is not shown; the sign-in ends with
+its own outcome. Android sends it after the Connect operation ends, on a job
+Cancel does not stop; the web and desktop send it while restoring the
+reserved record.
+
 ## Other implementations
 
 No iOS or tvOS application implementation differences are established here.
@@ -1084,15 +1093,40 @@ follows it, as Android's leases follow a direct same-account successor.
 
 Android shows **Checking account connection…** and then **Renewing the
 remembered ABEMA account…** on the provider page, Watch, Episodes and viewer
-feeds while their readiness check runs. Desktop's account section keeps its
-own **Reading…** and **Checking…** status and shows Android's renewal message
-there while a check waits for the renewal of an expired grant. Desktop
+feeds while their readiness check runs. On desktop the check made when the
+provider's settings open renews an expired grant first, as Android's readiness
+check does before the account section mounts; while it renews, the provider
+page shows Android's lines from before the section mounts (the core's
+`account_actions_pending_text` and the renewal message) and hides the streams,
+and the section's own **Reading…** and **Checking…** follow. Desktop reads the
+saved grant in main before it renews, so it has no separate **Checking account
+connection…** phase. As on Android, **Check connection** does not renew an
+expired grant: the account needs reconnection
+([#1245](https://github.com/altendky/tachiai/issues/1245)). Desktop
 playback does not use the saved grant, so Watch makes no account check and
 shows no renewal message, and My List does not renew on access (Android's
 account access for catalogues joins or starts a renewal): it reports
 reconnection until the timer or the account section renews the grant. #969
 also asks for the renewal message while Watch starts; that waits for desktop
 playback to use the saved grant.
+
+Android pauses the ABEMA account while the app is in the background
+(`setForeground`): the account reads **Paused**, a check in progress ends,
+validation and My List access are dropped, and a sign-in handed to the
+browser keeps waiting. On returning, the core's
+`abema_account_foreground_action` decides between finishing a returned
+sign-in, checking the account again and doing nothing during a sign-in or
+Forget ([#1245](https://github.com/altendky/tachiai/issues/1245)). Desktop
+maps the app page's visibility onto the same events: the page tells main
+through the account bridge, which pauses every instance the same way, and the
+provider page asks for the check when shown again. The desktop sign-in window
+is a separate window, so opening it does not hide the page or pause the
+account, and a returned grant is verified at once in main, so the
+verification goes on while the page is hidden rather than waiting for the
+next foreground. Both re-read the account's status when its saved grant
+expires (the core's `abema_account_expiry_wait_ms`); Android rechecks at
+least every 5 minutes, because its timer counts uptime and stops while the
+device sleeps, while desktop waits up to the longest Node timer.
 
 The desktop app's **My List** in Find streams (#882) ports Android's read-only
 collection adapter and its access rules (`AbemaCollectionAccountBinding`,

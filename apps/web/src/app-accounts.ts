@@ -19,12 +19,9 @@ import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, R
 // shows one.
 function section(core: StartupCore, value: TwitchAppAccountObservation, route: boolean) {
   const text = (value: Text) => renderText(value), notice = value.notice;
-  // A cancelled or failed Connect whose candidate token could not be
-  // revoked has no Android counterpart: Android revokes nothing there.
-  const status = value.reason === 'cleanup-unconfirmed' && notice?.kind !== 'forget' ?
-    value.hasSavedGrant ? 'Twitch revocation could not be confirmed. Validate account or Forget account to retry.' :
-      text(core.twitchForgetNoticeText('revocationUnconfirmed')) :
-    text(core.twitchAccountStatusText(value.read ? core.twitchAccountStatus(route, value.accountState) : 'reading'));
+  // A Connect's unconfirmed revocation of its unsaved token is not shown,
+  // as on Android (#1245): the status is the account's.
+  const status = text(core.twitchAccountStatusText(value.read ? core.twitchAccountStatus(route, value.accountState) : 'reading'));
   const message = notice?.kind === 'signIn' ? core.twitchSignInFailureText(notice.failure) :
     notice?.kind === 'forget' ? core.twitchForgetNoticeText(notice.notice) : notice?.kind === 'actionFailed' ? core.twitchAccountNoticeText('actionFailed') :
     value.accountFailure && core.twitchAccountShowsFailure(value.accountState) ? core.twitchAuthFailureText(value.accountFailure) : undefined;

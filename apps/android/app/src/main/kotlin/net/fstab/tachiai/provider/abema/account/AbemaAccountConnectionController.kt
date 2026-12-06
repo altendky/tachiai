@@ -7,6 +7,9 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import net.fstab.tachiai.core.AbemaAccountForegroundAction
+import net.fstab.tachiai.core.abemaAccountExpiryWaitMs
+import net.fstab.tachiai.core.abemaAccountForegroundAction
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.diagnostics.*
 
@@ -97,9 +100,22 @@ internal class AbemaAccountConnectionController(
         val bounded = if (began > Long.MAX_VALUE - 300000) Long.MAX_VALUE else began + 300000
         return minOf(prepared.challenge.deadlineElapsedMs, bounded)
     }
+    // The connected grant's expiry this section reads its status again at,
+    // so it shows Reconnect needed then rather than at its next change (#1245).
+    private val watchedExpiry = AtomicLong(Long.MIN_VALUE)
+    private fun watchExpiry(status: AbemaAccountStatus) {
+        if (closed || status != AbemaAccountStatus.CONNECTED) return
+        val expires = session.expiresAtMs() ?: return
+        if (watchedExpiry.getAndSet(expires) == expires) return
+        // Uptime stops while the device sleeps, so a long wait looks again.
+        val wait = abemaAccountExpiryWaitMs(expires, wallMs(), EXPIRY_RECHECK_MS) ?: return
+        delay(wait) { if (watchedExpiry.compareAndSet(expires, Long.MIN_VALUE) && !closed) publish() }
+    }
     private fun publish(progress: AbemaAccountProgress = AbemaAccountProgress.IDLE) {
         if (sharedAccess.get()?.lease?.current() == false) session.invalidateValidation()
-        mutable.value = AbemaAccountConnectionState(session.status(), progress, busy || forgetting.get(),
+        val status = session.status()
+        watchExpiry(status)
+        mutable.value = AbemaAccountConnectionState(status, progress, busy || forgetting.get(),
             !busy && foreground && link?.let { !it.handedOff && elapsedMs() < it.challenge.deadlineElapsedMs } == true,
             !busy && foreground && (emailLink?.let { it.handedOff && it.candidate != null && elapsedMs() < it.deadline } == true ||
                 link?.let { it.handedOff && elapsedMs() >= it.nextPollAt && elapsedMs() < pollDeadline(it) } == true))
@@ -615,12 +631,15 @@ internal class AbemaAccountConnectionController(
         }
         cancellation?.let(::cancelResources)
         if (value && current(run)) {
-            if (emailLink?.browserReturned == true) finishEmailConnection()
+            // The shared core's rule for a section back in the foreground (#1245).
+            val action = abemaAccountForegroundAction(emailLink?.browserReturned == true,
+                link != null || emailLink != null || automaticRenewal != null, forgetting.get())
+            if (action == AbemaAccountForegroundAction.FINISH_SIGN_IN) finishEmailConnection()
             val prepared = link
             if (prepared != null && prepared.nextPollAt > elapsedMs()) {
                 delay(prepared.nextPollAt - elapsedMs()) { if (current(run) && link === prepared) publish() }
             }
-            if (current(run) && maintenanceAllowed()) load()
+            if (action == AbemaAccountForegroundAction.CHECK && current(run) && maintenanceAllowed()) load()
         }
     }
     private fun detachAccess(run: Long? = null) {
@@ -652,4 +671,5 @@ internal class AbemaAccountConnectionController(
     fun cancelAction() { cancel(false); publish() }
     override fun close() { synchronized(lock) { closed = true }; cancel(false); session.setForeground(false) }
     override fun toString() = "AbemaAccountConnectionController(redacted)"
+    private companion object { const val EXPIRY_RECHECK_MS = 5 * 60_000L }
 }

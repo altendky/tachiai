@@ -70,6 +70,8 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       remove: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:remove', instanceId),
       // My List's entries only: public identities and titles, never the account.
       myList: (instanceId: unknown, cursor: unknown) => ipcRenderer.invoke('tachiai:abema-account:my-list', instanceId, cursor),
+      // Whether the app's page is shown (Android's foreground).
+      foreground: (visible: unknown) => ipcRenderer.invoke('tachiai:abema-account:foreground', visible),
       subscribe: (listener: unknown) => {
         if (typeof listener !== 'function') throw TypeError('Listener required');
         const call = () => { (listener as () => void)(); };

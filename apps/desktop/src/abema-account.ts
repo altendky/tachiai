@@ -21,7 +21,8 @@ import { abemaMyListResponse, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyLi
 // window and requests over the route) are behind AbemaApprovalHost, so this
 // state machine is tested with plain Node.
 
-export type AbemaAccountStatus = 'MISSING' | 'UNVERIFIED' | 'CONNECTED' | 'RECONNECT_REQUIRED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'STORAGE_FAILED';
+// PAUSED: the app's page is hidden, as Android's account pauses in the background (#1245).
+export type AbemaAccountStatus = 'MISSING' | 'UNVERIFIED' | 'PAUSED' | 'CONNECTED' | 'RECONNECT_REQUIRED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'STORAGE_FAILED';
 // RENEWING: a check found the saved grant expired and waits for its renewal
 // (Android's readiness observing a renewal in flight or waiting to retry).
 export type AbemaAccountProgress = 'IDLE' | 'READING' | 'PREPARING' | 'CHECKING' | 'RENEWING' | 'WAITING_APPROVAL' | 'FORGETTING';
@@ -133,8 +134,8 @@ export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | '
   'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict' | AbemaSessionCoreFunction>;
 // The core's account status rules (Android's AbemaAccountSession) and the
 // readiness memo's replay (its AbemaRenewalReadinessCoordinator).
-type AbemaSessionCoreFunction = 'abemaAccountBaseStatus' | 'abemaAccountFailureStatus' | 'abemaAccountObservedStatus' | 'abemaAccountWallUsable' |
-  'abemaReadinessConfig' | 'abemaReadinessCooldownMs';
+type AbemaSessionCoreFunction = 'abemaAccountBaseStatus' | 'abemaAccountExpiryWaitMs' | 'abemaAccountFailureStatus' | 'abemaAccountObservedStatus' |
+  'abemaAccountWallUsable' | 'abemaReadinessConfig' | 'abemaReadinessCooldownMs';
 // The core (renewal's rules and My List's page), and where renewal plans are
 // kept between runs of the app.
 // `diagnostic` writes the account's steps to the diagnostics file
@@ -288,6 +289,8 @@ export class AbemaAccounts {
   // A failed renewal ledger stops automatic renewal for this run of the app,
   // as Android disables its renewal jobs and timer; checks still renew.
   private automatic = true;
+  // Whether the app's page is shown (Android's foreground, #1245).
+  private foreground = true;
   constructor(private readonly store: AbemaAccountStorage, private readonly host: AbemaApprovalHost,
     private readonly changed: () => void, renewal: AbemaRenewalDependencies, private readonly clock: AbemaAccountClock = {
       now: () => Date.now(), setTimeout: (run, ms) => setTimeout(run, ms), clearTimeout: handle => clearTimeout(handle as NodeJS.Timeout),
@@ -326,7 +329,7 @@ export class AbemaAccounts {
     try {
       const record = await this.store.read(instanceId);
       if (entry.run !== run || entry.epoch !== epoch) return;
-      this.adopt(entry, record); entry.status = statusOf(this.core.abemaAccountBaseStatus(true, !!record));
+      this.adopt(entry, record); entry.status = statusOf(this.core.abemaAccountBaseStatus(this.foreground, !!record));
     } catch { if (entry.run === run && entry.epoch === epoch) { entry.record = null; entry.status = 'STORAGE_FAILED'; } }
     finally { if (entry.run === run) { entry.loaded = true; entry.busy = false; entry.progress = 'IDLE'; this.publish(); } }
   }
@@ -340,10 +343,12 @@ export class AbemaAccounts {
     this.clock.clearTimeout(entry.expiry); entry.expiry = undefined;
     const record = entry.record;
     if (!record) return;
-    const wait = record.expiresAtMs - this.clock.now();
-    // A long wait is split, so the page is told at the actual expiry.
-    if (wait > 0) entry.expiry = this.clock.setTimeout(() => { entry.expiry = undefined; if (record.expiresAtMs > this.clock.now()) this.watchExpiry(entry); else this.publish(); },
-      Math.min(wait, MAXIMUM_TIMER_MS));
+    // A long wait is split, so the page is told at the actual expiry (the
+    // core's rule, which Android's section follows too).
+    const wait = this.core.abemaAccountExpiryWaitMs(record.expiresAtMs, this.clock.now(), MAXIMUM_TIMER_MS);
+    if (wait !== undefined && wait !== null) entry.expiry = this.clock.setTimeout(() => {
+      entry.expiry = undefined; if (record.expiresAtMs > this.clock.now()) this.watchExpiry(entry); else this.publish();
+    }, wait);
   }
   // Whether the saved grant may be used now: from its acceptance, not before
   // the latest time it was found usable (a rolled-back clock), until expiry.
@@ -383,7 +388,7 @@ export class AbemaAccounts {
     entry.status = statusOf(this.core.abemaAccountFailureStatus(coreFailure(category)));
   }
   private begin(entry: Entry, progress: AbemaAccountProgress): number | undefined {
-    if (!entry.loaded || entry.busy || entry.forgetting || entry.pending) return undefined;
+    if (!this.foreground || !entry.loaded || entry.busy || entry.forgetting || entry.pending) return undefined;
     entry.busy = true; entry.progress = progress;
     this.publish();
     return ++entry.run;
@@ -424,11 +429,13 @@ export class AbemaAccounts {
     if (run === undefined) return false;
     const epoch = entry.epoch;
     try {
-      // Android's readiness before the account loads: an expired saved grant
-      // is renewed first (Renewing the remembered ABEMA account…), joining
-      // any renewal in flight; whatever its result, the check then runs.
+      // Android's readiness before the account section opens: an expired
+      // saved grant is renewed first (Renewing the remembered ABEMA
+      // account…), joining any renewal in flight; whatever its result, the
+      // check then runs. Check connection does not renew, as on Android: an
+      // expired grant needs reconnection (#1245).
       const record = entry.record;
-      if (record && this.clock.now() >= record.expiresAtMs) {
+      if (initial && record && this.clock.now() >= record.expiresAtMs) {
         await this.ready(entry, 0, this.clock.now() + RENEWAL_MS, () => entry.run === run && entry.epoch === epoch, () => {
           if (entry.run === run && entry.progress !== 'RENEWING') { entry.progress = 'RENEWING'; this.publish(); }
         });
@@ -447,7 +454,7 @@ export class AbemaAccounts {
     try {
       const record = await this.store.read(instanceId);
       if (entry.run !== run || entry.epoch !== epoch) throw new AbemaAccountError('CANCELLED');
-      this.adopt(entry, record); entry.status = statusOf(this.core.abemaAccountBaseStatus(true, !!record));
+      this.adopt(entry, record); entry.status = statusOf(this.core.abemaAccountBaseStatus(this.foreground, !!record));
       checkTime();
       if (!record) return true;
       const grantCurrent = () => {
@@ -1021,6 +1028,27 @@ export class AbemaAccounts {
         return response.status === 429 ? failure('RATE_LIMITED', response.retryAtMs ?? null) : failure('TEMPORARY');
       } catch { return failure(this.listCurrent(entry, list) ? 'TEMPORARY' : 'ACCESS_REQUIRED'); }
     });
+  }
+
+  // The app's page was hidden or shown again (#1245), as Android's account
+  // section leaves and returns to the foreground. Either way no account
+  // stays validated: My List's access ends and each status becomes the
+  // core's base status, Paused while hidden. Hiding ends a check in
+  // progress; a sign-in, its verification and Forget continue, and a
+  // sign-in's progress shows idle, as Android publishes it. Shown again, the
+  // page decides whether to check again (abema_account_foreground_action).
+  // Automatic renewal is not affected; Android runs it in the background too.
+  setForeground(value: boolean): void {
+    if (this.foreground === value) return;
+    this.foreground = value;
+    for (const entry of this.entries.values()) {
+      if (!entry.loaded) continue;
+      if (!value && entry.busy && !entry.pending) { entry.run++; entry.abort?.abort(); entry.busy = false; }
+      if (!value && !entry.busy && !entry.forgetting) entry.progress = 'IDLE';
+      entry.validated = false; this.dropList(entry);
+      entry.status = statusOf(this.core.abemaAccountBaseStatus(value, !!entry.record));
+    }
+    this.publish();
   }
 
   // Cancel: ends the sign-in, drops any captured grant and any check in

@@ -150,6 +150,18 @@ pub fn abema_account_readiness_text(readiness: AbemaAccountReadiness) -> Option<
     }))
 }
 
+/// What provider details show in place of the account section before it
+/// opens: while the saved account is checked (and renewed) first, or while
+/// the provider has no saved connection (#1245).
+#[export]
+pub fn account_actions_pending_text(checking: bool) -> Text {
+    Text::from(if checking {
+        "Account actions will be available after the connection check."
+    } else {
+        "Account actions will be available when the connection is saved."
+    })
+}
+
 /// While a screen checks the saved account.
 #[export]
 pub fn abema_account_checking_text() -> Text {

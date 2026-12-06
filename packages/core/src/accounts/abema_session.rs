@@ -55,6 +55,54 @@ pub fn abema_account_base_status(foreground: bool, saved: bool) -> AbemaAccountS
     }
 }
 
+/// What the account section does when its screen comes to the foreground
+/// (opened, or resumed after the app was in the background; #1245).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaAccountForegroundAction {
+    /// Verify the grant a sign-in captured before the screen returned.
+    FinishSignIn,
+    /// Check the saved account again (Reading…, then its status).
+    Check,
+    /// Leave the account as it is.
+    Nothing,
+}
+
+/// On opening or resuming the account section (Android's `load` and
+/// `setForeground(true)`): a sign-in whose browser returned with a grant is
+/// finished; otherwise, unless a sign-in or renewal is in progress or Forget
+/// runs, the saved account is checked again, since leaving the foreground
+/// dropped its validation.
+#[export]
+pub fn abema_account_foreground_action(
+    returned_grant: bool,
+    sign_in: bool,
+    forgetting: bool,
+) -> AbemaAccountForegroundAction {
+    if returned_grant {
+        AbemaAccountForegroundAction::FinishSignIn
+    } else if sign_in || forgetting {
+        AbemaAccountForegroundAction::Nothing
+    } else {
+        AbemaAccountForegroundAction::Check
+    }
+}
+
+/// How long a section showing a connected account waits before reading its
+/// status again, so it shows "Reconnect needed" when the grant expires
+/// (#1245): until the expiry, at most `maximum_wait_ms` (but at least a
+/// millisecond) at a time, so a longer wait is split; `None` once it has
+/// expired.
+#[export]
+pub fn abema_account_expiry_wait_ms(
+    expires_wall_ms: i64,
+    now_wall_ms: i64,
+    maximum_wait_ms: i64,
+) -> Option<i64> {
+    let remaining = expires_wall_ms.saturating_sub(now_wall_ms);
+    (remaining > 0).then(|| remaining.min(maximum_wait_ms.max(1)))
+}
+
 /// The status when the account section could not open the saved account
 /// (#1244): an invalid provider instance cannot be verified; otherwise its
 /// storage could not be read (Android's `AbemaAccountSettingsOwner.load`).

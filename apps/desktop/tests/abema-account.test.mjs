@@ -606,6 +606,47 @@ test('Cancel during verification drops it; a stalled check reaches its time limi
   assert.equal(view().status, 'TEMPORARY');
 });
 
+test('a hidden page pauses the account as Android\'s background does: a check ends, validation and My List go; a sign-in waits (#1245)', async () => {
+  const store = memoryStore();
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
+  const replies = {};
+  const { value, window, view } = await accounts(replies, store);
+  assert.equal(await value.check(INSTANCE, true), true); await settle();
+  assert.deepEqual([view().status, view().myList], ['CONNECTED', 'AVAILABLE']);
+  value.setForeground(false);
+  assert.deepEqual([view().status, view().progress, view().busy, view().connected, view().myList], ['PAUSED', 'IDLE', false, false, 'NOT_VERIFIED']);
+  // No action starts while hidden, as Android's controller refuses them.
+  assert.equal(await value.check(INSTANCE), false);
+  assert.equal(await value.connect(INSTANCE), false);
+  assert.equal(window.windows, 0);
+  // Shown again, the account needs a fresh check, which the page asks for.
+  value.setForeground(true);
+  assert.deepEqual([view().status, view().progress, view().connected], ['UNVERIFIED', 'IDLE', false]);
+  assert.equal(await value.check(INSTANCE, true), true); await settle();
+  assert.equal(view().status, 'CONNECTED');
+  // A check in progress ends when hidden; it changes nothing afterwards.
+  replies.profile = 'hang';
+  const checking = value.check(INSTANCE);
+  await settle();
+  assert.equal(view().progress, 'CHECKING');
+  value.setForeground(false);
+  assert.deepEqual([view().status, view().progress, view().busy], ['PAUSED', 'IDLE', false]);
+  assert.equal(await checking, false);
+  assert.deepEqual([view().status, view().progress, view().busy], ['PAUSED', 'IDLE', false]);
+  value.setForeground(true);
+  // A sign-in waiting for its window continues; its progress shows idle, as
+  // Android publishes it after the background, with Cancel still offered.
+  delete replies.profile;
+  assert.equal(await value.connect(INSTANCE), true);
+  assert.equal(view().progress, 'WAITING_APPROVAL');
+  value.setForeground(false); value.setForeground(true);
+  assert.deepEqual([view().status, view().progress, view().canCancel], ['UNVERIFIED', 'IDLE', true]);
+  window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
+  window.attempt.closed();
+  await settle(); await settle(); await settle();
+  assert.deepEqual([view().status, view().progress, view().canCancel], ['CONNECTED', 'IDLE', false]);
+});
+
 test('an action publishes its progress before it returns to the page; Connect while a check runs is refused without a window', async () => {
   const store = memoryStore();
   store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
@@ -1093,10 +1134,17 @@ test('a check that finds the grant expired renews it first, showing Renewing the
   assert.ok(window.requests.every(request => request.bearer === renewed));
 });
 
+test('Check connection does not renew an expired grant: as on Android, the account needs reconnection (#1245)', async () => {
+  const { value, window, view, store } = await expired();
+  assert.equal(await value.check(INSTANCE), false);
+  await settle();
+  assert.deepEqual([view().status, view().progress, window.renewals.length, store.records.get(INSTANCE).generation], ['RECONNECT_REQUIRED', 'IDLE', 0, 1]);
+});
+
 test('a check\'s failed renewal is relaunched after 2, 5 and 15 seconds, then the expired account needs reconnection', async () => {
   const { value, window, time, view, store } = await expired();
   const start = time.now();
-  const checking = value.check(INSTANCE);
+  const checking = value.check(INSTANCE, true);
   await settle();
   assert.equal(view().progress, 'RENEWING');
   await time.flow(30_000);
@@ -1105,12 +1153,12 @@ test('a check\'s failed renewal is relaunched after 2, 5 and 15 seconds, then th
   assert.deepEqual([view().status, view().progress, view().saved, store.records.get(INSTANCE).generation], ['RECONNECT_REQUIRED', 'IDLE', true, 1]);
   // Another check within 10 seconds of that failure is answered with it: no
   // browser opens, and the spent retries do not start again.
-  const again = value.check(INSTANCE);
+  const again = value.check(INSTANCE, true);
   await time.flow(30_000);
   assert.equal(await again, false);
   assert.equal(window.renewals.length, 4);
   // A later check, once that failure is no longer replayed, renews again.
-  const later = value.check(INSTANCE);
+  const later = value.check(INSTANCE, true);
   await time.flow(30_000);
   assert.equal(await later, false);
   assert.equal(window.renewals.length, 4 + 4);
@@ -1159,14 +1207,14 @@ test('a plan running when the app stopped is interrupted, as after Android\'s pr
   assert.deepEqual(window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000), [-800, -798, -793, -778, -748, -746, -741, -726, -606, -604, -599, -584]);
 });
 
-test('without a usable plan ledger nothing renews automatically, and a check still renews', async () => {
+test('without a usable plan ledger nothing renews automatically, and the check made on opening still renews', async () => {
   const ledger = memoryLedger();
   ledger.fail = 'read';
   const { value, window, time } = await accounts({}, saved(), ledger);
   await time.flow(EXPIRY - NOW + 1_000);
   assert.equal(window.renewals.length, 0);
   window.renewWith = () => decodedAbemaGrant(core, later(), USER, time.now());
-  assert.equal(await value.check(INSTANCE), true);
+  assert.equal(await value.check(INSTANCE, true), true);
   assert.equal(window.renewals.length, 1);
 });
 
@@ -1198,7 +1246,7 @@ test('the plan ledger is one encrypted file of public scheduling metadata, stric
 });
 
 test('only the same registered account with a later expiry replaces the grant', async () => {
-  // Through a check: a different registered account asks the user to choose
+  // Through the check made on opening: a different registered account asks the user to choose
   // (not retried); a storage failure is not retried either.
   const other = token({ sub: 'other_user', exp: NOW / 1000 + 4 * 3600 });
   for (const [replies, renewWith, attempts, fail] of [
@@ -1212,7 +1260,7 @@ test('only the same registered account with a later expiry replaces the grant', 
     const { value, window, time, view, store } = await expired(replies);
     store.fail = fail;
     window.renewWith = () => renewWith(time.now());
-    const checking = value.check(INSTANCE);
+    const checking = value.check(INSTANCE, true);
     await time.flow(30_000);
     assert.equal(await checking, false);
     store.fail = undefined;
@@ -1246,7 +1294,7 @@ test('callers join one renewal; an unexpired grant never waits for it', async ()
   expiredWindow.assigned = true;
   await expiredTime.flow(30_000);
   assert.equal(expiredWindow.renewals.length, 1);
-  const checking = expiredValue.check(INSTANCE);
+  const checking = expiredValue.check(INSTANCE, true);
   await settle();
   assert.deepEqual([expiredView().progress, expiredWindow.renewals.length], ['RENEWING', 1]);
   resolveRenewal(decodedAbemaGrant(core, later(), USER, expiredTime.now()));

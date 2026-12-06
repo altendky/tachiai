@@ -6,6 +6,7 @@
 // Android; the functions taking `core` pass bearers and bodies to it and keep
 // the rest of the flow here.
 import type { TachiaiCore } from './core.js';
+import type { AbemaApprovalLine, Text } from '../../../build/core/node/tachiai_core_web.js';
 
 export type AbemaAccountFailure = 'REFUSED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'TIME_LIMIT_REACHED' | 'EXPIRED' | 'CANCELLED' | 'STORAGE_FAILED';
 export class AbemaAccountError extends Error {
@@ -22,7 +23,12 @@ export interface AbemaAccountGrant { userId: string; bearer: string; expiresAtMs
 
 // The core functions the account rules use.
 export type AbemaAccountCore = Pick<TachiaiCore, 'abemaAccountContentType' | 'abemaBearerDeviceId' | 'abemaBearerExpiryMs' |
-  'abemaEmailRegistration' | 'abemaProfileAnswer' | 'abemaProfileUserId'>;
+  'abemaEmailRegistration' | 'abemaProfileAnswer' | 'abemaProfileUserId' | AbemaApprovalCoreFunction>;
+// The core functions the sign-in window's rules use (#991).
+export type AbemaApprovalCoreFunction = 'abemaApprovalPolicy' | 'abemaApprovalNavigationAllowed' | 'abemaApprovalResourceAllowed' |
+  'abemaApprovalRequestAllowed' | 'abemaApprovalTrustedEmailPage' | 'abemaEmailRegistrationId' | 'revealAbemaEmailCandidateBearer' |
+  'abemaEmailRequestOriginsAllowed' | 'abemaApprovalRegionRequestAllowed' | 'abemaApprovalRegionReply' | 'abemaApprovalText';
+export type AbemaApprovalCore = Pick<TachiaiCore, AbemaApprovalCoreFunction>;
 
 // The core's refusal as this flow's; nothing from the value is carried.
 function accountCore<T>(read: () => T): T {
@@ -59,9 +65,10 @@ export const abemaProfileUrl = (id: string) => { if (!accountId(id)) refused(); 
 export const abemaEmailUrl = (id: string) => `${abemaProfileUrl(id)}/email`;
 
 // Only the browser's own first-party GET header is eligible. No login bodies,
-// passwords, passcodes, cookies or browser storage are inspected.
-const EMAIL_REGISTRATION = /^https:\/\/api\.p-c3-e\.abema-tv\.com\/v1\/users\/([A-Za-z0-9_-]{1,256})\/email$/;
-export const abemaEmailRegistrationId = (url: string): string | undefined => EMAIL_REGISTRATION.exec(url)?.[1];
+// passwords, passcodes, cookies or browser storage are inspected. The core
+// matches the URL and the header's shape.
+export const abemaEmailRegistrationId = (core: AbemaApprovalCore, url: string): string | undefined =>
+  core.abemaEmailRegistrationId(url) ?? undefined;
 // The Electron request filter for that one URL shape; the regex decides.
 export const ABEMA_EMAIL_FILTER = `${ABEMA_SERVICE_ORIGIN}/v1/users/*`;
 
@@ -70,24 +77,22 @@ const headerValues = (headers: Record<string, string>, name: string) =>
 
 export function parseAbemaEmailCandidate(core: AbemaAccountCore, url: string, method: string, headers: Record<string, string>,
   nowMs: number): AbemaAccountGrant | undefined {
-  if (method !== 'GET') return undefined;
-  const id = abemaEmailRegistrationId(url);
+  const id = abemaEmailRegistrationId(core, url);
   if (id === undefined) return undefined;
-  const authorization = headerValues(headers, 'authorization');
-  if (authorization.length !== 1) return undefined;
-  const value = authorization[0];
-  if (typeof value !== 'string' || value.length < 8 || value.length > 6151 || value.slice(0, 7).toLowerCase() !== 'bearer ') return undefined;
-  try { return decodedAbemaGrant(core, value.slice(7), id, nowMs); } catch { return undefined; }
+  const authorizations = headerValues(headers, 'authorization');
+  if (authorizations.some(value => typeof value !== 'string')) return undefined;
+  const bearer = core.revealAbemaEmailCandidateBearer(url, method, authorizations);
+  if (bearer === undefined || bearer === null) return undefined;
+  try { return decodedAbemaGrant(core, bearer, id, nowMs); } catch { return undefined; }
 }
 
 // Android admits the request when at most one Origin is present and it is
 // ABEMA's own page. Electron also reports the request's initiator, which must
 // be the same page when present.
 export const ABEMA_PAGE_ORIGIN = 'https://abema.tv';
-export function abemaEmailRequestFromPage(headers: Record<string, string>, initiatorOrigin: string | undefined): boolean {
-  const origins = headerValues(headers, 'origin');
-  return origins.length <= 1 && origins.every(origin => origin === ABEMA_PAGE_ORIGIN) &&
-    (initiatorOrigin === undefined || initiatorOrigin === ABEMA_PAGE_ORIGIN);
+export function abemaEmailRequestFromPage(core: AbemaApprovalCore, headers: Record<string, string>, initiatorOrigin: string | undefined): boolean {
+  return core.abemaEmailRequestOriginsAllowed(headerValues(headers, 'origin')) &&
+    (initiatorOrigin === undefined || initiatorOrigin === core.abemaApprovalPolicy().pageOrigin);
 }
 
 export type AbemaProfileResult = { kind: 'identity'; id: string } | { kind: 'rejected' } | { kind: 'inconclusive' };
@@ -116,54 +121,23 @@ export const ACCOUNT_RESPONSE_LIMIT = 65536;
 export const accountJsonContentType = (core: AbemaAccountCore, value: string | undefined) => core.abemaAccountContentType(value);
 
 // The sign-in window's own host allowlist, separate from playback and guest
-// rules. Top-level pages stay on ABEMA's account origins; provider-owned
-// *.abema-tv.com resources and the two reviewed region resources load too.
-export const ABEMA_REGION_HOSTS: readonly string[] = ['ds-glb-linear-abematv.akamaized.net', 'ds-linear-abematv.akamaized.net'];
-const REGION_URLS = ABEMA_REGION_HOSTS.map(host => `https://${host}/region`);
-const NAVIGATION_HOSTS: readonly string[] = ['abema.tv', 'auth.abema.tv'];
-const RESOURCE_HOSTS: readonly string[] = [...NAVIGATION_HOSTS, ...ABEMA_REGION_HOSTS];
-const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const PROVIDER_SUFFIX = '.abema-tv.com';
-
-function providerResourceHost(host: string): boolean {
-  return host.length <= 253 && host.endsWith(PROVIDER_SUFFIX) &&
-    host.slice(0, -PROVIDER_SUFFIX.length).split('.').every(label => label !== '' && DNS_LABEL.test(label));
-}
-
-// Only https on the default port, no user info, and text already in its
-// canonical form (lowercase host, no dot segments, nothing a parser would
-// change). Decoded text may not hide controls, format characters, backslashes
-// or invalid UTF-8.
-function allowed(text: string, hosts: readonly string[], providerResources: boolean): URL | undefined {
-  if (typeof text !== 'string' || text.length < 1 || text.length > 8192 || !/^[\x21-\x7e]+$/.test(text) || text.includes('\\')) return undefined;
-  let decoded: string;
-  try { decoded = decodeURIComponent(text.replace(/\+/g, '%2B')); } catch { return undefined; }
-  if (/[\p{Cc}\p{Cf}\\�]/u.test(decoded)) return undefined;
-  let url: URL;
-  try { url = new URL(text); } catch { return undefined; }
-  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.href !== text) return undefined;
-  if (!hosts.includes(url.hostname) && !(providerResources && providerResourceHost(url.hostname))) return undefined;
-  try { if (url.pathname.split('/').some(segment => { const part = decodeURIComponent(segment); return part === '.' || part === '..'; })) return undefined; }
-  catch { return undefined; }
-  return url;
-}
-
-export const abemaApprovalNavigationAllowed = (text: string) => allowed(text, NAVIGATION_HOSTS, false) !== undefined;
-export function abemaApprovalResourceAllowed(text: string, method = 'GET'): boolean {
-  const url = allowed(text, RESOURCE_HOSTS, true);
-  return url !== undefined && (!ABEMA_REGION_HOSTS.includes(url.hostname) || method === 'GET' && REGION_URLS.includes(text));
-}
+// rules, in the core as Android reads it (#991): top-level pages stay on
+// ABEMA's account origins; provider-owned *.abema-tv.com resources and the
+// two reviewed region resources load too. Only canonical https text is
+// accepted (an explicit :443 included, as on Android); see the core's vectors.
+export const abemaApprovalNavigationAllowed = (core: AbemaApprovalCore, text: string) =>
+  typeof text === 'string' && core.abemaApprovalNavigationAllowed(text);
+export const abemaApprovalResourceAllowed = (core: AbemaApprovalCore, text: string, method = 'GET') =>
+  typeof text === 'string' && typeof method === 'string' && core.abemaApprovalResourceAllowed(text, method);
 // A main-frame request follows the navigation rule; everything else the
 // resource rule.
-export const abemaApprovalRequestAllowed = (text: string, method: string, mainFrame: boolean) =>
-  mainFrame ? abemaApprovalNavigationAllowed(text) : abemaApprovalResourceAllowed(text, method);
+export const abemaApprovalRequestAllowed = (core: AbemaApprovalCore, text: string, method: string, mainFrame: boolean) =>
+  typeof text === 'string' && typeof method === 'string' && core.abemaApprovalRequestAllowed(text, method, mainFrame);
 
 // Android trusts the email request only while the main frame shows an
 // allowed abema.tv page (not auth.abema.tv).
-export function abemaTrustedEmailPage(text: string): boolean {
-  if (!abemaApprovalNavigationAllowed(text)) return false;
-  return new URL(text).hostname === 'abema.tv';
-}
+export const abemaTrustedEmailPage = (core: AbemaApprovalCore, text: string) =>
+  typeof text === 'string' && core.abemaApprovalTrustedEmailPage(text);
 
 // Provider instance ids are lowercase UUIDs, as the app's setup stores them.
 export const validAbemaInstanceId = (value: unknown): value is string =>
@@ -175,20 +149,17 @@ export function abemaApprovalPartition(instanceId: string): string {
 }
 
 // Android's approval Activity and runtime texts (AbemaApprovalBrowserActivity.kt,
-// AbemaApprovalBrowserRuntime.kt), unchanged.
-export const APPROVAL_TEXT = {
-  title: 'ABEMA sign-in',
-  return: 'Return to Tachiai',
-  preparing: 'Preparing ABEMA’s browser through the selected connection…',
-  clearing: 'Clearing ABEMA’s remembered browser login…',
-  instructions: 'If already signed in, stay on Account management and return to Tachiai. Otherwise choose Switch account → Email address and sign in, then return.',
-  destination: 'This destination is unavailable in ABEMA account approval.',
-  downloads: 'Downloads are unavailable in account approval.',
-  network: 'ABEMA’s page could not be loaded through this route. Return to Tachiai to retry.',
-  http: 'ABEMA returned an error page. Return to Tachiai to retry.',
-  region: 'ABEMA rejected this route’s region. Return to Tachiai.',
-  returning: 'Returning the protected ABEMA account connection…',
-} as const;
+// AbemaApprovalBrowserRuntime.kt), in the shared core's English (#991).
+const APPROVAL_LINES = {
+  title: 'title', return: 'return', preparing: 'preparing', clearing: 'clearing', instructions: 'instructions',
+  destination: 'destination', downloads: 'downloads', network: 'network', http: 'http', region: 'region', returning: 'returning',
+} as const satisfies Record<string, AbemaApprovalLine>;
+export type ApprovalText = { readonly [key in keyof typeof APPROVAL_LINES]: string };
+// The core's text for a line has no holes: it is English as written.
+const literal = (text: Text) => text.parts.map(part => part.kind === 'literal' ? part.text : refused()).join('');
+export function approvalText(core: Pick<TachiaiCore, 'abemaApprovalText'>): ApprovalText {
+  return Object.freeze(Object.fromEntries(Object.entries(APPROVAL_LINES).map(([key, line]) => [key, literal(core.abemaApprovalText(line))]))) as ApprovalText;
+}
 
 // The sign-in window: wide enough for ABEMA's desktop site, at most 90% of
 // the display's work area each way (never below its minimum), centred on it.

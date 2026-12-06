@@ -9,8 +9,9 @@ import { FEED_FAILURE_REASONS, coreFeedReason, feedFailure, reportedObservation,
 import { localTextFormats, renderText } from '../src/core-text';
 import { feedPane } from '../src/feed-pane';
 import { failureObservation, feedFailureOf, playbackFailureView, type PlaybackFailure } from '../src/playback-failure';
-import { shakaPlayerCategory, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerReason,
+import { shakaPlayerCategory, twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerReason,
   twitchRequestReason } from '../src/twitch-feed-failure';
+import { AppCatalogError } from '../src/app-services';
 import type { TimingCore } from '../src/player';
 
 // Feed failure messages and waiting for live shows (#971, #587). The shared
@@ -84,21 +85,29 @@ test('the core\'s latch decides which observed failure a feed reports', () => {
 
 test('Twitch refusals map to Android\'s reasons', () => {
   expect(['network', 'expired', 'stale', 'invalidated', 'storage-failed', 'validation-failed', 'denied', 'cancelled',
-    'cleanup-unconfirmed', 'invalid-response', 'busy', undefined].map(reason => twitchAccountFeedReason(reason as never)))
+    'cleanup-unconfirmed', 'invalid-response', 'busy', undefined].map(reason => twitchAccountFeedReason(core, reason as never)))
     .toEqual(['network-failed', 'login-expired', 'login-expired', 'login-expired', 'login-unavailable', 'login-rejected', 'login-rejected',
       'stopped', 'cleanup-failed', 'preparation-failed', 'preparation-failed', 'preparation-failed']);
-  expect([401, 403, 429, 500, 404, undefined].map(twitchCatalogFeedReason)).toEqual(['catalog-connection-required',
-    'catalog-connection-required', 'catalog-rate-limited', 'catalog-unavailable', 'catalog-unavailable', 'catalog-unavailable']);
+  // A Helix request's catalog failure, as Android's catalogValue.
+  expect([new AppCatalogError('ACCESS_REQUIRED'), new AppCatalogError('NOT_VERIFIED'), new AppCatalogError('RATE_LIMITED'),
+    new AppCatalogError('TEMPORARY'), new AppCatalogError('NOT_FOUND'), new AppCatalogError('UNSUPPORTED'),
+    new AppCatalogError('INVALID_INPUT'), Error('plain'), undefined].map(error => twitchCatalogFeedReason(core, error)))
+    .toEqual(['catalog-connection-required', 'catalog-connection-required', 'catalog-rate-limited', 'catalog-unavailable',
+      'media-not-found', 'unsupported-media', 'preparation-failed', 'catalog-unavailable', 'catalog-unavailable']);
+  // Playback access (Android's ACCESS): a missing stream, an HTTP refusal, or
+  // an answered but unusable token.
+  expect([404, 403, 500, 200, undefined].map(status => twitchAccessFeedReason(core, status)))
+    .toEqual(['media-not-found', 'http-rejected', 'http-rejected', 'preparation-failed', 'preparation-failed']);
   // A refused media request, before the player fails.
-  expect(twitchRequestReason(404, 'http-status')).toBe('media-not-found');
-  expect(twitchRequestReason(403, 'http-status')).toBe('http-rejected');
-  expect(twitchRequestReason(undefined, 'policy')).toBe('media-blocked');
-  expect(twitchRequestReason(undefined, 'fetch-rejected')).toBe('network-failed');
-  expect(twitchRequestReason(undefined, 'fetch-timeout')).toBe('network-failed');
-  expect(twitchRequestReason(undefined, 'body-read')).toBe('network-failed');
-  expect(twitchRequestReason(undefined, 'body-limit')).toBe('playback-limit');
-  expect(twitchRequestReason(undefined, 'fetch-aborted')).toBeUndefined();
-  expect(twitchRequestReason(200, undefined)).toBeUndefined();
+  expect(twitchRequestReason(core, 404, 'http-status')).toBe('media-not-found');
+  expect(twitchRequestReason(core, 403, 'http-status')).toBe('http-rejected');
+  expect(twitchRequestReason(core, undefined, 'policy')).toBe('media-blocked');
+  expect(twitchRequestReason(core, undefined, 'fetch-rejected')).toBe('network-failed');
+  expect(twitchRequestReason(core, undefined, 'fetch-timeout')).toBe('network-failed');
+  expect(twitchRequestReason(core, undefined, 'body-read')).toBe('network-failed');
+  expect(twitchRequestReason(core, undefined, 'body-limit')).toBe('playback-limit');
+  expect(twitchRequestReason(core, undefined, 'fetch-aborted')).toBeUndefined();
+  expect(twitchRequestReason(core, 200, undefined)).toBeUndefined();
   // The player's own failure: a license failure, or the player's with a neutral category.
   expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 6, sdkCode: 6007 })).toBe('license-failed');
   expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 })).toBe('player-failed');
@@ -161,6 +170,22 @@ test('the pane shows waiting with Check now, retry progress, or the failure with
   expect(pane({ ...base })).toMatchObject({ text: 'The video player could not continue.', action: { label: 'Retry' } });
   expect(pane({ ...base, failed: false })).toEqual({ hidden: false, text: 'Preparing this feed…' });
   expect(pane({ ...base, failed: false, ready: true }).hidden).toBe(true);
+  // Android's automatic recovery lines, its route switch's button and a
+  // resuming replay, from the core's pane (#991).
+  const recovery = { attempt: null, pending: false, exhausted: false };
+  const route = (value: Partial<typeof recovery>, moving = false) => ({ notice: null, moving, recovery: { ...recovery, ...value } });
+  expect(pane({ ...base, failed: false, retrying: true, route: route({ attempt: 2 }) }).text).toBe('Retrying automatically (attempt 2 of 3)…');
+  expect(pane({ ...base, failure: feedFailure('networkFailed'), route: route({ pending: true }) }).text)
+    .toBe('Playback connection interrupted.\nRetrying automatically shortly…');
+  expect(pane({ ...base, failure: feedFailure('networkFailed'), route: route({ exhausted: true }) }).text)
+    .toBe('Playback connection interrupted.\nAutomatic recovery stopped after repeated failures. Retry when ready.');
+  expect(pane({ ...base, failure: feedFailure('networkFailed'), route: { ...route({}, true),
+    notice: { kind: 'trying', from: { kind: 'imported', title: 'Tokyo 1' }, trying: null } } }))
+    .toEqual({ hidden: false, text: 'Tokyo 1 isn\'t responding. Trying another configured route…', action: { label: 'Retrying…', enabled: false } });
+  expect(pane({ ...base, failed: false, ready: true, resumingMs: 3_723_000 })).toEqual({ hidden: false, text: 'Resuming at 1:02:03…' });
+  const end = now + 4 * 3_600_000;
+  expect(pane({ ...base, waiting: { kind: 'channel', notOpen: false, program: { startEpochMs: now - 60_000, endEpochMs: end, now: true, title: 'Sumo' } } }).text)
+    .toBe(`Waiting for this channel to go live.\nScheduled now: Sumo (until Sat ${clock(end)}).`);
 });
 
 // A scripted provider: each source's loads take the next planned step.

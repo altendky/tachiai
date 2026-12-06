@@ -217,7 +217,7 @@ test('common Timing dispatches through actual encrypted media and Wasm and Quali
       // Keep its honest Auto choice; never manufacture an audio alternative.
       await field.selectOption('auto');
       expect((await page.evaluate(({ side, kind }) => window.pair.readQuality(side, kind), { side, kind })).feedOverride).toBeNull();
-      await expect(page.locator(`#quality-${side}-${kind}-readback`)).toContainText('Observed');
+      await expect(page.locator(`#quality-${side}-${kind}-readback`)).toContainText('Actual');
       continue;
     }
     await field.selectOption('0');
@@ -225,10 +225,10 @@ test('common Timing dispatches through actual encrypted media and Wasm and Quali
       observed: window.pair.observe().feeds[side]!.quality[kind] }), { side, kind });
     expect(quality.request.feedOverride).toEqual(quality.observed.options[0]);
     expect(quality.observed.requested).toEqual(quality.observed.options[0]);
-    await expect(page.locator(`#quality-${side}-${kind}-readback`)).toContainText('Observed');
+    await expect(page.locator(`#quality-${side}-${kind}-readback`)).toContainText('Actual');
   }
   await page.locator('#quality-A-video-save').click();
-  await expect(page.locator('#quality-message')).toHaveText('Stream video default saved. Feed overrides stay in this session.');
+  await expect(page.locator('#quality-A-video-capability')).toContainText('\nStream video default saved. Feed overrides stay in this session.');
   expect((await page.evaluate(() => window.pair.readQuality('A', 'video'))).streamDefault?.height).toBe(360);
   expect((await page.evaluate(() => window.pair.readQuality('B', 'video'))).streamDefault).toBeNull();
   await retained(page);

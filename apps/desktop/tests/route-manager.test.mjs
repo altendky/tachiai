@@ -341,7 +341,7 @@ test('a route that dies during playback moves its feeds to the next route after 
     const { log, sink, event } = viewer(manager);
     const run = manager.play('7/', '7/w', [{ feed: 0, instanceId: TWITCH, service: 'twitch' }], sink);
     assert.ok(event(run, { kind: 'feedReady', feed: 0 }));
-    assert.deepEqual(log.feeds.get(0), { feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 1' } }, pane: null });
+    assert.deepEqual(log.feeds.get(0), { feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 1' } }, pane: null, moving: false, recovery: { attempt: null, pending: false, exhausted: false } });
     // Another window cannot send this run's events.
     assert.equal(manager.event('8/', run, { kind: 'feedReady', feed: 0 }), false);
 
@@ -355,11 +355,14 @@ test('a route that dies during playback moves its feeds to the next route after 
     fail(0);
     for (let attempt = 1; attempt <= 3; attempt++) {
       await until(() => log.effects.filter(effect => effect.kind === 'retryFeeds' && effect.retry === 'automatic').length === attempt, 15000);
+      // The pane names each automatic attempt (Android's "attempt N of 3").
+      assert.deepEqual(log.feeds.get(0).recovery, { attempt, pending: false, exhausted: false });
       fail(null);
     }
     await until(() => log.effects.some(effect => effect.kind === 'retireFeeds'));
     const retire = log.effects.find(effect => effect.kind === 'retireFeeds');
     assert.deepEqual(log.feeds.get(0).pane, { kind: 'trying', from: { kind: 'imported', title: 'Tokyo 1' }, trying: null });
+    assert.equal(log.feeds.get(0).moving, true);
     event(run, { kind: 'feedsRetired', switch: retire.switch, confirmed: true });
     await until(() => log.effects.some(effect => effect.kind === 'retryFeeds' && effect.retry === 'routeSwitched'));
     assert.deepEqual(log.feeds.get(0).pane, { kind: 'trying', from: { kind: 'imported', title: 'Tokyo 1' }, trying: { kind: 'imported', title: 'Tokyo 2' } });
@@ -368,7 +371,7 @@ test('a route that dies during playback moves its feeds to the next route after 
     event(run, { kind: 'feedReady', feed: 0 });
     await until(() => log.effects.some(effect => effect.kind === 'notice'));
     assert.deepEqual(log.effects.at(-1), { kind: 'notice', notice: { kind: 'nowUsing', route: { kind: 'imported', title: 'Tokyo 2' } } });
-    assert.deepEqual(log.feeds.get(0), { feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 2' } }, pane: null });
+    assert.deepEqual(log.feeds.get(0), { feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 2' } }, pane: null, moving: false, recovery: { attempt: null, pending: false, exhausted: false } });
     assert.equal((await connect(port, 'owned-twitch.localhost:443', auth)).status, 200);
     assert.equal(other.seen.at(-1), 'CONNECT owned-twitch.localhost:443 HTTP/1.1');
   } finally {

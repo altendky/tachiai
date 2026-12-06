@@ -1,0 +1,78 @@
+{
+  "function": "abema_channel_lookup_id",
+  "description": "The channel a lookup asks for (Android AbemaChannelCatalog.lookup): a public link's channel, or the input without surrounding spaces.",
+  "cases": [
+    {
+      "name": "a channel ID",
+      "input": {
+        "input": "abema-news",
+        "importedChannelId": null
+      },
+      "expected": "abema-news"
+    },
+    {
+      "name": "spaces are trimmed",
+      "input": {
+        "input": "  abema-news ",
+        "importedChannelId": null
+      },
+      "expected": "abema-news"
+    },
+    {
+      "name": "a link's channel",
+      "input": {
+        "input": "https://abema.tv/now-on-air/abema-anime",
+        "importedChannelId": "abema-anime"
+      },
+      "expected": "abema-anime"
+    },
+    {
+      "name": "a tab is not trimmed",
+      "input": {
+        "input": "\tabema-news",
+        "importedChannelId": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a link without a channel is refused",
+      "input": {
+        "input": "https://abema.tv/video/episode/x",
+        "importedChannelId": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a leading hyphen is refused",
+      "input": {
+        "input": "-news",
+        "importedChannelId": null
+      },
+      "expected": null
+    },
+    {
+      "name": "64 characters are allowed",
+      "input": {
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "importedChannelId": null
+      },
+      "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "65 characters are refused",
+      "input": {
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "importedChannelId": null
+      },
+      "expected": null
+    },
+    {
+      "name": "empty is refused",
+      "input": {
+        "input": "   ",
+        "importedChannelId": null
+      },
+      "expected": null
+    }
+  ]
+}

@@ -7,6 +7,10 @@ import net.fstab.tachiai.core.FeedFailureReason
 import net.fstab.tachiai.core.FeedProvider
 import net.fstab.tachiai.core.PlayerFailure
 import net.fstab.tachiai.core.PlayerFailureCategory
+import net.fstab.tachiai.core.ProviderMediaEvent
+import net.fstab.tachiai.core.providerMediaFailureReason
+import net.fstab.tachiai.platform.media.NativeDashEvent
+import net.fstab.tachiai.platform.media.NativeMediaEvent
 import net.fstab.tachiai.platform.network.ProviderStartupFailure
 import net.fstab.tachiai.core.ProviderStartupFailure as CoreStartupFailure
 
@@ -19,6 +23,30 @@ internal fun nextFeedId(): Long = feedIds.incrementAndGet()
 
 internal fun PrototypeFailureReason.toCore(): FeedFailureReason = FeedFailureReason.valueOf(name)
 internal fun FeedFailureReason.toPrototype(): PrototypeFailureReason = PrototypeFailureReason.valueOf(name)
+
+// Native media events as the core's neutral ones; null for an event that is
+// no failure.
+internal fun NativeMediaEvent.providerMedia(): ProviderMediaEvent? = when (this) {
+    NativeMediaEvent.HTTP_REJECTED -> ProviderMediaEvent.HTTP_REJECTED
+    NativeMediaEvent.SOURCE_NOT_ALLOWLISTED -> ProviderMediaEvent.SOURCE_NOT_ALLOWED
+    NativeMediaEvent.REQUEST_FAILED -> ProviderMediaEvent.REQUEST_FAILED
+    NativeMediaEvent.ENCRYPTION_UNSUPPORTED -> ProviderMediaEvent.ENCRYPTION_UNSUPPORTED
+    NativeMediaEvent.PLAYLIST_UNSUPPORTED -> ProviderMediaEvent.PLAYLIST_UNSUPPORTED
+    NativeMediaEvent.LIMIT_REACHED -> ProviderMediaEvent.LIMIT_REACHED
+    NativeMediaEvent.PLAYER_FAILED -> ProviderMediaEvent.PLAYER_FAILED
+    else -> null
+}
+internal fun NativeDashEvent.providerMedia(): ProviderMediaEvent? = when (this) {
+    NativeDashEvent.DRM_REFUSED, NativeDashEvent.DRM_FAILED, NativeDashEvent.DRM_PREWARM_FAILED -> ProviderMediaEvent.LICENSE_FAILED
+    NativeDashEvent.LIMIT_REACHED -> ProviderMediaEvent.LIMIT_REACHED
+    NativeDashEvent.STOPPED -> ProviderMediaEvent.STOPPED
+    NativeDashEvent.PLAYER_FAILED -> ProviderMediaEvent.PLAYER_FAILED
+    else -> null
+}
+// The feed's reason for a media event (the shared core's rule); `code` is
+// an HTTP refusal's status.
+internal fun ProviderMediaEvent.feedReason(code: Int): PrototypeFailureReason =
+    providerMediaFailureReason(this, code).toPrototype()
 
 // Media3's error codes as the core's neutral categories. The code itself is
 // only shown in the feed text.

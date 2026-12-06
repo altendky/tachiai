@@ -137,3 +137,32 @@ test('the Linux metadata names the package version and both license texts (#880)
   if (validator.error) t.skip('appstreamcli is not installed');
   else assert.equal(validator.status, 0, validator.stdout + validator.stderr);
 });
+
+test('the native notices name the commit each package is built from (#879)', async () => {
+  const { sourceLocation, SOURCE_SENTENCE } = await import('../packaging/desktop-notices.mjs');
+  const commit = '0123456789abcdef0123456789abcdef01234567';
+  assert.match(sourceLocation(commit, '0.1.0-pre.1400'),
+    /https:\/\/github\.com\/altendky\/tachiai\/tree\/0123456789abcdef0123456789abcdef01234567 \(tagged prerelease-1400 /);
+  assert.doesNotMatch(sourceLocation(commit, '0.1.0'), /prerelease/);
+  assert.match(sourceLocation(undefined, '0.1.0'), /local build/);
+  // The generator and the relinking notes carry the sentence each build replaces.
+  const generator = await readFile(join(desktop, '..', '..', 'scripts', 'desktop-native-notices.py'), 'utf8');
+  assert.ok(generator.replace(/"\s*\n\s*"/g, '').includes(SOURCE_SENTENCE));
+  assert.ok((await ours('../NATIVE-RELINKING.md')).includes(SOURCE_SENTENCE));
+});
+
+test('every packaging component has its texts and a license the policy knows (#879)', async () => {
+  const { licenseAllowed } = await import('../../../scripts/license-policy.mjs');
+  const { components, 'npm-without-license-text': missing } = JSON.parse(await ours('third-party/components.json'));
+  for (const component of components) {
+    assert.ok(licenseAllowed(component.license, 'separately-replaceable'), component.id);
+    for (const text of component.texts) await readFile(join(desktop, 'packaging', 'third-party', text));
+  }
+  for (const item of Object.values(missing)) await readFile(join(desktop, 'packaging', 'third-party', item.text));
+});
+
+test('electron-builder writes the notices after packing every platform (#879)', async () => {
+  const config = await ours('../electron-builder.yml');
+  assert.match(config, /^afterPack: \.\/packaging\/desktop-notices\.mjs$/m);
+  assert.match(config, /^beforePack: \.\/packaging\/linux-metadata\.mjs$/m);
+});

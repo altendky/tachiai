@@ -1,0 +1,244 @@
+{
+  "function": "abema_approval_region_request_allowed",
+  "description": "The region request the browser sends itself: one of the two region resources, no credential header, at most one Origin of an ABEMA account page (Android AbemaApprovalRegionCheck.check and AbemaApprovalBrowserRuntime).",
+  "cases": [
+    {
+      "name": "the global resource",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Accept",
+          "User-Agent"
+        ],
+        "origins": []
+      },
+      "expected": true
+    },
+    {
+      "name": "the linear resource",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": true
+    },
+    {
+      "name": "ABEMA's page origin",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Origin"
+        ],
+        "origins": [
+          "https://abema.tv"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "the sign-in origin",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Origin"
+        ],
+        "origins": [
+          "https://auth.abema.tv"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "another origin",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Origin"
+        ],
+        "origins": [
+          "https://evil.invalid"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a null origin",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Origin"
+        ],
+        "origins": [
+          "null"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an origin with a port",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Origin"
+        ],
+        "origins": [
+          "https://abema.tv:443"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "two origins",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Origin",
+          "Origin"
+        ],
+        "origins": [
+          "https://abema.tv",
+          "https://abema.tv"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a cookie",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Cookie"
+        ],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "a lowercase cookie",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "cookie"
+        ],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "authorization",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "AUTHORIZATION"
+        ],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "proxy authorization",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Proxy-Authorization"
+        ],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "a cookie-like name",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [
+          "Cookie2",
+          "X-Cookie"
+        ],
+        "origins": []
+      },
+      "expected": true
+    },
+    {
+      "name": "an explicit default port",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net:443/region",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "a query",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region?x=1",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region#x",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing slash",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region/",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase host",
+      "input": {
+        "url": "https://DS-GLB-LINEAR-ABEMATV.akamaized.net/region",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "another CDN",
+      "input": {
+        "url": "https://linear-abematv.akamaized.net/region",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "plain http",
+      "input": {
+        "url": "http://ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike suffix",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net.evil.invalid/region",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": false
+    },
+    {
+      "name": "user info",
+      "input": {
+        "url": "https://u@ds-glb-linear-abematv.akamaized.net/region",
+        "headerNames": [],
+        "origins": []
+      },
+      "expected": false
+    }
+  ]
+}

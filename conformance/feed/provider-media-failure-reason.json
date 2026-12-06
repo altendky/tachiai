@@ -1,0 +1,110 @@
+{
+  "function": "provider_media_failure_reason",
+  "description": "A media event as the feed's reason (Android TwitchNativeEventDispatcher and CachedPrototypeAbemaSession rememberMedia and rememberNative).",
+  "cases": [
+    {
+      "name": "a 404 refusal is a missing stream",
+      "input": {
+        "event": "httpRejected",
+        "httpStatus": 404
+      },
+      "expected": "mediaNotFound"
+    },
+    {
+      "name": "a 403 refusal",
+      "input": {
+        "event": "httpRejected",
+        "httpStatus": 403
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a 500 refusal",
+      "input": {
+        "event": "httpRejected",
+        "httpStatus": 500
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a refusal without a status",
+      "input": {
+        "event": "httpRejected",
+        "httpStatus": null
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a source outside the approved hosts",
+      "input": {
+        "event": "sourceNotAllowed",
+        "httpStatus": null
+      },
+      "expected": "mediaBlocked"
+    },
+    {
+      "name": "a failed request",
+      "input": {
+        "event": "requestFailed",
+        "httpStatus": null
+      },
+      "expected": "networkFailed"
+    },
+    {
+      "name": "unsupported encryption",
+      "input": {
+        "event": "encryptionUnsupported",
+        "httpStatus": null
+      },
+      "expected": "unsupportedMedia"
+    },
+    {
+      "name": "an unsupported playlist",
+      "input": {
+        "event": "playlistUnsupported",
+        "httpStatus": null
+      },
+      "expected": "unsupportedMedia"
+    },
+    {
+      "name": "the media limit",
+      "input": {
+        "event": "limitReached",
+        "httpStatus": null
+      },
+      "expected": "playbackLimit"
+    },
+    {
+      "name": "the player failed",
+      "input": {
+        "event": "playerFailed",
+        "httpStatus": null
+      },
+      "expected": "playerFailed"
+    },
+    {
+      "name": "the license failed",
+      "input": {
+        "event": "licenseFailed",
+        "httpStatus": null
+      },
+      "expected": "licenseFailed"
+    },
+    {
+      "name": "playback stopped",
+      "input": {
+        "event": "stopped",
+        "httpStatus": null
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "a status on another event is ignored",
+      "input": {
+        "event": "requestFailed",
+        "httpStatus": 404
+      },
+      "expected": "networkFailed"
+    }
+  ]
+}

@@ -14,6 +14,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { prepareAppImageTools } from './appimage-tools.mjs';
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repository = join(desktop, '..', '..');
@@ -79,8 +80,12 @@ export async function writeLinuxMetadata(version, { date = releaseDate(), output
 // electron-builder's beforePack hook. electron-builder finds the hook, and fpm
 // the `fpm` options' paths, from the working directory, so builds run from
 // apps/desktop, as npm run dist, CI and scripts/tests/linux-packages.sh do.
+// It also prepares the AppImage toolset without bundled system libraries
+// (packaging/appimage-tools.mjs), which the AppImage target uses after packing.
 export async function beforePack(context) {
-  if (context.electronPlatformName === 'linux') await writeLinuxMetadata(context.packager.appInfo.version);
+  if (context.electronPlatformName !== 'linux') return;
+  await writeLinuxMetadata(context.packager.appInfo.version);
+  await prepareAppImageTools(context.packager.config);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -80,7 +80,7 @@ test('common Quality panel saves defaults explicitly, keeps duplicate overrides,
   expect(await page.evaluate(() => window.pair.readQuality('B', 'video').effective)).toBeNull();
   await page.locator('#quality-A-video-save').click();
   await expect.poll(() => page.evaluate(() => window.pair.readQuality('B', 'video').effective?.height)).toBe(180);
-  await expect(page.locator('#quality-message')).toHaveText('Stream video default saved. Feed overrides stay in this session.');
+  await expect(page.locator('#quality-A-video-capability')).toContainText('\nStream video default saved. Feed overrides stay in this session.');
   await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.B!.quality.video.requested?.height)).toBe(180);
   await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.B!.playheadFormats.video?.height)).toBe(180);
   await page.locator('#quality-B-video').selectOption('auto');
@@ -90,7 +90,7 @@ test('common Quality panel saves defaults explicitly, keeps duplicate overrides,
   await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.B!.playheadFormats.audio?.declaredBitrateBps)).toBe(32000);
   await page.locator('#quality-A-video-reset').click();
   await expect.poll(() => page.evaluate(() => window.pair.readQuality('A', 'video').streamDefault)).toBeNull();
-  await expect(page.locator('#quality-message')).toHaveText('Stream video default reset to Auto. Feed overrides stay in this session.');
+  await expect(page.locator('#quality-A-video-capability')).toContainText('\nStream video default reset to Auto. Feed overrides stay in this session.');
   expect(await page.evaluate(() => window.pair.readQuality('A', 'video').effective?.height)).toBe(180);
   expect(await page.evaluate(() => window.pair.readQuality('B', 'video').feedOverride)).toBeNull();
   await page.locator('#quality-A-video').selectOption('inherit');
@@ -197,6 +197,9 @@ test('real SDK video Auto reduces and recovers with fixed audio using controlled
   expect(reduced.partner).toBe(reduced.afterPartner); expect(reduced.a).toBeLessThan(100000);
   await page.evaluate(() => window.pair.play());
   await observed(page, 128000, 180);
+  // A measured download is Status's last sample, as Android's meter reports it.
+  const sample = await page.evaluate(() => window.pair.slots.A.current!.observe().quality.bandwidthSample);
+  expect(sample?.bytes).toBeGreaterThan(0); expect(sample?.elapsedMs).toBeGreaterThan(0);
   await page.evaluate(() => {
     const policy = (window.pair.slots.A.current as any).quality;
     policy.manager.segmentDownloaded(100000, 200000000, false);
@@ -232,7 +235,7 @@ test('policy refuses ambiguous numeric identities, malformed descriptors and ret
   await open(page);
   const result = await page.evaluate(() => {
     const original = (window.pair.slots.A.current as any).quality;
-    const policy = new original.constructor();
+    const policy = new original.constructor(original.core);
     const a = { codecs: 'mp4a.40.2', bandwidth: 128000, channelsCount: 1, audioSamplingRate: 48000,
       id: 1, label: 'private-label', language: 'private-language', roles: ['private-role'], uri: 'private-token' };
     const v = { codecs: 'avc1.42c01e', bandwidth: 180000, width: 320, height: 180, id: 2 };
@@ -305,7 +308,7 @@ for (const notification of ['constructor-denied', 'closed-after-open']) {
 test('recreated SDK manager owns admission and callbacks even when old and new share variant objects', async ({ page }) => {
   await open(page);
   const result = await page.evaluate(() => {
-    const policy = new ((window.pair.slots.A.current as any).quality.constructor)();
+    const current = (window.pair.slots.A.current as any).quality, policy = new current.constructor(current.core);
     const a = { codecs: 'mp4a.40.2', bandwidth: 128000, channelsCount: 1, audioSamplingRate: 48000 };
     const v = { codecs: 'avc1.42c01e', bandwidth: 180000, width: 320, height: 180 };
     const variant = { audio: a, video: v, bandwidth: 308000 };
@@ -351,12 +354,12 @@ test('cross-tab default adoption waits until a pending save completes', async ({
 test('admitted-set policy exposes coupling, unknown properties, audio-only adaptation and physical manual limits without inference', async ({ page }) => {
   await open(page);
   const result = await page.evaluate(() => {
-    const Constructor = (window.pair.slots.A.current as any).quality.constructor;
+    const Constructor = (window.pair.slots.A.current as any).quality.constructor, core = (window.pair.slots.A.current as any).quality.core;
     const audio = (bandwidth: number) => ({ codecs: 'mp4a.40.2', bandwidth, channelsCount: 1, audioSamplingRate: 48000 });
     const video = (width: number, height: number, bandwidth = 180000) => ({ codecs: 'avc1.42c01e', bandwidth, width, height });
     const highAudio = audio(128000), lowAudio = audio(32000), lowVideo = video(320, 180), highVideo = video(640, 360);
     const run = (variants: any[], video: any = null, audio: any = null) => {
-      const policy = new Constructor(); let allowed: any[] = [];
+      const policy = new Constructor(core); let allowed: any[] = [];
       const wrapped = policy.factory(() => ({ init() {}, setVariants(v: any[]) { allowed = v; }, getBandwidthEstimate() { return NaN; } }))();
       policy.request({ video, audio }); wrapped.setVariants(variants, false);
       return { snapshot: policy.snapshot(), admitted: allowed.map(v => ({ height: v.video?.height, audio: v.audio?.bandwidth })) };
@@ -467,8 +470,8 @@ test('Quality panel renders only observed numeric formats and leaves unknown pro
       audio: document.getElementById('quality-A-audio-readback')!.textContent,
       status: document.getElementById('observations')!.textContent };
   });
-  expect(readbacks.video).toBe('Feed override (this session) · requested: 320×180 AVC 180 kb/s\nObserved Video (buffered at playhead): 320×? AVC ? kb/s');
-  expect(readbacks.audio).toBe('Feed override (this session) · requested: AAC 32 kb/s 1 ch 48000 Hz\nObserved Audio (buffered at playhead): AAC ? kb/s 2 ch ? Hz');
+  expect(readbacks.video).toBe('Feed override (this session) · requested: 320×180 AVC 180 kb/s\nActual Video: 320×? AVC ? kb/s');
+  expect(readbacks.audio).toBe('Feed override (this session) · requested: AAC 32 kb/s 1 ch 48000 Hz\nActual Audio: AAC ? kb/s 2 ch ? Hz');
   expect(readbacks.video + readbacks.audio).not.toMatch(/SDK|observedAtPositionMs|declaredBitrateBps|[{}]/);
   // Status shows the same observed formats as Android's plain quality lines.
   expect(readbacks.status).toContain('A quality:\nVideo: 320×? AVC ? kb/s; audio: AAC ? kb/s 2 ch ? Hz\n');

@@ -65,6 +65,13 @@ internal class ModelDocumentSlot<T>(
     // may come to finish the migration, so the legacy record goes now.
     fun deleteLegacy() { legacy?.delete() }
 
+    // Removes the document and any legacy record it replaced, so a later read
+    // finds neither (a removed provider instance's data).
+    fun delete() {
+        current.delete()
+        deleteLegacy()
+    }
+
     private fun migrateLegacy(): T? {
         val plaintext = legacy?.read() ?: return null
         val migrated = migrate(plaintext)

@@ -1,0 +1,59 @@
+{
+  "function": "twitch_helix_videos_owned",
+  "description": "Whether a broadcaster's videos page holds only its own videos (Android TwitchProviderCatalog.browse).",
+  "cases": [
+    {
+      "name": "its own videos",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "789",
+              "broadcasterId": "123",
+              "title": "Day one",
+              "durationSeconds": 3723
+            }
+          ],
+          "nextCursor": "cursor-one"
+        },
+        "broadcasterId": "123"
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty page",
+      "input": {
+        "page": {
+          "items": [],
+          "nextCursor": null
+        },
+        "broadcasterId": "123"
+      },
+      "expected": true
+    },
+    {
+      "name": "another broadcaster's video",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "789",
+              "broadcasterId": "123",
+              "title": "Day one",
+              "durationSeconds": 3723
+            },
+            {
+              "id": "790",
+              "broadcasterId": "456",
+              "title": "Other",
+              "durationSeconds": null
+            }
+          ],
+          "nextCursor": null
+        },
+        "broadcasterId": "123"
+      },
+      "expected": false
+    }
+  ]
+}

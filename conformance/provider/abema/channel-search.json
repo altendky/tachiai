@@ -1,0 +1,266 @@
+{
+  "function": "abema_channel_search",
+  "description": "The channels a listing shows (Android AbemaChannelCatalog.browse): every one, or those whose name or ID contains the search, ignoring case as Kotlin's contains(ignoreCase = true) does.",
+  "cases": [
+    {
+      "name": "no search lists every channel",
+      "input": {
+        "channels": [
+          {
+            "id": "abema-news",
+            "name": "ABEMA NEWS"
+          },
+          {
+            "id": "abema-anime",
+            "name": "アニメLIVE"
+          },
+          {
+            "id": "sumo",
+            "name": "大相撲LIVE"
+          },
+          {
+            "id": "news-plus",
+            "name": "News Plus"
+          },
+          {
+            "id": "tr",
+            "name": "İstanbul"
+          },
+          {
+            "id": "greek",
+            "name": "ᾀ"
+          }
+        ],
+        "search": null
+      },
+      "expected": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "name": "a name ignoring case",
+      "input": {
+        "channels": [
+          {
+            "id": "abema-news",
+            "name": "ABEMA NEWS"
+          },
+          {
+            "id": "abema-anime",
+            "name": "アニメLIVE"
+          },
+          {
+            "id": "sumo",
+            "name": "大相撲LIVE"
+          },
+          {
+            "id": "news-plus",
+            "name": "News Plus"
+          },
+          {
+            "id": "tr",
+            "name": "İstanbul"
+          },
+          {
+            "id": "greek",
+            "name": "ᾀ"
+          }
+        ],
+        "search": "news"
+      },
+      "expected": [
+        0,
+        3
+      ]
+    },
+    {
+      "name": "an ID",
+      "input": {
+        "channels": [
+          {
+            "id": "abema-news",
+            "name": "ABEMA NEWS"
+          },
+          {
+            "id": "abema-anime",
+            "name": "アニメLIVE"
+          },
+          {
+            "id": "sumo",
+            "name": "大相撲LIVE"
+          },
+          {
+            "id": "news-plus",
+            "name": "News Plus"
+          },
+          {
+            "id": "tr",
+            "name": "İstanbul"
+          },
+          {
+            "id": "greek",
+            "name": "ᾀ"
+          }
+        ],
+        "search": "abema-"
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "Japanese",
+      "input": {
+        "channels": [
+          {
+            "id": "abema-news",
+            "name": "ABEMA NEWS"
+          },
+          {
+            "id": "abema-anime",
+            "name": "アニメLIVE"
+          },
+          {
+            "id": "sumo",
+            "name": "大相撲LIVE"
+          },
+          {
+            "id": "news-plus",
+            "name": "News Plus"
+          },
+          {
+            "id": "tr",
+            "name": "İstanbul"
+          },
+          {
+            "id": "greek",
+            "name": "ᾀ"
+          }
+        ],
+        "search": "相撲"
+      },
+      "expected": [
+        2
+      ]
+    },
+    {
+      "name": "Latin capital I with dot lower-cases to i",
+      "input": {
+        "channels": [
+          {
+            "id": "abema-news",
+            "name": "ABEMA NEWS"
+          },
+          {
+            "id": "abema-anime",
+            "name": "アニメLIVE"
+          },
+          {
+            "id": "sumo",
+            "name": "大相撲LIVE"
+          },
+          {
+            "id": "news-plus",
+            "name": "News Plus"
+          },
+          {
+            "id": "tr",
+            "name": "İstanbul"
+          },
+          {
+            "id": "greek",
+            "name": "ᾀ"
+          }
+        ],
+        "search": "i"
+      },
+      "expected": [
+        1,
+        2,
+        4
+      ]
+    },
+    {
+      "name": "Greek with ypogegrammeni matches its title case",
+      "input": {
+        "channels": [
+          {
+            "id": "abema-news",
+            "name": "ABEMA NEWS"
+          },
+          {
+            "id": "abema-anime",
+            "name": "アニメLIVE"
+          },
+          {
+            "id": "sumo",
+            "name": "大相撲LIVE"
+          },
+          {
+            "id": "news-plus",
+            "name": "News Plus"
+          },
+          {
+            "id": "tr",
+            "name": "İstanbul"
+          },
+          {
+            "id": "greek",
+            "name": "ᾀ"
+          }
+        ],
+        "search": "ᾈ"
+      },
+      "expected": [
+        5
+      ]
+    },
+    {
+      "name": "nothing matches",
+      "input": {
+        "channels": [
+          {
+            "id": "abema-news",
+            "name": "ABEMA NEWS"
+          },
+          {
+            "id": "abema-anime",
+            "name": "アニメLIVE"
+          },
+          {
+            "id": "sumo",
+            "name": "大相撲LIVE"
+          },
+          {
+            "id": "news-plus",
+            "name": "News Plus"
+          },
+          {
+            "id": "tr",
+            "name": "İstanbul"
+          },
+          {
+            "id": "greek",
+            "name": "ᾀ"
+          }
+        ],
+        "search": "baseball"
+      },
+      "expected": []
+    },
+    {
+      "name": "no channels",
+      "input": {
+        "channels": [],
+        "search": "news"
+      },
+      "expected": []
+    }
+  ]
+}

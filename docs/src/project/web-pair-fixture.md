@@ -262,7 +262,8 @@ reported separately, without claiming an actual format change.
 
 The browser policy wraps the configured Shaka 5.3.2 ABR factory after SDK support
 and content-group filtering. The original SDK owns bandwidth samples and video
-adaptation. With video present, Audio Auto retains one highest declared-bitrate
+adaptation; the policy only notes the last measured download, which Status
+reports in Android's form (an initial estimate until a download is measured). With video present, Audio Auto retains one highest declared-bitrate
 audio stream within the SDK-comparable group; audio-only Auto retains adaptation.
 Manual preferences restrict that admitted set. Video Auto retains the SDK's
 physical-screen restriction; manual video choices retain physical-screen bounds.
@@ -277,8 +278,9 @@ selecting exact bitrate identities. The wrapper therefore operates on admitted
 variants and retains their private runtime stream references; those references,
 SDK IDs, labels, languages, roles, URLs and raw objects never enter preferences
 or the new quality readback. Quality shows readable observed numeric summaries,
-with unknown properties left as "?" and the label "buffered at playhead"; the
-explicit SDK basis and position remain in Playback status. The older single-player diagnostic Track-ID control
+with unknown properties left as "?", under Android's label "Actual Video" or
+"Actual Audio" (the format buffered at the playhead); the explicit SDK basis
+and position remain in Playback status. The older single-player diagnostic Track-ID control
 remains a separate whole-variant diagnostic interface.
 
 `prepare-quality-fixture.mjs` derives a separate 24-second DASH ladder from the

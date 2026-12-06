@@ -6,13 +6,16 @@ import { ABEMA_APP_CHANNELS, ABEMA_APP_REGION_PAGE, AbemaAppLiveRefusal, abemaAp
   validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
 import { ABEMA_APP_VERSION } from './abema-bundles';
 import type { FeedFailureReason } from './feed-failure';
+import { abemaAppRequestReason, type AbemaAppOutcomeCore } from './abema-feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase, type PlaybackFailureStage } from './playback-failure';
 import { diagnostic } from './diagnostics';
 
 // metadata: a guest only for catalog reads (the series content list, #622),
 // as Android's metadata runtime: guest login and profile, no media token, and
-// it never prepares a source.
-export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean }
+// it never prepares a source. outcomes: the shared core's rule for a
+// request's failure (#991), which a playback guest's failure reason needs; a
+// metadata guest's failure has no feed to name.
+export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean; outcomes?: AbemaAppOutcomeCore }
 export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' |
   'region' | 'channel' | 'slot' | 'selection' | 'source' | 'closed';
 export interface AbemaAppGuestDiagnostic { phase: AbemaAppGuestPhase; guestAccepted: boolean; profileMatched: boolean; tokenAccepted: boolean }
@@ -99,9 +102,9 @@ export class AbemaAppGuest {
     // Android's reasons for the same helper outcomes (CachedPrototypeAbemaSession):
     // its deadline, a stop, a request rejected before any HTTP response, an
     // HTTP refusal, then the provider's own refusal; else its fallback.
-    const status = this.status, reason: FeedFailureReason | undefined = stage === 'timeout' ? 'preparation-timeout' :
-      stage === 'cancelled' ? 'stopped' : this.networkFailed ? 'network-failed' :
-        status !== undefined && status >= 400 ? status === 404 ? 'media-not-found' : 'http-rejected' : refusal?.notice;
+    const status = this.status, request = this.networkFailed || status !== undefined && status >= 400;
+    const reason: FeedFailureReason | undefined = stage === 'timeout' ? 'preparation-timeout' : stage === 'cancelled' ? 'stopped' :
+      request ? this.options.outcomes && abemaAppRequestReason(this.options.outcomes, this.networkFailed, status) : refusal?.notice;
     const value: PlaybackFailure = { stage, ...(phase ? { phase } : {}), ...(status === undefined ? {} : { httpStatus: status }),
       ...(reason ? { reason } : {}), ...(reason === 'not-live-yet' && refusal?.startMs !== undefined ? { scheduledStartMs: refusal.startMs } : {}) };
     return new PlaybackFailureError('ABEMA preparation unavailable.', value);

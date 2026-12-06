@@ -1048,8 +1048,8 @@ test('without a usable plan ledger nothing renews automatically, and a check sti
 test('the plan ledger is one encrypted file of public scheduling metadata, strictly checked', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-ledger-'));
   try {
-    const policy = core.abemaRenewalPolicy(), encryption = encryptor();
-    const store = new AbemaRenewalLedgerStore(directory, encryption, policy);
+    const encryption = encryptor();
+    const store = new AbemaRenewalLedgerStore(directory, encryption, core);
     assert.deepEqual(await store.read(), []);
     const plan = { generation: { generation: 2, acceptedWallMs: NOW - 3_600_000, expiresWallMs: EXPIRY }, dueWallMs: EXPIRY - 600_000,
       attempts: 0, earlyAttempts: 1, disposition: 'retry' };
@@ -1059,7 +1059,7 @@ test('the plan ledger is one encrypted file of public scheduling metadata, stric
     const raw = await readFile(join(directory, 'abema-renewal-jobs.bin'));
     assert.ok(!raw.includes(Buffer.from(INSTANCE)));
     // Another key, a malformed or contradictory plan, or weak encryption is refused.
-    await assert.rejects(new AbemaRenewalLedgerStore(directory, encryptor(), policy).read());
+    await assert.rejects(new AbemaRenewalLedgerStore(directory, encryptor(), core).read());
     for (const bad of [{ ...plan, disposition: 'due' }, { ...plan, attempts: 4 }, { ...plan, dueWallMs: EXPIRY - 900_001 },
       { ...plan, disposition: 'other' }, { ...plan, generation: { ...plan.generation, generation: 0 } }])
       await assert.rejects(store.write([{ instanceId: INSTANCE, plan: bad }]));
@@ -1068,7 +1068,7 @@ test('the plan ledger is one encrypted file of public scheduling metadata, stric
     await writeFile(join(directory, 'abema-renewal-jobs.bin'), await encryption.encrypt(JSON.stringify({ schema: 1, entries: [{ instanceId: INSTANCE,
       generation: 2, acceptedWallMs: NOW, expiresWallMs: EXPIRY, dueWallMs: EXPIRY, attempts: 0, earlyAttempts: 0, disposition: 'due', extra: 1 }] })));
     await assert.rejects(store.read());
-    await assert.rejects(new AbemaRenewalLedgerStore(directory, encryptor({ available: false }), policy).write([]));
+    await assert.rejects(new AbemaRenewalLedgerStore(directory, encryptor({ available: false }), core).write([]));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

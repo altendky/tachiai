@@ -960,7 +960,7 @@ turned into vectors under `conformance/accounts`:
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | ABEMA schedule | `abema_renewal_policy`, `abema_renewal_due_times`, `abema_renewal_due_wall_ms`, `abema_renewal_lead_reached` | `AbemaRenewalCore.kt`, `ABEMA_RENEWAL_*` |
-| ABEMA renewal plans | `abema_renewal_reconcile`, `abema_renewal_consume`, `abema_renewal_settle` | `AbemaRenewalJobLedger` (keeps keys, schedules and storage) |
+| ABEMA renewal plans | `abema_renewal_reconcile`, `abema_renewal_consume`, `abema_renewal_settle`, `abema_renewal_defer`, `abema_renewal_recovered`, `abema_renewal_plan_valid` | `AbemaRenewalJobLedger` (keeps keys, schedules and storage) |
 | What an ABEMA result means | `abema_renewal_verdict`, `abema_joined_renewal_outcome` | `AbemaRenewalJobRun` |
 | ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` (keeps each instance's scope) |
 | ABEMA renewal timer | `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
@@ -1027,9 +1027,10 @@ Web and desktop use the same exports:
   (`abema_renewal_due_wall_ms`, `abema_renewal_timer_*`), the readiness
   retry loop (`abema_renewal_retry_*`, `abema_renewal_lead_reached`) and the
   job with its ledger (`abema_renewal_reconcile`, `_consume`, `_settle`,
-  `abema_renewal_verdict`, `abema_joined_renewal_outcome`). The ledger is
-  kept in an encrypted `safeStorage` file (`abema-renewal-ledger.ts`) with
-  Android's checks. See
+  `_defer`, `_recovered`, `abema_renewal_verdict`,
+  `abema_joined_renewal_outcome`). The ledger is kept in an encrypted
+  `safeStorage` file (`abema-renewal-ledger.ts`) and checked with
+  `abema_renewal_plan_valid`, as Android checks its entries. See
   [Implementation differences](implementation-differences.md) for what
   desktop counts as transport evidence and how its job joins a renewal.
 

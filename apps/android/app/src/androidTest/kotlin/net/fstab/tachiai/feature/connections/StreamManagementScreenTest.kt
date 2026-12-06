@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import net.fstab.tachiai.core.CatalogPageFailure
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
 import net.fstab.tachiai.feature.presentation.isTelevision
 import net.fstab.tachiai.presentation.*
@@ -37,6 +38,15 @@ class StreamManagementScreenTest {
         // A lazy row may not exist in the semantics tree until its list scrolls to it.
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher)
         return compose.onNode(matcher).performScrollTo()
+    }
+    // Scrolls to a row that a next page lists: nearing the end of the listing reads it (#1179).
+    private fun listed(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        repeat(20) {
+            if (runCatching { compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher) }.isSuccess)
+                return compose.onNode(matcher).performScrollTo()
+            compose.waitForIdle()
+        }
+        throw AssertionError("Not listed: ${matcher.description}")
     }
 
     // #624: on TV the search field accepts text only after it is selected.
@@ -85,7 +95,7 @@ class StreamManagementScreenTest {
                         if (service == PrototypeService.TWITCH) "Videos from" else "Programs from"),
                     CatalogChildrenCapability("series", CatalogIntent.COLLECTION, CatalogAccess.AVAILABLE, "Browse episodes", "Episodes from")),
                 collections = listOf(collection, CatalogCollection("history", "History", historyAccess))),
-            entries = all, nextCursor = "opaque:+page2", selectedTabId = DISCOVERY_ALL_TAB))
+            entries = all, selectedTabId = DISCOVERY_ALL_TAB))
         private fun tab(id: String, change: () -> StreamManagementState) {
             state.selectedTabId?.let { tabs[it] = state }
             state = tabs[id]?.copy(configured = state.configured, link = null) ?: change().copy(
@@ -98,7 +108,7 @@ class StreamManagementScreenTest {
                 StreamManagementScreen(state,
                     onSearch = { search -> calls.add("search:$search"); state = state.copy(query = CatalogQuery(search = search),
                         selectedTabId = null, entries = all.filter { it.title.contains(search, true) }, nextCursor = null) },
-                    onAll = { calls.add("all"); tab(DISCOVERY_ALL_TAB) { state.copy(entries = all, query = CatalogQuery(), failure = null, nextCursor = "opaque:+page2") } },
+                    onAll = { calls.add("all"); tab(DISCOVERY_ALL_TAB) { state.copy(entries = all, query = CatalogQuery(), failure = null, nextCursor = null) } },
                     onCollection = { id -> calls.add("collection:$id"); tab(id) { state.copy(query = CatalogQuery(collectionId = id),
                         entries = if (id == collection.id && collection.access == CatalogAccess.AVAILABLE) listOf(offline) else emptyList(),
                         nextCursor = null, failure = if (id == "history") CatalogResult.Failure(
@@ -140,9 +150,35 @@ class StreamManagementScreenTest {
                         state = state.copy(configured = state.configured.orEmpty() + ConfiguredSource(UUID.randomUUID().toString(),
                             instance.id, entry), link = null)
                     }, onChildGroup = { id -> calls.add("group:$id")
-                        state = state.copy(childGroup = id, query = state.query.copy(group = id), entries = groupEntries.getValue(id)) })
+                        state = state.copy(childGroup = id, query = state.query.copy(group = id), entries = groupEntries.getValue(id)) },
+                    onRetryPage = { calls.add("retry-page"); state = state.copy(pageRequest = state.nextCursor, pageFailure = null, failure = null) })
             }
         }
+    }
+
+    // #1179: the listing's end reads the next page as it nears, shows a failed
+    // page in place with Retry catalog, and ends with a clear state.
+    @Test fun listingEndReadsTheNextPageOnceAndShowsAFailedPageInPlace() {
+        val fixture = Fixture(PrototypeService.TWITCH)
+        fixture.state = fixture.state.copy(nextCursor = "opaque:+page2", pageRequest = "opaque:+page2")
+        compose.setContent { fixture.Render() }
+        description("Add A show").assertIsEnabled()
+        compose.onNodeWithTag("Discovery end").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Reading streams").assertExists()
+        compose.runOnIdle { assertTrue(fixture.calls.isEmpty()) }
+        compose.runOnIdle { fixture.state = fixture.state.copy(pageRequest = null, pageFailure = CatalogPageFailure.TEMPORARY,
+            failure = CatalogResult.Failure(CatalogFailure.TEMPORARY)) }
+        text("The catalog could not be loaded. Retry; your configured streams are retained.").assertExists()
+        compose.onNodeWithText("Retry catalog").assertExists()
+        compose.onAllNodesWithText("Retry catalog").assertCountEquals(1)
+        compose.runOnIdle { assertTrue(fixture.calls.isEmpty()) }
+        text("Retry catalog").performClick()
+        compose.runOnIdle { assertEquals(listOf("retry-page"), fixture.calls) }
+        compose.onNodeWithText("Retry catalog").assertDoesNotExist()
+        compose.runOnIdle { fixture.state = fixture.state.copy(pageRequest = null) }
+        listed(hasText("Never-live episode")).assertExists()
+        text("No more items.").assertExists()
+        compose.runOnIdle { assertEquals(listOf("retry-page", "more"), fixture.calls) }
     }
 
     @Test fun adapterBrowseLabelIsTruthfulAndBlankSearchCannotDispatch() {
@@ -264,10 +300,11 @@ class StreamManagementScreenTest {
 
     @Test fun searchLookupPagesUseSharedCallbacksWithoutRestoringDiscoveryInputs() {
         val fixture = Fixture(PrototypeService.TWITCH)
+        fixture.state = fixture.state.copy(nextCursor = "opaque:+page2")
         val restoration = StateRestorationTester(compose)
         restoration.setContent { fixture.Render() }
-        text("More items").performClick()
-        text("Never-live episode").assertExists()
+        listed(hasText("Never-live episode")).assertExists()
+        compose.runOnIdle { assertEquals(listOf("more"), fixture.calls) }
         text("Search streams").selectedOnTv().performTextInput("Offline")
         restoration.emulateSavedInstanceStateRestore()
         description("Search streams").assertIsNotEnabled()
@@ -609,7 +646,7 @@ class StreamManagementScreenTest {
         compose.runOnIdle { assertTrue(fixture.calls.contains("retry")) }
     }
 
-    @Test fun ordinaryDiscoveryRowsAndMoreFooterHaveCompactGeometryAndFullTouchTargets() {
+    @Test fun ordinaryDiscoveryRowsAndEndFooterHaveCompactGeometryAndFullTouchTargets() {
         val fixture = Fixture(PrototypeService.TWITCH)
         val second = fixture.offline.copy(resource = fixture.offline.resource.copy(identity = "second"), title = "Second channel")
         fixture.state = fixture.state.copy(entries = listOf(fixture.offline, second), capabilities = fixture.state.capabilities!!.copy(
@@ -619,7 +656,7 @@ class StreamManagementScreenTest {
             pixelsPerDp = LocalDensity.current.density
             Box(Modifier.widthIn(max = 360.dp).fillMaxWidth().height(360.dp).testTag("Discovery viewport")) { fixture.Render() }
         }
-        text("More items").assertIsDisplayed()
+        text("No more items.").assertIsDisplayed()
         val first = compose.onNodeWithTag("Discovery row channel:offline").fetchSemanticsNode().boundsInRoot
         val next = compose.onNodeWithTag("Discovery row channel:second").fetchSemanticsNode().boundsInRoot
         listOf(first, next).forEach {
@@ -627,8 +664,8 @@ class StreamManagementScreenTest {
             assertTrue("Ordinary row should stay within 80 dp plus its divider", it.height / pixelsPerDp <= 81f)
         }
         assertTrue("No large gap between discovery rows", (next.top - first.bottom) / pixelsPerDp <= 1f)
-        val footer = compose.onNodeWithText("More items").fetchSemanticsNode().boundsInRoot
-        assertTrue("More footer follows the last row closely", (footer.top - next.bottom) / pixelsPerDp <= 20f)
+        val footer = compose.onNodeWithText("No more items.").fetchSemanticsNode().boundsInRoot
+        assertTrue("The end footer follows the last row closely", (footer.top - next.bottom) / pixelsPerDp <= 20f)
         listOf("Add Offline channel", "Browse Offline channel").forEach {
             val bounds = compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot
             assertTrue(bounds.height / pixelsPerDp >= 48f)
@@ -968,7 +1005,6 @@ class StreamManagementScreenTest {
         description("Browse Offline channel").assertIsEnabled()
         compose.runOnIdle { fixture.state = fixture.state.copy(loading = true, saving = true) }
         description("Browse Offline channel").assertIsNotEnabled()
-        text("More items").assertIsNotEnabled()
         description("Back to channel list").assertIsEnabled().performClick()
         compose.runOnIdle {
             assertEquals(listOf("discovery-back"), fixture.calls)

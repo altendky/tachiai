@@ -20,7 +20,7 @@ interface TextFormats {
     fun timeWithSeconds(epochMs: Long): String
     /** A short weekday, e.g. "Sat". */
     fun weekday(epochMs: Long): String
-    /** A medium local date and time, e.g. "Dec 5, 2026, 9:30:00 PM". */
+    /** A local date and time with seconds in the medium style, e.g. "Dec 5, 2026, 9:30:15 PM". */
     fun dateTime(epochMs: Long): String
     /** Whether both fall on the same local day. */
     fun sameDay(epochMs: Long, nowEpochMs: Long): Boolean
@@ -37,7 +37,7 @@ class LocalTextFormats(private val zone: ZoneId = ZoneId.systemDefault(),
     override fun timeWithSeconds(epochMs: Long): String =
         DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withLocale(locale).format(at(epochMs))
     override fun weekday(epochMs: Long): String = DateTimeFormatter.ofPattern("EEE", locale).format(at(epochMs))
-    // DateFormat.getDateTimeInstance()'s medium date and time.
+    // As java.text.DateFormat.getDateTimeInstance(), which Android's screens used.
     override fun dateTime(epochMs: Long): String =
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, locale)
             .apply { timeZone = TimeZone.getTimeZone(zone) }.format(Date(epochMs))

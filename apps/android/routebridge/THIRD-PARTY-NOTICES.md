@@ -44,8 +44,10 @@ The selected combined dependency path uses the LGPL-3 license option; the
 application retains its existing licensing. Exact archive pins, modifications
 and per-file/bundled source notices are in `../openconnect-fixture/`, including
 GnuTLS's bundled libtasn1/unistring. The AAR embeds the retained license texts
-under `assets/routebridge-licenses/openconnect/`. Every distributed debug APK
-accompanies the matching `routebridge-native-source.tar.xz`, which contains the
-exact application/native sources and replacement/rebuild instructions in
-`RELINKING.md`. Optional GPL-only tools, Nettle generators and GnuTLS's disabled
+under `assets/routebridge-licenses/openconnect/`. Tachiai does not re-host
+the sources: `SOURCES.md` beside this notice lists each pinned upstream archive
+where its project publishes it, with its SHA-256, and names the commit of
+Tachiai's public repository that the build came from, which holds the exact
+application/native sources and recipes. `RELINKING.md` gives the replacement
+and rebuild instructions. Optional GPL-only tools, Nettle generators and GnuTLS's disabled
 OpenSSL compatibility library are not linked.

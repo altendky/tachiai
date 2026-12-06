@@ -49,7 +49,6 @@ import net.fstab.tachiai.presentation.ReplayResumeLoad
 import net.fstab.tachiai.presentation.ReplayResumeStatus
 import net.fstab.tachiai.presentation.ReplayResumed
 import net.fstab.tachiai.presentation.START_OVER_MS
-import net.fstab.tachiai.presentation.formatPlaybackTime
 import net.fstab.tachiai.presentation.pairOffsetRestoresAfterResume
 import net.fstab.tachiai.presentation.pairOffsetResumeBaselineMs
 import net.fstab.tachiai.presentation.rememberedReplayPositionMs
@@ -161,7 +160,11 @@ import net.fstab.tachiai.core.RouteEffect
 import net.fstab.tachiai.core.RouteEvent
 import net.fstab.tachiai.core.RouteFeedFailureInput
 import net.fstab.tachiai.core.RouteFeedSlot
+import net.fstab.tachiai.core.PairOffsetReadbackMessage
+import net.fstab.tachiai.core.QualityMessage
+import net.fstab.tachiai.platform.media.toCore
 import net.fstab.tachiai.core.RouteNotice
+import net.fstab.tachiai.core.TimelineConsistency
 import net.fstab.tachiai.core.RouteSwitchEnd
 import net.fstab.tachiai.core.RouteSwitchReason
 import net.fstab.tachiai.core.RunScope
@@ -193,7 +196,9 @@ import net.fstab.tachiai.presentation.providerStartupFeedFailure
 import net.fstab.tachiai.presentation.FeedRetryState
 import net.fstab.tachiai.presentation.ViewerRetryIntentPolicy
 import net.fstab.tachiai.presentation.recoveryAction
-import net.fstab.tachiai.presentation.viewerMessage
+import net.fstab.tachiai.presentation.ViewerFeedPane
+import net.fstab.tachiai.presentation.ViewerFeedWaiting
+import net.fstab.tachiai.presentation.viewerFeedPane
 import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.presentation.PrototypePlaybackKind
 import net.fstab.tachiai.presentation.ConfiguredPlaybackSelection
@@ -207,19 +212,15 @@ import net.fstab.tachiai.provider.abema.configureAbemaCachedPlaybackProfile
 import net.fstab.tachiai.provider.abema.prepareAndroidAbemaViewerStartup
 import net.fstab.tachiai.provider.abema.account.AbemaAccountReadiness
 import net.fstab.tachiai.provider.abema.account.AbemaAccountReadinessResult
-import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_CHECKING_MESSAGE
 import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_RENEWING_MESSAGE
 import net.fstab.tachiai.provider.abema.account.abemaAccountReadinessMessage
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import net.fstab.tachiai.provider.catalog.CatalogFailure
 import net.fstab.tachiai.provider.catalog.CatalogResult
 import net.fstab.tachiai.presentation.endedFeedFailure
-import net.fstab.tachiai.presentation.channelNotAiringMessage
 import net.fstab.tachiai.presentation.FeedWaitingState
 import net.fstab.tachiai.presentation.FeedAiringLookup
 import net.fstab.tachiai.presentation.FeedWaitingKind
-import net.fstab.tachiai.presentation.FeedRecoveryAction
-import net.fstab.tachiai.presentation.feedWaitingMessage
 import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.twitch.PrototypeTwitchSession
 import net.fstab.tachiai.provider.twitch.configuredTwitchBroadcasterSession
@@ -237,6 +238,7 @@ import net.fstab.tachiai.platform.diagnostics.FailureSlot
 import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.cleanupRecovery
+import net.fstab.tachiai.core.ViewerStatus
 
 // Primary picker/viewer. Existing names and process/storage identities are kept
 // so updates retain configured sources, routes and provider authorization.
@@ -338,7 +340,7 @@ open class PrototypeActivity : ComponentActivity() {
     private var qualityDefaults = emptyMap<ConfiguredFeedChoice, NativeQualityPreferences>()
     private var qualitySession: ViewerQualityState<ConfiguredFeedChoice>? = null
     private var savingQuality = false
-    private var qualityMessage: String? = null
+    private var qualityMessage: QualityMessage? = null
     private var pairOffsetIdentity: PairOffsetIdentity? = null
     private var pairOffsetSession: PairOffsetSession? = null
     private var pairOffsetOwner: NativeMixedPair? = null
@@ -441,7 +443,7 @@ open class PrototypeActivity : ComponentActivity() {
     private var progress: TextView? = null
     private var returnButton: android.view.View? = null
     private var playBarrier: PrototypePlayBarrier? = null
-    private var playMessage: String? = null
+    private var playMessage: ViewerStatus? = null
     private var cleanupFailed = false
     private var disposing = false
     private var resumeMessage: String? = null
@@ -1293,50 +1295,14 @@ open class PrototypeActivity : ComponentActivity() {
             onStop = ::confirmStopToPicker,
             onLandscape = { landscape -> requestedOrientation = if (landscape)
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT },
-            setupLabel = "Preparation / provider pages", statusOverride = { playMessage ?: playback?.status },
+            setupLabel = "Preparation / provider pages", statusOverride = { playMessage ?: playback?.statusMessage },
             members = { NativeMixedSide.entries.map { playback?.member(it) } },
             catchUpPlan = { side -> playback?.catchUpPlan(side) ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) },
             playbackBusy = { playback?.busy == true || pairOffsetLoading || pairOffsetSession?.state?.busy == true },
             onMarkedAlignment = ::requestMarkedAlignment,
             volumeRequest = { side, volume -> playback?.setVolume(side, volume) == true },
-            feedMessage = { side ->
-                val index = side.ordinal
-                val routeMessage = routeSwitchPaneMessage(index)
-                if (routeMessage != null) routeMessage
-                else if (retryAccountCheck?.index == index)
-                    (if (retryAccountCheck?.renewing == true) ABEMA_ACCOUNT_RENEWING_MESSAGE else ABEMA_ACCOUNT_CHECKING_MESSAGE)
-                // A waiting feed keeps its waiting text through its own checks.
-                else if (waiting[index].active && canRetryFeed(index)) waiting[index].let {
-                    val now = System.currentTimeMillis()
-                    feedWaitingMessage(it.kind, it.startEpochMs, it.lastCheckedEpochMs, now,
-                        program = airing[index].program(now)?.let { program -> program.copy(title = viewerProviderText(index, program.title)) },
-                        notOpen = it.notOpen)
-                }
-                else if (feedRetries[index].retrying) {
-                    if (automaticRecovery[index].automaticAttemptActive)
-                        "Retrying automatically (attempt ${automaticRecovery[index].attemptCount} of 3)…"
-                    else "Retrying this feed…"
-                } else failures[index]?.let { failure ->
-                    val message = accountCheckMessages[index]?.takeIf { it.first === failure }?.second
-                        ?: notAiringChecks[index]?.takeIf { it.first === failure }
-                        ?.let { channelNotAiringMessage(failure, it.second) } ?: failure.viewerMessage
-                    when {
-                        automaticRecovery[index].pending != null -> "$message\nRetrying automatically shortly…"
-                        automaticRecovery[index].exhausted -> "$message\nAutomatic recovery stopped after repeated failures. Retry when ready."
-                        else -> message
-                    }
-                }
-                    ?: if (!prepared[index]) replayResumeLoads[index]?.targetMs?.takeIf { replayResumeFromSaved[index] }
-                        ?.let { "Resuming at ${formatPlaybackTime(it)}…" } ?: "Preparing this feed…" else null
-            }, feedRecovery = { side ->
-                val index = side.ordinal
-                if (routeRun?.moving(index) == true)
-                    ViewerFeedRecovery("Retrying…", false)
-                else if (waiting[index].active && canRetryFeed(index))
-                    ViewerFeedRecovery(FeedRecoveryAction.CHECK_NOW.label, !feedRetries[index].retrying)
-                else failures[index]?.recoveryAction()?.takeIf { canRetryFeed(index) }?.let {
-                    ViewerFeedRecovery(it.label, !feedRetries[index].retrying)
-                } ?: if (feedRetries[index].retrying) ViewerFeedRecovery("Retrying…", false) else null
+            feedMessage = { side -> feedPane(side.ordinal).message },
+            feedRecovery = { side -> feedPane(side.ordinal).recovery?.let { ViewerFeedRecovery(it.label, it.enabled) }
             }, onRecoverFeed = { side ->
                 val index = side.ordinal
                 if (waiting[index].active) { waiting[index].checkNow(SystemClock.elapsedRealtime()); viewer?.refresh() }
@@ -1690,22 +1656,24 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun pairOffsetReadback(): ViewerPairOffsetReadback {
         if (pairOffsetLoading) return ViewerPairOffsetReadback(null, false, null, busy = true,
-            available = false, message = "Loading pair offset…")
-        val state = pairOffsetSession?.state
+            available = false, message = PairOffsetReadbackMessage.Loading)
+        val session = pairOffsetSession
+        val state = session?.state
             ?: return ViewerPairOffsetReadback(null, false, null, available = false,
-                message = if (pairOffsetReadFailed) "Pair offset could not be read; saved data was not replaced." else "Waiting for both feeds.")
+                message = if (pairOffsetReadFailed) PairOffsetReadbackMessage.ReadFailed else PairOffsetReadbackMessage.WaitingForFeeds)
         val correspondence = state.preference?.correspondence
         val timeline = currentPairTimelineCheck()
         return ViewerPairOffsetReadback(state.preference?.offsetMs, state.preference?.enabled == true,
             state.appliedOffsetMs, busy = state.busy,
             available = state.available && playback?.pair === pairOffsetOwner && playback?.pair != null,
-            message = state.message ?: if (pairOffsetOwner == null) "Waiting for both feeds." else null,
+            message = session.readbackMessage?.let { PairOffsetReadbackMessage.Session(it) }
+                ?: if (pairOffsetOwner == null) PairOffsetReadbackMessage.WaitingForFeeds else null,
             offsetActive = state.enabledApplied, hasCorrespondence = correspondence != null,
-            timelineStatus = if (correspondence == null) null else when (timeline.consistency) {
-                NativeTimelineConsistency.CONSISTENT -> "Marked timestamps saved. Timelines appear consistent; alignment remains an estimate."
-                NativeTimelineConsistency.CHANGED -> "Marked timestamps saved. A timeline changed; timestamp restore is unavailable. The seconds offset remains an estimate."
-                NativeTimelineConsistency.UNKNOWN -> "Marked timestamps saved. Timeline continuity is unverified. The seconds offset remains a fallback estimate."
-            })
+            timeline = if (correspondence == null) null else when (timeline.consistency) {
+                NativeTimelineConsistency.CONSISTENT -> TimelineConsistency.CONSISTENT
+                NativeTimelineConsistency.CHANGED -> TimelineConsistency.CHANGED
+                NativeTimelineConsistency.UNKNOWN -> TimelineConsistency.UNKNOWN
+            }, hostText = session.hostReasonText)
     }
 
     private fun currentPairTimelineCheck(): PairOffsetTimelineCheck = runCatching {
@@ -2125,7 +2093,7 @@ open class PrototypeActivity : ComponentActivity() {
         val preferences = qualitySession?.effective(side) ?: return true
         val member = playback?.member(side) ?: return true
         val accepted = runCatching { member.setQualityPreferences(preferences) }.getOrDefault(false)
-        qualityMessage = if (accepted) null else "Quality request refused; actual playback is shown separately."
+        qualityMessage = if (accepted) null else QualityMessage.Refused
         return accepted
     }
 
@@ -2137,7 +2105,7 @@ open class PrototypeActivity : ComponentActivity() {
         val request = if (reset) NativeQualityRequest.auto else state.read(side, kind).effective
         val run = epoch.get()
         val reporter = diagnostics
-        savingQuality = true; qualityMessage = "Saving stream quality…"; viewer?.refresh()
+        savingQuality = true; qualityMessage = QualityMessage.Saving; viewer?.refresh()
         worker.execute {
             val result = runCatching { configuredSourceStore(this, instance).saveQuality(source.id, kind, request) }
                 .onFailure { reporter.report(FailureStage.QUALITY_SETTINGS_SAVE, it) }
@@ -2149,11 +2117,10 @@ open class PrototypeActivity : ComponentActivity() {
                         values.associate { it.choice to it.quality }
                     state.replaceDefaults(qualityDefaults)
                     val applied = NativeMixedSide.entries.map(::applyQuality).all { it }
-                    qualityMessage = if (reset) "Stream ${kind.name.lowercase()} default reset to Auto. Feed overrides stay in this session."
-                        else "Stream ${kind.name.lowercase()} default saved. Feed overrides stay in this session."
-                    if (!applied) qualityMessage += "\nQuality request refused; actual playback is shown separately."
+                    qualityMessage = if (reset) QualityMessage.Reset(kind.toCore(), !applied)
+                        else QualityMessage.Saved(kind.toCore(), !applied)
                 }, onFailure = {
-                    qualityMessage = "Stream quality could not be saved. Saved preferences were not replaced."
+                    qualityMessage = QualityMessage.SaveFailed
                 })
                 viewer?.refresh()
             }
@@ -2202,7 +2169,7 @@ open class PrototypeActivity : ComponentActivity() {
             }
             val peer = runCatching { retry.sibling.timingSnapshot() }.getOrNull()
             if (peer != null && peer.playWhenReady && !peer.playing && peer.state in setOf(2, 3) && !peer.playingAd) {
-                playMessage = "Waiting for the existing feed to resume before rejoining."
+                playMessage = ViewerStatus.WaitingToRejoin
                 return
             }
         }
@@ -2210,7 +2177,7 @@ open class PrototypeActivity : ComponentActivity() {
         // Its adapter can only confirm isolation once its native host is ready.
         // The default cached flow has no original page and remains independent.
         if (!useCachedAbema && sessions.indices.any { sessions[it]?.providerView != null && !prepared[it] }) {
-            playMessage = "Waiting to safely pause the original provider player."
+            playMessage = ViewerStatus.WaitingToPausePlayer
             return
         }
         val hosts = sessions.mapIndexedNotNull { index, host ->
@@ -2796,11 +2763,38 @@ open class PrototypeActivity : ComponentActivity() {
         routeReadySent.fill(false); streamRemovedSent.fill(false)
     }
 
-    // Status's route line for a feed (user decision 2026-11-26, PR #732) and
-    // the pane during a switch or configuration change (R11, R12).
+    // Status's route line for a feed (user decision 2026-11-26, PR #732); the
+    // pane during a switch or configuration change (R11, R12) is feedPane's.
     private fun feedRouteStatus(index: Int): String? = routeRun?.answer(index).statusText()
 
-    private fun routeSwitchPaneMessage(index: Int): String? = routeRun?.answer(index).paneText()
+    // A feed's pane text and recovery button: the shared core decides which
+    // wins (#991). A waiting feed keeps its waiting text through its own checks.
+    private fun feedPane(index: Int): ViewerFeedPane {
+        val failure = failures[index]
+        val canRetry = canRetryFeed(index)
+        val now = System.currentTimeMillis()
+        val waitingPane = waiting[index].takeIf { it.active && canRetry }?.let {
+            ViewerFeedWaiting(it.kind, it.startEpochMs, it.lastCheckedEpochMs, now,
+                airing[index].program(now)?.let { program -> program.copy(title = viewerProviderText(index, program.title)) },
+                it.notOpen)
+        }
+        val accountCheck = retryAccountCheck?.takeIf { it.index == index }
+        return viewerFeedPane(
+            routeNotice = routeRun?.answer(index)?.pane,
+            routeMoving = routeRun?.moving(index) == true,
+            accountChecking = accountCheck != null,
+            accountRenewing = accountCheck?.renewing == true,
+            waiting = waitingPane,
+            canRetry = canRetry,
+            retrying = feedRetries[index].retrying,
+            recovery = automaticRecovery[index],
+            failure = failure,
+            notAiringCheckedAtEpochMs = notAiringChecks[index]?.takeIf { failure != null && it.first === failure }?.second,
+            accountMessage = accountCheckMessages[index]?.takeIf { failure != null && it.first === failure }?.second,
+            prepared = prepared[index],
+            resumeTargetMs = replayResumeLoads[index]?.targetMs?.takeIf { replayResumeFromSaved[index] },
+        )
+    }
 
     // The engine learns which feeds play again (a moved feed's "Now using"
     // notice) and which sustained a minute of playback (the pass ends).

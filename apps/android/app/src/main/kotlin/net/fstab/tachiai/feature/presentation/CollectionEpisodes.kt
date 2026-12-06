@@ -4,11 +4,12 @@ import androidx.compose.runtime.mutableStateMapOf
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
-import net.fstab.tachiai.presentation.ConfiguredSource
-import net.fstab.tachiai.provider.catalog.*
+import net.fstab.tachiai.core.collectionEpisodesFailure
 import net.fstab.tachiai.core.collectionEpisodesFailureText
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.feature.connections.page
+import net.fstab.tachiai.presentation.ConfiguredSource
+import net.fstab.tachiai.provider.catalog.*
 
 // One collection's episode list on the main picker (#550), newest first in the
 // provider's own order. Pages already loaded stay for the session. groups are
@@ -38,9 +39,10 @@ internal interface CollectionEpisodes {
     fun shown(source: ConfiguredSource, visible: Boolean) {}
 }
 
-// The core's English (#991). ACCESS_REQUIRED includes a load interrupted by
-// leaving the app.
-internal fun collectionEpisodesFailureMessage(reason: CatalogFailure): String = collectionEpisodesFailureText(reason.page()).render()
+// The shared core's rule and English (#991); a load interrupted by leaving
+// the app is temporary.
+internal fun collectionEpisodesFailureMessage(reason: CatalogFailure): String =
+    collectionEpisodesFailureText(collectionEpisodesFailure(reason.page())).render()
 
 // Main-thread state; catalog calls run on the worker. Each collection keeps its
 // own catalog, because adapters bind single-use continuations to one listing.

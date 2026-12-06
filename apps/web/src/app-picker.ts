@@ -2,6 +2,7 @@ import type { CatalogResourceKey, PickerAssignmentEvent, PickerAssignments, Pick
   PickerSelectionFailure, PickerSlot, PickerStatus, PlaybackNotice, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppChoice, AppConfig, AppEpisodeChoice, AppResource, AppService, AppSide } from './app-config';
 import { renderText } from './core-text';
+import type { AbemaAccountTextCore } from './app-abema-account-desktop';
 
 // The picker's rules come from the shared core (#991), as on Android
 // (PickerCore.kt): how a choice changes a feed, what a removed stream leaves,
@@ -17,8 +18,8 @@ type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // and PrototypeActivity).
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
   'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
-  'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText' | 'catalogFailureText' | 'catalogMetadataRefreshText' |
-  'catalogNoticeText' | 'collectionEpisodesFailureText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice'>;
+  'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText' | 'catalogFailureNotice' | 'catalogFailureText' |
+  'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice'> & AbemaAccountTextCore;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus, PlaybackNotice };
 
 let loading: Promise<PickerCore> | undefined;

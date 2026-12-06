@@ -58,9 +58,12 @@ class OpenSourceLicensesTest {
         assertEquals(listOf("A", "�", "—"), lines)
     }
 
-    @Test fun releaseLineOnlyForANumberedBuild() {
-        assertNull(correspondingSourceUrl(0))
-        assertEquals("https://github.com/altendky/tachiai/releases/tag/prerelease-1234", correspondingSourceUrl(1234))
+    @Test fun sourceLineOnlyForANumberedBuildWithItsCommit() {
+        val commit = "0123456789abcdef0123456789abcdef01234567"
+        assertNull(correspondingSourceUrl(0, commit))
+        assertNull(correspondingSourceUrl(1234, ""))
+        assertNull(correspondingSourceUrl(1234, "0123456"))
+        assertEquals("https://github.com/altendky/tachiai/tree/$commit", correspondingSourceUrl(1234, commit))
     }
 
     @Test fun checkedInAssetTreesEnumerateTheirNotices() {

@@ -107,6 +107,8 @@ export interface CorsRule {
   headers: readonly string[];
   // The exact URL shape, checked after the generic https/userinfo/port checks.
   matches(url: URL): boolean;
+  // Response headers the page must read beyond the CORS-safelisted ones.
+  exposed?: readonly string[];
 }
 
 const host = (url: URL, name: string) => url.hostname === name;
@@ -145,7 +147,9 @@ export const ABEMA_API_RULES: readonly CorsRule[] = [
     matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/video\/programs\/[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/) },
   { name: 'abema-playback-resources', patterns: [`https://${ABEMA_PLAYBACK_HOST}/v1/playbackResources/*`], methods: ['GET'], headers: [],
     matches: url => host(url, ABEMA_PLAYBACK_HOST) && path(url, /^\/v1\/playbackResources\/[A-Za-z0-9_:.~-]{1,256}$/) },
-  { name: 'abema-channels', patterns: ['https://api.abema.io/v1/channels'], methods: ['GET'], headers: [],
+  // The catalog compares Content-Length with the body only for an unencoded
+  // response, so it must see Content-Encoding (#1180): ABEMA sends gzip.
+  { name: 'abema-channels', patterns: ['https://api.abema.io/v1/channels'], methods: ['GET'], headers: [], exposed: ['content-encoding'],
     matches: url => host(url, 'api.abema.io') && path(url, /^\/v1\/channels$/) },
   // A broadcast slot (#885), as Android's guest slot preparation: the fixed
   // public region page, the region CDN check it names, then the slot itself.
@@ -184,6 +188,8 @@ export interface CorsAdmission {
   // For a preflight: the method and headers it asked for, already admitted.
   method: string;
   headers: readonly string[];
+  // For a request: its rule's exposed response headers, if any.
+  exposed?: readonly string[];
 }
 
 const headerValues = (headers: Record<string, string>, name: string) =>
@@ -214,7 +220,7 @@ export function admitCors(request: ProviderRequest, rules: readonly CorsRule[] =
     return { rule: rule.name, preflight: true, method: methods[0], headers };
   }
   const rule = rules.find(candidate => candidate.methods.includes(request.method) && candidate.matches(url));
-  return rule ? { rule: rule.name, preflight: false, method: request.method, headers: [] } : undefined;
+  return rule ? { rule: rule.name, preflight: false, method: request.method, headers: [], ...(rule.exposed?.length ? { exposed: rule.exposed } : {}) } : undefined;
 }
 
 export function admitTwitchMedia(request: ProviderRequest, origin = APP_ORIGIN): boolean {
@@ -241,7 +247,7 @@ export function withAllowedOrigin(headers: Record<string, string[]>, origin = AP
   if (admission?.preflight) {
     granted['Access-Control-Allow-Methods'] = [admission.method];
     if (admission.headers.length) granted['Access-Control-Allow-Headers'] = [admission.headers.join(', ')];
-  }
+  } else if (admission?.exposed?.length) granted['Access-Control-Expose-Headers'] = [admission.exposed.join(', ')];
   return { ...Object.fromEntries(kept), ...granted };
 }
 
@@ -458,7 +464,7 @@ export function validRunEvent(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const event = value as Record<string, unknown>, feed = event.feed === 0 || event.feed === 1;
   switch (event.kind) {
-    case 'feedReady': case 'userRetry': case 'streamRemoved': return plain(event, ['kind', 'feed']) && feed;
+    case 'feedReady': case 'userRetry': case 'manualRetry': case 'streamRemoved': return plain(event, ['kind', 'feed']) && feed;
     case 'feedHealthy': return plain(event, ['kind', 'feed', 'sustained']) && feed && typeof event.sustained === 'boolean';
     case 'paused': return plain(event, ['kind', 'paused']) && typeof event.paused === 'boolean';
     case 'feedsRetired': return plain(event, ['kind', 'switch', 'confirmed']) && count(event.switch, Number.MAX_SAFE_INTEGER) && typeof event.confirmed === 'boolean';

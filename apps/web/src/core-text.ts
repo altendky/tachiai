@@ -6,8 +6,8 @@ import type { Text, TextDayPart } from '../../../build/core/web/tachiai_core_web
 
 export type { Text };
 
-// Lines shown before the core module has loaded, in its English; a test
-// checks that they equal the core's.
+// Lines shown before the core module has loaded, or when it could not load,
+// in its English; a test checks that they equal the core's.
 export const BEFORE_CORE = Object.freeze({
   // route_startup_status_text of WaitingForRoute.
   waitingForRoute: 'Waiting for route',
@@ -17,10 +17,16 @@ export const BEFORE_CORE = Object.freeze({
   setupUnreadable: 'Provider, stream setup or quality preferences could not be read. Nothing was replaced or routed through a fallback. Close and reopen to retry.',
   // playback_notice_text of RouteStoppingWait.
   routeStoppingWait: 'The previous route is still stopping. Please wait.',
-  // catalog_failure_text of Temporary, when the core itself could not load.
-  catalogUnavailable: 'The catalog could not be loaded. Retry; your configured streams are retained.',
   // catalog_notice_text of StreamsSaveFailed, which a write may report first.
   streamsSaveFailed: 'Configured streams could not be saved. Retry; the list was not replaced.',
+  // twitch_forget_notice_text of RevocationUnconfirmed.
+  twitchRevocationUnconfirmed: 'Account cleared locally; Twitch revocation could not be confirmed.',
+  // catalog_failure_text of a temporary failure, when Find streams' core
+  // could not load.
+  catalogUnloaded: 'The catalog could not be loaded. Retry; your configured streams are retained.',
+  // collection_episodes_failure_text of a listing that could not be loaded,
+  // when the core could not load.
+  episodesUnloaded: 'Episodes could not be loaded.',
 });
 
 export interface TextFormats {
@@ -30,7 +36,7 @@ export interface TextFormats {
   timeWithSeconds(epochMs: number): string;
   // A short weekday, e.g. "Sat".
   weekday(epochMs: number): string;
-  // A medium local date and time, e.g. "Dec 5, 2026, 9:30:00 PM".
+  // A local date and time with seconds in the medium style, e.g. "Dec 5, 2026, 9:30:15 PM".
   dateTime(epochMs: number): string;
   // Whether both fall on the same local day.
   sameDay(epochMs: number, nowEpochMs: number): boolean;

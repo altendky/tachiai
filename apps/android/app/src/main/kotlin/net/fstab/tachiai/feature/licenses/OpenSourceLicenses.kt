@@ -15,8 +15,11 @@ internal data class LicenseEntry(val label: String, val path: String)
 
 internal data class LicenseGroup(val root: String, val entries: List<LicenseEntry>)
 
-internal fun correspondingSourceUrl(releaseNumber: Int): String? =
-    if (releaseNumber > 0) "$SOURCE_CODE_URL/releases/tag/prerelease-$releaseNumber" else null
+private val COMMIT = Regex("[0-9a-f]{40}")
+
+/** A numbered build's corresponding source: the exact commit it was built from. */
+internal fun correspondingSourceUrl(releaseNumber: Int, commit: String): String? =
+    if (releaseNumber > 0 && COMMIT.matches(commit)) "$SOURCE_CODE_URL/tree/$commit" else null
 
 /**
  * Enumerate every shipped file under [roots], as the build actually ships it.

@@ -9,6 +9,7 @@ import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.TwitchOauthEndpoint
 import net.fstab.tachiai.core.revealTwitchDeviceTokenForm
 import net.fstab.tachiai.core.revealTwitchRefreshForm
+import net.fstab.tachiai.core.revealTwitchRevokeForm
 import net.fstab.tachiai.core.revealTwitchValidateAuthorization
 import net.fstab.tachiai.core.twitchDeviceForm
 import net.fstab.tachiai.core.twitchOauthUrl
@@ -23,11 +24,14 @@ internal interface TwitchCatalogTransport : AutoCloseable {
     fun poll(deviceCode: String): DeviceAuthResponse
     fun validate(accessToken: String): DeviceAuthResponse
     fun refresh(refreshToken: String): DeviceAuthResponse
+    // Asks Twitch to revoke an access token; only the status is read. A
+    // transport without it fails the attempt, which still ends the local copy.
+    fun revoke(accessToken: String): DeviceAuthResponse = throw IOException("Revocation unavailable")
     // Interrupt current I/O for foreground pause without consuming this transport.
     fun cancelActiveRequest() = Unit
 }
 
-internal enum class TwitchCatalogAuthEndpoint { DEVICE, POLL, VALIDATE, REFRESH }
+internal enum class TwitchCatalogAuthEndpoint { DEVICE, POLL, VALIDATE, REFRESH, REVOKE }
 internal data class TwitchCatalogHttpFailure(
     val endpoint: TwitchCatalogAuthEndpoint, val stage: DeviceRequestStage,
     val category: DeviceNetworkFailure, val elapsedMs: Long,
@@ -64,6 +68,9 @@ internal class TwitchCatalogAuthTransport(
     override fun refresh(refreshToken: String): DeviceAuthResponse =
         exchange(TwitchCatalogAuthEndpoint.REFRESH, requireNotNull(secretOrNull { revealTwitchRefreshForm(refreshToken) }))
 
+    override fun revoke(accessToken: String): DeviceAuthResponse =
+        exchange(TwitchCatalogAuthEndpoint.REVOKE, requireNotNull(secretOrNull { revealTwitchRevokeForm(accessToken) }))
+
     private fun exchange(endpoint: TwitchCatalogAuthEndpoint, form: String? = null,
         authorization: String? = null): DeviceAuthResponse {
         val started = clockMs()
@@ -89,6 +96,7 @@ internal class TwitchCatalogAuthTransport(
             val url = twitchOauthUrl(when (endpoint) {
                 TwitchCatalogAuthEndpoint.DEVICE -> TwitchOauthEndpoint.DEVICE
                 TwitchCatalogAuthEndpoint.VALIDATE -> TwitchOauthEndpoint.VALIDATE
+                TwitchCatalogAuthEndpoint.REVOKE -> TwitchOauthEndpoint.REVOKE
                 else -> TwitchOauthEndpoint.TOKEN
             })
             // Route preparation may block. Cancellation must remain able to signal
@@ -121,6 +129,8 @@ internal class TwitchCatalogAuthTransport(
             checkActive()
             val status = request.responseCode
             checkActive()
+            // A revocation's answer carries nothing Tachiai reads.
+            if (endpoint == TwitchCatalogAuthEndpoint.REVOKE) return DeviceAuthResponse(status, emptyMap())
             // Never consume a redirect target or arbitrary error text.
             if (status != 200 && status != 400) return DeviceAuthResponse(status, emptyMap())
             stage = DeviceRequestStage.READ

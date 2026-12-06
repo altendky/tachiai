@@ -2,28 +2,28 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type CommandResult, type TimingCore } from './player';
 import { viewerMediaKeys } from './viewer-media-keys';
 import { PairFixture, SIDES, TIMING_STEPS, pairBounds, type PairObservation, type Side } from './pair';
-import { qualityTitle, observedQualityTitle, qualityExplanation, sameRequest } from './quality';
+import { coreControl, coreRequest, coreTrack, sameRequest, sdkDefaultExplanation, type QualityKind } from './quality';
 import { panelSpace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
   type ViewerOverlayPlan } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
-import { pairOffsetAction, pairOffsetView } from './pair-offset';
-import { feedPane } from './feed-pane';
-import { MARK_HOLDING, NOTICE_FADE_MS, NOTICE_SHOWN_MS, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
-  adjustmentText, markStatus, pauseStatus, playStatus, statusDetails, timingStatus } from './viewer-status';
+import { pairOffsetView } from './pair-offset';
+import { feedPane, type FeedPaneRoute } from './feed-pane';
+import { MARK_HOLDING, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
+  adjustmentText, markStatus, pauseStatus, playStatus, qualityDetails, statusDetails, statusText, timingStatus } from './viewer-status';
 import { mediaKey, moved, remoteKey } from './viewer-transport';
-import { resumingText } from './timing-text';
 import { renderText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
-import type { ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
+import type { QualityMessage, SkipHoldRefusal, ViewerStatus, ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
 
 
-// The route engine's pane text for a feed (by its source id) during a route
-// switch. Its Status line comes through routeName, and its brief notice
-// ("Now using Tokyo 2") through announce.
+// A feed's route run (by its source id): its pane notice during a route
+// switch, the switch moving it and its automatic retry burst. Its Status line
+// comes through routeName, and its brief notice ("Now using Tokyo 2")
+// through announce.
 export interface SharedViewerRoutes {
-  pane(id: string | undefined): string | undefined;
+  pane(id: string | undefined): FeedPaneRoute | undefined;
 }
 export interface SharedViewerOptions extends PairBootstrap {
   picker?: boolean;
@@ -106,8 +106,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   // Bar heights while the overlay is hidden, where it would appear.
   let barHeights = { top: 0, bottom: 0 };
   // The pair's status in Android's words, for Status and its notices.
-  let playbackStatus = PLAY_REQUESTED;
-  const notices = new ViewerStatusNotices();
+  let playbackStatus: ViewerStatus = PLAY_REQUESTED;
+  const notices = new ViewerStatusNotices(core);
   let noticeTimer: number | undefined, fadeTimer: number | undefined;
   // Keyboard focus (#617, #656): the last focused bar control to restore on a
   // reveal, never Stop; a focused control that became disabled, restored once
@@ -171,10 +171,10 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     notice.textContent = message; notice.dataset.state = 'shown';
     noticeTimer = window.setTimeout(() => {
       notice.dataset.state = 'fading';
-      fadeTimer = window.setTimeout(() => { notice.textContent = ''; delete notice.dataset.state; }, NOTICE_FADE_MS);
-    }, NOTICE_SHOWN_MS);
+      fadeTimer = window.setTimeout(() => { notice.textContent = ''; delete notice.dataset.state; }, notices.timing.fadeMs);
+    }, notices.timing.shownMs);
   };
-  const setStatus = (value: string | undefined) => { if (value === undefined || disposed) return; playbackStatus = value; render(); };
+  const setStatus = (value: ViewerStatus | undefined) => { if (value === undefined || disposed) return; playbackStatus = value; render(); };
 
   const layout = () => {
     if (!pair) return;
@@ -187,16 +187,16 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     viewer.style.height = `${Math.max(0, window.innerHeight - usableTop)}px`;
     const { width, height } = viewer.getBoundingClientRect();
     if (!dock.hidden) barHeights = { top: element('top-bar').getBoundingClientRect().height, bottom: element('bottom-bar').getBoundingClientRect().height };
-    const open = panel !== undefined, side = viewerSideSheet(width, landscape(), open);
+    const open = panel !== undefined, side = viewerSideSheet(core, width, landscape(), open);
     const padding = parseFloat(getComputedStyle(body).paddingLeft) + parseFloat(getComputedStyle(body).paddingRight);
-    const sheetWidth = viewerSheetWidth(width, landscape(), open, padding);
+    const sheetWidth = viewerSheetWidth(core, width, landscape(), open, padding);
     // Measuring lifts the fitted height. The panel's scroll is kept, so a
     // reader further down a panel such as Status is not thrown back to the top.
     const scrollTop = body.scrollTop;
     body.style.width = `${sheetWidth}px`; body.style.height = '';
-    body.style.maxHeight = `${viewerSheetCap(height, barHeights.top, barHeights.bottom)}px`;
+    body.style.maxHeight = `${viewerSheetCap(core, height, barHeights.top, barHeights.bottom)}px`;
     const sheetHeight = open && !body.hidden ? body.getBoundingClientRect().height : 0;
-    const next = viewerOverlayPlan(width, height, landscape(), controls, panelSpace(panel), state.fitVideo,
+    const next = viewerOverlayPlan(core, width, height, landscape(), controls, panelSpace(core, panel), state.fitVideo,
       barHeights.top, barHeights.bottom, sheetWidth, sheetHeight, side);
     if (next.sheet) Object.assign(body.style, { left: `${next.sheet.left}px`, top: `${next.sheet.top}px`,
       width: `${next.sheet.width}px`, height: `${next.sheet.height}px` });
@@ -211,7 +211,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const feed = state.feeds[side];
       return feed && feed.width > 0 && feed.height > 0 ? feed.width / feed.height : 16 / 9;
     };
-    const bounds = pairBounds(next.stage.width, next.stage.height, landscape(), state.primary,
+    const bounds = pairBounds(core, next.stage.width, next.stage.height, landscape(), state.primary,
       state.floating, aspect('A'), aspect('B'), next.floatingRight, next.floatingBottom, next.floatingTop);
     // A single feed fills the stage in every orientation; its empty slot has no pane.
     if (!pair.paired) for (const side of SIDES) bounds[side] = { left: 0, top: 0, width: next.stage.width, height: next.stage.height };
@@ -220,7 +220,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       Object.assign(pane.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`,
         height: `${rect.height}px`, zIndex: landscape() && side !== state.primary ? '1' : '0' });
       // The pane's message and recovery stay clear of visible bars and panels.
-      const insets = viewerPaneInsets(rect, next.floatingTop, next.floatingRight, next.floatingBottom);
+      const insets = viewerPaneInsets(core, rect, next.floatingTop, next.floatingRight, next.floatingBottom);
       element(`message-${side}`).style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px 0`;
     }
     // Notices are centred over the video, below where the top bar appears.
@@ -267,7 +267,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     element('panel-body').hidden = panel === undefined;
     element('panel-title').textContent = panel ? `${{ audio: 'Audio', timing: 'Timing', status: 'Status', quality: 'Quality' }[panel]} controls` : '';
     // Fit applies only to a panel that keeps its own space.
-    element('fit-video').hidden = panelSpace(panel) !== 'reserve';
+    element('fit-video').hidden = panelSpace(core, panel) !== 'reserve';
     element('fit-video').textContent = `Fit video: ${state.fitVideo ? 'on' : 'off'}`;
     element('fit-video').setAttribute('aria-pressed', String(state.fitVideo));
     element('more-menu').hidden = !menu;
@@ -304,17 +304,16 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       element(`mute-${side}`).hidden = !selected;
       for (const kind of ['video', 'audio'] as const) element(`quality-${side}-${kind}`).closest('fieldset')!.hidden = !selected;
       // Android's feed message and recovery action (#971); both name their feed.
+      const route = bootstrap.routes?.pane(state.selected[side]);
       const view = feedPane(core, { ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
-        retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
-        notAiringCheckedAt: state.notAiringCheckedAt[side], route: bootstrap.routes?.pane(state.selected[side]) }, Date.now());
+        retrying: state.retrying[side], failure: state.feedFailures[side], waiting: state.waiting[side],
+        notAiringCheckedAt: state.notAiringCheckedAt[side], ...(route ? { route } : {}),
+        ...(state.resuming[side] === undefined ? {} : { resumingMs: state.resuming[side] }) }, Date.now());
       if (viewing && state.selected[side] !== undefined) feedsAvailable.push([side, view.hidden]);
-      // A replay seeking to its remembered position (#655 part 2).
-      const resuming = state.resuming[side] !== undefined && view.hidden && !view.action;
-      element(`message-${side}`).hidden = view.hidden && !resuming;
+      element(`message-${side}`).hidden = view.hidden;
       const message = element(`message-${side}`).querySelector('span')!;
-      const text = resuming ? resumingText(core, state.resuming[side]!) : view.text;
-      message.textContent = text;
-      message.setAttribute('aria-label', `${labels[side]}: ${text}`);
+      message.textContent = view.text;
+      message.setAttribute('aria-label', `${labels[side]}: ${view.text}`);
       const recovery = element<HTMLButtonElement>(`retry-${side}`);
       recovery.hidden = !view.action;
       recovery.textContent = view.action?.label ?? '';
@@ -337,40 +336,56 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       mark.setAttribute('aria-pressed', String(marked));
       mark.setAttribute('aria-description', marked ? 'Event marked; activate to clear both marks' : 'Event not marked');
       mark.disabled = state.busy || state.skipping || !(marked || marks.canMark);
+      // The Quality panel's message, as Android's (#991), under each field.
+      const refused = SIDES.some(side => state.qualityApplication[side] !== undefined && state.qualityApplication[side] !== 'completed');
+      const saved = state.qualityMessage?.match(/^(video|audio)-(saved|reset)$/);
+      const qualityMessage: QualityMessage | null = state.savingQuality ? { kind: 'saving' } :
+        state.qualityMessage === 'save-failed' ? { kind: 'saveFailed' } :
+          saved ? { kind: saved[2] === 'saved' ? 'saved' : 'reset', media: saved[1] as QualityKind, refused } :
+            refused ? { kind: 'refused' } : null;
       for (const kind of ['video', 'audio'] as const) {
         const field = `quality-${side}-${kind}`, read = pair.readQuality(side, kind), control = feed?.quality[kind];
         const select = element<HTMLSelectElement>(field);
         const options = control?.options ?? [];
-        const signature = JSON.stringify([read.streamDefault, options]);
+        // The shared core lists and words the choices and the field (#991).
+        const readback = core.qualityReadback(kind, coreRequest(read.streamDefault),
+          read.feedOverride === undefined ? null : coreRequest(read.feedOverride));
+        const choices = core.qualityChoices(readback, control ? coreControl(kind, control) : null);
+        const titles = core.qualityChoicesText(choices).map(text => renderText(text));
+        const signature = JSON.stringify(titles);
         if (select.dataset.options !== signature) {
-          select.replaceChildren(new Option(`Use stream default (${qualityTitle(read.streamDefault)})`, 'inherit'),
-            new Option('Auto for this feed', 'auto'), ...options.map((option, index) => new Option(qualityTitle(option), String(index))));
+          select.replaceChildren(...choices.map((choice, index) => new Option(titles[index],
+            choice.choice.kind === 'streamDefault' ? 'inherit' : choice.choice.kind === 'auto' ? 'auto' : String(index - 2))));
           select.dataset.options = signature;
         }
         const index = read.feedOverride ? options.findIndex(option => sameRequest(option, read.feedOverride!)) : -1;
         if (read.feedOverride && index < 0) {
           let unavailable = select.querySelector('option[value="unavailable"]');
-          if (!unavailable) { unavailable = new Option(`Unavailable request · ${qualityTitle(read.feedOverride)}`, 'unavailable'); select.append(unavailable); }
+          if (!unavailable) {
+            unavailable = new Option(`Unavailable request · ${renderText(core.qualityRequestText(coreRequest(read.feedOverride)))}`, 'unavailable');
+            select.append(unavailable);
+          }
         } else select.querySelector('option[value="unavailable"]')?.remove();
         select.value = read.feedOverride === undefined ? 'inherit' : read.feedOverride === null ? 'auto' : index < 0 ? 'unavailable' : String(index);
         const title = kind === 'video' ? 'Video' : 'Audio';
         select.setAttribute('aria-label', `${labels[side]} ${title} quality`);
         const observed = feed?.playheadFormats[kind];
-        element(`${field}-readback`).textContent = `${read.scope} · requested: ${qualityTitle(read.effective)}\n` +
-          `Observed ${title} (buffered at playhead): ${observedQualityTitle(observed)}`;
-        const refused = state.qualityApplication[side] && state.qualityApplication[side] !== 'completed';
-        element(`${field}-capability`).textContent = (control ? qualityExplanation(control) : 'Waiting for this feed’s supported tracks; no quality change confirmed') + '. ' +
-          (options.length <= 1 ? 'No separate quality alternatives exposed; bundled tracks may be coupled.' :
-            'Supported alternatives in the current content group; independent audio/video changes are not guaranteed.') +
-          (control?.omitted ? ` ${control.omitted} additional options omitted.` : '') +
-          (refused ? ' Quality request refused; actual playback is shown separately.' : '');
-        const enabled = !state.busy && !state.savingQuality && state.qualityStore === 'ready';
+        const view = core.qualityField({ kind, readback, actual: observed ? coreTrack(observed) : null,
+          control: control && !control.selectionPolicy ? coreControl(kind, control) : null, message: qualityMessage,
+          busy: state.busy || state.savingQuality || state.qualityStore !== 'ready' });
+        element(`${field}-readback`).textContent = renderText(core.qualityFieldReadbackText(view));
+        const sdkDefault = control && sdkDefaultExplanation(control);
+        element(`${field}-capability`).textContent = sdkDefault ?
+          `${sdkDefault}. No separate quality alternatives exposed; bundled tracks may be coupled.` +
+            (qualityMessage ? `\n${renderText(core.qualityMessageText(qualityMessage))}` : '') :
+          renderText(core.qualityFieldCapabilityText(view));
+        const enabled = view.enabled;
         select.disabled = !enabled;
         element<HTMLButtonElement>(`${field}-save`).disabled = !enabled;
         element<HTMLButtonElement>(`${field}-reset`).disabled = !enabled;
       }
     }
-    const adjustment = adjustmentText(pair.paired && SIDES.every(side => state.feeds[side] !== undefined),
+    const adjustment = adjustmentText(core, pair.paired && SIDES.every(side => state.feeds[side] !== undefined),
       state.adjustmentValid, state.requestedAdjustmentMs);
     element('adjustment').textContent = adjustment;
     element('adjustment').setAttribute('aria-label', `${labels.A} relative to ${labels.B}: ${adjustment}`);
@@ -378,14 +393,15 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     // Status (#732): the play status, the requested adjustment, each selected
     // feed's route and its quality, as plain text.
     const selectedSides = SIDES.filter(side => state.selected[side] !== undefined);
-    element('observations').textContent = statusDetails(playbackStatus, adjustment,
+    const status = statusText(core, playbackStatus);
+    element('observations').textContent = statusDetails(status, adjustment,
       selectedSides.map(side => [side, bootstrap.routeName?.(state.selected[side]!)] as const),
-      selectedSides.map(side => [side, state.feeds[side]] as const));
+      selectedSides.map(side => [side, state.feeds[side] && qualityDetails(core, state.feeds[side]!)] as const));
     // A status change or a feed becoming unavailable or ready shows briefly.
     if (viewing) {
       // Resumed positions and moves refused after they were sought.
       for (const message of pair.takeAnnouncements()) showNotice(notices.hold(message, performance.now()));
-      const notice = notices.observe(playbackStatus, feedsAvailable, performance.now());
+      const notice = notices.observe(status, feedsAvailable, performance.now());
       if (notice !== undefined) showNotice(notice);
     }
     element('pair-result').textContent = state.qualityStore === 'loading' ? 'Reading saved quality defaults…' :
@@ -394,13 +410,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (navigation?.unavailable && state.status !== 'cleanup-failed') {
       element('pair-result').textContent = 'Navigation could not be prepared. Reload this page to retry.';
     }
-    element('quality-message').textContent = state.savingQuality ? 'Saving stream quality…' :
-      state.qualityMessage === 'save-failed' ? 'Stream quality could not be saved. Saved preferences were not replaced.' :
-        state.qualityMessage === 'read-failed' ? 'Saved quality defaults could not be read. Nothing was replaced.' : '';
-    if (state.qualityMessage?.endsWith('-saved')) element('quality-message').textContent =
-      `Stream ${state.qualityMessage.startsWith('video') ? 'video' : 'audio'} default saved. Feed overrides stay in this session.`;
-    if (state.qualityMessage?.endsWith('-reset')) element('quality-message').textContent =
-      `Stream ${state.qualityMessage.startsWith('video') ? 'video' : 'audio'} default reset to Auto. Feed overrides stay in this session.`;
+    // Reading saved defaults failed: the web's line (Android reads them with
+    // the stream list).
+    element('quality-message').textContent = state.qualityMessage === 'read-failed' ? 'Saved quality defaults could not be read. Nothing was replaced.' : '';
     // "Stop playback?" with Keep watching focused (#617).
     if (!viewing) confirming = false;
     if (confirming && !dialog.open) { dialog.showModal(); element('keep-watching').focus(); }
@@ -472,18 +484,18 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   };
   const back = () => { stopRepeat(); navigation?.back(); };
   // The viewer's own transport and timing commands report in Android's words.
-  const play = async () => { const result = await pair.play(); setStatus(playStatus(result)); return result; };
-  const pause = () => { const result = pair.pause(); setStatus(pauseStatus(result)); return result; };
+  const play = async () => { const result = await pair.play(); setStatus(playStatus(result, pair.paired)); return result; };
+  const pause = () => { const result = pair.pause(); setStatus(pauseStatus(result, pair.paired)); return result; };
   const timing = (result: Promise<CommandResult>, stepMs: number) => {
     // A step that dispatched holds both until its target settles.
     if (pair.observe().busy) setStatus(TIMING_HOLDING);
-    void result.then(value => setStatus(timingStatus(value, stepMs, pair.lastTiming)));
+    void result.then(value => setStatus(timingStatus(core, value, stepMs, pair.lastTiming)));
   };
   // Mark: a second mark that requested an alignment reports it as Android's.
   const markEvent = (side: Side) => {
     const result = pair.mark(side);
     if (pair.observe().busy) setStatus(MARK_HOLDING);
-    void result.then(value => { const attempt = pair.lastTiming; if (attempt?.kind === 'align') setStatus(markStatus(value, attempt)); });
+    void result.then(value => { const attempt = pair.lastTiming; if (attempt?.kind === 'align') setStatus(markStatus(core, value, attempt)); });
   };
 
   for (const side of SIDES) for (const kind of ['video', 'audio'] as const) {
@@ -512,7 +524,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   offsetToggle.id = 'pair-offset'; offsetReadback.id = 'pair-offset-readback'; offsetToggle.hidden = offsetReadback.hidden = true;
   offsetReadback.style.whiteSpace = 'pre-line';
   offsetToggle.onclick = () => {
-    const value = pair.observe().pairOffset, enabled = value && pairOffsetAction(value);
+    const value = pair.observe().pairOffset, enabled = value && pairOffsetView(core, value).action;
     if (enabled !== undefined) void pair.setOffsetEnabled(enabled);
     reveal();
   };
@@ -521,12 +533,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const value = state.pairOffset;
     offsetToggle.hidden = offsetReadback.hidden = !value;
     if (!value) return;
-    const view = pairOffsetView(value), [a, b] = SIDES.map(side => fixtures.find(source => source.id === state.selected[side])?.label ?? side);
+    const view = pairOffsetView(core, value), [a, b] = SIDES.map(side => fixtures.find(source => source.id === state.selected[side])?.label ?? side);
     offsetToggle.textContent = view.toggle;
     offsetToggle.setAttribute('aria-pressed', String(view.on));
     offsetToggle.setAttribute('aria-label', `Pair offset for ${a} and ${b}: ${view.toggle}`);
     offsetToggle.setAttribute('aria-description', view.stateDescription);
-    offsetToggle.disabled = state.busy || state.skipping || pairOffsetAction(value) === undefined ||
+    offsetToggle.disabled = state.busy || state.skipping || view.action === undefined ||
       !SIDES.every(side => state.feeds[side]?.state === 'ready');
     offsetReadback.textContent = view.text;
   };
@@ -577,8 +589,10 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const flashPosition = (deltaMs: number, positionMs: number, target: TransportTarget) =>
     showNotice(`${renderText(core.skipAmountText(core.skipAmount(deltaMs)))} · ${positionText(positionMs, target)}`);
   // Why a move moved nothing; a pair that refused after holding names its reason.
+  const unmoved = (reason: SkipHoldRefusal) =>
+    statusText(core, { kind: 'skipUnmoved', reason, canceledBuild: false, resumed: true });
   const refusal = (result: PairMove, forward: boolean, live = false): string | undefined => {
-    if (!moved(result.plan) && result.reason) return `${result.reason}; neither feed moved.`;
+    if (!moved(result.plan) && result.reason) return unmoved(result.reason);
     const value = core.skipRefusal(result.plan, forward, pair.paired, live);
     return value ? renderText(core.skipRefusalText(value)) : undefined;
   };
@@ -638,7 +652,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const shownSide = state.transport?.side === 'B' ? 'b' : 'a';
     const result = pair.startOver(), targetSide = target.side === 'A' ? 'a' : 'b';
     if (moved(result.plan)) skipDispatched(result.plan.targets.find(value => value.side === shownSide)?.targetMs);
-    const text = !moved(result.plan) && result.reason ? `${result.reason}; neither feed moved.` : (() => {
+    const text = !moved(result.plan) && result.reason ? unmoved(result.reason) : (() => {
       const notice = core.startOverNotice(result.plan, result.plan.targets.find(value => value.side === targetSide)?.targetMs ?? null,
         target.durationMs, pair.paired);
       return notice ? renderText(core.startOverNoticeText(notice)) : undefined;
@@ -824,7 +838,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   }
   for (const [id, delta] of [['toward-A', -1], ['toward-B', 1]] as const) {
     const button = element<HTMLButtonElement>(id);
-    const nudge = () => { pair.setMix({ balance: Math.max(0, Math.min(100, pair.observe().mix.balance + delta)) }); reveal(); };
+    const nudge = () => { pair.setMix({ balance: core.viewerMixNudge(pair.observe().mix, delta).balance }); reveal(); };
     button.onclick = (event) => {
       const suppressed = suppressedClicks.delete(button);
       if (!suppressed || event.detail === 0) nudge();

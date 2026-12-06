@@ -1,0 +1,60 @@
+{
+  "function": "route_import_help_text",
+  "description": "The Routes page's help (Android's ConnectionProfilesScreen), naming the offered kinds.",
+  "cases": [
+    {
+      "name": "all five",
+      "input": {
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy or OpenVPN or OpenConnect route configurations, then assign one in Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a desktop without the native sidecar",
+      "input": {
+        "offered": [
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "wireguard"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy route configurations, then assign one in Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback."
+          }
+        ]
+      }
+    }
+  ]
+}

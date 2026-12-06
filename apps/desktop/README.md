@@ -72,7 +72,9 @@ run against real providers yet.
     outside 2xx is answered as allowed; the request itself still goes to the
     server, which decides it.
 - **Routes** (#830). Saved routes live in the main process, encrypted with
-  Electron `safeStorage` in the profile directory (`route-profiles.bin`). On
+  Electron `safeStorage` in the profile directory (`route-inventory.bin`, the
+  shared model's route inventory document; the former `route-profiles.bin`
+  is migrated once). On
   Linux, Chromium's fixed-key `basic_text` fallback protects nothing, so
   saved routes are then unavailable (the Routes screen says so) rather than
   stored weakly; the backend must be a keyring and the ciphertext its `v11`
@@ -390,9 +392,10 @@ TAP code, and no gateway hardware address reported on any desktop).
   also runs the native route engine tests, OpenConnect against an in-process
   gateway.
 - Output goes to `apps/desktop/build/native/<target>/`, where unpackaged runs
-  and that OS's installer find it, with
-  `tachiai-<target>-native-source.tar.xz`, the corresponding source and
-  recipes, which each pre-release carries.
+  and that OS's installer find it. Its `licenses/` notices name where each
+  upstream source is published, with its SHA-256, and the packaging adds the
+  commit holding Tachiai's patches and recipes; releases do not re-host the
+  sources (#879).
 - macOS builds are signed ad hoc without the hardened runtime, whose library
   validation would refuse the separately signed libraries; signing with a real
   identity later needs the `disable-library-validation` entitlement so the

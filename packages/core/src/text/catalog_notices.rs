@@ -3,8 +3,8 @@
 //! `StreamManagementController.kt` and
 //! `A/feature/presentation/CollectionEpisodes.kt`).
 
-use super::{Text, TextPart};
-use crate::{CatalogPageFailure, export};
+use super::Text;
+use crate::export;
 
 /// Whether a catalog list can be read with the provider's current access.
 #[export]
@@ -76,57 +76,6 @@ pub fn catalog_metadata_refresh_text(access: Option<CatalogAccess>) -> Option<Te
         Some(CatalogAccess::NotVerified) => "Refresh metadata access is not verified.",
         None => "Refresh metadata is unavailable until provider access is checked.",
     }))
-}
-
-/// A failed catalog request or link lookup. A rate limit names the time the
-/// provider gave, as a local date and time.
-#[export]
-pub fn catalog_failure_text(failure: CatalogPageFailure, retry_at_epoch_ms: Option<i64>) -> Text {
-    match failure {
-        CatalogPageFailure::AccessRequired => {
-            "Catalog account access is required. Your configured streams are retained.".into()
-        }
-        CatalogPageFailure::Unsupported => "This catalog operation is not supported.".into(),
-        CatalogPageFailure::NotVerified => "Provider catalog access has not been verified.".into(),
-        CatalogPageFailure::NotFound => {
-            "No matching item was found. Your configured streams are retained.".into()
-        }
-        CatalogPageFailure::InvalidInput => "The input or catalog selection is invalid.".into(),
-        CatalogPageFailure::RateLimited => match retry_at_epoch_ms {
-            Some(epoch_ms) => Text::from("The provider asked us to wait. Retry after ")
-                .hole(TextPart::DateTime { epoch_ms })
-                .push("."),
-            None => "The provider asked us to wait. Try again later.".into(),
-        },
-        CatalogPageFailure::Temporary => {
-            "The catalog could not be loaded. Retry; your configured streams are retained.".into()
-        }
-    }
-}
-
-/// A listing that withheld results beyond the first `max_results`.
-#[export]
-pub fn catalog_truncated_text(max_results: i32) -> Text {
-    Text::from(format!(
-        "Showing the first {max_results} results. More results were withheld; narrow your \
-         search or choose another collection."
-    ))
-}
-
-/// A collection's episodes that could not be listed.
-#[export]
-pub fn collection_episodes_failure_text(failure: CatalogPageFailure) -> Text {
-    Text::from(match failure {
-        CatalogPageFailure::NotFound => "This collection was not found.",
-        CatalogPageFailure::RateLimited => "The provider is limiting requests. Try again shortly.",
-        CatalogPageFailure::Unsupported | CatalogPageFailure::NotVerified => {
-            "Episodes are not available for this collection now. Check its route in Providers."
-        }
-        // Includes a load interrupted by leaving the app.
-        CatalogPageFailure::AccessRequired
-        | CatalogPageFailure::Temporary
-        | CatalogPageFailure::InvalidInput => "Episodes could not be loaded.",
-    })
 }
 
 /// A Find streams or Episodes line.

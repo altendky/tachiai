@@ -6,7 +6,7 @@ import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerC
   type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection, type PlaybackNotice } from './app-picker';
 import { localPublicLink, samePublicResource } from './app-public-links';
 import { AppCatalogError, AppEpisodesError, type AppAccounts } from './app-services';
-import { collectionEpisodesFailureMessage, formatCatalogDuration, PickerCollectionEpisodes } from './app-collection-episodes';
+import { formatCatalogDuration, PickerCollectionEpisodes } from './app-collection-episodes';
 import { toCanvas } from 'qrcode';
 import { AppStreamDiscovery, CLOSE, entryDetails, icon, REFRESH } from './app-discovery';
 import { catalogFailureExplanation, metadataRefreshExplanation } from './app-catalog-paging';
@@ -16,7 +16,7 @@ import { BEFORE_CORE, renderText } from './core-text';
 import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
-import { ABEMA_ACCOUNT_HELP, abemaCompactStatus, abemaProgressMessage, abemaStatusMessage, desktopAbemaAccounts, type AbemaAccountView,
+import { abemaAccountHelp, abemaCompactStatus, desktopAbemaAccounts, type AbemaAccountView,
   type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
 // One status line of Watch's startup walk (the route engine's
@@ -85,15 +85,19 @@ const OWN_LICENSES = ['tachiai-core-licenses/tachiai/LICENSE-MIT', 'tachiai-core
 // Shipped notice files (#879): the web build's generated index, plus the
 // desktop package's own notices when the desktop app serves them.
 interface LicenseGroup { name: string; files: Array<{ path: string; label: string }> }
-async function loadLicenses(): Promise<{ groups: LicenseGroup[]; release?: number }> {
+// A numbered build links the exact commit it was built from as its
+// corresponding source; other builds name none.
+async function loadLicenses(): Promise<{ groups: LicenseGroup[]; source?: string }> {
   const list = async (url: string) => {
     const response = await fetch(url, { cache: 'no-cache' }); if (!response.ok) throw Error('Unavailable');
-    const value = await response.json() as { files?: unknown; release?: unknown };
+    const value = await response.json() as { files?: unknown; release?: unknown; commit?: unknown };
     if (!Array.isArray(value.files) || value.files.some(file => typeof file !== 'string' || licensePath(encodeURIComponent(file)) === undefined)) throw Error('Invalid');
-    return { files: value.files as string[], release: Number.isSafeInteger(value.release) && value.release as number > 0 ? value.release as number : undefined };
+    const numbered = Number.isSafeInteger(value.release) && value.release as number > 0;
+    const commit = typeof value.commit === 'string' && /^[0-9a-f]{40}$/.test(value.commit) ? value.commit : undefined;
+    return { files: value.files as string[], source: numbered && commit ? `https://github.com/altendky/tachiai/tree/${commit}` : undefined };
   };
   const { files: web } = await list('./licenses/index.json');
-  const { files: desktop, release } = await list('./licenses/desktop/index.json').catch(() => ({ files: [] as string[], release: undefined }));
+  const { files: desktop, source } = await list('./licenses/desktop/index.json').catch(() => ({ files: [] as string[], source: undefined }));
   const groups = new Map<string, LicenseGroup>();
   const add = (name: string, path: string, label: string) => {
     if (!groups.has(name)) groups.set(name, { name, files: [] }); groups.get(name)!.files.push({ path, label });
@@ -101,7 +105,7 @@ async function loadLicenses(): Promise<{ groups: LicenseGroup[]; release?: numbe
   for (const file of web) { const [root, ...rest] = file.split('/'); add(root, file, rest.join('/') || root); }
   for (const file of desktop) { const [root, ...rest] = file.split('/'); add(root === 'native' ? 'native-licenses' : root, 'desktop/' + file, rest.join('/')); }
   for (const group of groups.values()) group.files.sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
-  return { groups: [...groups.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0), release };
+  return { groups: [...groups.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0), source };
 }
 const licenseUrl = (path: string) => './licenses/' + path.split('/').map(encodeURIComponent).join('/');
 
@@ -131,7 +135,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // A provider's name or route change that could not be saved: Retry saving
   // runs it again (Android's ProviderPreferencesController error).
   let unsaved: ((edit: AppSetupEdit) => void) | undefined, saveFailureDialog: object | undefined;
-  let licenses: Promise<{ groups: LicenseGroup[]; release?: number }> | undefined, licenseView: { screen: Screen; value: HTMLElement } | undefined;
+  let licenses: Promise<{ groups: LicenseGroup[]; source?: string }> | undefined, licenseView: { screen: Screen; value: HTMLElement } | undefined;
   const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
   const routes = new AppRouteSettings(() => render(), (title, text) => info(title, text));
   // Desktop only: ABEMA account connection by email sign-in (#882), with
@@ -498,7 +502,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       }
       page.append(row);
     });
-    if (state.failure && !state.loading) page.append(node('p', collectionEpisodesFailureMessage(picker!, state.failure)));
+    if (state.failure && !state.loading) page.append(node('p', state.failure));
     if (state.loaded && !state.loading && !state.failure && !state.entries.length) page.append(node('p', renderText(picker!.catalogNoticeText('noEpisodes'))));
     if (state.loading || state.failure || state.more) {
       // One button whose action follows the state; clicks while loading are ignored.
@@ -601,7 +605,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     actions.append(button('Routes · import / setup', () => { void navigate('routes'); })); container.append(actions);
   };
   // Fills the provider's account section (Android's AbemaAccountConnectionScreen).
-  const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts) => {
+  const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts, core: PickerCore) => {
     const observed = bridge.observe(provider.id);
     const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? 'STORAGE_FAILED' : 'MISSING',
       progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false,
@@ -618,7 +622,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const reading = state.progress === 'READING';
     const idleActions = enabled && ready && !reading && !state.busy && !state.canCancel;
     const canForget = enabled && ready && state.progress !== 'FORGETTING';
-    const help = ABEMA_ACCOUNT_HELP + abemaStatusMessage(state.status) + '\n' + abemaProgressMessage(state.progress);
+    const help = abemaAccountHelp(core, state);
     const heading = node('div', undefined, 'section-heading');
     const helpAction = button('ⓘ', () => {
       openDialog('ABEMA account');
@@ -637,7 +641,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     ]);
     menu.querySelector('button')!.disabled = !(enabled && ready);
     heading.append(node('h2', 'ABEMA account'), helpAction, menu);
-    const row = node('div', undefined, 'settings-row'), status = node('span', abemaCompactStatus(state, ready), 'row-copy');
+    const row = node('div', undefined, 'settings-row'), status = node('span', abemaCompactStatus(core, state, ready), 'row-copy');
     status.setAttribute('role', 'status'); row.append(status);
     if (showPending) { const progress = node('span', undefined, 'account-progress'); progress.setAttribute('aria-hidden', 'true'); row.append(progress); }
     const main = button(showPending ? 'Cancel' : state.status === 'CONNECTED' ? 'Open account' : 'Connect by email', () => {
@@ -692,8 +696,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     }
     const account = section(serviceTitle(provider.service) + ' account', provider.service === 'twitch' ? TWITCH_ACCOUNT_HELP : 'Connect this provider for stream discovery and playback. Each provider instance keeps its own account. Approval happens on the provider’s own page; Tachiai never collects your password. Forget disconnects this provider while keeping configured streams, routes and other instances.');
     const accountState = accounts?.observe(provider);
-    if (provider.service === 'abema' && abemaAccounts) {
-      renderAbemaAccount(account.value, provider, abemaAccounts);
+    // The setup is read only once the core has loaded, so it is here.
+    if (provider.service === 'abema' && abemaAccounts && picker) {
+      renderAbemaAccount(account.value, provider, abemaAccounts, picker);
     } else if (accountState && accounts) {
       const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
       const actions = node('div', undefined, 'account-actions');
@@ -775,7 +780,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const licenseLabel = (path: string) => OWN_LICENSES.includes(path) ? path.split('/').at(-1)! :
     path.startsWith('desktop/') ? path.split('/').slice(2).join('/') : path.split('/').slice(1).join('/') || path;
   const licenseEntry = (path: string) => button(licenseLabel(path), () => { void navigate(`licenses/${encodeURIComponent(path)}`); }, undefined, 'license-entry');
-  const awaitLicenses = (container: HTMLElement, show: (value: { groups: LicenseGroup[]; release?: number }) => void) => {
+  const awaitLicenses = (container: HTMLElement, show: (value: { groups: LicenseGroup[]; source?: string }) => void) => {
     const version = navigationVersion; licenses ??= loadLicenses(); const pending = licenses;
     container.append(node('p', 'Loading…', 'muted'));
     void pending.then(value => { if (version === navigationVersion) { container.replaceChildren(); show(value); } }, () => {
@@ -791,9 +796,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const notices = node('section', undefined, 'settings-section'), noticeBody = node('div');
     notices.append(node('h2', 'Third-party notices'), noticeBody);
     container.append(own, source, notices);
-    awaitLicenses(noticeBody, ({ groups, release }) => {
+    awaitLicenses(noticeBody, ({ groups, source }) => {
       sourceBody.append(node('p', 'Source code: https://github.com/altendky/tachiai'));
-      if (release !== undefined) sourceBody.append(node('p', `Corresponding source for this build, including its native components: https://github.com/altendky/tachiai/releases/tag/prerelease-${release}`));
+      if (source !== undefined) sourceBody.append(node('p', `Corresponding source for this build, including its native components: ${source}`));
       for (const group of groups) {
         noticeBody.append(node('h3', group.name));
         for (const file of group.files) noticeBody.append(licenseEntry(file.path));
@@ -873,6 +878,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // Account changes rebuild their actions; keep keyboard focus on the same one.
     const active = document.activeElement, accountFocus = active instanceof HTMLButtonElement && active.closest('#app-settings .account-actions') ?
       active.getAttribute('aria-label') : null;
+    // Find streams keeps keyboard focus on the same control as its rows change (#1179).
+    const discoveryFocus = active instanceof HTMLElement && active.closest('#app-settings') && active.dataset.focus?.startsWith('discovery-') ?
+      active.dataset.focus : undefined;
     const settings = element('app-settings'); settings.replaceChildren();
     if (screen === 'providers') renderProviders(settings);
     if (screen === 'routes') {
@@ -889,6 +897,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (screen.startsWith('provider/')) { if (detail) renderProvider(settings, detail); else { discovery?.leave(); settings.append(node('p', 'Selected provider instance is unavailable. Choose an existing instance.')); } }
     if (accountFocus) [...settings.querySelectorAll<HTMLButtonElement>('.account-actions button')]
       .find(action => action.getAttribute('aria-label') === accountFocus)?.focus({ preventScroll: true });
+    if (discoveryFocus) discovery?.restoreFocus(settings, discoveryFocus);
     // As Android's picker: the message below the actions, the recovery line,
     // then the selection's failure below the list.
     const shown = pickerSetup(), raised = recovery(), code = raised?.code, resolved = shown && selection(shown), closing = stopping || routesStopping();
@@ -914,9 +923,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   element('app-providers').onclick = () => { void navigate('providers'); };
   element('app-back').onclick = back;
   // Android's page help (ProvidersScreen.kt, ConnectionProfilesScreen.kt).
-  element('app-help').onclick = () => { if (screen === 'providers' || screen === 'routes') info(screen === 'providers' ? 'Providers' : 'Routes', screen === 'providers' ?
-    'Tap a provider to configure it. Drag its handle to change the saved order, or use the handle\'s menu to move it earlier or later. The trailing menu removes a provider from this setup after confirmation. Shared routes and other providers are kept. Each provider instance has its own name, routes and account.' :
-    routes.help()); };
+  element('app-help').onclick = () => {
+    if (screen === 'providers') info('Providers',
+      'Tap a provider to configure it. Drag its handle to change the saved order, or use the handle\'s menu to move it earlier or later. The trailing menu removes a provider from this setup after confirmation. Shared routes and other providers are kept. Each provider instance has its own name, routes and account.');
+    else if (screen === 'routes') void routes.help().then(text => { if (screen === 'routes') info('Routes', text); }, () => {});
+  };
   const developer = element('app-menu');
   // Development builds: Developer tools opens the playback harness, as Android's debug builds open theirs.
   if (import.meta.env.DEV) {

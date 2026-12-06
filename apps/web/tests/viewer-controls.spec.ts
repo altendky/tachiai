@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ViewerStatusNotices, adjustmentText, playStatus, pauseStatus, statusDetails, timingStatus } from '../src/viewer-status';
+import { createRequire } from 'node:module';
+import type { Observation, TimingCore } from '../src/player';
+import type { ViewerStatus } from '../../../build/core/web/tachiai_core_web.js';
+import { ViewerStatusNotices, adjustmentText, markStatus, playStatus, pauseStatus, qualityDetails, statusDetails, statusText, timingStatus } from '../src/viewer-status';
+
+const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 
 // The shared viewer's controls, notices, Stop confirmation and Status panel,
 // ported from Android's NativePairViewer and PrototypeActivity (#972).
@@ -165,7 +170,8 @@ test('Status is plain text with the play status, adjustment and per-feed quality
   await page.getByRole('menuitem', { name: 'Playback status', exact: true }).click();
   const text = (await page.locator('#observations').textContent())!;
   expect(text.split('\n').slice(0, 2)).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).']);
-  expect(text).toMatch(/\nA quality:\nVideo: .+; audio: .+\nBandwidth estimate: .+\.\nAvailable tracks: /);
+  // Android's bandwidth form: the playing feed has measured its downloads.
+  expect(text).toMatch(/\nA quality:\nVideo: .+; audio: .+\nBandwidth estimate: \d+ kb\/s \(samples observed\)\.\nLast sample: \d+ bytes in \d+ ms\.\nAvailable tracks: /);
   expect(text).toContain('\nB quality:\n');
   // The fixture page has no routes, so there are no route lines.
   expect(text).not.toContain('route:');
@@ -223,18 +229,26 @@ test('screen-reader text names the feeds and the Audio panel reads out its value
 });
 
 test('status text and notices follow Android\'s words and rules', () => {
-  expect(adjustmentText(false, true, 0)).toBe('Relative timing requires two playable feeds.');
-  expect(adjustmentText(true, true, 0)).toBe('Requested A relative to B: 0.0 s (not measured).');
-  expect(adjustmentText(true, true, -250)).toBe('Requested A relative to B: -0.25 s (not measured).');
-  expect(adjustmentText(true, true, 5000)).toBe('Requested A relative to B: 5.0 s (not measured).');
-  expect(adjustmentText(true, false, 100)).toBe('Earlier adjustment total is unknown. Fresh marks can still align the feeds.');
-  expect([playStatus('completed'), playStatus('cancelled'), pauseStatus(true), pauseStatus(false)])
+  expect(adjustmentText(core, false, true, 0)).toBe('Relative timing requires two playable feeds.');
+  expect(adjustmentText(core, true, true, 0)).toBe('Requested A relative to B: 0.0 s (not measured).');
+  expect(adjustmentText(core, true, true, -250)).toBe('Requested A relative to B: -0.25 s (not measured).');
+  expect(adjustmentText(core, true, true, 5000)).toBe('Requested A relative to B: 5.0 s (not measured).');
+  expect(adjustmentText(core, true, false, 100)).toBe('Earlier adjustment total is unknown. Fresh marks can still align the feeds.');
+  const text = (status: ViewerStatus | undefined) => status && statusText(core, status);
+  expect([playStatus('completed'), playStatus('cancelled'), pauseStatus(true), pauseStatus(false)].map(text))
     .toEqual(['Play requested; no synchronization lock.', undefined, 'Paused.', 'Pause refused; Stop required.']);
-  expect(timingStatus('completed', 100)).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
-  expect(timingStatus('ad-blocked', 100)).toBe('Relative shift: AD_BLOCKED; no full step selected.');
+  // A single-feed viewer words its transport as Android's.
+  expect([playStatus('completed', false), playStatus('unavailable', false), pauseStatus(false, false)].map(text))
+    .toEqual(['Feed playing.', 'The available feed must be READY and outside an advertisement before Play.',
+      'Pause refused; return to sources.']);
+  expect(text(timingStatus(core, 'completed', 100))).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
+  expect(text(timingStatus(core, 'completed', -100))).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
+  expect(text(timingStatus(core, 'ad-blocked', 100))).toBe('Relative shift: AD_BLOCKED; no full step selected.');
+  expect(text(markStatus(core, 'unavailable', { kind: 'align', deltaMs: -90_000, planned: 'outsideWindow', delayLimited: false,
+    availableMs: 42_500, held: false }))).toBe('Marked alignment unavailable: requested 90.0 s; combined current windows allow 42.5 s.');
   expect(statusDetails('Paused.', 'Requested A relative to B: 0.0 s (not measured).', [['A', 'Tokyo 2'], ['B', undefined]], []))
     .toBe('Paused.\nRequested A relative to B: 0.0 s (not measured).\nA route: Tokyo 2');
-  const notices = new ViewerStatusNotices();
+  const notices = new ViewerStatusNotices(core);
   // The opening state is not a change.
   expect(notices.observe('Play requested; no synchronization lock.', [['A', false], ['B', true]], 0)).toBeUndefined();
   expect(notices.observe('Paused.', [['A', true], ['B', true]], 10)).toBe('A ready\nPaused.');
@@ -244,4 +258,15 @@ test('status text and notices follow Android\'s words and rules', () => {
   notices.hold('Now using Tokyo 2', 100);
   expect(notices.observe('Paused.', [['A', true], ['B', true]], 2000)).toBe('Now using Tokyo 2\nB ready');
   expect(notices.observe('Play requested; no synchronization lock.', [['A', true], ['B', true]], 3200)).toBe('Play requested; no synchronization lock.');
+});
+
+test('the Status bandwidth line takes Android\'s form', () => {
+  const control = { requested: null, outcome: 'AUTO' as const, options: [], omitted: 0 };
+  const feed = (quality: Partial<Observation['quality']>) => ({ playheadFormats: { basis: 'last-sdk-buffered-playhead' },
+    quality: { video: control, audio: control, ...quality } }) as unknown as Observation;
+  const line = (quality: Partial<Observation['quality']>) => qualityDetails(core, feed(quality)).split('\n').filter(text => /^(Bandwidth|Last sample)/.test(text));
+  expect(line({})).toEqual(['Bandwidth estimate: unavailable.']);
+  expect(line({ bandwidthEstimateBps: 1_234_567 })).toEqual(['Bandwidth estimate: 1234 kb/s (initial/reset).']);
+  expect(line({ bandwidthEstimateBps: 1_234_567, bandwidthSample: { elapsedMs: 250, bytes: 64_000 } }))
+    .toEqual(['Bandwidth estimate: 1234 kb/s (samples observed).', 'Last sample: 64000 bytes in 250 ms.']);
 });

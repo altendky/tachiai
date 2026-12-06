@@ -3,12 +3,22 @@ package net.fstab.tachiai.provider.abema
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.AbemaChannel
+import net.fstab.tachiai.core.AbemaChannelStatusPlan
+import net.fstab.tachiai.core.abemaChannelLookupId
+import net.fstab.tachiai.core.abemaChannelPage
+import net.fstab.tachiai.core.abemaChannelSearch
+import net.fstab.tachiai.core.abemaChannelStatusPlan
+import net.fstab.tachiai.core.catalogRetryAtMs
+import net.fstab.tachiai.core.catalogSearchQuery
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
 
 // One instance/route-owned public snapshot. No account data, source URL,
 // entitlement or live state is inferred from membership in the channel list.
+// The shared core decides what the list's status means, which channels a
+// search lists, the listing's pages and a lookup's channel (#991).
 internal class AbemaChannelCatalog(
     override val instanceId: String,
     private val transportFactory: (canRequest: () -> Boolean) -> AbemaChannelTransport,
@@ -81,38 +91,34 @@ internal class AbemaChannelCatalog(
             transport.close()
         }
         requireCurrent(local)
-        when (response.status) {
-            200 -> {
+        when (val plan = abemaChannelStatusPlan(response.status, response.retryAtEpochMs, wallMs())) {
+            is AbemaChannelStatusPlan.Read -> {
                 if (response.entries.size > 500 || response.entries.any { !channel(it.resource) ||
                     it.availability != CatalogAvailability.UNKNOWN || it.scheduledStartEpochMs != null } ||
                     response.entries.map { it.resource }.distinct().size != response.entries.size)
                     throw Abort(CatalogFailure.TEMPORARY)
                 return response.entries.toList()
             }
-            429 -> throw Abort(CatalogFailure.RATE_LIMITED, boundedRetryAt(response.retryAtEpochMs))
-            else -> throw Abort(CatalogFailure.TEMPORARY)
+            is AbemaChannelStatusPlan.Failed -> throw Abort(plan.failure.catalog(), plan.retryAtMs)
         }
     }
 
-    private fun boundedRetryAt(supplied: Long?): Long {
-        val now = wallMs().coerceAtLeast(0)
-        val maximum = if (now > Long.MAX_VALUE - 86_400_000) Long.MAX_VALUE else now + 86_400_000
-        val fallback = if (now > Long.MAX_VALUE - 60_000) Long.MAX_VALUE else now + 60_000
-        return (supplied ?: fallback).coerceIn(now, maximum)
-    }
+    private fun boundedRetryAt(supplied: Long?): Long = catalogRetryAtMs(supplied, wallMs())
 
-    private fun search(query: CatalogQuery): String? = query.search?.trim()?.also {
-        if (it.isEmpty() || it.any { character -> Character.getType(character) == Character.FORMAT.toInt() })
-            throw Abort(CatalogFailure.INVALID_INPUT)
-    }
+    private fun search(query: CatalogQuery): String? =
+        query.search?.let { catalogSearchQuery(it) ?: throw Abort(CatalogFailure.INVALID_INPUT) }
+    // A page of the listing from `offset`, with a continuation when more follow.
+    private fun slice(entries: List<CatalogEntry>, offset: Int) = abemaChannelPage(offset, entries.size)
+        ?: throw Abort(CatalogFailure.TEMPORARY)
     private fun page(local: Long, search: String?, entries: List<CatalogEntry>): CatalogPage {
         requireCurrent(local)
-        val next = if (entries.size > 20) UUID.randomUUID().toString() else null
+        val slice = slice(entries, 0)
+        val next = if (slice.more) UUID.randomUUID().toString() else null
         synchronized(snapshotLock) {
             requireLocal(local)
-            snapshot = if (next == null) null else Snapshot(local, search, entries, next, 20)
+            snapshot = if (next == null) null else Snapshot(local, search, entries, next, slice.end)
         }
-        return CatalogPage(entries.take(20), next)
+        return CatalogPage(entries.take(slice.end), next)
     }
 
     override fun browse(query: CatalogQuery): CatalogResult<CatalogPage> {
@@ -134,17 +140,18 @@ internal class AbemaChannelCatalog(
                     if (saved.revision != local || saved.search != search || saved.cursor != query.cursor)
                         throw Abort(CatalogFailure.INVALID_INPUT)
                     requireLocal(local)
-                    val entries = saved.entries.drop(saved.offset).take(20)
-                    saved.offset += entries.size
-                    val next = if (saved.offset < saved.entries.size) UUID.randomUUID().toString() else null
+                    val slice = slice(saved.entries, saved.offset)
+                    val entries = saved.entries.subList(saved.offset, slice.end).toList()
+                    saved.offset = slice.end
+                    val next = if (slice.more) UUID.randomUUID().toString() else null
                     saved.cursor = next
                     if (next == null) snapshot = null
                     CatalogPage(entries, next)
                 }
             } else {
-                val entries = channels(local).filter { search == null || it.title.contains(search, true) ||
-                    it.resource.identity.contains(search, true) }
-                page(local, search, entries)
+                val channels = channels(local)
+                val listed = abemaChannelSearch(channels.map { AbemaChannel(it.resource.identity, it.title) }, search)
+                page(local, search, listed.map { channels[it] })
             }
         }
     }
@@ -241,9 +248,8 @@ internal class AbemaChannelCatalog(
 
     override fun lookup(input: String): CatalogResult<CatalogEntry> = operation(resetSnapshot = true) { local ->
         val imported = parseAbemaPublicResource(input)
-        val identity = imported?.resource?.takeIf(::channel)?.identity ?: input.trim(' ')
-        if (!identity.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
-            throw Abort(CatalogFailure.INVALID_INPUT)
+        val identity = abemaChannelLookupId(input, imported?.resource?.takeIf(::channel)?.identity)
+            ?: throw Abort(CatalogFailure.INVALID_INPUT)
         channels(local).singleOrNull { it.resource.identity == identity } ?: imported?.takeIf { channel(it.resource) }
             ?: throw Abort(CatalogFailure.NOT_FOUND)
     }

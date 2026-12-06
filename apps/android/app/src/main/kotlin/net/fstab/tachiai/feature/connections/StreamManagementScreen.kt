@@ -1,5 +1,11 @@
 package net.fstab.tachiai.feature.connections
 
+import net.fstab.tachiai.core.CatalogPageFailure
+import net.fstab.tachiai.core.CatalogPageTail
+import net.fstab.tachiai.core.catalogFailureNotice
+import net.fstab.tachiai.core.catalogFailureText
+import net.fstab.tachiai.core.catalogPageEndText
+import net.fstab.tachiai.core.render
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -65,11 +71,8 @@ import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
 import net.fstab.tachiai.core.CatalogNotice
 import net.fstab.tachiai.core.catalogAccessText
-import net.fstab.tachiai.core.catalogFailureText
 import net.fstab.tachiai.core.catalogMetadataRefreshText
 import net.fstab.tachiai.core.catalogNoticeText
-import net.fstab.tachiai.core.catalogTruncatedText
-import net.fstab.tachiai.core.render
 
 private const val DISCOVERY_CONTROLS_KEY = "discovery-controls"
 private const val DISCOVERY_CONTEXT_KEY = "discovery-context"
@@ -105,8 +108,15 @@ private class DiscoveryTabTransition(val tab: String, val epoch: Long, val ancho
 
 // The core's English (#991).
 internal fun catalogAccessExplanation(access: CatalogAccess): String = catalogAccessText(access.core()).render()
+// The shared core's English (#991), with the retry time in the device's zone and locale.
 internal fun catalogFailureExplanation(failure: CatalogResult.Failure): String =
-    catalogFailureText(failure.reason.page(), failure.retryAtEpochMs).render()
+    catalogFailureText(catalogFailureNotice(failure.reason.page(), failure.retryAtEpochMs)).render()
+// The failure the shown listing's next page shows in place, with its retry time.
+private fun StreamManagementState.shownPageFailure(): CatalogResult.Failure? = pageFailure?.let { page ->
+    failure?.takeIf { it.reason.page() == page }
+}
+private fun pageFailureExplanation(page: CatalogPageFailure, failure: CatalogResult.Failure?): String =
+    catalogFailureText(catalogFailureNotice(page, failure?.retryAtEpochMs)).render()
 private fun metadataRefreshExplanation(access: CatalogAccess?): String? = catalogMetadataRefreshText(access?.core())?.render()
 private fun entryDetails(entry: CatalogEntry, actionLabel: String? = null): String {
     val intent = actionLabel?.let { "$it ›" } ?: when (entry.resource.intent) {
@@ -140,7 +150,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
     header: (@Composable () -> Unit)? = null, onReorder: ((List<String>) -> Job?)? = null,
     onOpenLink: () -> Unit = {}, onResolveLink: (String) -> Unit = {},
     onDismissLink: () -> Unit = {}, onAddLink: () -> Unit = {}, onEditLink: () -> Unit = {},
-    onChildGroup: (String) -> Unit = {}) {
+    onChildGroup: (String) -> Unit = {}, onRetryPage: () -> Unit = {}) {
     var search by remember(state.instance.id, state.privacyRevision) { mutableStateOf("") }
     // An unvalidated URL may contain credentials. Keep this draft in memory;
     // never serialize it into an Activity Bundle before adapter normalization.
@@ -286,16 +296,35 @@ internal fun StreamManagementScreen(state: StreamManagementState,
             }) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") } })
     } }
+    // A failed next page shows in place at the end of the listing (#1179), as
+    // do the end of a complete or truncated listing.
+    val pageTail = remember(state.entries, state.nextCursor, state.resultsTruncated, state.pageRequest, state.pageFailure) {
+        state.pageTail()
+    }
+    val listingFailure = state.failure?.takeIf { state.shownPageFailure() == null }
     val feedback = state.message ?: if (state.storageFailed) catalogNoticeText(CatalogNotice.STREAMS_UNREADABLE_RETRY).render()
-        else state.failure?.let(::catalogFailureExplanation) ?: if (state.resultsTruncated)
-            catalogTruncatedText(MAX_DISCOVERY_RESULTS).render() else null
+        else listingFailure?.let(::catalogFailureExplanation)
     val retryLabel = when {
         state.storageFailed -> "Retry"
-        state.failure?.let { it.reason in setOf(CatalogFailure.TEMPORARY, CatalogFailure.RATE_LIMITED, CatalogFailure.ACCESS_REQUIRED) ||
+        listingFailure?.let { it.reason in setOf(CatalogFailure.TEMPORARY, CatalogFailure.RATE_LIMITED, CatalogFailure.ACCESS_REQUIRED) ||
             it.reason == CatalogFailure.INVALID_INPUT && capabilities == null } == true -> "Retry catalog"
         else -> null
     }
     var feedbackDismissed by remember(state.instance.id, state.privacyRevision, feedback) { mutableStateOf(false) }
+    // The user is near the end once one of the last listed entries, or the
+    // listing's end, is on screen: scrolling, or focus moving down on a
+    // remote, brings it there. The controller asks the shared core whether to
+    // read the next page (#1179).
+    val entriesStart = discoveryControlsIndex + 2
+    val nearEndIndex = if (state.entries.isEmpty()) entriesStart - 1
+        else entriesStart + (state.entries.size - DISCOVERY_NEAR_END_ENTRIES).coerceAtLeast(0)
+    val latestNearEndIndex by rememberUpdatedState(nearEndIndex)
+    val nearEnd by remember(listState) { derivedStateOf {
+        (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= latestNearEndIndex
+    } }
+    val latestMore by rememberUpdatedState(onMore)
+    LaunchedEffect(nearEnd, pageTail, mutable) { if (nearEnd && pageTail == CatalogPageTail.More && mutable) latestMore() }
+    val endFocus = LocalFocusManager.current
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().tvFocusGroup(!state.saving, Triple(ids, state.selectedTabId, state.loading))
         .padding(16.dp).onGloballyPositioned { drag.viewport = it }
@@ -530,14 +559,30 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
-        if (state.nextCursor != null) item(key = "discovery-more") {
-            TextButton(onClick = onMore, enabled = mutable, modifier = Modifier.padding(top = 4.dp)) { Text("More items") }
+        when (pageTail) {
+            is CatalogPageTail.Failed -> item(key = "discovery-end") {
+                val shown = state.shownPageFailure()
+                Column(Modifier.padding(top = 8.dp).testTag("Discovery end")) {
+                    Text(pageFailureExplanation(pageTail.failure, shown),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    var retryFocused by remember { mutableStateOf(false) }
+                    if (pageTail.retry) TextButton(onClick = {
+                        // The button leaves with the retry; remote or keyboard focus stays at the last row.
+                        if (retryFocused) endFocus.moveFocus(FocusDirection.Up)
+                        onRetryPage()
+                    }, Modifier.onFocusChanged { retryFocused = it.isFocused }, enabled = mutable && retryReady) { Text("Retry catalog") }
+                }
+            }
+            is CatalogPageTail.Ended -> item(key = "discovery-end") {
+                Text(catalogPageEndText(pageTail.end).render(), Modifier.padding(vertical = 12.dp).testTag("Discovery end"))
+            }
+            else -> {}
         }
         transition?.let { tail -> item(key = tail.tailKey) {
             Spacer(Modifier.height(with(density) { tail.gapPx.toDp() }).testTag("Discovery trailing space"))
         } }
     }
-    if (state.loading || state.saving) LinearProgressIndicator(
+    if (state.loading || state.saving || state.pageRequest != null) LinearProgressIndicator(
         Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = 16.dp).fillMaxWidth().semantics {
                 contentDescription = if (state.saving) "Saving configured streams" else "Reading streams"

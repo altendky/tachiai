@@ -18,6 +18,7 @@ The October 18 audit below records implemented phone/TV differences against
 individual deviations was not established by that audit. **Unconfirmed** is not
 approval, a claim that the difference is required by Android, or authorization
 to extend it. Merging this document does not approve its rows.
+Rows after UX-010 record existing differences found later, with the date found.
 
 | ID | Area | Implemented deviation | Approval status/evidence | Implementation evidence |
 | --- | --- | --- | --- | --- |
@@ -31,6 +32,8 @@ to extend it. Merging this document does not approve its rows.
 | UX-008 | Viewer orientation | TV always uses the viewer's landscape layout calculation and omits the manual orientation action available on phone. | Unconfirmed; explicit design approval not recorded. | [Menu][viewer-menu], [layout][viewer-layout] |
 | UX-009 | Floating feed placement/size | TV adds floating-feed corner and Small/Medium/Large menus. Phone does not show those menus; common touch drag/swap handling remains implemented. | Unconfirmed; explicit design approval not recorded. | [Menu][viewer-menu], [touch handling][viewer-touch] |
 | UX-010 | Foreground media buttons | TV explicitly routes foreground media Play/Pause/Toggle commands to the guarded two-feed pair. Phone has no equivalent explicitly installed pair media-session rule. This is a code observation, not proof of physical-button behavior on either device. | Unconfirmed; explicit design approval not recorded. | [Media commands][media-commands], [Activity integration][media-integration] |
+| UX-023 | Quality choices for web providers | Desktop (the web app in a browser and Electron) only. The web app's ABEMA and Twitch players expose only their default selection, so the Quality panel offers no track choices for their feeds, and a requested or saved manual preference reads “Manual preference unavailable; default player selection”. Android offers manual video and audio track choices for both providers. This is a capability gap, not a design choice. | Unconfirmed; explicit design approval not recorded. Recorded 2026-12-05 for #991; whether the web can offer manual quality is a separate investigation. | [Provider default quality][web-provider-quality], [ABEMA][web-abema-quality], [Twitch][web-twitch-quality] |
+| UX-024 | Quality choice control | Desktop (the web app in a browser and Electron) only. Each feed's video and audio choice is a native drop-down list. When a feed override names a track the feed does not offer, the list adds an “Unavailable request · …” row and selects it. Android uses a button that opens a pop-up list of the same choices and adds no such row. | Unconfirmed; explicit design approval not recorded. Recorded 2026-12-05 for #991. | [Web list][web-quality-select], [web field][web-quality-field], [Android button][android-quality-choose] |
 
 ## Approved exceptions
 
@@ -69,3 +72,9 @@ behavior, accidental bugs and platform research do not belong in this register.
 [viewer-touch]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/NativePairViewer.kt#L779-L818
 [media-commands]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/ForegroundPairMediaSession.kt#L25-L42
 [media-integration]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/PrototypeActivity.kt#L888-L900
+[web-provider-quality]: https://github.com/altendky/tachiai/blob/3ccf6b94df10eb48dc9592e38b535164494e8604/apps/web/src/provider-quality.ts#L4-L23
+[web-abema-quality]: https://github.com/altendky/tachiai/blob/3ccf6b94df10eb48dc9592e38b535164494e8604/apps/web/src/abema-protected-playback.ts#L245
+[web-twitch-quality]: https://github.com/altendky/tachiai/blob/3ccf6b94df10eb48dc9592e38b535164494e8604/apps/web/src/twitch-provider-player.ts#L44
+[web-quality-select]: https://github.com/altendky/tachiai/blob/3ccf6b94df10eb48dc9592e38b535164494e8604/apps/web/src/shared-viewer.ts#L498-L510
+[web-quality-field]: https://github.com/altendky/tachiai/blob/3ccf6b94df10eb48dc9592e38b535164494e8604/apps/web/src/shared-viewer.ts#L346-L369
+[android-quality-choose]: https://github.com/altendky/tachiai/blob/3ccf6b94df10eb48dc9592e38b535164494e8604/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/NativePairViewer.kt#L1158-L1172

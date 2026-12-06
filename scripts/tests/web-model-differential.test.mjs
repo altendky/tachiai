@@ -33,11 +33,11 @@ const registerFile = fileURLToPath(new URL('./web-model-differential.register.js
 const web = name => import(new URL(`../../apps/web/src/${name}.ts`, import.meta.url).href);
 const desktop = name => import(new URL(`../../apps/desktop/src/${name}.ts`, import.meta.url).href);
 
-const [links, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore, routeStore,
-  pairStore] = await Promise.all([web('app-public-links'), web('quality'),
-  web('app-route-profile'), web('pair-offset'), web('pair-offset-record'), web('twitch-app-account-store'), web('twitch-app-account'),
-  desktop('abema-account-policy'), desktop('abema-account-store'), desktop('route-store'), desktop('pair-offset-store')]);
+const [links, quality, routes, pairOffset, twitchStore, twitchAccount, abemaPolicy, abemaStore] = await Promise.all([
+  web('app-public-links'), web('quality'), web('app-route-profile'), web('pair-offset'), web('twitch-app-account-store'),
+  web('twitch-app-account'), desktop('abema-account-policy'), desktop('abema-account-store')]);
 const picker = await web('app-picker');
+const twitchGrantStore = await web('twitch-app-grant');
 // The web's Twitch account and picker take their rules from the shared core
 // (#991); under Node they are given the core's Node module instead of
 // fetching the browser one.
@@ -100,16 +100,17 @@ function withDirectory(work) {
 // answers each OAuth path from `responses`, at a fixed wall clock.
 const TWITCH_INSTANCE = '3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f';
 const NOW = 1_800_000_000_000;
+// The store holds the model's document, made here from a former record.
 function twitchController(grant, responses) {
-  let stored = { schema: 1, instanceId: TWITCH_INSTANCE, revision: '11111111-1111-4111-8111-111111111111', grant };
+  const revision = '11111111-1111-4111-8111-111111111111';
+  let stored = { revision, document: twitchGrantStore.migratedTwitchAppDocument(model, { schema: 1, instanceId: TWITCH_INSTANCE, revision, grant }, TWITCH_INSTANCE) };
   let counter = 2;
-  const written = [];
   const store = {
     read: async () => structuredClone(stored),
     replace: async (_instance, expected, next) => {
       if (expected !== stored.revision) return undefined;
-      stored = { ...stored, revision: `${String(counter++).padStart(8, '0')}-1111-4111-8111-111111111111`, grant: structuredClone(next) };
-      written.push(structuredClone(next)); return structuredClone(stored);
+      stored = { revision: `${String(counter++).padStart(8, '0')}-1111-4111-8111-111111111111`, document: next };
+      return structuredClone(stored);
     },
     clear: async () => ({ unknown: false }),
     subscribe: () => () => {},
@@ -119,9 +120,15 @@ function twitchController(grant, responses) {
     const answer = responses[path] ?? { status: 200, body: '' };
     return new Response(answer.body, { status: answer.status, headers: { 'Content-Type': 'application/json' } });
   };
-  const account = new twitchAccount.TwitchAppAccount(TWITCH_INSTANCE, { store, fetch, now: () => 0, wallNow: () => NOW, core });
-  return { account, written };
+  const account = new twitchAccount.TwitchAppAccount(TWITCH_INSTANCE, { store, fetch, now: () => 0, wallNow: () => NOW, core, model });
+  return { account };
 }
+// What a connected controller shows: its user, login and Twitch-stated expiry.
+const twitchShown = account => {
+  const observed = account.observe();
+  return { userId: account.userId(), login: observed.displayName ?? null,
+    expiresInMs: observed.providerExpiresAtMs === null ? null : observed.providerExpiresAtMs - NOW };
+};
 const twitchGrant = (fields = {}) => ({ clientId: 'ue6666qo983tsx6so1t0vnawi233wa', userId: '12345', login: null, scopes: ['user:read:follows'],
   accessToken: 'CANARY-access-0', refreshToken: 'CANARY-refresh-0', retiringAccessToken: null, savedAtMs: NOW - 10, validatedAtMs: NOW - 10,
   providerExpiresAtMs: null, ...fields });
@@ -213,31 +220,6 @@ const adapters = {
     }),
     expected: expected => ok(expected),
   },
-  migrate_from_web_pair_offsets: {
-    // The web keeps parse order in memory and sorts by key when it writes.
-    legacy: async ({ json }) => attempt(() => [...pairRecord.parsePairOffsetRecords(JSON.parse(json))].sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([key, preference]) => ({ key, offsetMs: preference.offsetMs, enabled: preference.enabled, correspondence: preference.correspondence ?? null }))),
-    expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED : value.records.map(record =>
-      ({ key: record.key, offsetMs: record.offsetMs, enabled: record.enabled, correspondence: record.correspondence })); },
-  },
-  // Desktop's main process reads the same plaintext through its own store.
-  'migrate_from_web_pair_offsets [desktop store]': {
-    function: 'migrate_from_web_pair_offsets',
-    legacy: async ({ json }, expected) => withDirectory(async directory => {
-      writeFileSync(join(directory, 'pair-offsets.bin'), json);
-      const store = new pairStore.PairOffsetStore(directory, plainEncryption);
-      const keys = ok(expected) === REFUSED ? ['0'.repeat(64)] : ok(expected).records.map(record => record.key);
-      const found = [];
-      for (const key of keys) {
-        const result = await store.read(key);
-        if (!result.ok) return REFUSED;
-        if (result.value) found.push({ key, offsetMs: result.value.offsetMs, enabled: result.value.enabled, correspondence: result.value.correspondence ?? null });
-      }
-      return ok(expected) === REFUSED ? (found.length ? found : []) : found;
-    }),
-    expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED : value.records.map(record =>
-      ({ key: record.key, offsetMs: record.offsetMs, enabled: record.enabled, correspondence: record.correspondence })); },
-  },
   admit_route_import: {
     legacy: async ({ bytes: input, offered }) => {
       try {
@@ -264,48 +246,19 @@ const adapters = {
       route.input.offered.map(appRouteKind).filter(Boolean)))),
     expected: expected => expected,
   },
-  'migrate_from_web_route_inventory [desktop store]': {
-    function: 'migrate_from_web_route_inventory',
-    legacy: async ({ plain }) => withDirectory(async directory => {
-      writeFileSync(join(directory, 'route-profiles.bin'), bytes(plain));
-      const result = await new routeStore.RouteStore(directory, plainEncryption, () => {}).list();
-      return result.ok ? result.value.map(summary => ({ ...summary })) : REFUSED;
-    }),
-    expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED :
-      value.map(summary => ({ id: summary.id, name: summary.name, kind: routeKindToken(summary.kind), endpoint: summary.endpoint, publicKey: summary.publicKey })); },
-  },
-  migrate_from_web_twitch_grant: {
-    legacy: async ({ record, instance }) => attempt(() => {
-      const stored = twitchStore.validateTwitchAppStored(JSON.parse(text(record)), instance);
-      if (!stored.grant) return { state: 'cleared' };
-      if (stored.grant.refreshing) return { state: 'refreshing' };
-      const grant = stored.grant;
-      return { state: 'ready', userId: grant.userId, login: grant.login, savedAtMs: grant.savedAtMs, providerExpiresAtMs: grant.providerExpiresAtMs,
-        retiringAccessToken: grant.retiringAccessToken !== null };
-    }),
-    expected: expected => {
-      const value = ok(expected);
-      if (value === REFUSED || value.clientMismatch) return REFUSED;
-      if (value.state.kind !== 'ready') return { state: value.state.kind };
-      return { state: 'ready', userId: value.userId, login: value.login, savedAtMs: value.savedAtMs, providerExpiresAtMs: value.providerExpiresAtMs,
-        retiringAccessToken: value.retiringAccessToken };
-    },
-  },
   // Through TwitchAppAccount.check(): a stored grant is validated; the
-  // committed record gives the login and the lifetime Twitch stated.
+  // connected controller shows the login and the lifetime Twitch stated.
   parse_twitch_validate_response: {
     legacy: async ({ status, body, expectedUser }) => {
       // Without an expected user the stored pair names whichever user the
       // response does (the web always holds one), so only the response decides.
       let claimed; try { claimed = JSON.parse(text(body)).user_id; } catch {}
       const user = expectedUser ?? (twitchStore.validTwitchAppUser(claimed) ? claimed : '12345');
-      const { account, written } = twitchController(twitchGrant({ userId: user }),
+      const { account } = twitchController(twitchGrant({ userId: user }),
         { validate: { status, body: bytes(body) } });
       try {
         const result = await account.check();
-        if (result !== 'connected') return REFUSED;
-        const grant = written.at(-1);
-        return { userId: grant.userId, login: grant.login, expiresInMs: grant.providerExpiresAtMs === null ? null : grant.providerExpiresAtMs - NOW };
+        return result === 'connected' ? twitchShown(account) : REFUSED;
       } finally { await account.dispose(); }
     },
     expected: expected => ok(expected),
@@ -315,13 +268,11 @@ const adapters = {
   // no lifetime, so the committed expiry is the token response's own.
   parse_twitch_token_response: {
     legacy: async ({ status, body }) => {
-      const { account, written } = twitchController(twitchGrant({ providerExpiresAtMs: NOW - 1, savedAtMs: NOW - 10, validatedAtMs: NOW - 10 }),
+      const { account } = twitchController(twitchGrant({ providerExpiresAtMs: NOW - 1, savedAtMs: NOW - 10, validatedAtMs: NOW - 10 }),
         { token: { status, body: bytes(body) }, validate: validResponse });
       try {
         const result = await account.check();
-        if (result !== 'connected') return REFUSED;
-        const grant = written.at(-1);
-        return { expiresInMs: grant.providerExpiresAtMs === null ? null : grant.providerExpiresAtMs - NOW };
+        return result === 'connected' ? { expiresInMs: twitchShown(account).expiresInMs } : REFUSED;
       } finally { await account.dispose(); }
     },
     expected: expected => ok(expected),

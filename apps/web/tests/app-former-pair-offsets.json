@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "records": [
+    {
+      "key": "00000000000000000000000000000000000000000000000000000000000000a1",
+      "offsetMs": -5000,
+      "enabled": false,
+      "correspondence": {
+        "aMs": 1700000000100,
+        "bMs": 1800000000200,
+        "aLive": true,
+        "bLive": false,
+        "aTimeline": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1700000000000,
+          "periodStartMs": 0
+        },
+        "bTimeline": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 50,
+              "startTimeMs": 1800000000000,
+              "durationMs": 6000,
+              "discontinuity": 3
+            }
+          ]
+        },
+        "residualMs": -250
+      }
+    },
+    {
+      "key": "00000000000000000000000000000000000000000000000000000000000000b2",
+      "offsetMs": 26400,
+      "enabled": true
+    },
+    {
+      "key": "00000000000000000000000000000000000000000000000000000000000000c3",
+      "offsetMs": 0,
+      "enabled": true,
+      "correspondence": {
+        "aMs": 0,
+        "bMs": 120000,
+        "aLive": false,
+        "bLive": false,
+        "aTimeline": {
+          "kind": "replay",
+          "durationMs": 3600000
+        },
+        "bTimeline": null,
+        "residualMs": 3
+      }
+    }
+  ]
+}

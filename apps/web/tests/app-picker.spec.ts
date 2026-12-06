@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { saveStreams, SAVED_STREAMS, withSavedStreams } from './app-saved-streams';
+import { APP_ORIGIN } from './app-origin';
 
 // The picker's selection, Watch gating, startup and recovery states match
 // Android's PrototypeSourcePicker and PrototypeActivity (#967). Its rules are
 // the shared core's (#991).
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 const setup = (page: Page) => page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
 const status = (page: Page) => page.locator('#app-picker-status');
 const selection = (page: Page) => page.locator('#app-selection-status');

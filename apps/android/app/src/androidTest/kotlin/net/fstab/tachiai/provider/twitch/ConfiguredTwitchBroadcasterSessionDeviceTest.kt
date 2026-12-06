@@ -153,7 +153,7 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
                             url.toExternalForm() == "https://gql.twitch.tv/gql" -> {
                                 order.add("native-access")
                                 afterNativeAccess()
-                                Connection(url, """{"data":{"streamPlaybackAccessToken":{"signature":"fixture_sig","value":"fixture-value"}}}""")
+                                Connection(url, """{"data":{"streamPlaybackAccessToken":{"signature":"fixture_sig","value":"fixture-value","authorization":{"isForbidden":false,"forbiddenReasonCode":"NONE"}}}}""")
                                     .also { nativeRequests.add(it) }
                             }
                             url.host == "usher.ttvnw.net" -> Connection(url, "", true).also { media.add(it) }

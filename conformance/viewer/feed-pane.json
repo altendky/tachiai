@@ -1,0 +1,1500 @@
+{
+  "function": "feed_pane",
+  "text": "feed_pane_text",
+  "textOf": "message",
+  "description": "A feed's pane text: which line wins (Android's PrototypeActivity feedMessage). `text` is the pane's English; `{title}` is a waiting channel's program title and `{account}` the host's own account message.",
+  "cases": [
+    {
+      "name": "a prepared feed shows its video",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": null,
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": true,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": null,
+        "action": null
+      },
+      "text": null
+    },
+    {
+      "name": "an unprepared feed is preparing",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": null,
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "preparing"
+          },
+          "automatic": null
+        },
+        "action": null
+      },
+      "text": "Preparing this feed…"
+    },
+    {
+      "name": "a replay resuming its remembered position names it",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": null,
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": 3723000,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "resuming",
+            "clock": {
+              "hours": 1,
+              "minutes": 2,
+              "seconds": 3,
+              "withHours": true
+            }
+          },
+          "automatic": null
+        },
+        "action": null
+      },
+      "text": "Resuming at 1:02:03…"
+    },
+    {
+      "name": "a resume under an hour uses minutes and seconds",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": null,
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": 754000,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "resuming",
+            "clock": {
+              "hours": 0,
+              "minutes": 12,
+              "seconds": 34,
+              "withHours": false
+            }
+          },
+          "automatic": null
+        },
+        "action": null
+      },
+      "text": "Resuming at 12:34…"
+    },
+    {
+      "name": "a prepared feed no longer shows its resume",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": null,
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": true,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": 3723000,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": null,
+        "action": null
+      },
+      "text": null
+    },
+    {
+      "name": "a route switch's notice wins over the failure and its button waits",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "networkFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": true,
+          "routeNotice": {
+            "from": {
+              "kind": "imported",
+              "title": "Tokyo 1"
+            },
+            "kind": "trying",
+            "trying": {
+              "kind": "imported",
+              "title": "Tokyo 2"
+            }
+          },
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "route",
+            "notice": {
+              "kind": "trying",
+              "from": {
+                "kind": "imported",
+                "title": "Tokyo 1"
+              },
+              "trying": {
+                "kind": "imported",
+                "title": "Tokyo 2"
+              }
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "retrying"
+          },
+          "enabled": false
+        }
+      },
+      "text": "Tokyo 1 isn't responding. Trying Tokyo 2…"
+    },
+    {
+      "name": "a route notice without a move keeps the failure's action",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "networkFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": {
+            "from": {
+              "kind": "imported",
+              "title": "Tokyo 1"
+            },
+            "kind": "trying",
+            "trying": {
+              "kind": "imported",
+              "title": "Tokyo 2"
+            }
+          },
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "route",
+            "notice": {
+              "kind": "trying",
+              "from": {
+                "kind": "imported",
+                "title": "Tokyo 1"
+              },
+              "trying": {
+                "kind": "imported",
+                "title": "Tokyo 2"
+              }
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "retry"
+          },
+          "enabled": true
+        }
+      },
+      "text": "Tokyo 1 isn't responding. Trying Tokyo 2…"
+    },
+    {
+      "name": "a moving feed without a notice shows its failure and waits",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "networkFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": true,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "connectionInterrupted"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "retrying"
+          },
+          "enabled": false
+        }
+      },
+      "text": "Playback connection interrupted."
+    },
+    {
+      "name": "an account check wins over waiting",
+      "input": {
+        "input": {
+          "accountCheck": "checking",
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "channelNotAiring",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": {
+            "lastCheckedEpochMs": 1795226340000,
+            "line": {
+              "kind": "channelWaiting"
+            },
+            "nowEpochMs": 1795226400000,
+            "program": null
+          }
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "accountChecking"
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "checkNow"
+          },
+          "enabled": true
+        }
+      },
+      "text": "Checking account connection…"
+    },
+    {
+      "name": "an account renewal shows its line",
+      "input": {
+        "input": {
+          "accountCheck": "renewing",
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "abemaAccountUnavailable",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "accountRenewing"
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "checkConnection"
+          },
+          "enabled": true
+        }
+      },
+      "text": "Renewing the remembered ABEMA account…"
+    },
+    {
+      "name": "a waiting feed keeps its text and offers Check now",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "channelNotAiring",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": {
+            "lastCheckedEpochMs": 1795226340000,
+            "line": {
+              "kind": "channelWaiting"
+            },
+            "nowEpochMs": 1795226400000,
+            "program": null
+          }
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "waiting",
+            "message": {
+              "line": {
+                "kind": "channelWaiting"
+              },
+              "program": null,
+              "lastCheckedEpochMs": 1795226340000,
+              "nowEpochMs": 1795226400000
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "checkNow"
+          },
+          "enabled": true
+        }
+      },
+      "text": "Waiting for this channel to go live.\nLast checked {time:1795226340000}"
+    },
+    {
+      "name": "a waiting feed keeps its text through its own check",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "channelNotAiring",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": true,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": {
+            "lastCheckedEpochMs": 1795226340000,
+            "line": {
+              "kind": "channelWaiting"
+            },
+            "nowEpochMs": 1795226400000,
+            "program": null
+          }
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "waiting",
+            "message": {
+              "line": {
+                "kind": "channelWaiting"
+              },
+              "program": null,
+              "lastCheckedEpochMs": 1795226340000,
+              "nowEpochMs": 1795226400000
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "checkNow"
+          },
+          "enabled": false
+        }
+      },
+      "text": "Waiting for this channel to go live.\nLast checked {time:1795226340000}"
+    },
+    {
+      "name": "a waiting channel names its next program",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "channelNotAiring",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": {
+            "lastCheckedEpochMs": 1795226340000,
+            "line": {
+              "kind": "channelWaiting"
+            },
+            "nowEpochMs": 1795226400000,
+            "program": {
+              "kind": "next",
+              "remaining": {
+                "kind": "minutes",
+                "minutes": 29
+              },
+              "startEpochMs": 1795228140000
+            }
+          }
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "waiting",
+            "message": {
+              "line": {
+                "kind": "channelWaiting"
+              },
+              "program": {
+                "kind": "next",
+                "startEpochMs": 1795228140000,
+                "remaining": {
+                  "kind": "minutes",
+                  "minutes": 29
+                }
+              },
+              "lastCheckedEpochMs": 1795226340000,
+              "nowEpochMs": 1795226400000
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "checkNow"
+          },
+          "enabled": true
+        }
+      },
+      "text": "Waiting for this channel to go live.\nNext: {title} at {time:1795228140000} (in 29 min).\nLast checked {time:1795226340000}"
+    },
+    {
+      "name": "a waiting feed that cannot be retried shows its failure without an action",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": false,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "channelNotAiring",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": {
+            "lastCheckedEpochMs": 1795226340000,
+            "line": {
+              "kind": "channelWaiting"
+            },
+            "nowEpochMs": 1795226400000,
+            "program": null
+          }
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "reason",
+                "reason": "channelNotAiring"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": null
+        },
+        "action": null
+      },
+      "text": "This channel isn't showing a program Tachiai can play right now.\nIt may be between broadcasts. Try again when the program starts."
+    },
+    {
+      "name": "a manual retry shows its progress beside the failure's disabled action",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "playerFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": true,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "retrying"
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "retry"
+          },
+          "enabled": false
+        }
+      },
+      "text": "Retrying this feed…"
+    },
+    {
+      "name": "an automatic retry names its attempt",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "networkFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": 2,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": true,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "retryingAutomatically",
+            "attempt": 2,
+            "attempts": 3
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "retry"
+          },
+          "enabled": false
+        }
+      },
+      "text": "Retrying automatically (attempt 2 of 3)…"
+    },
+    {
+      "name": "a retry without a standing failure waits",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": null,
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": true,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "retrying"
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "retrying"
+          },
+          "enabled": false
+        }
+      },
+      "text": "Retrying this feed…"
+    },
+    {
+      "name": "a failure shows its text and action",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "playerFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "reason",
+                "reason": "playerFailed"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "retry"
+          },
+          "enabled": true
+        }
+      },
+      "text": "The video player could not continue."
+    },
+    {
+      "name": "a viewer failure uses the pane's shorter wording",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": {
+              "category": "behindLiveWindow",
+              "code": 1002
+            },
+            "reason": "playerFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "fellBehindLive"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "goLive"
+          },
+          "enabled": true
+        }
+      },
+      "text": "Playback fell behind live."
+    },
+    {
+      "name": "a scheduled automatic attempt follows the failure",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "networkFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": true
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "connectionInterrupted"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": "shortly"
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "retry"
+          },
+          "enabled": true
+        }
+      },
+      "text": "Playback connection interrupted.\nRetrying automatically shortly…"
+    },
+    {
+      "name": "stopped automatic recovery follows the failure",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "networkFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": true,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "connectionInterrupted"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": "stopped"
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "retry"
+          },
+          "enabled": true
+        }
+      },
+      "text": "Playback connection interrupted.\nAutomatic recovery stopped after repeated failures. Retry when ready."
+    },
+    {
+      "name": "a scheduled attempt wins over a stopped burst",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "networkFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": true,
+            "pending": true
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "connectionInterrupted"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": "shortly"
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "retry"
+          },
+          "enabled": true
+        }
+      },
+      "text": "Playback connection interrupted.\nRetrying automatically shortly…"
+    },
+    {
+      "name": "an off-air refusal names when it was checked",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "channelNotAiring",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": 1795226400000,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "reason",
+                "reason": "channelNotAiring"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": 1795226400000
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "retry"
+          },
+          "enabled": true
+        }
+      },
+      "text": "This channel isn't showing a program Tachiai can play right now.\nIt may be between broadcasts. Try again when the program starts.\nLast checked at {timeSeconds:1795226400000}."
+    },
+    {
+      "name": "the host's account message stands for the failure",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": true,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "abemaAccountUnavailable",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": true
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "accountFailure"
+          },
+          "automatic": "shortly"
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "checkConnection"
+          },
+          "enabled": true
+        }
+      },
+      "text": "{account}\nRetrying automatically shortly…"
+    },
+    {
+      "name": "a failure without an action has no button",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "providerRemoved",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "reason",
+                "reason": "providerRemoved"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": null
+        },
+        "action": null
+      },
+      "text": "This provider was removed."
+    },
+    {
+      "name": "a failure that cannot be retried has no button",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": false,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "playerFailed",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "reason",
+                "reason": "playerFailed"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": null
+        },
+        "action": null
+      },
+      "text": "The video player could not continue."
+    },
+    {
+      "name": "a refused authorization offers no action",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": 403,
+            "player": null,
+            "reason": "httpRejected",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": false,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "reason",
+                "reason": "httpRejected"
+              },
+              "httpStatus": 403,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": null
+        },
+        "action": null
+      },
+      "text": "The provider rejected a playback request. HTTP 403."
+    },
+    {
+      "name": "an ended replay plays again",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "replayEnded",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": true,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "reason",
+                "reason": "replayEnded"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "playAgain"
+          },
+          "enabled": true
+        }
+      },
+      "text": "This replay has ended."
+    },
+    {
+      "name": "an ended broadcast retries",
+      "input": {
+        "input": {
+          "accountCheck": null,
+          "accountFailure": false,
+          "canRetry": true,
+          "failure": {
+            "httpStatus": null,
+            "player": null,
+            "reason": "broadcastEnded",
+            "routes": [],
+            "scheduledStartEpochMs": null,
+            "startup": null,
+            "transientPreparation": false
+          },
+          "notAiringCheckedAtEpochMs": null,
+          "prepared": true,
+          "recovery": {
+            "attempt": null,
+            "exhausted": false,
+            "pending": false
+          },
+          "resumeTargetMs": null,
+          "retrying": false,
+          "routeMoving": false,
+          "routeNotice": null,
+          "waiting": null
+        }
+      },
+      "expected": {
+        "message": {
+          "line": {
+            "kind": "failure",
+            "message": {
+              "line": {
+                "kind": "reason",
+                "reason": "broadcastEnded"
+              },
+              "httpStatus": null,
+              "playerCode": null,
+              "checkedAtEpochMs": null
+            }
+          },
+          "automatic": null
+        },
+        "action": {
+          "label": {
+            "kind": "recovery",
+            "action": "retry"
+          },
+          "enabled": true
+        }
+      },
+      "text": "This broadcast has ended."
+    }
+  ]
+}

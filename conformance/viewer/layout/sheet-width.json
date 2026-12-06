@@ -1,0 +1,83 @@
+{
+  "cases": [
+    {
+      "expected": 360,
+      "input": {
+        "density": 1.0,
+        "horizontalPadding": 16,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 1000
+      },
+      "name": "a wide viewer is capped at 360"
+    },
+    {
+      "expected": 342,
+      "input": {
+        "density": 1.0,
+        "horizontalPadding": 16,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 760
+      },
+      "name": "45% between the limits"
+    },
+    {
+      "expected": 304,
+      "input": {
+        "density": 1.0,
+        "horizontalPadding": 16,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 640
+      },
+      "name": "the minimum wins near 640"
+    },
+    {
+      "expected": 600,
+      "input": {
+        "density": 1.0,
+        "horizontalPadding": 16,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 600
+      },
+      "name": "a bottom sheet takes the full width"
+    },
+    {
+      "expected": 1000,
+      "input": {
+        "density": 1.0,
+        "horizontalPadding": 16,
+        "landscape": false,
+        "panelOpen": true,
+        "width": 1000
+      },
+      "name": "portrait takes the full width"
+    },
+    {
+      "expected": 990,
+      "input": {
+        "density": 2.75,
+        "horizontalPadding": 44,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 2400
+      },
+      "name": "at 2.75 dp density"
+    },
+    {
+      "expected": 836,
+      "input": {
+        "density": 2.75,
+        "horizontalPadding": 44,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 1800
+      },
+      "name": "the minimum at 2.75 dp density"
+    }
+  ],
+  "description": "A panel's width: 45% up to 360 dp, at least six 48 dp targets.",
+  "function": "viewer_sheet_width"
+}

@@ -250,8 +250,8 @@ another OpenVPN initialization until process shutdown.
 
 The pinned native source/build recipe and licensing provenance are recorded in
 [`routebridge/native/README.md`](../../../apps/android/routebridge/native/README.md).
-Every distributed debug APK must retain the embedded notices and its matching
-`routebridge-native-source.tar.xz` companion. Owned tunnel results do not establish
+Every distributed debug APK must retain the embedded notices, including
+`SOURCES.md`, which names where its sources are published. Owned tunnel results do not establish
 commercial-provider compatibility, media playback, physical-device performance
 or Android TV behavior.
 
@@ -304,9 +304,9 @@ The native recipe, patches and staged evidence are in
 [`openconnect-fixture/README.md`](../../../apps/android/openconnect-fixture/README.md).
 Eight separately packaged dynamic libraries retain their notices. The selected
 GnuTLS/Nettle/GMP path requires LGPL-3 materials alongside OpenConnect's LGPL-2.1
-license. Every distributed debug APK accompanies its matching
-`routebridge-native-source.tar.xz`, including exact application/native sources
-and [`RELINKING.md`](../../../apps/android/openconnect-fixture/RELINKING.md)
+license. Every distributed debug APK's `SOURCES.md` lists the pinned upstream
+archives and the commit holding the exact application/native sources, with
+[`RELINKING.md`](../../../apps/android/openconnect-fixture/RELINKING.md)
 replacement/rebuild instructions; application licensing remains unchanged.
 
 With all eleven patches, fresh host lifecycle/FD checks, bounded HTTP fixtures

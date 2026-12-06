@@ -20,6 +20,7 @@ import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import net.fstab.tachiai.core.QualityMessage
 import net.fstab.tachiai.platform.media.*
 import net.fstab.tachiai.presentation.*
 import org.junit.Assert.*
@@ -108,7 +109,7 @@ class NativePairViewerQualityTest {
     }
 
     @Test fun qualityControlsDisableDuringSaveAndPreserveUnavailableRequestedFeedback() {
-        val state = ViewerQualityReadback(manual, null, saving = true, message = "Fixture save failure")
+        val state = ViewerQualityReadback(manual, null, saving = true, message = QualityMessage.SaveFailed)
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             lateinit var viewer: NativePairViewer
             scenario.onActivity { activity ->
@@ -126,7 +127,7 @@ class NativePairViewerQualityTest {
                 assertFalse(control(viewer, "Reset A stream video").isEnabled)
                 val text = descendants(viewer).filterIsInstance<TextView>().joinToString("\n") { it.text }
                 assertTrue(text.contains("requested: ${manual.title}")); assertTrue(text.contains("Actual Video: unavailable"))
-                assertTrue(text.contains("Fixture save failure"))
+                assertTrue(text.contains("Stream quality could not be saved. Saved preferences were not replaced."))
                 viewer.endSession()
             }
         }

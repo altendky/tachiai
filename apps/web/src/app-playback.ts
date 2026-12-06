@@ -232,9 +232,11 @@ export class BrowserAppPlayback implements AppPlayback {
           resource: { providerId: source.service, kind: source.resource.kind, identity: source.resource.identity, intent: source.resource.intent } };
       } } } : {}),
       // An account that is missing or no longer current fails its own feed.
-      lifecycle: { canWatch: () => current(), retire },
-      // Each feed's pane during a route switch.
-      routes: { pane: id => { const pane = engineView(id)?.pane; return pane ? renderText(core.routeNoticeText(pane)) : undefined; } },
+      lifecycle: { canWatch: () => current(), retire,
+        retried: id => { const entry = routed.get(id); if (entry) run.event({ kind: 'manualRetry', feed: entry.feed }); } },
+      // Each feed's route run for its pane: a switch's notice and move, and
+      // its automatic retry burst.
+      routes: { pane: id => { const view = engineView(id); return view && { notice: view.pane, moving: view.moving, recovery: view.recovery }; } },
       factory: (publicSource, core, changed) => {
         timing = core;
         const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId), entry = routed.get(publicSource.id);

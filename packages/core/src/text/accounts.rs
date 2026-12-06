@@ -1,0 +1,222 @@
+//! The saved ABEMA account's texts: its status on the account screen, its
+//! help, the notices every screen shows while readiness renews it, and the
+//! approval browser's lines. Android's wording. Then the Twitch account's
+//! Forget notices.
+
+use super::Text;
+use crate::{
+    AbemaAccountCompact, AbemaAccountProgress, AbemaAccountStatus, TwitchForgetNotice, export,
+};
+
+const RENEWING: &str = "Renewing the remembered ABEMA account…";
+
+/// The account's one-line status.
+#[export]
+pub fn abema_account_compact_text(compact: AbemaAccountCompact) -> Text {
+    use AbemaAccountCompact as C;
+    use AbemaAccountStatus as S;
+    Text::from(match compact {
+        C::Unavailable => "Unavailable",
+        C::Reading => "Reading…",
+        C::OpeningSignIn => "Opening sign-in…",
+        C::Checking => "Checking…",
+        C::Renewing => RENEWING,
+        C::Forgetting => "Forgetting…",
+        C::SignInInProgress => "Sign-in in progress",
+        C::Working => "Working…",
+        C::Status { status } => match status {
+            S::Missing => "Not connected",
+            S::Unverified => "Check connection",
+            S::Paused => "Paused",
+            S::Connected => "Connected",
+            S::ReconnectRequired => "Reconnect needed",
+            S::NotVerified => "Not verified",
+            S::Temporary => "Connection unavailable",
+            S::StorageFailed => "Storage unavailable",
+        },
+    })
+}
+
+/// The account's status in a sentence.
+#[export]
+pub fn abema_account_status_text(status: AbemaAccountStatus) -> Text {
+    use AbemaAccountStatus as S;
+    Text::from(match status {
+        S::Missing => "No ABEMA account is connected.",
+        S::Unverified => "Saved ABEMA account needs fresh validation.",
+        S::Paused => "ABEMA requests are paused.",
+        S::Connected => "ABEMA account validated for this instance.",
+        S::ReconnectRequired => "ABEMA account needs reconnection.",
+        S::NotVerified => "ABEMA authorization could not be verified. No new account was saved.",
+        S::Temporary => "ABEMA could not be reached or the action was cancelled.",
+        S::StorageFailed => {
+            "ABEMA account storage could not be confirmed. Retry validation or Forget."
+        }
+    })
+}
+
+/// What an action in progress is doing, in a sentence; empty when idle.
+#[export]
+pub fn abema_account_progress_text(progress: AbemaAccountProgress) -> Text {
+    use AbemaAccountProgress as P;
+    Text::from(match progress {
+        P::Idle => "",
+        P::Reading => "Reading protected account setup…",
+        P::Preparing => "Opening ABEMA email sign-in…",
+        P::Checking => "Checking ABEMA authorization…",
+        P::Renewing => RENEWING,
+        P::ApprovalReady => "Ready to open ABEMA approval.",
+        P::WaitingApproval => "Complete email sign-in in ABEMA, then return here.",
+        P::Polling => "Checking approval…",
+        P::Forgetting => "Forgetting ABEMA account…",
+        P::EnforcementProven => "ABEMA authorization check passed.",
+        P::EnforcementNotProven => "ABEMA authorization could not be confirmed.",
+    })
+}
+
+/// The account section's help: what each action does, then the status and
+/// the progress sentences on their own lines.
+#[export]
+pub fn abema_account_help_text(status: AbemaAccountStatus, progress: AbemaAccountProgress) -> Text {
+    Text::from(
+        "Connect your existing account using ABEMA’s email sign-in. Enter your email address and emailed code only on ABEMA’s pages.\n\n\
+         ABEMA uses this provider’s selected connection. If Account management already shows your email, return to Tachiai. Otherwise choose Switch account → Email address and sign in. Tachiai verifies the account when you return.\n\n\
+         Open account uses the same provider-controlled browser and verifies the account when you return.\n\n\
+         Sign in again clears only ABEMA’s sign-in browser session. Saved accounts, routes and streams are retained until a new connection completes.\n\n\
+         Check connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes, other provider instances and browser login are retained.\n\n",
+    )
+    .append(abema_account_status_text(status))
+    .push("\n")
+    .append(abema_account_progress_text(progress))
+}
+
+/// The sign-in dialog's line: the progress, or the status when idle.
+#[export]
+pub fn abema_account_detail_text(
+    status: AbemaAccountStatus,
+    progress: AbemaAccountProgress,
+) -> Text {
+    if progress == AbemaAccountProgress::Idle {
+        abema_account_status_text(status)
+    } else {
+        abema_account_progress_text(progress)
+    }
+}
+
+/// A screen's readiness for the saved ABEMA account (Android's
+/// `AbemaAccountReadinessResult`).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaAccountReadiness {
+    Ready,
+    /// A renewal runs or waits to retry.
+    Handoff,
+    /// Only after the renewal's retries are exhausted.
+    TemporaryFailure,
+    /// A different account, or a renewal that cannot continue by itself.
+    InteractionRequired,
+    StorageFailure,
+    Failure,
+    CleanupUnconfirmed,
+}
+
+/// What every screen (Watch, Episodes, feeds, Providers) shows for the saved
+/// account's readiness; nothing when ready.
+#[export]
+pub fn abema_account_readiness_text(readiness: AbemaAccountReadiness) -> Option<Text> {
+    use AbemaAccountReadiness as R;
+    Some(Text::from(match readiness {
+        R::Ready => return None,
+        R::Handoff => RENEWING,
+        R::TemporaryFailure => {
+            "ABEMA connection is temporarily unavailable. Retry when the selected connection is available."
+        }
+        R::InteractionRequired => {
+            "ABEMA is signed in to a different account. Open ABEMA account in Providers and choose the saved account."
+        }
+        R::StorageFailure => {
+            "The saved ABEMA account could not be read or updated. Open ABEMA account in Providers to retry validation or Forget."
+        }
+        R::Failure => {
+            "ABEMA account could not be renewed. Open ABEMA account in Providers to check the connection."
+        }
+        // The notice provider details and Manage streams show with Restart.
+        R::CleanupUnconfirmed => {
+            "Connection cleanup could not be confirmed. Restart Tachiai before using this provider again. Saved app data will be kept."
+        }
+    }))
+}
+
+/// While a screen checks the saved account.
+#[export]
+pub fn abema_account_checking_text() -> Text {
+    Text::from("Checking account connection…")
+}
+
+/// A line of the ABEMA approval browser.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaApprovalLine {
+    Title,
+    /// The back control's label.
+    Return,
+    /// The back control's label when the browser returns by itself.
+    CancelAutomatic,
+    Preparing,
+    Clearing,
+    /// Signing in to an account by email.
+    Instructions,
+    /// An automatic renewal's browser.
+    InstructionsAutomatic,
+    /// Any other approval.
+    InstructionsApproval,
+    Destination,
+    Downloads,
+    Network,
+    Http,
+    Region,
+    Returning,
+}
+
+/// The approval browser's title, controls and status lines.
+#[export]
+pub fn abema_approval_text(line: AbemaApprovalLine) -> Text {
+    use AbemaApprovalLine as L;
+    Text::from(match line {
+        L::Title => "ABEMA sign-in",
+        L::Return => "Return to Tachiai",
+        L::CancelAutomatic => "Cancel ABEMA sign-in",
+        L::Preparing => "Preparing ABEMA’s browser through the selected connection…",
+        L::Clearing => "Clearing ABEMA’s remembered browser login…",
+        L::Instructions => {
+            "If already signed in, stay on Account management and return to Tachiai. Otherwise choose Switch account → Email address and sign in, then return."
+        }
+        L::InstructionsAutomatic => {
+            "ABEMA will return to Tachiai automatically after account confirmation. Sign in here if requested."
+        }
+        L::InstructionsApproval => "Complete approval on ABEMA’s pages, then return to Tachiai.",
+        L::Destination => "This destination is unavailable in ABEMA account approval.",
+        L::Downloads => "Downloads are unavailable in account approval.",
+        L::Network => {
+            "ABEMA’s page could not be loaded through this route. Return to Tachiai to retry."
+        }
+        L::Http => "ABEMA returned an error page. Return to Tachiai to retry.",
+        L::Region => "ABEMA rejected this route’s region. Return to Tachiai.",
+        L::Returning => "Returning the protected ABEMA account connection…",
+    })
+}
+
+/// What Forget says about a Twitch account (Android's Forget messages; the
+/// web's wording for an unconfirmed revocation).
+#[export]
+pub fn twitch_forget_notice_text(notice: TwitchForgetNotice) -> Text {
+    Text::from(match notice {
+        TwitchForgetNotice::Forgotten => "Twitch account forgotten on this device.",
+        TwitchForgetNotice::RevocationUnconfirmed => {
+            "Account cleared locally; Twitch revocation could not be confirmed."
+        }
+        TwitchForgetNotice::NotCleared => {
+            "Twitch account could not be cleared. Access remains blocked. Retry Forget."
+        }
+    })
+}

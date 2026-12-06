@@ -1,0 +1,103 @@
+{
+  "function": "route_kind_title",
+  "description": "A kind's title, as Android's ConnectionKind titles; an unsupported kind's token.",
+  "cases": [
+    {
+      "name": "wireguard",
+      "input": {
+        "kind": {
+          "kind": "wireguard"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "WireGuard"
+          }
+        ]
+      }
+    },
+    {
+      "name": "httpConnect",
+      "input": {
+        "kind": {
+          "kind": "httpConnect"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "HTTP CONNECT proxy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "socks5",
+      "input": {
+        "kind": {
+          "kind": "socks5"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "SOCKS5 proxy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openvpn",
+      "input": {
+        "kind": {
+          "kind": "openvpn"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "OpenVPN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openconnect",
+      "input": {
+        "kind": {
+          "kind": "openconnect"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "OpenConnect"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unsupported kind",
+      "input": {
+        "kind": {
+          "kind": "unsupported",
+          "token": "future-kind"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "future-kind"
+          }
+        ]
+      }
+    }
+  ]
+}

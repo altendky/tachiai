@@ -55,6 +55,11 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
             view.saved, view.message?.let(::messageText), view.enabledApplied)
     }
 
+    // The session's line as the Timing readback shows it, and a host
+    // reason's own text.
+    val readbackMessage: PairOffsetMessage? get() = core.message
+    val hostReasonText: String get() = (core.message as? PairOffsetMessage.HostReason)?.let { hostReasons[it.id] }.orEmpty()
+
     // Whether a pair has been bound in this session.
     val bound get() = core.boundOnce
 

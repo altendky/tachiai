@@ -186,7 +186,7 @@ class TwitchLocalVideoImportScreenTest {
             }
             text("Catalog account access is required. Your configured streams are retained.").assertExists()
             compose.onNodeWithContentDescription("Add Private fixture Following channel").assertDoesNotExist()
-            compose.onNodeWithText("More items").assertDoesNotExist()
+            compose.onNodeWithText("No more items.").assertDoesNotExist()
             compose.onNodeWithText("Add by URL or channel").assertDoesNotExist()
             description("Remove Connected fixture video").assertIsEnabled()
             tap(hasText("Retry catalog"))

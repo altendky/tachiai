@@ -17,9 +17,11 @@ const messages = {
   challenge: 'Waiting for Twitch approval.', polling: 'Waiting for Twitch approval.', checking: 'Validating Twitch authorization…',
   connected: 'Twitch authorization validated.', forgetting: 'Forgetting Twitch account…', failed: 'Twitch connection could not be verified. Validate account or reconnect to retry.',
 } as const;
-function status(value: TwitchAppAccountObservation) {
+// `revocationUnconfirmed` is the shared core's Forget notice
+// (twitch_forget_notice_text), as Android shows it (user decision, 2026-12-05).
+function status(value: TwitchAppAccountObservation, revocationUnconfirmed: string) {
   if (value.reason === 'cleanup-unconfirmed') return value.hasSavedGrant ? 'Twitch revocation could not be confirmed. Validate account or Forget account to retry.' :
-    'Account cleared locally; Twitch revocation could not be confirmed.';
+    revocationUnconfirmed;
   if (value.reason === 'storage-failed') return 'Saved Twitch account could not be read or changed. Nothing was replaced.';
   if (value.reason === 'expired') return 'Saved authorization expired. Reconnect Twitch to continue.';
   if (value.reason === 'denied') return 'Twitch authorization declined.';
@@ -33,7 +35,7 @@ function status(value: TwitchAppAccountObservation) {
 // providerStartupStatus reads it, and whether a rejection may try the next
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
-  'startupRejectionRetryable'>;
+  'startupRejectionRetryable' | 'twitchForgetNoticeText'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
   const loading = loadingCore ??= (async () => {
@@ -305,7 +307,8 @@ export class BrowserAppAccounts implements AppAccounts {
     const value = account.observe(), route = this.configured(provider);
     // A browser runs no imported route; the desktop app runs them, so there
     // only an instance without a route has none, as Android asks for one.
-    return { status: route || ['cleanup-unconfirmed', 'storage-failed'].includes(value.reason ?? '') ? status(value) :
+    const unconfirmed = this.core ? renderText(this.core.twitchForgetNoticeText('revocationUnconfirmed')) : BEFORE_CORE.twitchRevocationUnconfirmed;
+    return { status: route || ['cleanup-unconfirmed', 'storage-failed'].includes(value.reason ?? '') ? status(value, unconfirmed) :
       `${value.hasSavedGrant ? 'Saved Twitch account.' : 'Not connected.'} ${this.dependencies.routes?.runsSavedRoutes ? 'Choose a route to use this provider.' :
         'The selected route is unavailable in this browser.'}`,
       busy: !route || ['restoring', 'requesting', 'polling', 'checking', 'forgetting'].includes(value.state), connected: route && value.connected,

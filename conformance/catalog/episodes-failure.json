@@ -1,0 +1,63 @@
+{
+  "function": "collection_episodes_failure",
+  "text": "collection_episodes_failure_text",
+  "description": "A collection's episode listing failure (Android's collectionEpisodesFailureMessage).",
+  "cases": [
+    {
+      "name": "accessRequired",
+      "input": {
+        "failure": "accessRequired"
+      },
+      "expected": "notLoaded",
+      "text": "Episodes could not be loaded."
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "failure": "unsupported"
+      },
+      "expected": "unavailable",
+      "text": "Episodes are not available for this collection now. Check its route in Providers."
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "failure": "notVerified"
+      },
+      "expected": "unavailable",
+      "text": "Episodes are not available for this collection now. Check its route in Providers."
+    },
+    {
+      "name": "notFound",
+      "input": {
+        "failure": "notFound"
+      },
+      "expected": "notFound",
+      "text": "This collection was not found."
+    },
+    {
+      "name": "rateLimited",
+      "input": {
+        "failure": "rateLimited"
+      },
+      "expected": "rateLimited",
+      "text": "The provider is limiting requests. Try again shortly."
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "failure": "temporary"
+      },
+      "expected": "notLoaded",
+      "text": "Episodes could not be loaded."
+    },
+    {
+      "name": "invalidInput",
+      "input": {
+        "failure": "invalidInput"
+      },
+      "expected": "notLoaded",
+      "text": "Episodes could not be loaded."
+    }
+  ]
+}

@@ -20,6 +20,8 @@
 #   the app runs with the namespace sandbox: the renderer is in another user
 #   namespace and chrome-sandbox is not setuid. Purging removes all of them.
 # - The rpm does the same in a Fedora container through dnf.
+# - The AppImage, without the system libraries electron-builder would bundle
+#   (#879), starts a renderer.
 # - Both describe Tachiai to software centres (#880): their AppStream metadata
 #   passes appstreamcli and names the package's version, the desktop entry
 #   and summary are the synopsis, and Tachiai's license texts are installed.
@@ -137,6 +139,31 @@ PACKAGE_SIGNING_KEY=$other_key bash "$scripts/build-package-repository.sh" "$wor
 # The test repository, and the same packages signed by another key.
 serve "$work/repo" "$port"
 serve "$work/other" "$other_port"
+
+echo '== The AppImage starts without bundled system libraries'
+# electron-builder's AppImage would add six old system libraries; the build
+# leaves them out (#879, apps/desktop/packaging/appimage-tools.mjs). The
+# runner has no FUSE 2, so the runtime extracts the image and runs it. A
+# packaged build refuses --no-sandbox, so user namespaces are allowed for this
+# check; the next section restricts them again.
+sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+unshare --user --map-root-user true 2>/dev/null || fail 'user namespaces are unavailable, so the AppImage cannot run sandboxed'
+setsid env APPIMAGE_EXTRACT_AND_RUN=1 TMPDIR="$work" xvfb-run -a "$installers/tachiai-linux-x86_64.AppImage" > "$work/appimage.log" 2>&1 &
+app_pid=$!
+renderer=
+for _ in $(seq 120); do
+  renderer=$(pgrep -f "^$work/appimage_extracted_[0-9a-f]+/tachiai .*--type=renderer" | head -n 1 || true)
+  [[ -n "$renderer" ]] && break
+  sleep 0.5
+done
+if [[ -z "$renderer" ]]; then
+  # The runtime lists every file it extracts first.
+  grep -v "^$work/appimage_extracted_" "$work/appimage.log" >&2 || true
+  fail 'the AppImage did not start a renderer'
+fi
+[[ -z "$(find "$work"/appimage_extracted_*/usr/lib -type f 2>/dev/null)" ]] || fail 'the AppImage bundles system libraries'
+stop_app
+rm -rf "${work:?}"/appimage_extracted_*
 
 echo '== Restricting unprivileged user namespaces'
 sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=1

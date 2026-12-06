@@ -3,8 +3,8 @@
 //! Each `*_text` function turns one of the core's structured messages into a
 //! [`Text`]: English literals with typed holes for what follows the device's
 //! locale. Each platform has one small renderer that fills the holes natively:
-//! local times, weekdays, dates and times, the same-local-day choice and the
-//! decimal separator.
+//! local times and dates, weekdays, the same-local-day choice and the decimal
+//! separator.
 //! Counts and codes are ASCII digits, and the playback clock keeps its fixed
 //! `h:mm:ss` form, so both are written here as literals.
 //!
@@ -14,21 +14,29 @@
 
 use crate::export;
 
+mod accounts;
 mod catalog;
 mod catalog_notices;
 mod feed;
 mod picker;
 mod playback_notices;
+mod quality;
 mod routes;
+mod status;
 mod timing;
+mod viewer;
 
+pub use accounts::*;
 pub use catalog::*;
 pub use catalog_notices::*;
 pub use feed::*;
 pub use picker::*;
 pub use playback_notices::*;
+pub use quality::*;
 pub use routes::*;
+pub use status::*;
 pub use timing::*;
+pub use viewer::*;
 
 /// A message's English: literal text and holes for native formatting, in order.
 #[export]
@@ -49,7 +57,8 @@ pub enum TextPart {
     TimeWithSeconds { epoch_ms: i64 },
     /// A short local weekday, such as "Sat".
     Weekday { epoch_ms: i64 },
-    /// A local date and time, medium length, such as "Dec 5, 2026, 9:30:00 PM".
+    /// A local date and time with seconds, in the locale's medium style, such
+    /// as "Dec 5, 2026, 9:30:15 PM".
     DateTime { epoch_ms: i64 },
     /// A nonnegative number of tenths, with one fraction digit, the locale's
     /// decimal separator and no grouping ("1.3", or "1,3").

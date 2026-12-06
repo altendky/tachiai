@@ -6,6 +6,7 @@
 // Android; the functions taking `core` pass bearers and bodies to it and keep
 // the rest of the flow here.
 import type { TachiaiCore } from './core.js';
+import type { AbemaApprovalLine, Text } from '../../../build/core/node/tachiai_core_web.js';
 
 export type AbemaAccountFailure = 'REFUSED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'TIME_LIMIT_REACHED' | 'EXPIRED' | 'CANCELLED' | 'STORAGE_FAILED';
 export class AbemaAccountError extends Error {
@@ -26,7 +27,7 @@ export type AbemaAccountCore = Pick<TachiaiCore, 'abemaAccountContentType' | 'ab
 // The core functions the sign-in window's rules use (#991).
 export type AbemaApprovalCoreFunction = 'abemaApprovalPolicy' | 'abemaApprovalNavigationAllowed' | 'abemaApprovalResourceAllowed' |
   'abemaApprovalRequestAllowed' | 'abemaApprovalTrustedEmailPage' | 'abemaEmailRegistrationId' | 'revealAbemaEmailCandidateBearer' |
-  'abemaEmailRequestOriginsAllowed' | 'abemaApprovalRegionRequestAllowed' | 'abemaApprovalRegionReply';
+  'abemaEmailRequestOriginsAllowed' | 'abemaApprovalRegionRequestAllowed' | 'abemaApprovalRegionReply' | 'abemaApprovalText';
 export type AbemaApprovalCore = Pick<TachiaiCore, AbemaApprovalCoreFunction>;
 
 // The core's refusal as this flow's; nothing from the value is carried.
@@ -148,20 +149,17 @@ export function abemaApprovalPartition(instanceId: string): string {
 }
 
 // Android's approval Activity and runtime texts (AbemaApprovalBrowserActivity.kt,
-// AbemaApprovalBrowserRuntime.kt), unchanged.
-export const APPROVAL_TEXT = {
-  title: 'ABEMA sign-in',
-  return: 'Return to Tachiai',
-  preparing: 'Preparing ABEMA’s browser through the selected connection…',
-  clearing: 'Clearing ABEMA’s remembered browser login…',
-  instructions: 'If already signed in, stay on Account management and return to Tachiai. Otherwise choose Switch account → Email address and sign in, then return.',
-  destination: 'This destination is unavailable in ABEMA account approval.',
-  downloads: 'Downloads are unavailable in account approval.',
-  network: 'ABEMA’s page could not be loaded through this route. Return to Tachiai to retry.',
-  http: 'ABEMA returned an error page. Return to Tachiai to retry.',
-  region: 'ABEMA rejected this route’s region. Return to Tachiai.',
-  returning: 'Returning the protected ABEMA account connection…',
-} as const;
+// AbemaApprovalBrowserRuntime.kt), in the shared core's English (#991).
+const APPROVAL_LINES = {
+  title: 'title', return: 'return', preparing: 'preparing', clearing: 'clearing', instructions: 'instructions',
+  destination: 'destination', downloads: 'downloads', network: 'network', http: 'http', region: 'region', returning: 'returning',
+} as const satisfies Record<string, AbemaApprovalLine>;
+export type ApprovalText = { readonly [key in keyof typeof APPROVAL_LINES]: string };
+// The core's text for a line has no holes: it is English as written.
+const literal = (text: Text) => text.parts.map(part => part.kind === 'literal' ? part.text : refused()).join('');
+export function approvalText(core: Pick<TachiaiCore, 'abemaApprovalText'>): ApprovalText {
+  return Object.freeze(Object.fromEntries(Object.entries(APPROVAL_LINES).map(([key, line]) => [key, literal(core.abemaApprovalText(line))]))) as ApprovalText;
+}
 
 // The sign-in window: wide enough for ABEMA's desktop site, at most 90% of
 // the display's work area each way (never below its minimum), centred on it.

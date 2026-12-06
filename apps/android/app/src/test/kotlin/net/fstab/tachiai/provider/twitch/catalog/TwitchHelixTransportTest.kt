@@ -55,11 +55,14 @@ class TwitchHelixTransportTest {
             TwitchHelixRequest.usersById(listOf("123", "456")), TwitchHelixRequest.userByLogin("sumo"),
             TwitchHelixRequest.streams(), TwitchHelixRequest.streams(listOf("123", "456")),
             TwitchHelixRequest.video("789"), TwitchHelixRequest.videos("123", cursor),
-            TwitchHelixRequest.schedule("123", 1_000_123))
+            TwitchHelixRequest.schedule("123", 1_000_123), TwitchHelixRequest.followedStreams("123", cursor))
         requests.forEach { http.execute("fixture-access", it) }
         assertEquals(listOf("/helix/channels/followed", "/helix/search/channels", "/helix/users", "/helix/users",
-            "/helix/streams", "/helix/streams", "/helix/videos", "/helix/videos", "/helix/schedule"), opened.map { it.url.path })
-        assertEquals(listOf("user_id" to "123", "first" to "20", "after" to cursor), opened[0].query())
+            "/helix/streams", "/helix/streams", "/helix/videos", "/helix/videos", "/helix/schedule", "/helix/streams/followed"),
+            opened.map { it.url.path })
+        // Following is read whole, a full Helix page at a time.
+        assertEquals(listOf("user_id" to "123", "first" to "100", "after" to cursor), opened[0].query())
+        assertEquals(listOf("user_id" to "123", "first" to "100", "after" to cursor), opened[9].query())
         assertEquals(listOf("query" to "sumo & bouts", "live_only" to "false", "first" to "20", "after" to cursor), opened[1].query())
         assertEquals(listOf("id" to "123", "id" to "456"), opened[2].query())
         assertEquals(listOf("id" to "789"), opened[6].query())
@@ -86,7 +89,11 @@ class TwitchHelixTransportTest {
             "https://api.twitch.tv/helix/users", "https://api.twitch.tv/helix/users?login=sumo&after=cursor",
             "https://api.twitch.tv/helix/videos?id=123&user_id=456", "https://api.twitch.tv/helix/videos?id=123&id=456",
             "https://api.twitch.tv/helix/search/channels?query=sumo&live_only=true&first=20",
-            "https://api.twitch.tv/helix/channels/followed?user_id=0123&first=20",
+            "https://api.twitch.tv/helix/channels/followed?user_id=0123&first=100",
+            "https://api.twitch.tv/helix/channels/followed?user_id=123&first=20",
+            "https://api.twitch.tv/helix/streams/followed?user_id=123&first=20",
+            "https://api.twitch.tv/helix/streams/followed?first=100",
+            "https://api.twitch.tv/helix/streams/followed?user_id=123&user_id=456&first=100",
             "https://api.twitch.tv/helix/streams?first=20&after=%0ACookie%3Aprivate",
             "https://api.twitch.tv/helix/%73treams?first=20", "https://gql.twitch.tv/helix/streams?first=20").forEach {
             assertFalse(validTwitchHelixUrl(URL(it)))
@@ -96,6 +103,7 @@ class TwitchHelixTransportTest {
     @Test fun InvalidPublicQueryAndTokenInputIsRefusedBeforeOpeningAnything() {
         listOf("", "0", "0123", "a", "1".repeat(33), "123\n").forEach { id ->
             assertThrows(TwitchHelixException::class.java) { TwitchHelixRequest.following(id) }
+            assertThrows(TwitchHelixException::class.java) { TwitchHelixRequest.followedStreams(id) }
             assertThrows(TwitchHelixException::class.java) { TwitchHelixRequest.video(id) }
             assertThrows(TwitchHelixException::class.java) { TwitchHelixRequest.schedule(id, 1_000_123) }
         }

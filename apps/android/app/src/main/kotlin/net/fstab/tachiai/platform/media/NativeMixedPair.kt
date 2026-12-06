@@ -1,7 +1,19 @@
 package net.fstab.tachiai.platform.media
 
 import net.fstab.tachiai.core.DelayBuildAnchor
-import net.fstab.tachiai.core.TimingTargetProblem
+import net.fstab.tachiai.core.DelayBuildCancel
+import net.fstab.tachiai.core.DelayBuildStop
+import net.fstab.tachiai.core.RelativeNudgeOutcome
+import net.fstab.tachiai.core.SkipHoldRefusal
+import net.fstab.tachiai.core.TransactionResumeFailure
+import net.fstab.tachiai.core.ViewerStatus
+import net.fstab.tachiai.core.ViewerStatusScope
+import net.fstab.tachiai.core.ViewerTransaction
+import net.fstab.tachiai.core.markedAlignmentRefusal
+import net.fstab.tachiai.core.relativeNudgeRefusal
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.skipHoldRefusal
+import net.fstab.tachiai.core.viewerStatusText
 import net.fstab.tachiai.core.bufferedContinuationClock
 import net.fstab.tachiai.core.canContinueBuffered as coreCanContinueBuffered
 import net.fstab.tachiai.core.delayBuildProgress
@@ -31,10 +43,12 @@ internal class NativeMixedPair(
     initialAdjustmentValid: Boolean = true,
     // A pair formed around a feed that is already playing does not claim to
     // be paused (#737).
-    initialStatus: String? = null,
+    initialStatus: ViewerStatus? = null,
 ) : AutoCloseable {
-    var status = initialStatus ?: "Prepared paused; press Play."
+    // The Status panel's line; the shared core words it (#991).
+    var statusMessage: ViewerStatus = initialStatus ?: ViewerStatus.Prepared
         private set
+    val status: String get() = viewerStatusText(statusMessage).render()
     // Positive = A requested later relative to B, not measured synchronization.
     var requestedAdjustmentMs = 0L
         private set
@@ -59,8 +73,7 @@ internal class NativeMixedPair(
         val heldClockMs: Long)
     private data class TimingTargetProof(val side: NativeMixedSide, val member: NativePairMember,
         val targetClockMs: Long, val liveClock: Boolean, val toleranceMs: Long)
-    private data class TimingResumeProof(val targets: List<TimingTargetProof>, val startedMs: Long,
-        val targetLabel: String)
+    private data class TimingResumeProof(val targets: List<TimingTargetProof>, val startedMs: Long)
     private data class AlignmentPending(val targets: List<NativeAlignmentTarget>, val resume: Boolean,
         val startedMs: Long, val generation: Long, val continuation: BufferedContinuation?, val deltaMs: Long)
     private var alignmentPending: AlignmentPending? = null
@@ -70,7 +83,7 @@ internal class NativeMixedPair(
     // A skip or scrub moving both feeds by one amount (#655, live #660). It
     // keeps the relative offset, so it records no timing settlement.
     private data class SkipPending(val targets: List<NativeSkipTarget>, val resume: Boolean, val startedMs: Long,
-        val generation: Long, val toleranceMs: Long, val statusBefore: String)
+        val generation: Long, val toleranceMs: Long, val statusBefore: ViewerStatus)
     private var skipPending: SkipPending? = null
     var lastSkipPlan: NativePairSkipPlan? = null
         private set
@@ -149,7 +162,7 @@ internal class NativeMixedPair(
         val restore = build?.let(::restoreTarget)
         generation++
         val began = generation
-        val ended = build?.let { endDelayBuild(it, restore, play = false) { "$DELAY_BUILD_CANCELED; paused." } }
+        val ended = build?.let { endDelayBuild(it, restore, play = false) { ViewerStatus.DelayBuildCanceled(DelayBuildCancel.PAUSED) } }
         if (alignmentPending != null) requestedAdjustmentValid = false
         alignmentPending = null
         recoveryPending = null
@@ -163,15 +176,15 @@ internal class NativeMixedPair(
         if (closed || generation != began) return false
         val pb = playing(b, false)
         if (closed || generation != began) return false
-        status = if (!pa || !pb) "Pause refused; Stop required." else ended?.takeIf { it.canceled }?.message ?: "Paused."
+        statusMessage = if (!pa || !pb) ViewerStatus.PauseRefused(PAIR)
+            else ended?.takeIf { it.canceled }?.status ?: ViewerStatus.Paused
         return pa && pb
     }
 
     fun focusLost() {
         if (closed) return
         val paused = pause()
-        status = if (paused) "Audio focus lost; explicit Play required."
-            else "Audio focus lost; pause refused; Stop required."
+        statusMessage = ViewerStatus.FocusLost(PAIR, paused)
     }
 
     fun play(playAdmission: () -> Boolean = { true }, onStaleLive: ((Set<NativeMixedSide>) -> Boolean)? = null): Boolean {
@@ -180,7 +193,7 @@ internal class NativeMixedPair(
         val sa = snapshot(a)
         val sb = snapshot(b)
         if (sa == null || sb == null || sa.state != 3 || sb.state != 3 || sa.playingAd || sb.playingAd) {
-            status = "Both players must be READY before Play."
+            statusMessage = ViewerStatus.NotReadyForPlay(PAIR)
             return false
         }
         fun inLiveWindow(value: NativeTimingSnapshot): Boolean {
@@ -203,24 +216,24 @@ internal class NativeMixedPair(
                 if (!inLiveWindow(sb)) add(NativeMixedSide.B)
             })
             val held = pause()
-            status = if (held) "Play refused: live point outside/unknown current window; explicit catch-up required."
-                else "Play refused: stale live point and pause refused; Stop required."
+            statusMessage = ViewerStatus.PlayStaleLive(PAIR, held)
             return false
         }
         val focused = try { acquireFocus() } catch (_: Exception) { false }
         val admitted = try { playAdmission() } catch (_: Exception) { false }
-        if (!focused || !admitted) { pause(); status = "Audio focus or playback admission denied; pause requested for both."; return false }
+        if (!focused || !admitted) { pause(); statusMessage = ViewerStatus.PlayDenied(PAIR); return false }
         val pa = playing(a, true)
         val pb = playing(b, true)
-        if (!pa || !pb) { pause(); status = "Play refused; pause requested for both."; return false }
-        status = resumed?.let { nativeOldestResumeNotice(it, pair = true) } ?: "Play requested; no synchronization lock."
+        if (!pa || !pb) { statusMessage = ViewerStatus.PlayRefused(PAIR, pause()); return false }
+        statusMessage = resumed?.let { ViewerStatus.OldestResumed(nativeOldestResumeNotice(it, pair = true)) }
+            ?: ViewerStatus.PlayRequested
         return true
     }
 
     // A retried feed joined the still-playing peer outside this pair's Play;
     // its owner reports that transport here so the status is current (#737).
-    fun rejoined(message: String) {
-        if (!closed) status = message
+    fun rejoined(message: ViewerStatus) {
+        if (!closed) statusMessage = message
     }
 
     // The last Play that moved a feed to its oldest recorded point (#618).
@@ -241,7 +254,7 @@ internal class NativeMixedPair(
                 accepted.targetMs != target.targetMs) {
                 requestedAdjustmentValid = false
                 if (!closed && generation == began) {
-                    pause(); status = "Resuming from the oldest recorded point was refused; pause requested for both."
+                    statusMessage = ViewerStatus.OldestResumeRefused(PAIR, pause())
                 }
                 return false
             }
@@ -272,7 +285,7 @@ internal class NativeMixedPair(
             else -> nativeRelativeSeekPlan(selected, deltaMs)
         }
         if (plan.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.CLAMPED, NativeSeekOutcome.NO_CHANGE)) {
-            status = "Shift refused: ${plan.outcome}"
+            statusMessage = ViewerStatus.ShiftRefused(plan.outcome.core())
             return plan
         }
         val position = selected?.positionMs ?: return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
@@ -280,18 +293,18 @@ internal class NativeMixedPair(
         val liveClock = selected.live || selected.dynamic
         val initialClock = if (liveClock) selected.contentTimeMs else position
         if (initialClock == null) {
-            status = "Shift refused: stable live content clock unavailable."
+            statusMessage = ViewerStatus.ShiftClockUnavailable
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         val movement = try { Math.subtractExact(target, position) }
             catch (_: ArithmeticException) { return NativeSeekPlan(NativeSeekOutcome.OUTSIDE_WINDOW) }
         if (liveClock && nativeLiveDelayExceeded(selected, movement)) {
-            status = LIVE_DELAY_LIMIT_MESSAGE
+            statusMessage = ViewerStatus.DelayLimited
             return NativeSeekPlan(NativeSeekOutcome.OUTSIDE_WINDOW)
         }
         if (requireFullStep && (plan.outcome != NativeSeekOutcome.REQUESTED || movement != deltaMs ||
                 position < 0 || position > checkNotNull(selected.durationMs) || sa?.state != 3 || sb?.state != 3)) {
-            status = "Relative shift refused: selected full step no longer available."
+            statusMessage = ViewerStatus.FullStepUnavailable
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         val targetClock: Long
@@ -303,7 +316,7 @@ internal class NativeMixedPair(
             if (targetClock < 0) return NativeSeekPlan(NativeSeekOutcome.OUTSIDE_WINDOW)
         } catch (_: ArithmeticException) { return NativeSeekPlan(NativeSeekOutcome.OUTSIDE_WINDOW) }
         if (plan.outcome == NativeSeekOutcome.NO_CHANGE) {
-            status = "No shift within the current window."
+            statusMessage = ViewerStatus.NoShift
             return plan
         }
         val resume = sa?.playWhenReady == true && sb?.playWhenReady == true
@@ -323,7 +336,7 @@ internal class NativeMixedPair(
         // A changed window must not silently change the requested transaction.
         if (accepted.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
             accepted.targetMs != target) {
-            pause(); status = "Seek refused or changed; pause requested for both."
+            pause(); statusMessage = ViewerStatus.SeekRefused
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         val started = clockMs()
@@ -338,14 +351,14 @@ internal class NativeMixedPair(
         pending = Pending(side, targetClock, liveClock, resume, started, tolerance, expected, continuation,
             if (side == NativeMixedSide.A) movement else Math.negateExact(movement))
         busy = true
-        status = "Holding both; waiting for selected target clock (8 s maximum)."
+        statusMessage = ViewerStatus.TimingHolding
         return plan
     }
 
     fun shiftRelative(deltaMs: Long): NativeSeekPlan {
         lastRelativePlan = null
         if (closed || busy) {
-            if (!closed) status = "Relative shift refused: wait for the current seek check."
+            if (!closed) statusMessage = ViewerStatus.TimingBusy
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         val sa = snapshot(a); val sb = snapshot(b)
@@ -359,15 +372,15 @@ internal class NativeMixedPair(
             when (build.outcome) {
                 NativeDelayBuildOutcome.BUILD -> return startDelayBuild(build, build.deltaMs)
                 NativeDelayBuildOutcome.NOT_PLAYING -> {
-                    status = DELAY_BUILD_NEEDS_PLAYBACK
+                    statusMessage = ViewerStatus.DelayBuildNeedsPlayback
                     return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
                 }
                 else -> Unit
             }
         }
         if (plan.outcome != NativeRelativeNudgeOutcome.SELECTED) {
-            status = if (plan.outcome == NativeRelativeNudgeOutcome.NO_FULL_STEP && nativeNudgeDelayLimited(sa, sb, deltaMs))
-                LIVE_DELAY_LIMIT_MESSAGE else "Relative shift: ${plan.outcome}; no full step selected."
+            statusMessage = checkNotNull(relativeNudgeRefusal(RelativeNudgeOutcome.valueOf(plan.outcome.name),
+                plan.outcome == NativeRelativeNudgeOutcome.NO_FULL_STEP && nativeNudgeDelayLimited(sa, sb, deltaMs)))
             return NativeSeekPlan(when (plan.outcome) {
                 NativeRelativeNudgeOutcome.AD_BLOCKED -> NativeSeekOutcome.AD_BLOCKED
                 NativeRelativeNudgeOutcome.NO_CHANGE -> NativeSeekOutcome.NO_CHANGE
@@ -394,7 +407,7 @@ internal class NativeMixedPair(
         if (!playing(held, false) || !timingAdmitted(expected)) {
             if (!closed && generation == expected) {
                 requestedAdjustmentValid = false
-                pause(); status = "Building delay refused; pause requested for both."
+                pause(); statusMessage = ViewerStatus.DelayBuildRefused
             }
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
@@ -408,7 +421,7 @@ internal class NativeMixedPair(
         if (heldClock == null || peerClock == null || peerValue?.playWhenReady != true) {
             // Held for a moment only: let it play on where it was.
             playing(held, true)
-            status = "Building delay refused: a playback clock is unavailable."
+            statusMessage = ViewerStatus.DelayBuildClockUnavailable
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         // Go back as far as the recorded history allows, keeping the usual
@@ -424,19 +437,19 @@ internal class NativeMixedPair(
             if (accepted == null) {
                 // The window changed under the plan: nothing was sought.
                 playing(held, true)
-                status = "Building delay refused: ${side}'s window changed."
+                statusMessage = ViewerStatus.DelayBuildWindowChanged(side.core())
                 return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
             }
             if (accepted.outcome != NativeSeekOutcome.REQUESTED || accepted.targetMs != target) {
                 requestedAdjustmentValid = false
-                pause(); status = "Building delay refused after a seek; pause requested for both."
+                pause(); statusMessage = ViewerStatus.DelayBuildSeekRefused
                 return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
             }
         }
         delayPending = DelayBuild(side, held, peer, plan.movementMs, plan.deltaMs, requestedMs, heldClock, peerClock,
             peerLive, clockMs(), expected).also { it.remainingMs = -plan.movementMs - recorded }
         busy = true
-        status = "Building delay for $side; $peerSide keeps playing."
+        statusMessage = ViewerStatus.DelayBuilding(side.core())
         return NativeSeekPlan(NativeSeekOutcome.REQUESTED)
     }
 
@@ -476,7 +489,7 @@ internal class NativeMixedPair(
             catch (_: ArithmeticException) { return NativeDelayBuildAdjustment.UNAVAILABLE }
         val further = movement < build.movementMs
         if (further && heldValue != null && need > 0 && nativeLiveDelayExceeded(heldValue, -need)) {
-            status = LIVE_DELAY_LIMIT_MESSAGE
+            statusMessage = ViewerStatus.DelayLimited
             return NativeDelayBuildAdjustment.DELAY_LIMITED
         }
         if (need <= 0) {
@@ -484,7 +497,7 @@ internal class NativeMixedPair(
             val target = progress?.resumeTargetMs
             val plan = if (heldValue != null && target != null) nativeSeekPlan(heldValue, target) else null
             if (plan == null || plan.outcome != NativeSeekOutcome.REQUESTED || plan.targetMs != target) {
-                status = "${build.side} can't move that far forward; the delay is still building."
+                statusMessage = ViewerStatus.DelayBuildCannotResume(build.side.core())
                 return NativeDelayBuildAdjustment.UNAVAILABLE
             }
         }
@@ -492,8 +505,8 @@ internal class NativeMixedPair(
         build.deltaMs = total
         build.requestedMs = requested
         build.remainingMs = need.coerceAtLeast(0)
-        status = if (need > 0) "Building delay for ${build.side}: ${formatDelayBuildRemaining(need)} to go."
-            else "Building delay for ${build.side}: resuming."
+        statusMessage = if (need > 0) ViewerStatus.DelayBuildRemaining(build.side.core(), need)
+            else ViewerStatus.DelayBuildResuming(build.side.core())
         if (need <= 0) poll()
         return if (further) NativeDelayBuildAdjustment.ADDED else NativeDelayBuildAdjustment.REDUCED
     }
@@ -532,7 +545,7 @@ internal class NativeMixedPair(
     // `restore` (its previous relationship), which also resets its live
     // target offset; without that, the offset is unknown.
     private fun endDelayBuild(build: DelayBuild, restore: Long?, play: Boolean,
-        message: (restored: Boolean) -> String): NativeDelayBuildEnd? {
+        message: (restored: Boolean) -> ViewerStatus): NativeDelayBuildEnd? {
         if (delayPending !== build) return null
         if (build.resumeClockMs != null) return completeDelayBuild(build)
         delayPending = null
@@ -547,7 +560,7 @@ internal class NativeMixedPair(
         if (!restored) requestedAdjustmentValid = false
         if (play) playing(build.held, true)
         return NativeDelayBuildEnd(build.side, completed = false, restored = restored, canceled = true,
-            message = message(restored)).also { lastDelayBuildEnd = it }
+            status = message(restored)).also { lastDelayBuildEnd = it }
     }
 
     private fun completeDelayBuild(build: DelayBuild): NativeDelayBuildEnd {
@@ -556,22 +569,22 @@ internal class NativeMixedPair(
         try { requestedAdjustmentMs = Math.addExact(requestedAdjustmentMs, build.requestedMs) }
         catch (_: ArithmeticException) { requestedAdjustmentValid = false }
         recordSettlement(build.deltaMs)
-        val message = "Delay built; ${build.side} resumed."
-        status = message
-        return NativeDelayBuildEnd(build.side, completed = true, restored = false, canceled = false, message = message)
+        val message = ViewerStatus.DelayBuilt(build.side.core())
+        statusMessage = message
+        return NativeDelayBuildEnd(build.side, completed = true, restored = false, canceled = false, status = message)
             .also { lastDelayBuildEnd = it }
     }
 
-    private fun failDelayBuild(build: DelayBuild, reason: String) {
+    private fun failDelayBuild(build: DelayBuild, reason: DelayBuildStop) {
         if (closed || delayPending !== build) return
         delayPending = null
         busy = false
         requestedAdjustmentValid = false
-        val message = "Building delay stopped: $reason; both paused."
+        val message = ViewerStatus.DelayBuildStopped(reason, held = true)
         lastDelayBuildEnd = NativeDelayBuildEnd(build.side, completed = false, restored = false, canceled = false,
-            message = message)
+            status = message)
         val held = pause()
-        if (!closed) status = if (held) message else "Building delay stopped: $reason; pause refused; Stop required."
+        if (!closed) statusMessage = if (held) message else ViewerStatus.DelayBuildStopped(reason, held = false)
     }
 
     // A skip or Live that can't move cancels a build (#618). The held feed
@@ -582,38 +595,38 @@ internal class NativeMixedPair(
         val restore = restoreTarget(build)
         generation++
         val ended = endDelayBuild(build, restore, play = true) { restored ->
-            if (restored) "$DELAY_BUILD_CANCELED; the offset is unchanged." else "$DELAY_BUILD_CANCELED; the offset is unknown."
+            ViewerStatus.DelayBuildCanceled(if (restored) DelayBuildCancel.OFFSET_UNCHANGED else DelayBuildCancel.OFFSET_UNKNOWN)
         } ?: return null
-        status = ended.message
+        statusMessage = ended.status
         return ended
     }
 
     private fun pollDelayBuild(build: DelayBuild) {
         fun current() = !closed && generation == build.generation && delayPending === build
         fun admitted() = current() && timingAdmitted(build.generation) && current()
-        val heldName = build.side.name
-        val peerName = peerSide(build).name
-        if (!admitted()) { if (current()) failDelayBuild(build, "authorization lost"); return }
+        val heldSide = build.side.core()
+        val peer = peerSide(build).core()
+        if (!admitted()) { if (current()) failDelayBuild(build, DelayBuildStop.AuthorizationLost); return }
         val now = clockMs()
         val elapsed = try { Math.subtractExact(now, build.startedMs) } catch (_: ArithmeticException) { Long.MAX_VALUE }
-        if (elapsed < 0) { failDelayBuild(build, "its clock moved backward"); return }
+        if (elapsed < 0) { failDelayBuild(build, DelayBuildStop.ClockMovedBackward); return }
         val heldValue = snapshot(build.held)
         val peerValue = snapshot(build.peer)
-        if (!admitted()) { if (current()) failDelayBuild(build, "authorization lost"); return }
+        if (!admitted()) { if (current()) failDelayBuild(build, DelayBuildStop.AuthorizationLost); return }
         build.resumeClockMs?.let { target ->
             val since = now - build.resumeStartedMs
-            if (since < 0 || since >= DELAY_BUILD_RESUME_LIMIT_MS) { failDelayBuild(build, "$heldName didn't resume"); return }
+            if (since < 0 || since >= DELAY_BUILD_RESUME_LIMIT_MS) { failDelayBuild(build, DelayBuildStop.NotResumed(heldSide)); return }
             if (delayBuildResumed(heldValue?.core(), target)) completeDelayBuild(build)
             return
         }
         val limit = try { Math.addExact((-build.movementMs).coerceAtLeast(0), DELAY_BUILD_SLACK_MS) }
             catch (_: ArithmeticException) { Long.MAX_VALUE }
-        if (elapsed >= limit) { failDelayBuild(build, "$peerName didn't play on long enough"); return }
+        if (elapsed >= limit) { failDelayBuild(build, DelayBuildStop.PeerShort(peer)); return }
         if (heldValue == null || heldValue.playWhenReady || heldValue.playing || !(heldValue.live || heldValue.dynamic)) {
-            failDelayBuild(build, "$heldName changed while held"); return
+            failDelayBuild(build, DelayBuildStop.HeldChanged(heldSide)); return
         }
         if (peerValue == null || !peerValue.playWhenReady || (peerValue.live || peerValue.dynamic) != build.peerLive) {
-            failDelayBuild(build, "$peerName stopped playing"); return
+            failDelayBuild(build, DelayBuildStop.PeerStopped(peer)); return
         }
         val position = heldValue.positionMs
         // Nothing is judged while the held feed buffers, as right after its
@@ -623,7 +636,7 @@ internal class NativeMixedPair(
         if (heldValue.contentTimeMs == null || position == null ||
             (if (build.peerLive) peerValue.contentTimeMs else peerValue.positionMs) == null) return
         val progress = buildProgress(build, heldValue, peerValue)
-            ?: run { failDelayBuild(build, "a playback clock is unavailable"); return }
+            ?: run { failDelayBuild(build, DelayBuildStop.ClockUnavailable); return }
         build.remainingMs = progress.needMs.coerceAtLeast(0)
         if (progress.needMs > 0) return
         // Enough has been built. Resume with a seek to where the held feed
@@ -633,14 +646,14 @@ internal class NativeMixedPair(
         val target = progress.resumeTargetMs
         val plan = nativeSeekPlan(heldValue, target)
         if (plan.outcome != NativeSeekOutcome.REQUESTED || plan.targetMs != target) {
-            failDelayBuild(build, "$heldName's target left its window"); return
+            failDelayBuild(build, DelayBuildStop.TargetLeftWindow(heldSide)); return
         }
         val accepted = try { build.held.seekToMs(target) }
             catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
         if (!current()) return
         if (accepted.outcome != NativeSeekOutcome.REQUESTED || accepted.targetMs != target ||
             !playing(build.held, true)) {
-            if (current()) failDelayBuild(build, "$heldName's resume was refused")
+            if (current()) failDelayBuild(build, DelayBuildStop.ResumeRefused(heldSide))
             return
         }
         if (!current()) return
@@ -653,9 +666,9 @@ internal class NativeMixedPair(
     // before it left, or the byte limit. Move the frame back inside; the
     // countdown grows by what was lost, so the offset is still exact.
     private fun reanchorDelayBuild(build: DelayBuild, heldValue: NativeTimingSnapshot) {
-        val heldName = build.side.name
+        val heldSide = build.side.core()
         val target = delayBuildReanchorTargetMs(heldValue.durationMs, build.reanchors.toLong()) ?: run {
-            failDelayBuild(build, "$heldName's recorded history ran out"); return
+            failDelayBuild(build, DelayBuildStop.HistoryRanOut(heldSide)); return
         }
         val plan = nativeSeekPlan(heldValue, target)
         val accepted = if (plan.outcome == NativeSeekOutcome.REQUESTED && plan.targetMs == target)
@@ -663,10 +676,10 @@ internal class NativeMixedPair(
             else NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         if (closed || delayPending !== build) return
         if (accepted.outcome != NativeSeekOutcome.REQUESTED || accepted.targetMs != target) {
-            failDelayBuild(build, "$heldName's recorded history ran out"); return
+            failDelayBuild(build, DelayBuildStop.HistoryRanOut(heldSide)); return
         }
         build.reanchors++
-        status = "$heldName's oldest history moved on; the delay takes a little longer."
+        statusMessage = ViewerStatus.DelayBuildHistoryMoved(heldSide)
     }
 
     // User-marked alignment may split an exact movement across both windows.
@@ -695,22 +708,18 @@ internal class NativeMixedPair(
             when (build.outcome) {
                 NativeDelayBuildOutcome.BUILD -> return startDelayBuild(build, requestedDeltaMs)
                 NativeDelayBuildOutcome.NOT_PLAYING -> {
-                    status = DELAY_BUILD_NEEDS_PLAYBACK
+                    statusMessage = ViewerStatus.DelayBuildNeedsPlayback
                     return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
                 }
                 NativeDelayBuildOutcome.DELAY_LIMITED -> {
-                    status = LIVE_DELAY_LIMIT_MESSAGE
+                    statusMessage = ViewerStatus.DelayLimited
                     return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
                 }
                 else -> Unit
             }
         }
         if (initial.outcome != NativeSeekOutcome.REQUESTED) {
-            status = if (initial.outcome == NativeSeekOutcome.NO_CHANGE) "No adjustment needed for the marked event."
-            else if (initial.delayLimited) LIVE_DELAY_LIMIT_MESSAGE
-            else initial.availableMagnitudeMs?.let {
-                "Marked alignment unavailable: requested ${kotlin.math.abs(deltaMs / 1_000.0)} s; combined current windows allow ${it / 1_000.0} s."
-            } ?: "Marked alignment refused: ${initial.outcome}."
+            statusMessage = checkNotNull(markedAlignmentRefusal(initial.core(), deltaMs))
             return NativeSeekPlan(initial.outcome)
         }
         val adjustment = try { Math.addExact(requestedAdjustmentMs, requestedDeltaMs) }
@@ -729,7 +738,7 @@ internal class NativeMixedPair(
         if (!current() || !held(freshA) || !held(freshB) || fresh.outcome != NativeSeekOutcome.REQUESTED ||
             (sa?.live == true || sa?.dynamic == true) != (freshA?.live == true || freshA?.dynamic == true) ||
             (sb?.live == true || sb?.dynamic == true) != (freshB?.live == true || freshB?.dynamic == true)) {
-            if (!closed && generation == expected) status = "Marked alignment refused after holding both feeds."
+            if (!closed && generation == expected) statusMessage = ViewerStatus.MarkRefusedAfterHold
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         val wasValid = requestedAdjustmentValid
@@ -754,8 +763,7 @@ internal class NativeMixedPair(
                 checkedTarget == null || plan?.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
                 plan?.targetMs != checkedTarget) {
                 if (!closed && generation == expected) {
-                    pause(); status = if (dispatchedAny) "Marked alignment target changed after a seek; both paused."
-                        else "Marked alignment target changed before dispatch; both paused."
+                    pause(); statusMessage = ViewerStatus.MarkTargetChanged(dispatchedAny)
                 }
                 return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
             }
@@ -769,7 +777,7 @@ internal class NativeMixedPair(
             if (!current() || accepted.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
                 accepted.targetMs != checkedTarget) {
                 if (!closed && generation == expected) {
-                    pause(); status = "Marked alignment dispatch uncertain; both paused."
+                    pause(); statusMessage = ViewerStatus.MarkDispatchUncertain
                 }
                 return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
             }
@@ -782,7 +790,7 @@ internal class NativeMixedPair(
         requestedAdjustmentMs = adjustment
         requestedAdjustmentValid = wasValid
         alignmentPending = AlignmentPending(fresh.targets, resume, started, expected, continuation, deltaMs)
-        status = "Holding both; waiting for all marked targets (8 s maximum)."
+        statusMessage = ViewerStatus.MarkHolding
         return NativeSeekPlan(NativeSeekOutcome.REQUESTED)
     }
 
@@ -837,7 +845,7 @@ internal class NativeMixedPair(
         } finally {
             if (!restored) requestedAdjustmentValid = false
             lastDelayBuildEnd = NativeDelayBuildEnd(build.side, completed = false, restored = restored,
-                canceled = true, message = "$DELAY_BUILD_CANCELED.")
+                canceled = true, status = ViewerStatus.DelayBuildCanceled(DelayBuildCancel.MOVED))
         }
     }
 
@@ -846,32 +854,31 @@ internal class NativeMixedPair(
         restored: (Boolean) -> Unit): NativePairSkipPlan {
         fun view(values: Map<NativeMixedSide, NativeTimingSnapshot?>) =
             if (build == null) values else restoredView(build, values)
-        val before = if (build != null) "$DELAY_BUILD_CANCELED." else status
+        val before = if (build != null) ViewerStatus.DelayBuildCanceled(DelayBuildCancel.MOVED) else statusMessage
         // A building delay means the pair was playing.
         val resume = build != null ||
             pre[NativeMixedSide.A]?.playWhenReady == true && pre[NativeMixedSide.B]?.playWhenReady == true
         val expected = began + 1
         if (!pause() || !timingAdmitted(expected)) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         fun current() = !closed && generation == expected && timingAdmitted(expected)
-        fun refuse(message: String): NativePairSkipPlan {
-            if (!closed && generation == expected) { pause(); status = message }
+        fun refuse(message: ViewerStatus): NativePairSkipPlan {
+            if (!closed && generation == expected) { pause(); statusMessage = message }
             return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         // Nothing has been sought yet: name the reason and let playback go on.
         // A canceled build's held feed is restored on its own first.
-        fun refuseUnmoved(plan: NativePairSkipPlan, reason: String): NativePairSkipPlan {
+        fun refuseUnmoved(plan: NativePairSkipPlan, reason: SkipHoldRefusal): NativePairSkipPlan {
             if (closed || generation != expected) return plan.copy(reason = reason)
             val resumed = if (build != null) resumeCanceledBuild(build, restored) else resume && play()
-            val prefix = if (build != null) "$DELAY_BUILD_CANCELED. " else ""
-            status = prefix + if (resumed) "$reason; neither feed moved." else "$reason; neither feed moved; both paused."
+            statusMessage = ViewerStatus.SkipUnmoved(reason, canceledBuild = build != null, resumed = resumed)
             return plan.copy(reason = reason)
         }
         val freshA = snapshot(a); val freshB = snapshot(b)
-        if (!current()) return refuse("Skip authorization lost; both paused.")
+        if (!current()) return refuse(ViewerStatus.SkipAuthorizationLost)
         val held = view(mapOf(NativeMixedSide.A to freshA, NativeMixedSide.B to freshB))
         held.entries.firstOrNull { !heldReady(it.value) }?.let { (side, _) ->
             return refuseUnmoved(NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = side),
-                "$side wasn't ready once held")
+                SkipHoldRefusal.NotReady(side.core()))
         }
         // Recheck the held feeds with the same plan. A playing feed's position,
         // and a live point taken from the continuous live offset, advance
@@ -879,7 +886,7 @@ internal class NativeMixedPair(
         // the fresh, held targets are the ones dispatched (#660).
         val fresh = planner(held)
         if (fresh.outcome != NativeSeekOutcome.REQUESTED && fresh.outcome != NativeSeekOutcome.CLAMPED)
-            return refuseUnmoved(fresh, heldRefusalReason(fresh))
+            return refuseUnmoved(fresh, skipHoldRefusal(fresh.core()))
         // Name the feed whose own move changed; a shared move changes for both.
         val drifted = skipPlanDrift(initial, fresh)?.let { shared ->
             NativeMixedSide.entries.firstOrNull { side ->
@@ -887,35 +894,35 @@ internal class NativeMixedPair(
             } ?: shared
         }
         if (drifted != null) return refuseUnmoved(NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = drifted),
-            "$drifted changed while holding both feeds")
+            SkipHoldRefusal.Changed(drifted.core()))
         val wasValid = requestedAdjustmentValid
         busy = true
         lastTimingAttempt = Any()
         val dispatched = mutableListOf<NativeSkipTarget>()
         for (target in fresh.targets) {
-            if (!current()) return refuse("Skip authorization lost; both paused.")
+            if (!current()) return refuse(ViewerStatus.SkipAuthorizationLost)
             // Until both seeks are accepted, one feed may have moved alone.
             requestedAdjustmentValid = false
             dispatched += target
             val accepted = try { member(target.side).seekToMs(target.targetMs) }
                 catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
-            if (!current()) return refuse("Skip authorization lost; both paused.")
+            if (!current()) return refuse(ViewerStatus.SkipAuthorizationLost)
             if (accepted.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
                 accepted.targetMs != target.targetMs) {
                 // An uncertain reply may still have moved this feed.
                 rollBack(dispatched, wasValid)
-                return refuse("Skip refused by ${target.side}; both paused.")
+                return refuse(ViewerStatus.SkipRefusedBy(target.side.core()))
             }
         }
         // Feeds moved by different amounts no longer hold the requested offset.
         requestedAdjustmentValid = wasValid && fresh.keepsOffset
         restored(true)
         val started = clockMs()
-        if (!current()) return refuse("Skip authorization lost; both paused.")
+        if (!current()) return refuse(ViewerStatus.SkipAuthorizationLost)
         skipPending = SkipPending(fresh.targets, resume, started, expected,
             skipSettleToleranceMs(fresh.targets.map { it.core() }), before)
         // Keep the previous status: a skip is not a status change to announce.
-        status = before
+        statusMessage = before
         return fresh
     }
 
@@ -932,18 +939,6 @@ internal class NativeMixedPair(
         restored(moved)
         val focused = try { acquireFocus() } catch (_: Exception) { false }
         return focused && playing(a, true) && playing(b, true)
-    }
-
-    private fun heldRefusalReason(plan: NativePairSkipPlan): String {
-        val side = plan.blockedBy ?: plan.limitedBy
-        val subject = side?.name ?: "A feed"
-        return when (plan.outcome) {
-            NativeSeekOutcome.AD_BLOCKED -> "$subject started an advertisement while holding both feeds"
-            NativeSeekOutcome.UNSUPPORTED -> "$subject can no longer skip"
-            NativeSeekOutcome.OUTSIDE_WINDOW -> "$subject is outside its window"
-            NativeSeekOutcome.NO_CHANGE -> if (plan.limitedAtLive) "$subject is live" else "$subject can't move any further"
-            else -> "$subject wasn't ready once held"
-        }
     }
 
     // Return already moved feeds to where they were. If that is refused, the
@@ -1001,10 +996,10 @@ internal class NativeMixedPair(
         var canceled: NativeDelayBuildEnd? = null
         delayPending?.takeIf { !closed }?.let { build ->
             generation++
-            canceled = endDelayBuild(build, null, play = false) { "$DELAY_BUILD_CANCELED." }?.takeIf { it.canceled }
+            canceled = endDelayBuild(build, null, play = false) { ViewerStatus.DelayBuildCanceled(DelayBuildCancel.MOVED) }?.takeIf { it.canceled }
         }
         if (closed || busy) {
-            if (!closed) status = "Catch-up refused: wait for the current seek check."
+            if (!closed) statusMessage = ViewerStatus.CatchUpBusy
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         val began = generation
@@ -1027,16 +1022,15 @@ internal class NativeMixedPair(
                     // Refused starts already performed their own bounded hold
                     // and must not invoke provider pause hooks again.
                     pause()
-                    status = "Catch-up authorization lost; both paused; timing anchor invalid."
+                    statusMessage = ViewerStatus.CatchUpAuthorizationLost(PAIR, held = true)
                 } else {
                     busy = false
                     recoveryPending = null
-                    status = when (result.state) {
-                        NativeLiveRecoveryStartState.HOLD_REFUSED -> "Pause refused; Stop required."
-                        NativeLiveRecoveryStartState.DISPATCH_REFUSED -> if (result.held == true)
-                            "Catch-up refused; both paused; timing anchor invalid."
-                            else "Catch-up refused; pause refused; Stop required; timing anchor invalid."
-                        else -> "Catch-up not dispatched: authorization lost."
+                    statusMessage = when (result.state) {
+                        NativeLiveRecoveryStartState.HOLD_REFUSED -> ViewerStatus.CatchUpHoldRefused(PAIR, canceledBuild = false)
+                        NativeLiveRecoveryStartState.DISPATCH_REFUSED ->
+                            ViewerStatus.CatchUpRefused(PAIR, result.held == true, canceledBuild = false)
+                        else -> ViewerStatus.CatchUpNotAdmitted
                     }
                 }
             }
@@ -1045,10 +1039,10 @@ internal class NativeMixedPair(
         if (result.state != NativeLiveRecoveryStartState.STARTED) busy = false
         when (result.state) {
             NativeLiveRecoveryStartState.PREFLIGHT_REFUSED, NativeLiveRecoveryStartState.RECHECK_REFUSED ->
-                status = "Catch-up not dispatched: ${result.plan.outcome}."
-            NativeLiveRecoveryStartState.HOLD_REFUSED -> status = "Pause refused; Stop required."
-            NativeLiveRecoveryStartState.DISPATCH_REFUSED -> status = if (result.held == true) "Catch-up refused; both paused; timing anchor invalid."
-                else "Catch-up refused; pause refused; Stop required; timing anchor invalid."
+                statusMessage = ViewerStatus.CatchUpNotDispatched(result.plan.outcome.core(), canceledBuild = false)
+            NativeLiveRecoveryStartState.HOLD_REFUSED -> statusMessage = ViewerStatus.CatchUpHoldRefused(PAIR, canceledBuild = false)
+            NativeLiveRecoveryStartState.DISPATCH_REFUSED ->
+                statusMessage = ViewerStatus.CatchUpRefused(PAIR, result.held == true, canceledBuild = false)
             NativeLiveRecoveryStartState.STARTED -> {
                 val peer = if (side == NativeMixedSide.A) NativeMixedSide.B else NativeMixedSide.A
                 val continuation = bufferedContinuation(peer, if (peer == NativeMixedSide.A) sa else sb,
@@ -1059,10 +1053,10 @@ internal class NativeMixedPair(
                 }
                 recoveryPending = RecoveryPending(side, began, resume, continuation)
                 busy = true
-                status = "Catch-up requested; waiting for held live window (8 s maximum)."
+                statusMessage = ViewerStatus.CatchUpRequested(canceledBuild = false)
             }
         }
-        canceled?.let { if (!closed && generation == began) status = "${it.message} $status" }
+        canceled?.let { if (!closed && generation == began) statusMessage = statusMessage.afterCanceledBuild() }
         return result.plan
     }
 
@@ -1096,22 +1090,22 @@ internal class NativeMixedPair(
             val elapsed = try { Math.subtractExact(clockMs(), transaction.startedMs) }
                 catch (_: ArithmeticException) { Long.MAX_VALUE }
             if (!admitted()) {
-                if (current()) { pause(); status = "Marked alignment authorization lost; both paused." }
+                if (current()) { pause(); statusMessage = ViewerStatus.MarkAuthorizationLost }
                 return
             }
             if (settleExpired(elapsed)) {
-                if (current()) { pause(); status = "Marked alignment timed out or its clock moved backward; both paused." }
+                if (current()) { pause(); statusMessage = ViewerStatus.MarkTimedOut }
                 return
             }
             val values = mapOf(NativeMixedSide.A to snapshot(a), NativeMixedSide.B to snapshot(b))
             if (!admitted()) {
-                if (current()) { pause(); status = "Marked alignment authorization lost; both paused." }
+                if (current()) { pause(); statusMessage = ViewerStatus.MarkAuthorizationLost }
                 return
             }
             val afterRead = try { Math.subtractExact(clockMs(), transaction.startedMs) }
                 catch (_: ArithmeticException) { Long.MAX_VALUE }
             if (afterRead < elapsed || settleExpired(afterRead)) {
-                if (current()) { pause(); status = "Marked alignment timed out or its clock moved backward; both paused." }
+                if (current()) { pause(); statusMessage = ViewerStatus.MarkTimedOut }
                 return
             }
             if (values.values.any { it == null || it.state != 3 || it.playing || it.playWhenReady || it.playingAd }) return
@@ -1122,16 +1116,18 @@ internal class NativeMixedPair(
             if (!admitted()) return
             val targetProblem = transaction.targets.firstNotNullOfOrNull { target ->
                 timingTargetProblem(timingTargetProof(target), values[target.side],
-                    allowBufferedExpired = transaction.resume, label = "Marked target")
+                    allowBufferedExpired = transaction.resume)
             }
             if (targetProblem != null) {
-                if (current()) { pause(); status = "$targetProblem; both paused." }
+                if (current()) {
+                    pause(); statusMessage = ViewerStatus.ResumeFailed(ViewerTransaction.MARKED_ALIGNMENT, targetProblem, held = true)
+                }
                 return
             }
-            status = "All marked target clocks observed held; no frame/audio precision claim."
+            statusMessage = ViewerStatus.MarkObserved
             if (transaction.resume) resumeTiming(transaction.generation, transaction.targets.associate { it.side to it.liveClock },
-                transaction.continuation, "Marked alignment", ::current,
-                TimingResumeProof(transaction.targets.map(::timingTargetProof), transaction.startedMs, "Marked target"))
+                transaction.continuation, ViewerTransaction.MARKED_ALIGNMENT, ::current,
+                TimingResumeProof(transaction.targets.map(::timingTargetProof), transaction.startedMs))
             if (current()) { recordSettlement(transaction.deltaMs); alignmentPending = null; busy = false }
             return
         }
@@ -1145,15 +1141,15 @@ internal class NativeMixedPair(
             if (!current()) return
             if (result.state != NativeLiveRecoveryPollState.SETTLED) busy = recovery.busy
             when (result.state) {
-                NativeLiveRecoveryPollState.TIMED_OUT -> status = if (result.held == true) "Catch-up check timed out; both paused; timing anchor invalid."
-                    else "Catch-up check timed out; pause refused; Stop required; timing anchor invalid."
-                NativeLiveRecoveryPollState.ADMISSION_LOST -> status = if (result.held == true) "Catch-up authorization lost; both paused; timing anchor invalid."
-                    else "Catch-up authorization lost; pause refused; Stop required; timing anchor invalid."
+                NativeLiveRecoveryPollState.TIMED_OUT ->
+                    statusMessage = ViewerStatus.CatchUpTimedOut(PAIR, result.held == true)
+                NativeLiveRecoveryPollState.ADMISSION_LOST ->
+                    statusMessage = ViewerStatus.CatchUpAuthorizationLost(PAIR, result.held == true)
                 NativeLiveRecoveryPollState.SETTLED -> {
                     if (transaction.resume) {
                         resumeTiming(transaction.generation, mapOf(transaction.side to true), transaction.continuation,
-                            "Catch-up", ::current)
-                    } else status = "SDK READY in current live window; both paused. Explicit Play required; not exact live edge."
+                            ViewerTransaction.CATCH_UP, ::current)
+                    } else statusMessage = ViewerStatus.CatchUpSettled(PAIR)
                 }
                 else -> Unit
             }
@@ -1166,7 +1162,7 @@ internal class NativeMixedPair(
         val elapsed = try { Math.subtractExact(clockMs(), transaction.startedMs) }
             catch (_: ArithmeticException) { Long.MAX_VALUE }
         if (!admitted() || settleExpired(elapsed)) {
-            if (current()) { pause(); status = "Seek check timed out or authorization lost; pause requested for both." }
+            if (current()) { pause(); statusMessage = ViewerStatus.SeekCheckFailed }
             return
         }
         val sa = snapshot(a)
@@ -1175,19 +1171,19 @@ internal class NativeMixedPair(
         val afterRead = try { Math.subtractExact(clockMs(), transaction.startedMs) }
             catch (_: ArithmeticException) { Long.MAX_VALUE }
         if (afterRead < elapsed || settleExpired(afterRead)) {
-            if (current()) { pause(); status = "Seek check timed out; pause requested for both." }
+            if (current()) { pause(); statusMessage = ViewerStatus.SeekCheckTimedOut }
             return
         }
         if (!heldReady(sa) || !heldReady(sb)) return
         val selected = checkNotNull(if (transaction.side == NativeMixedSide.A) sa else sb)
         if (!targetSettled(selected.core(), transaction.targetClockMs, transaction.liveClock,
                 transaction.settlementToleranceMs) || !admitted()) return
-        status = "Selected held target observed within ${transaction.settlementToleranceMs} ms; no frame/audio precision claim."
+        statusMessage = ViewerStatus.TimingObserved(transaction.settlementToleranceMs)
         if (transaction.resume) resumeTiming(transaction.generation, mapOf(transaction.side to transaction.liveClock),
-            transaction.continuation, "Timing", ::current,
+            transaction.continuation, ViewerTransaction.TIMING, ::current,
             TimingResumeProof(listOf(TimingTargetProof(transaction.side, member(transaction.side),
                 transaction.targetClockMs, transaction.liveClock, transaction.settlementToleranceMs)),
-                transaction.startedMs, "Timing target"))
+                transaction.startedMs))
         if (current()) { recordSettlement(transaction.deltaMs); pending = null; busy = false }
     }
 
@@ -1198,14 +1194,14 @@ internal class NativeMixedPair(
             catch (_: ArithmeticException) { Long.MAX_VALUE }
         val first = elapsed()
         if (!admitted() || settleExpired(first)) {
-            if (current()) { pause(); status = "Skip check timed out or authorization lost; both paused." }
+            if (current()) { pause(); statusMessage = ViewerStatus.SkipCheckFailed }
             return
         }
         val values = NativeMixedSide.entries.associateWith { snapshot(member(it)) }
-        if (!admitted()) { if (current()) { pause(); status = "Skip authorization lost; both paused." }; return }
+        if (!admitted()) { if (current()) { pause(); statusMessage = ViewerStatus.SkipAuthorizationLost }; return }
         val afterRead = elapsed()
         if (afterRead < first || settleExpired(afterRead)) {
-            if (current()) { pause(); status = "Skip check timed out; both paused." }
+            if (current()) { pause(); statusMessage = ViewerStatus.SkipCheckTimedOut }
             return
         }
         if (values.values.any { !heldReady(it) }) return
@@ -1214,10 +1210,10 @@ internal class NativeMixedPair(
         }) return
         if (!admitted()) return
         if (transaction.resume) resumeTiming(transaction.generation, transaction.targets.associate { it.side to it.liveClock },
-            null, "Skip", ::current, TimingResumeProof(transaction.targets.map {
+            null, ViewerTransaction.SKIP, ::current, TimingResumeProof(transaction.targets.map {
                 TimingTargetProof(it.side, member(it.side), it.targetClockMs, it.liveClock, transaction.toleranceMs)
-            }, transaction.startedMs, "Skip target"), successStatus = transaction.statusBefore)
-        else status = transaction.statusBefore
+            }, transaction.startedMs), successStatus = transaction.statusBefore)
+        else statusMessage = transaction.statusBefore
         if (current()) { skipPending = null; busy = false }
     }
 
@@ -1225,54 +1221,44 @@ internal class NativeMixedPair(
         target.targetClockMs, target.liveClock, settleToleranceMs(target.movementMs))
 
     private fun timingTargetProblem(target: TimingTargetProof, value: NativeTimingSnapshot?,
-        allowBufferedExpired: Boolean, label: String): String? {
-        if (target.member !== member(target.side)) return "$label session changed"
-        val problem = coreTimingTargetProblem(value?.core(), target.targetClockMs, target.liveClock, target.toleranceMs,
-            allowBufferedExpired) ?: return null
-        return "$label " + when (problem) {
-            TimingTargetProblem.NOT_HELD -> "is no longer held READY outside advertisements"
-            TimingTargetProblem.CLOCK_KIND_CHANGED -> "clock kind changed"
-            TimingTargetProblem.CLOCK_MOVED -> "clock moved after confirmation"
-            TimingTargetProblem.POSITION_UNAVAILABLE -> "position is unavailable"
-            TimingTargetProblem.WINDOW_UNAVAILABLE -> "playback window is unavailable"
-            TimingTargetProblem.EXPIRED_WHILE_PAUSED -> "expired while playback was paused"
-            TimingTargetProblem.CONTINUATION_UNAVAILABLE -> "expired and its buffered continuation is unavailable"
-            TimingTargetProblem.BEYOND_WINDOW -> "is beyond its playback window"
-        }
+        allowBufferedExpired: Boolean): TransactionResumeFailure? {
+        if (target.member !== member(target.side)) return TransactionResumeFailure.TargetSessionChanged
+        return coreTimingTargetProblem(value?.core(), target.targetClockMs, target.liveClock, target.toleranceMs,
+            allowBufferedExpired)?.let { TransactionResumeFailure.Target(it) }
     }
 
     private fun resumeTiming(expected: Long, targeted: Map<NativeMixedSide, Boolean>, continuation: BufferedContinuation?,
-        label: String, current: () -> Boolean, targetProof: TimingResumeProof? = null, successStatus: String? = null) {
-        var targetFailure = "$label authorization changed"
+        transaction: ViewerTransaction, current: () -> Boolean, targetProof: TimingResumeProof? = null,
+        successStatus: ViewerStatus? = null) {
+        var targetFailure: TransactionResumeFailure = TransactionResumeFailure.AuthorizationChanged
         fun admitted(): Boolean {
             if (!current() || !timingAdmitted(expected) || !current()) {
-                targetFailure = "$label authorization changed"; return false
+                targetFailure = TransactionResumeFailure.AuthorizationChanged; return false
             }
             if (targetProof != null) {
                 val elapsed = try { Math.subtractExact(clockMs(), targetProof.startedMs) }
                     catch (_: ArithmeticException) { Long.MAX_VALUE }
                 if (settleExpired(elapsed)) {
-                    targetFailure = "$label resume timed out"; return false
+                    targetFailure = TransactionResumeFailure.TimedOut; return false
                 }
             }
             return targetProof == null || current() && timingAdmitted(expected) && current()
         }
-        fun fail(default: String) {
+        fun fail(default: TransactionResumeFailure) {
             if (current()) {
                 val held = pause()
-                val cause = if (targetProof != null) targetFailure else default.removeSuffix("; both paused.")
-                status = if (held) "$cause; both paused." else "$cause; pause refused; Stop required."
+                statusMessage = ViewerStatus.ResumeFailed(transaction, if (targetProof != null) targetFailure else default, held)
             }
         }
         fun playable(side: NativeMixedSide, value: NativeTimingSnapshot?): Boolean {
             val proof = targetProof?.targets?.singleOrNull { it.side == side }
             if (proof != null) {
-                val problem = timingTargetProblem(proof, value, allowBufferedExpired = true, label = targetProof.targetLabel)
+                val problem = timingTargetProblem(proof, value, allowBufferedExpired = true)
                 if (problem != null) { targetFailure = problem; return false }
                 return true
             }
             if (!heldReady(value) || value == null) {
-                if (targetProof != null) targetFailure = "$label untouched feed is no longer held READY"
+                if (targetProof != null) targetFailure = TransactionResumeFailure.UntouchedNotHeld
                 return false
             }
             val position = value.positionMs
@@ -1281,12 +1267,12 @@ internal class NativeMixedPair(
             val inWindow = position != null && duration != null && duration > 0 && position in 0..duration
             if (side in targeted) return targeted[side] == liveClock && inWindow
             if (continuation?.side == side && !liveClock) {
-                if (targetProof != null) targetFailure = "$label untouched feed clock kind changed"
+                if (targetProof != null) targetFailure = TransactionResumeFailure.UntouchedClockKindChanged
                 return false
             }
             if (!liveClock || inWindow) return true
             return canContinueBuffered(continuation, side, value).also {
-                if (!it) targetFailure = "$label untouched feed cannot continue its buffered point"
+                if (!it) targetFailure = TransactionResumeFailure.UntouchedCannotContinue
             }
         }
         fun ready(): Boolean {
@@ -1295,27 +1281,27 @@ internal class NativeMixedPair(
             return admitted() && values.all { (side, value) -> playable(side, value) }
         }
         if (!ready()) {
-            fail("$label cannot resume in the current live window; both paused.")
+            fail(TransactionResumeFailure.LiveWindow)
             return
         }
         val focused = try { acquireFocus() } catch (_: Exception) { false }
         if (!focused || !ready()) {
-            if (!focused) targetFailure = "$label audio focus denied"
-            fail("$label resume denied; both paused.")
+            if (!focused) targetFailure = TransactionResumeFailure.FocusDenied
+            fail(TransactionResumeFailure.Denied)
             return
         }
         for (side in NativeMixedSide.entries) {
-            if (!admitted()) { fail("$label resume denied; both paused."); return }
+            if (!admitted()) { fail(TransactionResumeFailure.Denied); return }
             val value = snapshot(member(side))
-            if (!admitted() || !playable(side, value)) { fail("$label resume denied; both paused."); return }
+            if (!admitted() || !playable(side, value)) { fail(TransactionResumeFailure.Denied); return }
             val accepted = playing(member(side), true)
             if (!current()) return
             if (!accepted || !admitted()) {
-                if (!accepted) targetFailure = "$label playback request was refused"
-                fail("$label resume denied; both paused."); return
+                if (!accepted) targetFailure = TransactionResumeFailure.PlayRefused
+                fail(TransactionResumeFailure.Denied); return
             }
         }
-        if (current()) status = successStatus ?: "$label playback requested; no synchronization lock."
+        if (current()) statusMessage = successStatus ?: ViewerStatus.ResumeRequested(transaction)
     }
 
     // A presentation borrowing its sessions may end coordination without ending
@@ -1326,7 +1312,7 @@ internal class NativeMixedPair(
         generation++
         delayPending?.let { build ->
             lastDelayBuildEnd = NativeDelayBuildEnd(build.side, completed = false, restored = false, canceled = true,
-                message = "$DELAY_BUILD_CANCELED; pair coordination ended.")
+                status = ViewerStatus.DelayBuildCanceled(DelayBuildCancel.COORDINATION_ENDED))
         }
         delayPending = null
         alignmentPending = null
@@ -1337,7 +1323,7 @@ internal class NativeMixedPair(
         busy = false
         closed = true
         requestedAdjustmentValid = false
-        status = "Pair coordination ended."
+        statusMessage = ViewerStatus.CoordinationEnded
     }
 
     override fun close() {
@@ -1347,6 +1333,17 @@ internal class NativeMixedPair(
         for (cleanup in listOf<() -> Unit>({ a.close() }, { b.close() }, releaseFocus)) {
             try { cleanup() } catch (_: Exception) { cleanupFailed = true }
         }
-        status = if (cleanupFailed) "Stopped; cleanup reported failure." else "Stopped."
+        statusMessage = ViewerStatus.Stopped(cleanupFailed)
     }
+}
+
+private val PAIR = ViewerStatusScope.PAIR
+
+// Back to live canceled a building delay before this status (#618).
+private fun ViewerStatus.afterCanceledBuild(): ViewerStatus = when (this) {
+    is ViewerStatus.CatchUpNotDispatched -> copy(canceledBuild = true)
+    is ViewerStatus.CatchUpHoldRefused -> copy(canceledBuild = true)
+    is ViewerStatus.CatchUpRefused -> copy(canceledBuild = true)
+    is ViewerStatus.CatchUpRequested -> copy(canceledBuild = true)
+    else -> this
 }

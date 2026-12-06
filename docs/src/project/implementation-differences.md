@@ -1111,7 +1111,11 @@ forgotten then.
 The desktop and browser apps remember each pair's Timing offset
 ([#897](https://github.com/altendky/tachiai/issues/897)) with Android's
 `PairOffsetIdentity` key (the same fields, length-prefixed encoding, canonical
-A/B orientation and SHA-256) and its 64-pair limit, offset bound, enabled
+A/B orientation and SHA-256), now derived by the shared model with Android's
+playback kinds ([#991](https://github.com/altendky/tachiai/issues/991)). The
+web formerly keyed an ABEMA broadcast slot as live; a record saved under that
+former key moves to the shared key when the pair is next opened. They also share
+Android's 64-pair limit, offset bound, enabled
 state and correspondence. As on Android, a 65th pair, an out-of-range offset
 or an unreadable record is refused, and nothing is reset or evicted. The store
 differs by platform; each keeps the shared model's pair-offset document

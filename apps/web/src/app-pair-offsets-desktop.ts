@@ -1,13 +1,14 @@
-import { parsePairOffsetPreference, validPairOffsetKey, type PairOffsetPreference } from './pair-offset-record';
+import { parsePairOffsetPreference, validPairOffsetKey, validPairOffsetLegacyKey, type PairOffsetLegacyKey, type PairOffsetPreference } from './pair-offset-record';
 import type { PairOffsetStore } from './pair-offset';
 
 // The desktop app's pair offsets bridge (apps/desktop/src/preload.cts). Saved
 // offsets live in the desktop main process, encrypted with OS storage, as
 // Android keeps them in its encrypted private store (#897). The page reads and
-// writes one pair's record at a time by its opaque key. The browser app,
+// writes one pair's record at a time by its opaque key, with the pair's former
+// key when it has one (drift 18). The browser app,
 // without this bridge, keeps them in its own store (app-pair-offset-store.ts).
 interface DesktopPairOffsetBridge {
-  read(key: string): Promise<unknown>;
+  read(key: string, legacy?: PairOffsetLegacyKey): Promise<unknown>;
   save(key: string, preference: PairOffsetPreference): Promise<unknown>;
 }
 
@@ -16,9 +17,9 @@ const record = (value: unknown, keys: string[]): value is Record<string, unknown
 
 export class DesktopPairOffsets implements PairOffsetStore {
   constructor(private readonly bridge: DesktopPairOffsetBridge) {}
-  async read(key: string): Promise<PairOffsetPreference | null> {
-    if (!validPairOffsetKey(key)) throw Error('Refused');
-    const result = await this.bridge.read(key);
+  async read(key: string, legacy?: PairOffsetLegacyKey): Promise<PairOffsetPreference | null> {
+    if (!validPairOffsetKey(key) || (legacy !== undefined && !validPairOffsetLegacyKey(legacy))) throw Error('Refused');
+    const result = await (legacy === undefined ? this.bridge.read(key) : this.bridge.read(key, { key: legacy.key, reversed: legacy.reversed }));
     if (!record(result, ['ok', 'value']) || result.ok !== true) throw Error('Pair offset unavailable.');
     return result.value === null ? null : parsePairOffsetPreference(result.value);
   }

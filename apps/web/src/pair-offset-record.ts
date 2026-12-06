@@ -32,6 +32,11 @@ export const validPairOffsetMs = (value: unknown): value is number =>
 const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value)) &&
   Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+// The key a pair's record may have been saved under before the shared key
+// (drift 18), and whether its orientation differs from the shared key's.
+export interface PairOffsetLegacyKey { key: string; reversed: boolean }
+export const validPairOffsetLegacyKey = (value: unknown): value is PairOffsetLegacyKey =>
+  exact(value, ['key', 'reversed']) && validPairOffsetKey(value.key) && typeof value.reversed === 'boolean';
 const natural = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 const invalid = (): never => { throw new Error('Invalid pair offset record.'); };

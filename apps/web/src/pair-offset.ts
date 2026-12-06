@@ -1,61 +1,56 @@
 // Remembered pair offsets (#897), ported from Android's PairOffsetIdentity
-// (presentation/PairOffsetPreference.kt), PairOffsetSession (the core's
-// session engine) and the Timing
+// (presentation/PairOffsetPreference.kt) as the shared model's pair key (#991),
+// PairOffsetSession (the core's session engine) and the Timing
 // panel's offset readback (NativePairViewer.refreshPairOffset), with
 // PairOffsetRetryEstimate's retry fallback and PairOffsetDeviationGuard's
 // moved-feed recovery (the core's rules). The browser has no timeline
 // evidence, so only the seconds offset or the retry estimate is applied here;
 // a saved correspondence is kept unchanged until a new manual adjustment
 // replaces it, as on Android.
-import type { PairOffsetCorrespondence, PairOffsetPreference } from './pair-offset-record';
+import type { PairOffsetCorrespondence, PairOffsetLegacyKey, PairOffsetPreference } from './pair-offset-record';
 import type { TimingCore } from './player';
 import type { PairOffsetDeviationEvent, PairOffsetDeviationState, PairOffsetMessage, PairOffsetPreference as CorePreference,
   PairOffsetReadback as CorePairOffsetReadback, PairOffsetRetryEvent, PairOffsetRetryReference, PairOffsetSessionEvent, PairOffsetSessionOutcome, PairOffsetSessionState as SessionState,
   TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+import type { TachiaiModel } from './app-model';
+import type { PairOffsetFeed as ModelPairOffsetFeed, Resource } from '../../../build/core/node/tachiai_model_web.js';
+import { loadAppModel } from './app-model-loader';
 import { renderText } from './core-text';
 
+// One feed of a pair, as its key identifies it: the provider instance and the
+// played resource, with the intent as the setup spells it.
 export interface PairOffsetFeed {
   instanceId: string;
   providerId: string;
   resourceKind: string;
   identity: string;
   intent: string;
-  kind: 'LIVE' | 'REPLAY';
 }
 
 const negate = (value: number) => value === 0 ? 0 : -value;
-const utf8 = new TextEncoder();
-
-// The same length-prefixed fields as Java's DataOutputStream.writeInt + write.
-function fields(values: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
-  const result = new Uint8Array(values.reduce((total, value) => total + 4 + value.length, 0));
-  const view = new DataView(result.buffer);
-  let offset = 0;
-  for (const value of values) { view.setInt32(offset, value.length); result.set(value, offset + 4); offset += 4 + value.length; }
-  return result;
-}
-function compare(first: Uint8Array, second: Uint8Array): number {
-  for (let index = 0; index < Math.min(first.length, second.length); index++) {
-    if (first[index] !== second[index]) return first[index] - second[index];
-  }
-  return first.length - second.length;
-}
+// An intent the model does not know is its `unsupported`, which it refuses to key.
+const INTENTS = ['channel', 'broadcast', 'video', 'collection'];
+const modelIntent = (intent: string): Resource['intent'] => INTENTS.includes(intent.toLowerCase()) ?
+  { kind: intent.toLowerCase() } as Resource['intent'] : { kind: 'unsupported', token: intent };
+const modelFeed = (feed: PairOffsetFeed): ModelPairOffsetFeed => ({ instance: feed.instanceId, provider: feed.providerId,
+  resource: { kind: feed.resourceKind, identity: feed.identity, intent: modelIntent(feed.intent) } });
 
 // Contains only a hash and orientation. Titles, local item ids, routes,
 // authorization and signed sources never contribute to this durable identity.
 export class PairOffsetIdentity {
-  private constructor(readonly key: string, private readonly reversed: boolean) {}
+  private constructor(readonly key: string, private readonly reversed: boolean, readonly legacy?: PairOffsetLegacyKey) {}
 
+  // The shared model's key, with Android's playback kinds (#991), and the
+  // web's former key when it differs. A feed the model cannot key (a
+  // collection, an unsupported intent or a malformed resource) is refused.
+  static forFeeds(model: TachiaiModel, a: PairOffsetFeed, b: PairOffsetFeed): PairOffsetIdentity {
+    const identity = model.pairOffsetFeedsIdentity(modelFeed(a), modelFeed(b));
+    const legacy = model.pairOffsetLegacyWebIdentity(modelFeed(a), modelFeed(b));
+    return new PairOffsetIdentity(identity.digest, identity.reversed,
+      legacy.digest === identity.digest ? undefined : { key: legacy.digest, reversed: legacy.reversed !== identity.reversed });
+  }
   static async forPair(a: PairOffsetFeed, b: PairOffsetFeed): Promise<PairOffsetIdentity> {
-    const feed = (value: PairOffsetFeed) => fields([value.instanceId, value.providerId, value.resourceKind, value.identity,
-      value.intent, value.kind].map(text => utf8.encode(text)));
-    const first = feed(a), second = feed(b);
-    // Identical sources cannot reveal an assignment reversal. Keep
-    // deterministic A/B slot orientation (+1) for this ambiguous case.
-    const reversed = compare(first, second) > 0;
-    const bytes = fields([utf8.encode('tachiai:pair-offset:v1'), reversed ? second : first, reversed ? first : second]);
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-    return new PairOffsetIdentity([...digest].map(value => value.toString(16).padStart(2, '0')).join(''), reversed);
+    return PairOffsetIdentity.forFeeds(await loadAppModel(), a, b);
   }
 
   toCanonical(value: number): number | undefined { return this.orient(value); }
@@ -297,8 +292,10 @@ export class PairOffsetDeviationGuard {
 export interface PairOffsetReadback extends CorePairOffsetReadback { hostText?: string }
 
 // Saved pair offsets. Both reject when storage fails; nothing is replaced then.
+// A read given the pair's former key moves a record saved only under it to
+// `key`, re-oriented, and returns it.
 export interface PairOffsetStore {
-  read(key: string): Promise<PairOffsetPreference | null>;
+  read(key: string, legacy?: PairOffsetLegacyKey): Promise<PairOffsetPreference | null>;
   save(key: string, preference: PairOffsetPreference): Promise<void>;
 }
 export interface PairOffsets {
@@ -328,7 +325,7 @@ export class PairOffsetRun {
   private async load(selected: Readonly<Record<'A' | 'B', string>>): Promise<void> {
     try {
       const identity = await this.offsets.identity(selected);
-      const saved = await this.offsets.store.read(identity.key);
+      const saved = await (identity.legacy ? this.offsets.store.read(identity.key, identity.legacy) : this.offsets.store.read(identity.key));
       const preference = saved === null ? undefined : identity.toDisplayPreference(saved);
       if (saved !== null && !preference) throw Error('Invalid pair offset.');
       if (this.closed) return;

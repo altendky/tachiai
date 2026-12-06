@@ -477,6 +477,28 @@ pair-only controls, never opens a player for that slot, and narrows its
 toolbar grid to the five remaining buttons. Both give the selected feed the
 whole stage and overall gain directly. This adds no UX exception.
 
+### Viewer transport controller
+
+Android's viewer and the web viewer both keep the core's
+`ViewerTransportState` and ask `viewer_transport_next` what a skip, Live or
+Start over press does while their own move settles. Each host reads its own
+players for the inputs. On Android, “settling” is the pair's hold, or a moved
+feed still buffering, within the settle limit. On the web it is the pair's
+`skipping` observation. On Android, “busy” is the pair's playback hold without
+a building delay. On the web it is a Timing or offset run, or the pair's move
+hold. Android passes a single live feed's side for Back to live when there is
+no position row. The web passes none (UX-025), because its Back to live needs
+the live range that the missing row lacks.
+
+Both ask the core's `viewer_transport_mode` which controller runs the
+transport (UX-027). Android counts the members attached to its
+`PrototypePlaybackController`, which a feed joins once prepared and leaves when
+it fails. The web counts a feed whose player is ready and that has not failed
+or begun waiting. Android sets the status a change of mode leaves as it attaches
+or detaches a member. The web sets it when it observes the change, and treats
+Play that it runs itself as a feed joins (that feed's own start, or a saved
+offset's restore) as Android's `playReadyFeeds`.
+
 ### Feed failure reasons and waiting in the browser viewer
 
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))
@@ -769,6 +791,25 @@ mechanisms are each platform's own.
   see the provider's route identity change instead, also when only another
   ABEMA instance's routes change.
 
+### Diagnostic lines
+
+Android writes its diagnostic lines to logcat. Desktop and the web app write
+lines for the same events in Android's wording (#1206, user decision,
+2026-12-06), formatted by the shared core's `diagnostic_line` from a closed
+tag, closed keys and closed values, with anything else written `REDACTED`.
+Desktop appends them, with a UTC time, to `logs/diagnostics.log` in its profile
+directory, keeping at most three files of under 1 MiB each
+(`diagnostics.1.log`, `diagnostics.2.log`); the app page sends only structured
+events to main through its preload bridge. The web app writes them to the
+browser console with `console.info`. Neither uploads or sends them. Neither
+writes hosts or paths, which Android writes only for a refused route
+connection. The events, fields and redaction are listed in the
+[desktop README](../../../apps/desktop/README.md).
+ABEMA's license exchange runs inside its provider frame on desktop and web,
+so their lines carry the key session's state, not the license request's HTTP
+status. Android's lines are not yet formatted by the core. There is no
+user-visible difference.
+
 ### Desktop application
 
 `apps/desktop` is the Electron desktop application. It reuses the interface
@@ -943,8 +984,17 @@ Electron offers no way to refuse them without injecting script; Android
 answers the chooser with no file. The window's session uses the app session's route
 dispatcher rather than a per-window route, so ABEMA's routed hosts include the
 sign-in pages' (`auth.abema.tv` and `*.abema-tv.com`). Saved grants are
-encrypted with `safeStorage`, with the same keyring checks as saved routes,
-instead of Android Keystore AES-GCM. Desktop renews the saved grant as
+the shared model's ABEMA grant record
+([#991](https://github.com/altendky/tachiai/issues/991)), one file per
+instance (`model-abema-grants/<id>.bin`), encrypted with `safeStorage`, with
+the same keyring checks as saved routes, instead of Android Keystore AES-GCM.
+As on Android, a replacement goes through the model, which refuses an expired
+bearer, a clock set back before the saved grant's acceptance and a grant that
+disagrees with its decoded bearer, and numbers the next generation. The
+former schema-1 files migrate once, as saved routes do, keeping their
+generation; a former file the model cannot migrate stays untouched and the
+account reports a storage failure. Forget deletes the files where Android
+writes the record with no account; both read as no account. Desktop renews the saved grant as
 Android does ([#969](https://github.com/altendky/tachiai/issues/969)); its
 differences are recorded below. Android's **Finish
 connection** dialog is a fallback for a grant that reached the app process
@@ -1098,7 +1148,11 @@ forgotten then.
 The desktop and browser apps remember each pair's Timing offset
 ([#897](https://github.com/altendky/tachiai/issues/897)) with Android's
 `PairOffsetIdentity` key (the same fields, length-prefixed encoding, canonical
-A/B orientation and SHA-256) and its 64-pair limit, offset bound, enabled
+A/B orientation and SHA-256), now derived by the shared model with Android's
+playback kinds ([#991](https://github.com/altendky/tachiai/issues/991)). The
+web formerly keyed an ABEMA broadcast slot as live; a record saved under that
+former key moves to the shared key when the pair is next opened. They also share
+Android's 64-pair limit, offset bound, enabled
 state and correspondence. As on Android, a 65th pair, an out-of-range offset
 or an unreadable record is refused, and nothing is reset or evicted. The store
 differs by platform; each keeps the shared model's pair-offset document

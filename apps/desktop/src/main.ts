@@ -11,6 +11,7 @@ import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTO
 import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
 import { coreDirectory, loadCore, loadModel, type TachiaiModel } from './core.js';
+import { DIAGNOSTIC_LOG_DIRECTORY, DiagnosticLog, installDiagnosticIpc } from './diagnostic-log.js';
 import { inspectionPort } from './inspection.js';
 import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
 import { installPairOffsetIpc } from './pair-offset-ipc.js';
@@ -222,8 +223,12 @@ if (!app.requestSingleInstanceLock()) {
     }, kind => routes.kinds.includes(kind), () => model ??= loadModel(coreDirectory(app.isPackaged)));
     // The route engine and ABEMA renewal's rules run on the shared core's Node build.
     const core = loadCore(coreDirectory(app.isPackaged));
+    // Redacted diagnostic lines in the profile's logs directory (#1206), from
+    // main and from the app page.
+    const diagnostics = new DiagnosticLog(join(app.getPath('userData'), DIAGNOSTIC_LOG_DIRECTORY), core);
+    installDiagnosticIpc(ipcMain, appWindows, diagnostics);
     const routes = new RouteManager(appSession, routePaths, () => store.inventory(), core,
-      routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
+      routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '', (tag, fields) => diagnostics.record(tag, fields));
     // Pages show each provider's current route, or its walk's status line,
     // keep Watch back while a released route stops, and block playback once
     // a stop is unconfirmed; they hear when any of these changes.
@@ -238,7 +243,8 @@ if (!app.requestSingleInstanceLock()) {
     // ABEMA renewal's plans are kept with the same encryption.
     accounts = new AbemaAccounts(accountStore, approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
-    }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core.abemaRenewalPolicy()) });
+    }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core),
+      diagnostic: (tag, fields) => diagnostics.record(tag, fields) });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
     installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption,
       () => model ??= loadModel(coreDirectory(app.isPackaged))));

@@ -169,6 +169,10 @@ import net.fstab.tachiai.core.RouteSwitchEnd
 import net.fstab.tachiai.core.RouteSwitchReason
 import net.fstab.tachiai.core.RunScope
 import net.fstab.tachiai.core.ViewerStop
+import net.fstab.tachiai.core.PlaybackNotice
+import net.fstab.tachiai.core.playbackNoticeText
+import net.fstab.tachiai.core.playbackStoppedText
+import net.fstab.tachiai.core.viewerStopNotice as coreViewerStopNotice
 import net.fstab.tachiai.core.FeedAutoRecoveryDecision as CoreRecoveryDecision
 import net.fstab.tachiai.platform.network.RouteOwnershipEngine
 import net.fstab.tachiai.platform.network.androidRouteSettingsRead
@@ -521,7 +525,7 @@ open class PrototypeActivity : ComponentActivity() {
                 viewer?.visibility == View.VISIBLE, startingPlayback)) {
                 ViewerBackAction.HANDLED -> Unit
                 ViewerBackAction.CONFIRM_STOP -> confirmStopToPicker()
-                ViewerBackAction.STOP -> stopToPicker("Playback stopped.")
+                ViewerBackAction.STOP -> stopToPicker(PlaybackNotice.Stopped)
                 ViewerBackAction.FINISH -> finish()
             }
         }
@@ -581,8 +585,8 @@ open class PrototypeActivity : ComponentActivity() {
         hasRecovery = incident != null
         playbackAvailable = incident == null && !routesPending && !routeCleanupPending && !webRoute.busy &&
             !(useCachedAbema && cachedCleanup.unavailable)
-        recoveryMessage = incident?.let { "Playback blocked. Recovery category: ${it.kind.code}." }
-            ?: if (!playbackAvailable) "The previous route is still stopping. Please wait." else null
+        recoveryMessage = incident?.let { noticeLine(PlaybackNotice.PlaybackBlocked(it.kind.code)) }
+            ?: if (!playbackAvailable) noticeLine(PlaybackNotice.RouteStoppingWait) else null
         if (incident?.restarting == true) dismissRecoveryDialog()
         else if (!disposing && incident?.acknowledged == false) showRecoveryDialog(false)
     }
@@ -593,7 +597,7 @@ open class PrototypeActivity : ComponentActivity() {
             incident.restarting || (!explicit && incident.acknowledged) || recoveryDialog != null) return
         recoveryDialog = AlertDialog.Builder(this)
             .setTitle("Playback recovery required")
-            .setMessage("${incident.kind.message}\n\nIgnore dismisses this dialog; playback stays blocked. Restart returns to the main menu and preserves your saved setup and picker choices.\n\nRecovery category: ${incident.kind.code}." +
+            .setMessage("${incident.kind.message}\n\n${noticeLine(PlaybackNotice.RecoveryDetails(incident.kind.code))}" +
                 (restartMessage?.let { "\n\n$it" } ?: ""))
             .setNegativeButton("Ignore") { _, _ -> recoveryState.ignore(incident.id) }
             .setPositiveButton("Restart") { _, _ -> restartRecovery(incident.id) }
@@ -616,7 +620,7 @@ open class PrototypeActivity : ComponentActivity() {
             restartOperation()
         } catch (error: Exception) {
             diagnostics.report(FailureStage.RECOVERY_RESTART, error)
-            restartMessage = "Restart could not be completed. Playback remains blocked; your saved setup was not cleared."
+            restartMessage = noticeLine(PlaybackNotice.RestartFailed)
             recoveryState.restartFailed(id)
             handler.post { showRecoveryDialog(true) }
         }
@@ -646,7 +650,7 @@ open class PrototypeActivity : ComponentActivity() {
             val saved = runCatching { viewerSelectionStore(app).save(assignments) }.isSuccess
             handler.post {
                 if (!isDestroyed && pickerSelectionRevision == revision)
-                    pickerSelectionMessage = if (saved) null else "A/B choices could not be saved. Your current choices remain selected."
+                    pickerSelectionMessage = if (saved) null else noticeLine(PlaybackNotice.ChoicesUnsaved)
             }
         }
     }
@@ -658,7 +662,7 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun watchScoped(assignments: ConfiguredFeedAssignments, capturedPlan: ProviderInstanceRoutePlan?) {
         if (checkingAccount || budget != null || !resumed.get() || isFinishing || isDestroyed) return
-        if (!setupReady) { showPicker("Provider setup is unavailable; playback was not started."); return }
+        if (!setupReady) { showPicker(noticeLine(PlaybackNotice.SetupUnavailable)); return }
         // The page comparison's ABEMA list holds only its fixed channel/episode samples.
         val resolved = resolveConfiguredPrototypeSelection(assignments, configuredSources, providerInstances,
             allowConfiguredAbemaSlots = useCachedAbema,
@@ -670,7 +674,7 @@ open class PrototypeActivity : ComponentActivity() {
         val check = ++accountCheckRevision
         retireStartupScopes()
         checkingAccount = true
-        showPicker("Checking provider connections…")
+        showPicker(noticeLine(PlaybackNotice.CheckingConnections))
         worker.execute {
             fun instances() = providerInstanceStore(this).read { legacyProviderSettings(this) }
             val pools = captureProviderInstanceRoutePools(selected, ::instances, connectionProfileStore(this)::snapshot)
@@ -720,7 +724,7 @@ open class PrototypeActivity : ComponentActivity() {
                 if (!plan.abemaCompatible) {
                     checkingAccount = false
                     retireStartupScopes()
-                    showPicker("Selected ABEMA instances need available, identical routes. Their WebView proxy is shared.")
+                    showPicker(noticeLine(PlaybackNotice.RoutesIncompatible))
                     return@post
                 }
                 val abema = selected.feeds.filter { it.service == PrototypeService.ABEMA }.map { it.instanceId }.distinct()
@@ -775,12 +779,11 @@ open class PrototypeActivity : ComponentActivity() {
             diagnostics.blocked(if (routeCleanupFailed) FailureStage.ROUTE_BLOCKED else FailureStage.VIEWER_BLOCKED)
             showPicker(null); showRecoveryDialog(true); return
         }
-        if (!setupReady) { showPicker("Provider setup is unavailable; playback was not started."); return }
+        if (!setupReady) { showPicker(noticeLine(PlaybackNotice.SetupUnavailable)); return }
         if (routesPending || routeCleanupPending || routeCleanupFailed || webRoute.busy || (useCachedAbema && cachedCleanup.unavailable)) {
             if (cleanupFailed || routeCleanupFailed) routeDiagnostics.blocked(FailureStage.ROUTE_BLOCKED)
-            showPicker(if (cleanupFailed || routeCleanupFailed)
-                "Route cleanup could not be confirmed. Use Recovery options to restart."
-                else "The previous route is still stopping. Please retry shortly.")
+            showPicker(noticeLine(if (cleanupFailed || routeCleanupFailed) PlaybackNotice.RouteCleanupUnconfirmed
+                else PlaybackNotice.RouteStoppingRetry))
             return
         }
         val resolved = resolveConfiguredPrototypeSelection(assignments, configuredSources, providerInstances,
@@ -798,12 +801,12 @@ open class PrototypeActivity : ComponentActivity() {
         if (cleanupFailed) {
             updateRecoveryState()
             diagnostics.blocked(FailureStage.VIEWER_BLOCKED)
-            showPicker("Playback stopped because cleanup could not be confirmed."); return
+            showPicker(noticeLine(PlaybackNotice.StoppedCleanupUnconfirmed)); return
         }
         diagnostics = diagnostics.newSession()
         if (useCachedAbema) {
             cachedRun = cachedCleanup.begin(diagnostics)
-            if (cachedRun == null) { showPicker("The previous route is still stopping. Please retry shortly."); return }
+            if (cachedRun == null) { showPicker(noticeLine(PlaybackNotice.RouteStoppingRetry)); return }
         }
         val run = epoch.incrementAndGet()
         qualitySession = ViewerQualityState(activeConfiguredSources.map { it?.choice }, qualityDefaults)
@@ -833,7 +836,7 @@ open class PrototypeActivity : ComponentActivity() {
             val margin = (16 * resources.displayMetrics.density).toInt()
             view.setPadding(bars.left + margin, bars.top + margin, bars.right + margin, bars.bottom + margin); insets
         }
-        setup.addView(nativePageHeading(this, "Preparing feeds", "Back to sources") { stopToPicker("Playback stopped.") })
+        setup.addView(nativePageHeading(this, "Preparing feeds", "Back to sources") { stopToPicker(PlaybackNotice.Stopped) })
         progress = TextView(this).apply { textSize = 18f; setTextColor(getColor(R.color.prototype_text)) }.also { setup.addView(it) }
         setup.addView(TextView(this).apply {
             text = if (!selected.isPair) "Preparing your feed…"
@@ -886,7 +889,7 @@ open class PrototypeActivity : ComponentActivity() {
                     ownedRun?.let { cachedCleanup.prepared(it, preparation.cleanupConfirmed) }
                     routesPending = false
                     recoveryState.notifyChanged()
-                    if (sharedBudget.active && epoch.get() == run) stopToPicker(viewerStopMessage(stop.reason, starting = true))
+                    if (sharedBudget.active && epoch.get() == run) stopToPicker(viewerStopNotice(stop.reason, starting = true))
                 }
                 return@execute
             }
@@ -929,7 +932,7 @@ open class PrototypeActivity : ComponentActivity() {
                         routesPending = false
                         recoveryState.notifyChanged()
                         if (startupStopped && sharedBudget.active && epoch.get() == run && !isDestroyed && !isFinishing)
-                            stopToPicker(viewerStopMessage(ViewerStop.PROVIDER_CONNECTION_STOPPED, starting = true))
+                            stopToPicker(viewerStopNotice(ViewerStop.PROVIDER_CONNECTION_STOPPED, starting = true))
                         return@post
                     }
                     closeRoutesAsync(created) { accepted ->
@@ -937,10 +940,10 @@ open class PrototypeActivity : ComponentActivity() {
                         if (!accepted || !preparation.cleanupConfirmed) {
                             routeCleanupFailed = true; routeCleanupPending = true; cleanupFailed = true
                             if (sharedBudget.active && epoch.get() == run && !isDestroyed && !isFinishing)
-                                stopToPicker("Route cleanup could not be confirmed. Use Recovery options to restart.")
+                                stopToPicker(PlaybackNotice.RouteCleanupUnconfirmed)
                         }
                         else if (startupStopped && sharedBudget.active && epoch.get() == run && !isDestroyed && !isFinishing)
-                            stopToPicker(viewerStopMessage(ViewerStop.PROVIDER_CONNECTION_STOPPED, starting = true))
+                            stopToPicker(viewerStopNotice(ViewerStop.PROVIDER_CONNECTION_STOPPED, starting = true))
                         updateRecoveryState(); recoveryState.notifyChanged()
                     }
                     return@post
@@ -998,7 +1001,7 @@ open class PrototypeActivity : ComponentActivity() {
                 handler.post {
                     ownedRun?.let { cachedCleanup.prepared(it, preparation.cleanupConfirmed); cachedCleanup.end(it) }
                     routesPending = false
-                    if (sharedBudget.active && epoch.get() == run) stopToPicker("Route preparation failed. Playback stopped.")
+                    if (sharedBudget.active && epoch.get() == run) stopToPicker(PlaybackNotice.RoutePreparationFailed)
                     recoveryState.notifyChanged()
                 }
             }
@@ -1012,14 +1015,10 @@ open class PrototypeActivity : ComponentActivity() {
     private fun routeForKey(key: String): RouteSession? =
         switchRoutes[key] ?: routes.keys.firstOrNull { routeKey(it) == key }?.let(routes::get)
 
-    private fun viewerStopMessage(reason: ViewerStop, starting: Boolean): String = when (reason) {
-        ViewerStop.ROUTES_INCOMPATIBLE ->
-            "Selected ABEMA instances need available, identical routes. Their WebView proxy is shared; no route or playback was started."
-        ViewerStop.PROVIDER_CONNECTION_STOPPED -> "The provider connection stopped. Check its routes and retry."
-        ViewerStop.CLEANUP_UNCONFIRMED -> if (!starting && routeRetiring != null)
-            "Playback cleanup could not be confirmed. Use Recovery options to restart."
-            else "Route cleanup could not be confirmed. Use Recovery options to restart."
-    }
+    // A cleanup names playback only while a playing viewer retires its feeds.
+    private fun viewerStopNotice(reason: ViewerStop, starting: Boolean): PlaybackNotice =
+        coreViewerStopNotice(reason, !starting && routeRetiring != null)
+    private fun noticeLine(notice: PlaybackNotice): String = playbackNoticeText(notice).render()
 
     private fun createFeeds(selected: ConfiguredPlaybackSelection, sharedBudget: NativePlaybackBudget, run: Long, setup: LinearLayout,
         providers: Set<PrototypeService>, slots: Set<Int> = setOf(0, 1)) {
@@ -2334,7 +2333,7 @@ open class PrototypeActivity : ComponentActivity() {
         updateProgress()
         viewer?.refresh()
         updateRecoveryState()
-        if (cleanupFailed && !disposing) stopToPicker("Playback stopped because cleanup could not be confirmed.")
+        if (cleanupFailed && !disposing) stopToPicker(PlaybackNotice.StoppedCleanupUnconfirmed)
     }
 
     // Whether this failure keeps (or puts) the feed in waiting (#587). The
@@ -2488,7 +2487,7 @@ open class PrototypeActivity : ComponentActivity() {
                 is RouteEffect.RetryFeeds -> retryRouteSwitch(routeRun, effect)
                 is RouteEffect.StopViewer -> {
                     if (effect.reason == ViewerStop.CLEANUP_UNCONFIRMED && routeRetiring == null) cleanupFailed = true
-                    stopToPicker(viewerStopMessage(effect.reason, starting = false))
+                    stopToPicker(viewerStopNotice(effect.reason, starting = false))
                     return
                 }
                 // Once a moved feed is ready again, a brief notice names its
@@ -2952,7 +2951,7 @@ open class PrototypeActivity : ComponentActivity() {
             val owned = cachedRun ?: return@forEachIndexed
             if (!cachedCleanup.feedClosed(owned, index)) {
                 if (SystemClock.elapsedRealtime() >= retryDeadline[index])
-                    stopToPicker("Playback cleanup could not be confirmed. Use Recovery options to restart.")
+                    stopToPicker(PlaybackNotice.PlaybackCleanupUnconfirmed)
                 return@forEachIndexed
             }
             if (!cachedCleanup.retireClosedFeed(owned, index)) return@forEachIndexed
@@ -3014,13 +3013,13 @@ open class PrototypeActivity : ComponentActivity() {
     // viewer exists, Back asks the same (#772). The preparation page opened
     // from Status leaves without asking.
     private fun confirmStopToPicker() {
-        if (budget != null && viewer?.visibility != View.VISIBLE) { stopToPicker("Playback stopped."); return }
+        if (budget != null && viewer?.visibility != View.VISIBLE) { stopToPicker(PlaybackNotice.Stopped); return }
         if (exitConfirmation != null || isFinishing || isDestroyed) return
         exitConfirmation = AlertDialog.Builder(this)
             .setTitle("Stop playback?")
             .setMessage("Playback stops and you return to streams.")
             .setNegativeButton("Keep watching", null)
-            .setPositiveButton("Stop") { _, _ -> stopToPicker("Playback stopped.") }
+            .setPositiveButton("Stop") { _, _ -> stopToPicker(PlaybackNotice.Stopped) }
             .create().also { dialog ->
                 dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus() }
                 dialog.setOnDismissListener { if (exitConfirmation === dialog) exitConfirmation = null }
@@ -3029,12 +3028,12 @@ open class PrototypeActivity : ComponentActivity() {
     }
 
     // Main-thread steps are timed as closed counters (#769).
-    private fun stopToPicker(message: String) { ViewerMainSteps.time<Unit>("stop") {
+    private fun stopToPicker(notice: PlaybackNotice) { ViewerMainSteps.time<Unit>("stop") {
         exitConfirmation?.let { exitConfirmation = null; it.dismiss() }
         cancelStartingPlayback()
         setPlaybackIntent(false, PlaybackHealthIntent.STOP)
         dispose()
-        val result = message + if (cleanupFailed) " Playback cleanup reported a failure." else ""
+        val result = playbackStoppedText(notice, cleanupFailed).render()
         if (resumed.get() && !isFinishing) {
             ViewerMainSteps.time("stopPicker") { showPicker(result) }
             // The worker serializes accepted quality writes before this read.
@@ -3246,7 +3245,7 @@ open class PrototypeActivity : ComponentActivity() {
                         pickerRestoreGeneration++
                     }
                     if (remembered?.isFailure == true && pickerSelectionRevision == selectionRevisionAtLoad)
-                        pickerSelectionMessage = "Saved A/B choices could not be read. Choose sources again; the saved record was not replaced."
+                        pickerSelectionMessage = noticeLine(PlaybackNotice.ChoicesUnreadable)
                     if (persistRestoredSelection && remembered?.isSuccess == true &&
                         pickerSelectionRevision == selectionRevisionAtLoad && remembered.getOrNull() != pickerAssignments)
                         rememberPickerAssignments(pickerAssignments)
@@ -3270,15 +3269,15 @@ open class PrototypeActivity : ComponentActivity() {
                         pendingAccountSelection = null
                         pendingAccountPlan = null
                         if (captured != null) watchScoped(assignments, captured)
-                        else showPicker("The saved connection check ended. Choose Watch to start again.")
+                        else showPicker(noticeLine(PlaybackNotice.ConnectionCheckEnded))
                     }
                 }, onFailure = {
                     if (it !is ObsoleteSourceSetupException) diagnostics.report(FailureStage.PROVIDER_SETUP_READ, it)
                     if (it is ObsoleteSourceSetupException) {
                         obsoleteSetup = true
-                        setupMessage = "Stream settings belong to the previous catalogue. Reset stream settings to continue. Saved routes and provider configuration will be kept. No playback started."
+                        setupMessage = noticeLine(PlaybackNotice.SetupObsolete)
                     } else {
-                        setupMessage = "Provider, stream setup or quality preferences could not be read. Nothing was replaced or routed through a fallback. Close and reopen to retry."
+                        setupMessage = noticeLine(PlaybackNotice.SetupUnreadable)
                     }
                 })
             }
@@ -3289,14 +3288,14 @@ open class PrototypeActivity : ComponentActivity() {
         if (!obsoleteSetup || budget != null || !resumed.get() || isDestroyed || isFinishing) return
         val current = ++setupRevision
         obsoleteSetup = false; setupReady = false
-        setupMessage = "Resetting obsolete stream settings… Saved routes and provider configuration will be kept."
+        setupMessage = noticeLine(PlaybackNotice.SetupResetting)
         worker.execute {
             val result = runCatching { sourceSetupStore(this).resetObsolete() }
             handler.post {
                 if (isDestroyed || isFinishing || !resumed.get() || setupRevision != current || budget != null) return@post
                 result.fold(onSuccess = { refreshSetup() }, onFailure = {
                     diagnostics.report(FailureStage.STREAM_SETTINGS_RESET, it)
-                    setupMessage = "Stream settings could not be reset. Playback remains unavailable; saved routes and provider configuration were not changed. Close and reopen to retry."
+                    setupMessage = noticeLine(PlaybackNotice.SetupResetFailed)
                 })
             }
         }
@@ -3314,7 +3313,7 @@ open class PrototypeActivity : ComponentActivity() {
         setupRevision++
         resumed.set(false)
         retireStartupScopes()
-        if (budget != null) { dispose(); resumeMessage = "Playback stopped while the app was in the background." }
+        if (budget != null) { dispose(); resumeMessage = noticeLine(PlaybackNotice.StoppedInBackground) }
         super.onPause()
     }
     override fun onDestroy() {

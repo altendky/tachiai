@@ -107,13 +107,17 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    catalog_access_text(access);
     catalog_duration(seconds);
     catalog_failure_notice(failure, retry_at_epoch_ms);
     collection_episodes_failure(failure);
     catalog_limits();
+    catalog_metadata_refresh_text(access);
     catalog_navigation_apply(state, events);
+    catalog_notice_text(notice);
     catalog_page_apply(state, events);
     catalog_page_tail(state);
+    diagnostic_line(tag, fields);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);
@@ -159,6 +163,9 @@ functions! {
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
+    playback_notice_text(notice);
+    playback_stopped_text(notice, cleanup_failed);
+    viewer_stop_notice(stop, playback_retiring);
     cleanup_recovery(route_cleanup_unconfirmed, playback_cleanup_unconfirmed);
     cleanup_recovery_code(recovery);
     cleanup_recovery_policy();
@@ -266,10 +273,13 @@ functions! {
     abema_readiness_evidence(memo, instance, matching);
     abema_joined_renewal_outcome(completion);
     abema_renewal_consume(plan, generation, wall_ms);
+    abema_renewal_defer(plan, disposition);
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
     abema_renewal_lead_reached(expires_wall_ms, now_wall_ms, lead_ms);
+    abema_renewal_plan_valid(plan);
     abema_renewal_policy();
+    abema_renewal_recovered(plan);
     abema_renewal_reconcile(plan, generation);
     abema_renewal_retry_apply(config, state, events);
     abema_renewal_retry_reason(outcome, owner_cancelled, clock_refused, admission_refused);
@@ -415,6 +425,12 @@ functions! {
     relative_nudge_refusal(outcome, delay_limited);
     pair_adjustment(paired, valid, requested_ms);
     viewer_status_text(status);
+    viewer_transport_next(state, event);
+    viewer_transport_shown_ms(state, holding, scrubbing_ms, position_ms);
+    viewer_transport_mode(paired, ready_a, ready_b);
+    viewer_transport_offer(mode);
+    viewer_transport_mode_status(mode, playing);
+    viewer_transport_playing(mode);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -473,6 +489,7 @@ texts! {
     route_status_line_text(RouteStatusLine);
     picker_selection_failure_text(PickerSelectionFailure);
     picker_status_lines(PickerStatus);
+    playback_notice_text(PlaybackNotice);
     cleanup_recovery_text(CleanupRecovery);
     twitch_forget_notice_text(TwitchForgetNotice);
     countdown_clock_text(CountdownClock);
@@ -505,6 +522,7 @@ texts! {
     skip_hold_refusal_text(SkipHoldRefusal);
     viewer_status_text(ViewerStatus);
     pair_adjustment_text(PairAdjustment);
+    viewer_transport_notice_text(ViewerTransportNotice);
 }
 
 const DAY_MS: i64 = 86_400_000;

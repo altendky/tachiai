@@ -78,6 +78,7 @@ TextPart = Literal { text }
          | Time { epochMs }             short local time
          | TimeWithSeconds { epochMs }  local time with seconds
          | Weekday { epochMs }          short local weekday
+         | DateTime { epochMs }         medium local date and time
          | Tenths { tenths }            one fraction digit, locale's separator, no grouping
          | LocalDay { epochMs, nowEpochMs, sameDay: [TextDayPart], otherDay: [TextDayPart] }
 TextDayPart = Literal { text } | Time { epochMs } | Weekday { epochMs }
@@ -102,12 +103,14 @@ still pin them. Only the step from message to English moved.
 
 | Platform | Renderer | Formats |
 | --- | --- | --- |
-| Android | `Text.render(formats)` in `:core` (`TextRendering.kt`) | `LocalTextFormats`: `DateTimeFormatter` short and medium times, `EEE` weekdays, `ZoneId` local dates, `String.format(locale, "%.1f")` |
-| Web and desktop | `renderText(text, formats)` in `apps/web/src/core-text.ts` | `localTextFormats`: `Intl.DateTimeFormat` short and medium times and short weekdays, `en-CA` local dates, `Intl.NumberFormat` with one fraction digit and no grouping |
+| Android | `Text.render(formats)` in `:core` (`TextRendering.kt`) | `LocalTextFormats`: `DateTimeFormatter` short and medium times, `EEE` weekdays, `DateFormat` medium dates and times, `ZoneId` local dates, `String.format(locale, "%.1f")` |
+| Web and desktop | `renderText(text, formats)` in `apps/web/src/core-text.ts` | `localTextFormats`: `Intl.DateTimeFormat` short and medium times, short weekdays and medium dates and times, `en-CA` local dates, `Intl.NumberFormat` with one fraction digit and no grouping |
 | Swift (later) | The same small renderer | Foundation formatters |
 
 These are the formatters each platform already used, so rendered text is
-unchanged on every device.
+unchanged on every device, except one: the web wrote a catalog rate limit's
+retry time with `toLocaleString()` and now writes Android's medium date and
+time.
 
 ## Verification
 

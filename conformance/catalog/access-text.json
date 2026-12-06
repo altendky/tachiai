@@ -1,0 +1,90 @@
+{
+  "function": "catalog_access_text",
+  "description": "A list's access as its tab's description (Android's catalogAccessExplanation).",
+  "cases": [
+    {
+      "name": "available",
+      "input": {
+        "access": "available"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Available"
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorizationRequired",
+      "input": {
+        "access": "authorizationRequired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connect a catalog account to access this list."
+          }
+        ]
+      }
+    },
+    {
+      "name": "reconnectRequired",
+      "input": {
+        "access": "reconnectRequired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reconnect the catalog account to access this list."
+          }
+        ]
+      }
+    },
+    {
+      "name": "scopeRequired",
+      "input": {
+        "access": "scopeRequired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Additional catalog permission is required for this list."
+          }
+        ]
+      }
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "access": "unsupported"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This list is not supported."
+          }
+        ]
+      }
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "access": "notVerified"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Access to this list has not been verified."
+          }
+        ]
+      }
+    }
+  ]
+}

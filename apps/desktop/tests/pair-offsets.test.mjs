@@ -161,12 +161,38 @@ test('storage failures never invent a save or replace the saved record', async (
   });
 });
 
+// Drift 18: the web keyed an ABEMA broadcast slot as live. A read under the
+// shared key moves a record saved only under the pair's former key, once.
+test('a record saved under a pair\'s former key moves to its shared key once, re-oriented', async () => {
+  await withDirectory(async directory => {
+    const crypto = encryption(), store = new PairOffsetStore(directory, crypto), legacy = { key: key(1), reversed: true };
+    const saved = { offsetMs: 1500, enabled: true, correspondence: correspondence() };
+    await store.save(legacy.key, saved);
+    const flipped = { offsetMs: -1500, enabled: true, correspondence: { aMs: saved.correspondence.bMs, bMs: saved.correspondence.aMs,
+      aLive: true, bLive: true, aTimeline: saved.correspondence.bTimeline, bTimeline: saved.correspondence.aTimeline, residualMs: 250 } };
+    assert.deepEqual(await store.read(key(2), legacy), { ok: true, value: flipped });
+    assert.deepEqual(await store.read(legacy.key), { ok: true, value: null });
+    const settled = await readFile(join(directory, FILE));
+    assert.deepEqual(await new PairOffsetStore(directory, crypto).read(key(2)), { ok: true, value: flipped });
+    assert.deepEqual(await store.read(key(2), legacy), { ok: true, value: flipped });
+    assert.ok((await readFile(join(directory, FILE))).equals(settled));
+    // A record already under the shared key wins; the former one is left as it is.
+    await store.save(legacy.key, { offsetMs: 99, enabled: false });
+    assert.deepEqual(await store.read(key(2), legacy), { ok: true, value: flipped });
+    assert.deepEqual(await store.read(legacy.key), { ok: true, value: { offsetMs: 99, enabled: false } });
+    // Without the former key, an absent pair reads empty and nothing is written.
+    const before = await readFile(join(directory, FILE));
+    assert.deepEqual(await store.read(key(3), { key: key(4), reversed: false }), { ok: true, value: null });
+    assert.ok((await readFile(join(directory, FILE))).equals(before));
+  });
+});
+
 test('the pair offsets bridge answers only the app window top frame with one valid key and preference', async () => {
   const frame = (url, top = true, ids = [1, 1]) => ({ url, origin: new URL(url).protocol === 'tachiai:' ? `tachiai://${new URL(url).host}` : new URL(url).origin,
     parent: top ? null : {}, processId: ids[0], routingId: ids[1] });
   const sender = { id: 7, mainFrame: { processId: 1, routingId: 1 } }, windows = new Set([sender]);
   const calls = [];
-  const store = { read: async value => (calls.push(['read', value]), { ok: true, value: null }),
+  const store = { read: async (...args) => (calls.push(['read', ...args]), { ok: true, value: null }),
     save: async (value, preference) => (calls.push(['save', value, preference]), { ok: true, value: null }) };
   const handlers = new Map();
   installPairOffsetIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, windows, store);
@@ -174,7 +200,9 @@ test('the pair offsets bridge answers only the app window top frame with one val
   const app = { sender, senderFrame: frame(APP_ENTRY) };
   assert.deepEqual(await handlers.get(PAIR_OFFSET_CHANNELS.read)(app, key(1)), { ok: true, value: null });
   assert.deepEqual(await handlers.get(PAIR_OFFSET_CHANNELS.save)(app, key(1), { offsetMs: 1000, enabled: false }), { ok: true, value: null });
-  assert.deepEqual(calls, [['read', key(1)], ['save', key(1), { offsetMs: 1000, enabled: false }]]);
+  // A read may add the pair's former key (drift 18).
+  assert.deepEqual(await handlers.get(PAIR_OFFSET_CHANNELS.read)(app, key(1), { key: key(2), reversed: true }), { ok: true, value: null });
+  assert.deepEqual(calls, [['read', key(1)], ['save', key(1), { offsetMs: 1000, enabled: false }], ['read', key(1), { key: key(2), reversed: true }]]);
   calls.length = 0;
   const others = [
     { sender, senderFrame: frame('tachiai://abema/harness/abema-app-player.html', false, [2, 5]) },
@@ -187,7 +215,9 @@ test('the pair offsets bridge answers only the app window top frame with one val
     assert.throws(() => handlers.get(PAIR_OFFSET_CHANNELS.read)(event, key(1)), /Refused/);
     assert.throws(() => handlers.get(PAIR_OFFSET_CHANNELS.save)(event, key(1), { offsetMs: 0, enabled: true }), /Refused/);
   }
-  for (const args of [[], ['../pair-offsets.bin'], [key(0xab).toUpperCase()], [key(1), 'extra']])
+  for (const args of [[], ['../pair-offsets.bin'], [key(0xab).toUpperCase()], [key(1), 'extra'], [key(1), { key: 'invalid', reversed: true }],
+    [key(1), { key: key(2) }], [key(1), { key: key(2), reversed: 'yes' }], [key(1), { key: key(2), reversed: true, title: 'x' }],
+    [key(1), { key: key(2), reversed: true }, 'extra']])
     assert.throws(() => handlers.get(PAIR_OFFSET_CHANNELS.read)(app, ...args), /Refused/, JSON.stringify(args));
   for (const args of [[key(1)], [key(1), { offsetMs: MAX_PAIR_OFFSET_MS + 1, enabled: true }], [key(1), { offsetMs: 0, enabled: true, title: 'x' }],
     [key(1), { offsetMs: 0, enabled: 'yes' }], ['invalid', { offsetMs: 0, enabled: true }], [key(1), { offsetMs: 0, enabled: true }, 'extra']])

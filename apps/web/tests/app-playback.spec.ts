@@ -6,6 +6,9 @@ import { withSavedStreams } from './app-saved-streams';
 
 test('normal app prepares duplicate configured Twitch feeds, plays owned bytes and keeps the account on Sources', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  // The page's diagnostic lines (#1206), Android's logcat lines on the console.
+  const lines: string[] = [];
+  page.on('console', message => { if (message.type() === 'info' && message.text().startsWith('Tachiai')) lines.push(message.text()); });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route('https://usher.ttvnw.net/**', async route => {
     const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
@@ -72,6 +75,16 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(position + .1);
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
+  // Preparation steps, each feed's state and the retired account's failure,
+  // by closed values only: no channel, identity, signature or address.
+  expect(lines).toContain('TachiaiPrototypeTwitch kind=LIVE phase=ACCESS http=200');
+  expect(lines).toContain('TachiaiPrototypeTwitch kind=LIVE phase=STREAM http=200');
+  expect(lines).toContain('TachiaiPrototype slot=A provider=TWITCH event=READY attempt=1');
+  expect(lines).toContain('TachiaiPrototype slot=B provider=TWITCH event=READY attempt=1');
+  expect(lines.join('\n')).toMatch(/^TachiaiPrototypeTwitch kind=LIVE helper=FAILED stage=ACCOUNT phase=\w+ http=0 failure=LOGIN_EXPIRED reason=INVALIDATED$/m);
+  expect(lines.join('\n')).toMatch(/^TachiaiPrototype slot=A provider=TWITCH failure=LOGIN_EXPIRED http=0 attempt=\d+$/m);
+  for (const line of lines) expect(line).toMatch(/^Tachiai\w+( [a-zA-Z]+=[A-Z0-9_a-z]+)*$/);
+  expect(lines.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|virtualjapan|Virtual Japan|usher|https?:|9123|REDACTED/i);
 });
 
 test('normal app prepares only the one selected Twitch feed and plays it alone', async ({ page, baseURL }) => {
@@ -295,6 +308,14 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
   await expect.poll(async () => (await events()).at(-1)).toBe('stop 5');
+  await expect(page.locator('#app-picker-status')).toBeHidden();
+
+  // The engine stopping the viewer returns to the picker with its reason, in
+  // Android's words (viewerStopMessage).
+  await page.locator('#watch').click(); await expect(page.locator('video')).toHaveCount(2, { timeout: 15000 });
+  await emit('run', { run: 5, effects: [{ kind: 'stopViewer', reason: 'providerConnectionStopped' }] });
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.locator('#app-picker-status')).toHaveText('The provider connection stopped. Check its routes and retry.');
 });
 
 // The plain web build runs the route engine on its page: a saved route is a
@@ -375,8 +396,9 @@ async function failedStatus(page: Page, baseURL: string, mode: string, pane: { t
   // the viewer's test hook, which no control shows.
   const text = (await page.locator('#observations').textContent())!;
   for (const secret of SECRETS) expect(text).not.toContain(secret);
-  // One route line per feed (#732), before any quality lines.
-  expect(text.split('\n').slice(0, 4)).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).',
+  // One route line per feed (#732), before any quality lines. With neither
+  // feed ready, Android's controller has no playable feed and no pair (UX-027).
+  expect(text.split('\n').slice(0, 4)).toEqual(['No playable feeds.', 'Relative timing requires two playable feeds.',
     'A route: System network', 'B route: System network']);
   const state = (await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation()))!;
   for (const secret of SECRETS) expect(JSON.stringify(state.failures)).not.toContain(secret);

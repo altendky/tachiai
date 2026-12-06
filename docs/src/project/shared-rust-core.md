@@ -74,14 +74,14 @@ core's own messages into the core. The principles for everything that moves in:
 | `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` and `tachiai-model` |
 | `packages/core-ffi` | Links `tachiai-core` and `tachiai-model` with their `uniffi` features into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
 | `packages/core-web` | Links `tachiai-core` with its `wasm` feature into the `tachiai_core_web` WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
-| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code: public links, the setup bundle, route import and the saved route inventory, pair offsets and replay positions |
+| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code: public links, the setup bundle, route import and the saved route inventory, pair offsets and replay positions; desktop's ABEMA grant |
 | `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); validates fields with `tachiai-model`'s rules | Platform sync adapters, through bindings added with them |
 | `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
 | `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
 | `apps/android/core` / `:core` | Reusable Android library containing Kotlin bindings and native runtime dependencies | Android applications, including `:app` |
 | `apps/web/src/app-model.ts`, `app-model-loader.ts` | The page's wrapper for the model: loads `tachiai_model_web` on first use, refuses strings that are not well-formed, frees handles | Web and desktop setup code |
-| `apps/desktop/src/core.ts` | Loads the Node modules in Electron's main process | The route manager and ABEMA account renewal (`abema-account.ts`) use the core; the route, pair-offset and replay-position stores use the model |
+| `apps/desktop/src/core.ts` | Loads the Node modules in Electron's main process | The route manager and ABEMA account renewal (`abema-account.ts`) use the core; the route, pair-offset, replay-position and ABEMA account stores use the model |
 
 The core has no Android, Media3, JVM or JavaScript dependency; UniFFI,
 wasm-bindgen and tsify are optional and only enabled by the binding libraries.
@@ -315,8 +315,11 @@ startup, Status and pane notices, the viewer's transport and timing notices
 and the Status panel's transport status,
 Mark, the pair offset session's status line, the picker's selection and
 status lines, a catalog item's listed length (`catalog_duration_text`), the
-catalog and episode listing failures and the [viewer](#viewer)'s feed panes
-and pair offset controls. Each structured message has a text function
+catalog and episode listing failures, the [viewer](#viewer)'s feed panes and
+pair offset controls, Find streams' and Episodes' other lines
+(`catalog_notices.rs`), and the picker's lines about starting, stopping and
+recovering playback and reading the saved setup (`playback_notices.rs`,
+including why the route engine stopped the viewer). Each structured message has a text function
 (`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
 English literals in order, with typed holes for what follows the device's
 locale:
@@ -336,20 +339,24 @@ of the message; a pair offset message the host words itself has no core text.
 Each platform has one generic renderer: Android's is `Text.render` in `:core`
 (`TextRendering.kt`), with `LocalTextFormats` for the device's zone and
 locale, and the web's (also the desktop app's) is `renderText` in
-`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. Four
-web lines can show before the core module has loaded or when it could not
-load (`BEFORE_CORE`: the waiting route status, the unreadable-setup line and
-the catalog and episode lines that could not be loaded); a test checks they
-equal the core's. The structured messages stay, so hosts still decide on them and the
+`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. A few
+web lines can show before the core module has loaded, or when it could not
+load (`BEFORE_CORE`: the waiting route status, the two unreadable-setup lines,
+the stopping route, the unsaved streams and the catalog and episode lines that
+could not be loaded); a test checks they equal the core's. The structured messages stay, so hosts still decide on them and the
 vectors still pin them.
 
-The text functions have no vectors of their own: each text-bearing suite
+Most text functions have no vectors of their own: each text-bearing suite
 names its text function, and the Rust runner
 (`packages/core/tests/conformance.rs`), Android's `TextConformanceTest`
 (`:core`) and the Node binding test (`packages/core-web/tests`, through the
 browser and Node modules and the web's renderer) render every case's
 `expected` through it and compare it with `text`. The vectors keep the
-English, so a wording change shows in the cases where it appears. The mixed
+English, so a wording change shows in the cases where it appears. The Find
+streams, Episodes and playback notice functions take a plain enum, so their
+suites (`conformance/catalog/*-text.json`,
+`conformance/picker/playback-*-text.json`) call them directly, with the
+`Text` as the expected value. The mixed
 straight and typographic apostrophes are kept as they were.
 
 The model words route import the same way (`packages/model/src/route/messages.rs`,
@@ -366,6 +373,20 @@ Only the English moved: there is no catalog file, generator, Android string
 resource or key indirection yet, and UI-only text stays in each platform.
 When translations are wanted, the core's English moves out into a catalog;
 that move is mechanical because the English is already in one place.
+
+## Diagnostic lines
+
+`diagnostic_line` (`packages/core/src/diagnostics.rs`, #1206) formats one
+diagnostic event as Android's logcat line: a closed `DiagnosticTag` (written
+as Android's tag, such as `TachiaiPrototypeTwitch`) and `key=value` fields
+with closed `DiagnosticKey`s. Each key takes one kind of value: a short
+enum-like name (written in `SCREAMING_SNAKE_CASE`), a bounded number or a
+flag. Anything else is written `REDACTED`, so a URL, host, token, key,
+cookie, account identifier, password, license payload or frame-derived text
+cannot reach a line. The vectors (`conformance/diagnostics/line.json`) feed
+secret-shaped values holding `CANARY`. Desktop and the web app use it
+([implementation differences](implementation-differences.md#diagnostic-lines));
+Android does not call it yet.
 
 ## Feed failures
 
@@ -651,6 +672,7 @@ turned into vectors under `conformance/catalog`:
 | The listing's end | `catalog_page_tail`, `catalog_page_end_text` | `StreamManagementScreen` end of the listing |
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
+| Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -787,6 +809,8 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
 | The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
 | The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); a pair's held skip refusals (`pair.ts`) |
+| Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
+| Which controller runs the transport, what it offers and the status a change leaves | `viewer_transport_mode`, `viewer_transport_offer`, `viewer_transport_mode_status`, `viewer_transport_playing` | `PrototypePlaybackController` `setMember` and `play`; `NativePairViewer`'s Timing steps, Mark and adjustment line | `transportMode` and `autoPlay` (`pair.ts`); the status, Timing steps, Mark and adjustment line (`shared-viewer.ts`); `playStatus`, `pauseStatus` (`viewer-status.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -839,6 +863,27 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   Kotlin writes a `Double` ("2.0", "-0.25"). The statuses carry no decision
   of their own, so `status-text.json` pins each one's English through
   `viewer_status_text` itself.
+- **Transport controller.** `viewer_transport_next` decides what a skip,
+  Live or Start over press does while this viewer's own move settles or an
+  adjustment holds the pair. Skips pressed while a move settles add up and
+  flash where they would land; Live pressed then runs next and keeps later
+  skips queued behind it; Play or Pause drops queued presses; Start over
+  waits only while the pair is held; and an otherwise idle press while
+  busy says “Wait for the current adjustment to finish.” Hosts read their
+  players for the inputs and carry out the action (UX-025 for the web's
+  Live without a position row).
+- **Transport mode.** `viewer_transport_mode` decides which controller runs
+  the transport (UX-027): a pair's while both of a pair's feeds are ready,
+  otherwise the single-feed controller over the one ready feed, as Android's
+  `PrototypePlaybackController` holds a `NativeMixedPair` only while both
+  members are attached. `viewer_transport_offer` gives its statuses' scope
+  and whether Timing's steps, Mark and a requested adjustment are offered (a
+  pair's only); skips, Live and Start over stay, and a pair missing a feed
+  refuses them, naming it. `viewer_transport_mode_status` is the status a
+  change of mode leaves: "No playable feeds.", the one feed's prepared or
+  playing words, or a pair's "Prepared paused; press Play." A pair that forms
+  while its first feed plays keeps that feed's words until Play runs for
+  both, and `viewer_transport_playing` words what Play then reports.
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing
@@ -867,13 +912,22 @@ ported from Android's selection with its tests turned into vectors under
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
+| Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
   restarts. `cleanup_recovery` raises a route's category before playback's;
   the host keeps the first category raised. A cleanup still running
   `cleanup_recovery_policy().timeout_ms` (20 s) after it began is
   unconfirmed. Android's other recovery category, a picker restore failure,
-  stays Kotlin, as does "Playback recovery required"'s surrounding text.
+  stays Kotlin. The dialog's title stays in each platform; its explanation and
+category line are `playback_notice_text`'s `RecoveryDetails`.
+- **Playback notices.** The picker's lines about Watch, stops, recovery, the
+  saved setup and the A/B choices are `PlaybackNotice`s. A stop the route
+  engine imposes (`ViewerStop`) maps through `viewer_stop_notice`: an
+  unconfirmed cleanup names playback while a playing viewer retires feeds,
+  otherwise the route. The web confirms retirement as it happens, so it
+  always names the route. `playback_stopped_text` adds "Playback cleanup
+  reported a failure." after a stop whose cleanup failed.
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
   episode; checking the same stream keeps it. Unchecking the feed's stream,
@@ -937,7 +991,7 @@ turned into vectors under `conformance/accounts`:
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | ABEMA schedule | `abema_renewal_policy`, `abema_renewal_due_times`, `abema_renewal_due_wall_ms`, `abema_renewal_lead_reached` | `AbemaRenewalCore.kt`, `ABEMA_RENEWAL_*` |
-| ABEMA renewal plans | `abema_renewal_reconcile`, `abema_renewal_consume`, `abema_renewal_settle` | `AbemaRenewalJobLedger` (keeps keys, schedules and storage) |
+| ABEMA renewal plans | `abema_renewal_reconcile`, `abema_renewal_consume`, `abema_renewal_settle`, `abema_renewal_defer`, `abema_renewal_recovered`, `abema_renewal_plan_valid` | `AbemaRenewalJobLedger` (keeps keys, schedules and storage) |
 | What an ABEMA result means | `abema_renewal_verdict`, `abema_joined_renewal_outcome` | `AbemaRenewalJobRun` |
 | ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` (keeps each instance's scope) |
 | ABEMA renewal timer | `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
@@ -1004,9 +1058,10 @@ Web and desktop use the same exports:
   (`abema_renewal_due_wall_ms`, `abema_renewal_timer_*`), the readiness
   retry loop (`abema_renewal_retry_*`, `abema_renewal_lead_reached`) and the
   job with its ledger (`abema_renewal_reconcile`, `_consume`, `_settle`,
-  `abema_renewal_verdict`, `abema_joined_renewal_outcome`). The ledger is
-  kept in an encrypted `safeStorage` file (`abema-renewal-ledger.ts`) with
-  Android's checks. See
+  `_defer`, `_recovered`, `abema_renewal_verdict`,
+  `abema_joined_renewal_outcome`). The ledger is kept in an encrypted
+  `safeStorage` file (`abema-renewal-ledger.ts`) and checked with
+  `abema_renewal_plan_valid`, as Android checks its entries. See
   [Implementation differences](implementation-differences.md) for what
   desktop counts as transport evidence and how its job joins a renewal.
 

@@ -1,0 +1,264 @@
+{
+  "function": "abema_renewal_defer",
+  "description": "Defer a plan that can no longer run (Android AbemaRenewalJobLedger.defer).",
+  "cases": [
+    {
+      "name": "a waiting plan",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 0,
+          "disposition": "due"
+        },
+        "disposition": "deferredInteraction"
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 3700000,
+        "attempts": 0,
+        "earlyAttempts": 0,
+        "disposition": "deferredInteraction"
+      }
+    },
+    {
+      "name": "a retry",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 4700000,
+          "attempts": 1,
+          "earlyAttempts": 0,
+          "disposition": "retry"
+        },
+        "disposition": "deferredStop"
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 4700000,
+        "attempts": 1,
+        "earlyAttempts": 0,
+        "disposition": "deferredStop"
+      }
+    },
+    {
+      "name": "a running attempt",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 1,
+          "disposition": "running"
+        },
+        "disposition": "deferredStorage"
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 3700000,
+        "attempts": 0,
+        "earlyAttempts": 1,
+        "disposition": "deferredStorage"
+      }
+    },
+    {
+      "name": "a completed plan stays",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 1,
+          "disposition": "completed"
+        },
+        "disposition": "deferredStop"
+      },
+      "expected": null
+    },
+    {
+      "name": "an exhausted plan stays",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 4700000,
+          "attempts": 3,
+          "earlyAttempts": 0,
+          "disposition": "exhausted"
+        },
+        "disposition": "deferredFailure"
+      },
+      "expected": null
+    },
+    {
+      "name": "a deferred plan stays",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 0,
+          "disposition": "deferredCleanup"
+        },
+        "disposition": "deferredStop"
+      },
+      "expected": null
+    },
+    {
+      "name": "completed is not a deferral",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 0,
+          "disposition": "due"
+        },
+        "disposition": "completed"
+      },
+      "expected": null
+    },
+    {
+      "name": "running is not a deferral",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 0,
+          "disposition": "due"
+        },
+        "disposition": "running"
+      },
+      "expected": null
+    },
+    {
+      "name": "every deferral is accepted",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 0,
+          "disposition": "due"
+        },
+        "disposition": "deferredInterrupted"
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 3700000,
+        "attempts": 0,
+        "earlyAttempts": 0,
+        "disposition": "deferredInterrupted"
+      }
+    },
+    {
+      "name": "a failure deferral",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 0,
+          "disposition": "due"
+        },
+        "disposition": "deferredFailure"
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 3700000,
+        "attempts": 0,
+        "earlyAttempts": 0,
+        "disposition": "deferredFailure"
+      }
+    },
+    {
+      "name": "a cleanup deferral",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 0,
+          "disposition": "due"
+        },
+        "disposition": "deferredCleanup"
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 3700000,
+        "attempts": 0,
+        "earlyAttempts": 0,
+        "disposition": "deferredCleanup"
+      }
+    }
+  ]
+}

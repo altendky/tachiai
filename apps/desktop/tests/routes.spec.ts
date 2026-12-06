@@ -529,20 +529,23 @@ test.describe('desktop routes', () => {
       const page = await ready(app);
       await expect.poll(() => bridge(page, 'ready', 'abema')).toEqual({ ok: true });
       const instance = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', now = Date.now();
-      // A synthetic unsigned token that expired an hour ago, saved as main saves one.
+      // A synthetic unsigned token that expired an hour ago, saved as the former
+      // store saved one; it moves into the model's record once read (#991).
       const segment = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
       const bearer = `${segment({ alg: 'none' })}.${segment({ sub: 'user_1-A', exp: Math.floor(now / 1000) - 3600 })}.c2lnbmF0dXJl`;
       const record = JSON.stringify({ schema: 1, instanceId: instance, userId: 'user_1-A', bearer, expiresAtMs: (Math.floor(now / 1000) - 3600) * 1000,
         acceptedAtMs: now - 7_200_000, generation: 1 });
-      const directory = join(userData, 'abema-accounts'), file = join(directory, `${instance}.bin`);
-      await app.evaluate(async ({ safeStorage }, { directory, file, record }) => {
+      const directory = join(userData, 'abema-accounts'), former = join(directory, `${instance}.bin`);
+      const file = join(userData, 'model-abema-grants', `${instance}.bin`);
+      await app.evaluate(async ({ safeStorage }, { directory, former, record }) => {
         const fs = (process as any).getBuiltinModule('node:fs');
         fs.mkdirSync(directory, { recursive: true });
-        fs.writeFileSync(file, await safeStorage.encryptStringAsync(record));
-      }, { directory, file, record });
-      const saved = await readFile(file);
+        fs.writeFileSync(former, await safeStorage.encryptStringAsync(record));
+      }, { directory, former, record });
       const account = (method: string) => page.evaluate(({ method, instance }) => (window as any).tachiaiDesktop.abemaAccount[method](instance), { method, instance });
       await expect.poll(async () => ((await account('status')) as any).expired).toBe(true);
+      expect(existsSync(former)).toBe(false);
+      const saved = await readFile(file);
       // Each renewal's browser lives briefly here: main records every one it sees.
       await app.evaluate(({ BaseWindow }) => {
         const seen = (globalThis as any).renewalWindows = new Map<number, boolean>();
@@ -732,6 +735,17 @@ test.describe('desktop routes', () => {
       await expect(page.locator('#retry-A')).toBeHidden();
       expect(await page.evaluate(() => (window as any).statusLines)).toEqual(['Checking provider connections…', 'Trying 1 of 2 · Tokyo 1',
         'Trying 2 of 2 · Tokyo 2', 'All configured routes failed']);
+      // The diagnostics file (#1206) follows the walks by ordinal and the
+      // feed's failure by its closed values: never a route's name, address or port.
+      const lines = await readFile(join(userData, 'logs', 'diagnostics.log'), 'utf8');
+      expect(lines).toMatch(/ TachiaiRouteEngine provider=TWITCH phase=TRYING route=2 count=2$/m);
+      expect(lines).toMatch(/ TachiaiRouteEngine provider=TWITCH phase=SELECTED route=2 count=2$/m);
+      expect(lines).toMatch(/ TachiaiRouteEngine provider=TWITCH phase=FAILED route=2 count=2 failure=TRANSPORT exhausted=true$/m);
+      expect(lines).toMatch(/ TachiaiRouteEngine provider=TWITCH event=ATTEMPT attempt=\d+ outcome=REJECTED reason=TRANSPORT failure=\w+ phase=\w+$/m);
+      expect(lines).toMatch(/ TachiaiRouteEngine process=SIDECAR kind=HTTP_CONNECT event=STARTED$/m);
+      expect(lines).toMatch(/ TachiaiPrototypeTwitch kind=LIVE helper=FAILED stage=ACCOUNT phase=SOURCE http=0 failure=LOGIN_EXPIRED reason=INVALIDATED$/m);
+      for (const secret of ['Tokyo', '127.0.0.1', 'localhost', first, second, `${(dead.server.address() as any).port}`, `${(live.server.address() as any).port}`])
+        expect(lines).not.toContain(secret);
     } finally {
       await app.close().catch(() => {});
       dead.close(); live.close();

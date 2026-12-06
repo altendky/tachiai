@@ -259,7 +259,7 @@ run against real providers yet.
   provider frames never see it. Main checks every bridge call's sender (the
   main frame of an app window showing the app page) and the shape and size
   of its arguments; the preload also carries the ABEMA account, Twitch
-  account, pair offsets, updates and keep-awake bridges. ABEMA's frames are sandboxed (`allow-scripts
+  account, pair offsets, updates, keep-awake and diagnostics bridges. ABEMA's frames are sandboxed (`allow-scripts
   allow-same-origin`: they keep their own `tachiai://abema` origin, which is
   already separate from the app's, and cannot navigate, open windows or
   submit forms). Navigation away from the app,
@@ -290,6 +290,51 @@ run against real providers yet.
     through its transport (`apps/web/src/viewer-media-keys.ts`), rather than
     Chromium pausing each video itself. Stop does nothing, as on Android, and
     seeking does nothing until the viewer can skip (#956).
+- **Diagnostics file** (#1206). Every build writes redacted diagnostic lines,
+  Android's logcat lines for the same events, to `logs/diagnostics.log` in
+  the profile directory (Electron's `userData`: for installed builds
+  `~/.config/Tachiai` on Linux, `~/Library/Application Support/Tachiai` on
+  macOS and `%APPDATA%\Tachiai` on Windows). Each file stays under 1 MiB;
+  older lines move to `diagnostics.1.log` and `diagnostics.2.log`, so at most
+  3 MiB is kept. Nothing is uploaded or sent anywhere. Each line is a UTC
+  time, Android's tag and `key=value` fields, such as
+  `2026-12-06T01:02:03.004Z TachiaiPrototypeTwitch kind=LIVE phase=ACCESS http=200`:
+  - `TachiaiCatalog`: each catalog read (`provider`, `read`: `LIST`, `PAGE`,
+    `REBUILD` or `REFRESH`, `outcome`: `OK` or its failure, `count` of
+    entries, `elapsedMs`), and ABEMA's metadata guest steps (`phase`, `http`).
+  - `TachiaiAbemaAccount`: the saved ABEMA account's profile, email and
+    renewal checks (`phase`, `http`, `outcome`) and failures (`state`,
+    `failure`). `TachiaiTwitchAuth`: each Twitch OAuth request (`phase`:
+    `device`, `token`, `validate` or `revoke`, `http`) and failed operations
+    (`state`, `failure`).
+  - `TachiaiCachedAbema` and `TachiaiPrototypeTwitch`: playback preparation.
+    ABEMA's guest, profile, media token, program, gateway, region, channel and
+    slot reads and Twitch's identity, stream, playback access (`ACCESS`) and
+    confirmation requests (`kind`, `phase`, `http`); ABEMA's license exchange
+    (`license`: `SESSION_CREATED`, `ACCEPTED`, `CLOSED`, `VIOLATION`); and a
+    failed feed (`helper=FAILED`, `stage`, `phase`, `http`, `failure`, the
+    player's `category`, the media request's kind as `manifest` and its
+    refusal as `media`, the account's `reason`).
+  - `TachiaiRouteEngine`: each walk step (`provider`, `phase`, the route's
+    1-based ordinal as `route`, `count`, `failure`, `exhausted`), each
+    attempt on desktop (`attempt`, `outcome`, `reason`, transport `failure`
+    and `phase`), route switches (`routeSwitch`, `from`, `to`, `count` of
+    feeds, `reason`, `failure`) and the route processes (`process`:
+    `SIDECAR` with its route `kind`, or `DISPATCHER`; `event`: `STARTED`,
+    `START_FAILED`, `TABLE_FAILED`, `PROXY_FAILED`, `STOPPED` or `EXITED`).
+  - `TachiaiPrototype`: each feed's state (`slot`, `provider`, `event`:
+    `READY` or `SUSTAINED`, or `failure` with `http`; `attempt`) and a viewer
+    stop (`reason`).
+
+  The shared core formats every line (`diagnostic_line`) from a closed tag,
+  closed keys and values: enum-like names, bounded numbers and flags. Any
+  other value is written `REDACTED`, so URLs (with or without a query),
+  hosts, paths, tokens, cookies, keys, account identifiers, passwords,
+  license payloads, titles, route names and frame- or audio-derived text never
+  reach the file. Main writes its own events; the app page sends only
+  structured events through the preload's diagnostics bridge, which main
+  checks and formats again. The web app writes the same lines to the browser
+  console (`console.info`).
 
 ## Not done yet
 
@@ -584,6 +629,11 @@ npm test --prefix apps/desktop
   interrupted body and a route that is not ready, one shared fetch for
   concurrent requests, the cache's re-verification and refetch, a preferred
   bundled copy, and that the protocol serves only verified files.
+- `tests/diagnostic-log.test.mjs` checks the diagnostics file: its lines,
+  that secret-shaped values (URLs, hosts, tokens, keys, cookies, account
+  identifiers, a password, a license payload and frame text) under every key
+  never reach it, its rotation and size bound, and that the bridge takes only
+  structured events from the app's top frame.
 - `tests/keep-awake.test.mjs` checks that the keep-awake bridge answers only
   the app's top frame with one boolean, holds one blocker per window and
   ends it with the window's page, renderer or window, and the application

@@ -306,7 +306,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       // Android's feed message and recovery action (#971); both name their feed.
       const route = bootstrap.routes?.pane(state.selected[side]);
       const view = feedPane(core, { ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
-        retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
+        retrying: state.retrying[side], failure: state.feedFailures[side], waiting: state.waiting[side],
         notAiringCheckedAt: state.notAiringCheckedAt[side], ...(route ? { route } : {}),
         ...(state.resuming[side] === undefined ? {} : { resumingMs: state.resuming[side] }) }, Date.now());
       if (viewing && state.selected[side] !== undefined) feedsAvailable.push([side, view.hidden]);

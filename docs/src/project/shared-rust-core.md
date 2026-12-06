@@ -777,9 +777,9 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   account messages are host text.
 - **The button** only accompanies a message: a moving feed's disabled
   "Retrying…", Check now for a waiting feed, the failure's own action, then a
-  retry's disabled "Retrying…". Actions are disabled while a retry runs, and
-  a failure's action while the host refuses retries (`held`: the web's
-  Timing and quality saves).
+  retry's disabled "Retrying…". Actions are disabled while a retry runs. No
+  other viewer action holds a retry: a retry that replaces a feed held by a
+  Timing adjustment ends that adjustment unsettled.
 - **Quality.** A request is Auto or one track with a closed codec and
   bounded numbers. Among the current content group's supported tracks
   within the player's limits, only a track no other track repeats is

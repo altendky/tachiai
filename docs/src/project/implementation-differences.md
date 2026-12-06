@@ -912,8 +912,12 @@ minimized, through the same `app-lifecycle.ts` signal as the ABEMA accounts
 background. The mechanisms differ: Android disposes the viewer synchronously
 in `onPause` and sets the picker's line in `onResume`, while the app page's
 stop is asynchronous and sets the line when the viewer's cleanup ends, which
-can be while the window is still hidden. Android also pauses in cases desktop
-has no equivalent of, such as another activity covering it.
+can be while the window is still hidden. Android also pauses when it opens
+another of its activities over the picker, such as Providers, Connections or
+Open-source licenses; the app page's matching screens replace the picker
+instead, so leaving the picker for one of them while Watch starts asks the
+same `watch_background` rule and abandons the start with the picker's line
+kept, as Android's pause does.
 
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's

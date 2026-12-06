@@ -396,6 +396,23 @@ test('while Watch starts the picker shows its status, and Back asks before stopp
   expect(await drive(page, 'pickerFake.aborted')).toBe(true);
 });
 
+// Android opens Providers as another activity, which pauses the picker's:
+// the start is abandoned by the same rule as the background (#1249).
+test('leaving the picker for Providers while Watch starts abandons it with its line kept, as Android\'s pause does', async ({ page }) => {
+  await bootFake(page);
+  await watch(page).click();
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'trying', ordinal: 1, count: 2, route: { kind: 'systemNetwork' } }, final: false })`);
+  await expect(status(page)).toHaveText('Trying 1 of 2 · System network');
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Providers', exact: true })).toBeVisible();
+  expect(await drive(page, 'pickerFake.aborted')).toBe(true);
+  // Back at the picker the line is as it was; nothing starts again.
+  await page.goBack();
+  await expect(page.locator('#picker')).toBeVisible();
+  await expect(status(page)).toHaveText('Trying 1 of 2 · System network'); await expect(watch(page)).toBeEnabled();
+  expect(await drive(page, 'pickerFake.watches')).toBe(1); expect(await drive(page, 'pickerFake.backgrounds')).toBeUndefined();
+});
+
 // Android's onPause (#1249): the app leaving the foreground (desktop's hidden
 // or minimized window, or a hidden tab) ends Watch by the core's rule.
 test('a start the background ends is abandoned with its line and Stop playback? kept, and nothing starts again on return, as on Android', async ({ page }) => {

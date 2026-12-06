@@ -283,8 +283,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     catch { if (version === readVersion) { config = undefined; setupFailed = true; playback?.configChanged?.(undefined); accounts?.suspend?.(); render(); } }
   };
   const navigate = async (next: Screen, replace = false) => {
-    // Leaving the picker while Watch starts stops it, as leaving Android's picker does.
-    if (starting) stopStarting();
+    // Leaving the picker for another screen while Watch starts abandons the
+    // start with the picker's line kept, as Android's startActivity pauses
+    // the picker's activity (the core's watch_background, #1249). Opening
+    // Episodes stops it, as before.
+    if (starting) { if (picker && !picking(next)) backgroundWatch(picker); else stopStarting(); }
     const version = ++navigationVersion;
     await routes.whenIdle(); if (version !== navigationVersion) return;
     routes.leave();

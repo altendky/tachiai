@@ -22,6 +22,10 @@ export type PlaybackFailurePhase = 'setup' | 'source' | 'identity' | 'stream' | 
   'runtime' | 'guest' | 'profile' | 'token' | 'program' | 'gateway' | 'region' | 'channel' | 'slot' | 'selection' | 'media';
 export const PLAYBACK_FAILURE_PHASES = closed<PlaybackFailurePhase>()(['setup', 'source', 'identity', 'stream', 'gql', 'confirm',
   'runtime', 'guest', 'profile', 'token', 'program', 'gateway', 'region', 'channel', 'slot', 'selection', 'media']);
+// The step ABEMA's provider worker (abema-app-worker.ts) refused in: its
+// closed reply, never the provider error behind it.
+export type AbemaWorkerStage = 'INPUT' | 'INTEGRITY' | 'GLOBALS' | 'REGISTRATION' | 'FACTORY' | 'GUEST_DTO' | 'SOURCE';
+export const ABEMA_WORKER_STAGES = closed<AbemaWorkerStage>()(['INPUT', 'INTEGRITY', 'GLOBALS', 'REGISTRATION', 'FACTORY', 'GUEST_DTO', 'SOURCE']);
 // 'invalidated': the shared account was retired without a recorded reason.
 export type PlaybackAccountReason = TwitchAppAccountReason | 'invalidated';
 const ACCOUNT_REASONS = closed<PlaybackAccountReason>()(['network', 'invalid-response', 'invalid-code', 'validation-failed', 'expired', 'denied',
@@ -45,6 +49,8 @@ const PROVIDER_STARTUP_FAILURES = closed<ProviderStartupFailure>()(['transport',
 export interface PlaybackFailure {
   stage: PlaybackFailureStage;
   phase?: PlaybackFailurePhase;
+  // ABEMA's worker step, when its worker refused (diagnostics only).
+  workerStage?: AbemaWorkerStage;
   // The feed's Android failure reason, set by the provider adapter that knows
   // it (PrototypeFailureReason); feedFailureOf falls back on the stage.
   reason?: FeedFailureReason;
@@ -96,6 +102,8 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
     const result: PlaybackFailure = { stage: member(PLAYBACK_FAILURE_STAGES, field(value, 'stage')) ?? 'unknown' };
     const phase = member(PLAYBACK_FAILURE_PHASES, field(value, 'phase'));
     if (phase) result.phase = phase;
+    const workerStage = member(ABEMA_WORKER_STAGES, field(value, 'workerStage'));
+    if (workerStage) result.workerStage = workerStage;
     const reason = feedFailureReason(field(value, 'reason'));
     if (reason) result.reason = reason;
     const start = scheduledStart(field(value, 'scheduledStartMs'));

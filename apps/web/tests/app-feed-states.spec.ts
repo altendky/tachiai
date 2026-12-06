@@ -14,6 +14,8 @@ import { shakaPlayerCategory, twitchAccessFeedReason, twitchAccountFeedReason, t
 import { AppCatalogError } from '../src/app-services';
 import { abemaAppRequestReason } from '../src/abema-feed-failure';
 import type { TimingCore } from '../src/player';
+import { playbackFailureEntries } from '../src/diagnostics';
+import { diagnosticFields, type DiagnosticField, type DiagnosticTag } from '../src/diagnostic-fields';
 
 // Feed failure messages and waiting for live shows (#971, #587). The shared
 // core decides them and writes their English (#991); the web maps its
@@ -64,6 +66,18 @@ test('the web\'s closed failure classification falls back to Android\'s reason f
   expect(failureObservation({ stage: 'cancelled', reason: 'stopped' }).kind).toBe('remember');
   expect(failureObservation({ stage: 'unknown', phase: 'setup' }).kind).toBe('fallback');
   expect(failureObservation({ stage: 'account', reason: 'login-expired' }).kind).toBe('terminal');
+});
+
+// A failed feed's diagnostic line names the step ABEMA's provider worker
+// refused in (#1221); the closed view drops any other value.
+test('an ABEMA failure line names the step its provider worker refused in', () => {
+  const failure = playbackFailureView({ stage: 'stream', phase: 'selection', workerStage: 'SOURCE', httpStatus: 200 })!;
+  expect(failure).toEqual({ stage: 'stream', phase: 'selection', workerStage: 'SOURCE', httpStatus: 200 });
+  expect(feedFailureOf(core, failure)).toEqual(feedFailure('preparationFailed'));
+  expect(playbackFailureView({ stage: 'stream', workerStage: 'https://abema.example.invalid/x.js' })).toEqual({ stage: 'stream' });
+  const lines = core as unknown as { diagnosticLine(tag: DiagnosticTag, fields: DiagnosticField[]): string };
+  expect(lines.diagnosticLine('abemaPlayback', diagnosticFields(playbackFailureEntries('live', failure))))
+    .toBe('TachiaiCachedAbema kind=LIVE helper=FAILED stage=STREAM phase=SELECTION worker=SOURCE http=200 failure=UNKNOWN');
 });
 
 test('the core\'s latch decides which observed failure a feed reports', () => {

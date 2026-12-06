@@ -7,7 +7,8 @@ import { ABEMA_APP_CHANNELS, ABEMA_APP_REGION_PAGE, AbemaAppLiveRefusal, abemaAp
 import { ABEMA_APP_VERSION } from './abema-bundles';
 import type { FeedFailureReason } from './feed-failure';
 import { abemaAppRequestReason, type AbemaAppOutcomeCore } from './abema-feed-failure';
-import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase, type PlaybackFailureStage } from './playback-failure';
+import { ABEMA_WORKER_STAGES, httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase,
+  type PlaybackFailureStage } from './playback-failure';
 import { diagnostic } from './diagnostics';
 
 // metadata: a guest only for catalog reads (the series content list, #622),
@@ -98,6 +99,8 @@ export class AbemaAppGuest {
     if (error instanceof PlaybackFailureError) return error;
     const closed = this.state.phase === 'closed', phase = guestPhase(closed ? this.closedPhase ?? 'closed' : this.state.phase);
     const refusal = error instanceof AbemaAppLiveRefusal ? error : undefined;
+    // The step the provider worker refused in, when it refused (#1221).
+    const workerStage = ABEMA_WORKER_STAGES.find(value => value === (error as { abemaStage?: unknown } | null | undefined)?.abemaStage);
     const stage = this.timedOut ? 'timeout' : closed || this.options.signal.aborted ? 'cancelled' : GUEST_STAGES[this.state.phase];
     // Android's reasons for the same helper outcomes (CachedPrototypeAbemaSession):
     // its deadline, a stop, a request rejected before any HTTP response, an
@@ -105,7 +108,8 @@ export class AbemaAppGuest {
     const status = this.status, request = this.options.outcomes && abemaAppRequestReason(this.options.outcomes, this.networkFailed, status);
     const reason: FeedFailureReason | undefined = stage === 'timeout' ? 'preparation-timeout' : stage === 'cancelled' ? 'stopped' :
       request ?? refusal?.notice;
-    const value: PlaybackFailure = { stage, ...(phase ? { phase } : {}), ...(status === undefined ? {} : { httpStatus: status }),
+    const value: PlaybackFailure = { stage, ...(phase ? { phase } : {}), ...(workerStage ? { workerStage } : {}),
+      ...(status === undefined ? {} : { httpStatus: status }),
       ...(reason ? { reason } : {}), ...(reason === 'not-live-yet' && refusal?.startMs !== undefined ? { scheduledStartMs: refusal.startMs } : {}) };
     return new PlaybackFailureError('ABEMA preparation unavailable.', value);
   }

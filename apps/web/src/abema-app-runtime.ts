@@ -1,6 +1,7 @@
 import { abemaAppExact, abemaAppJson } from './abema-app-json';
 import { ABEMA_APP_PINS, ABEMA_APP_STATIC_PINS } from './abema-bundles';
 import { awaitProviderFrame, providerFrameOrigin, type ProviderFramePort } from './provider-frame-channel';
+import { ABEMA_WORKER_STAGES } from './playback-failure';
 
 export { ABEMA_APP_PINS, ABEMA_APP_STATIC_PINS };
 export interface AbemaAppRuntimeOptions { signal: AbortSignal; deadlineMs: number; fetch?: typeof fetch }
@@ -135,7 +136,7 @@ export class AbemaAppRuntime {
           // avoids adopting that realm's objects or raw payloads.
           const value = abemaAppJson(data, 65536);
           if (abemaAppExact(value, ['id', 'outcome', 'reason']) && value.id === id && value.outcome === 'REFUSED' &&
-            ['INPUT', 'INTEGRITY', 'GLOBALS', 'REGISTRATION', 'FACTORY', 'GUEST_DTO', 'SOURCE'].includes(value.reason as string)) {
+            (ABEMA_WORKER_STAGES as readonly unknown[]).includes(value.reason)) {
             finish(undefined, Object.assign(refused(), { abemaStage: value.reason })); return;
           }
           if (!abemaAppExact(value, ['id', 'outcome', 'wire']) || value.id !== id || value.outcome !== 'READY' || typeof value.wire !== 'string') throw refused();

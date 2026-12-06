@@ -94,7 +94,7 @@ electron=$(realpath "$(cd "$desktop" && node -p "require('electron')")")
 sandbox="$(dirname "$electron")/chrome-sandbox"
 if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0) == 1 ]] &&
   [[ $(stat -c '%u %a' "$sandbox") != '0 4755' ]] &&
-  ! grep -lsF "\"$electron\"" /etc/apparmor.d/* >/dev/null; then
+  ! grep -qsF "\"$electron\"" /etc/apparmor.d/*; then
   cat >&2 <<EOF
 inspect: Chromium's sandbox cannot start here: this system restricts user
 namespaces and $electron

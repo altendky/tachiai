@@ -103,6 +103,9 @@ pub enum DiagnosticKey {
     Process,
     /// A failed feed's automatic recovery decision.
     AutoRecovery,
+    /// The step ABEMA's provider worker refused in on desktop and web
+    /// (`SOURCE`, `GUEST_DTO`, …). Android has no such worker.
+    Worker,
     // Numbers.
     /// An HTTP status, 0 when none was received.
     Http,
@@ -158,6 +161,7 @@ impl DiagnosticKey {
             Self::RouteSwitch => "routeSwitch",
             Self::Process => "process",
             Self::AutoRecovery => "autoRecovery",
+            Self::Worker => "worker",
             Self::Http => "http",
             Self::Route => "route",
             Self::From => "from",

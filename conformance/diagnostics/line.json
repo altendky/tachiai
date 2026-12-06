@@ -58,6 +58,16 @@
       "expected": "TachiaiCachedAbema helper=FAILED stage=PROGRAM phase=CONTENT http=200 failure=UNKNOWN"
     },
     {
+      "name": "a failed ABEMA live selection and the step its worker refused in",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"kind","value":{"kind":"name","value":"live"}},{"key":"helper","value":{"kind":"name","value":"FAILED"}},{"key":"stage","value":{"kind":"name","value":"stream"}},{"key":"phase","value":{"kind":"name","value":"selection"}},{"key":"worker","value":{"kind":"name","value":"SOURCE"}},{"key":"http","value":{"kind":"number","value":200}},{"key":"failure","value":{"kind":"name","value":"UNKNOWN"}}]},
+      "expected": "TachiaiCachedAbema kind=LIVE helper=FAILED stage=STREAM phase=SELECTION worker=SOURCE http=200 failure=UNKNOWN"
+    },
+    {
+      "name": "a worker step that is not a closed name is redacted",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"worker","value":{"kind":"name","value":"https://abema.example.test/CANARY.js"}},{"key":"http","value":{"kind":"number","value":0}}]},
+      "expected": "TachiaiCachedAbema worker=REDACTED http=0"
+    },
+    {
       "name": "no fields is the tag alone",
       "input": {"tag":"viewer","fields":[]},
       "expected": "TachiaiPrototype"

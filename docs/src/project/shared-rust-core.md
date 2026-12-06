@@ -403,6 +403,7 @@ from Android's presentation rules with their tests turned into vectors under
 | Provider startup | `provider_startup_failure_reason`, `provider_startup_feed_failure` | `PrototypeFeedFailure.kt` |
 | Provider outcomes | `provider_media_failure_reason`, `twitch_preparation_failure_reason` | `FeedCore.kt` (native media and DRM events), `PrototypeTwitchSession` (preparation phases); the web's `twitch-feed-failure.ts` |
 | Waiting for live shows | `feed_waiting_signal`, `feed_failure_transient_while_waiting`, `feed_failure_rate_limited`, `feed_waiting_apply` | `FeedWaitingState` |
+| Media responses (#1234) | `provider_media_response_event` | `BoundedMediaDataSource` (which response status is an HTTP refusal); the web's `twitchRequestReason` |
 | Schedule lookups (#560) | `feed_airing_apply` | `FeedAiringLookup` (keeps titles) |
 | Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |
 | Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |

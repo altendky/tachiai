@@ -101,6 +101,10 @@ test('Twitch refusals map to Android\'s reasons', () => {
   // A refused media request, before the player fails.
   expect(twitchRequestReason(core, 404, 'http-status')).toBe('media-not-found');
   expect(twitchRequestReason(core, 403, 'http-status')).toBe('http-rejected');
+  // Any refused status is an HTTP refusal, as on Android (#1234): a redirect
+  // without a Location, an unexpected success, or an unreadable status.
+  expect([302, 304, 204, 100, undefined].map(status => twitchRequestReason(core, status, 'http-status')))
+    .toEqual(['http-rejected', 'http-rejected', 'http-rejected', 'http-rejected', 'http-rejected']);
   expect(twitchRequestReason(core, undefined, 'policy')).toBe('media-blocked');
   expect(twitchRequestReason(core, undefined, 'fetch-rejected')).toBe('network-failed');
   expect(twitchRequestReason(core, undefined, 'fetch-timeout')).toBe('network-failed');

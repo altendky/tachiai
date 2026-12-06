@@ -73,6 +73,18 @@ class BoundedMediaReadBatchingTest {
         override fun close() { source.close(); requests.close() }
     }
 
+    // #1234: the shared core decides which response status is a refusal.
+    @Test fun onlyAFullOrPartialAnswerOpensAndEveryOtherStatusIsAnHttpRefusal() {
+        for (status in listOf(200, 206)) Fixture(status = status).use { fixture ->
+            fixture.open()
+            assertFalse(status.toString(), fixture.events.contains(NativeMediaEvent.HTTP_REJECTED))
+        }
+        for (status in listOf(100, 204, 302, 304, 403, 404, 503, -1)) Fixture(status = status).use { fixture ->
+            assertThrows(status.toString(), IOException::class.java) { fixture.open() }
+            assertTrue(status.toString(), fixture.events.contains(NativeMediaEvent.HTTP_REJECTED))
+        }
+    }
+
     @Test fun fragmentedMediaFillsOnlyTheCallerSliceWithFreshAdmissionBeforeAndAfterTheBatch() {
         Fixture().use { fixture ->
             fixture.open()

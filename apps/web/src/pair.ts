@@ -392,14 +392,14 @@ export class PairFixture {
   private reportedFailure(side: Side): PlaybackFailure | undefined {
     const observed = this.slots[side].failureObservations.map(({ kind, failure }) =>
       ({ kind, failure: playbackFailureView(failure) ?? { stage: 'unknown' } as PlaybackFailure }));
-    return reportedObservation(this.core, observed, feedFailureOf);
+    return reportedObservation(this.core, observed, failure => feedFailureOf(this.core, failure));
   }
 
   private feedFailure(side: Side): FeedFailure | undefined {
     if (!this.feedFailed(side) && this.results[side] !== 'failed') return undefined;
     // A resume that stopped loading, or never arrived (#747).
     if (this.resumeTimedOut[side] && !this.slots[side].current?.failure?.()) return feedFailure('preparationTimeout');
-    return feedFailureOf(this.reportedFailure(side));
+    return feedFailureOf(this.core, this.reportedFailure(side));
   }
 
   private applyWaiting(side: Side, events: FeedWaitingEvent[]): FeedWaitingOutcome[] {

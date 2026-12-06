@@ -8,6 +8,7 @@ import net.fstab.tachiai.core.FeedProvider
 import net.fstab.tachiai.core.PlayerFailure
 import net.fstab.tachiai.core.PlayerFailureCategory
 import net.fstab.tachiai.core.ProviderMediaEvent
+import net.fstab.tachiai.core.feedFailureHttpStatus
 import net.fstab.tachiai.core.providerMediaFailureReason
 import net.fstab.tachiai.platform.media.NativeDashEvent
 import net.fstab.tachiai.platform.media.NativeMediaEvent
@@ -23,6 +24,9 @@ internal fun nextFeedId(): Long = feedIds.incrementAndGet()
 
 internal fun PrototypeFailureReason.toCore(): FeedFailureReason = FeedFailureReason.valueOf(name)
 internal fun FeedFailureReason.toPrototype(): PrototypeFailureReason = PrototypeFailureReason.valueOf(name)
+// The HTTP status a failure with this reason carries, from its failed
+// request's status: the shared core's rule (#1185).
+internal fun PrototypeFailureReason.failureHttpStatus(status: Int?): Int? = feedFailureHttpStatus(toCore(), status)
 
 // Native media events as the core's neutral ones; null for an event that is
 // no failure.

@@ -88,11 +88,12 @@ test('header edits remove Origin and replace every CORS response header with exa
   assert.deepEqual(withAllowedOrigin({}, APP_ORIGIN, { rule: 'x', preflight: true, method: 'GET', headers: ['authorization'] }),
     { 'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Allow-Methods': ['GET'], 'Access-Control-Allow-Headers': ['authorization'] });
   // ABEMA's channels answer gzip; the catalog must see that to skip its
-  // Content-Length check (#1180). No other rule exposes a header.
+  // Content-Length check (#1180), and a 429's Retry-After (#1185). No other
+  // rule exposes a header.
   const channels = admitCors({ url: 'https://api.abema.io/v1/channels', method: 'GET', resourceType: 'xhr', requestHeaders: { Origin: APP_ORIGIN } });
-  assert.deepEqual(channels, { rule: 'abema-channels', preflight: false, method: 'GET', headers: [], exposed: ['content-encoding'] });
+  assert.deepEqual(channels, { rule: 'abema-channels', preflight: false, method: 'GET', headers: [], exposed: ['content-encoding', 'retry-after'] });
   assert.deepEqual(withAllowedOrigin({ 'Content-Encoding': ['gzip'], 'Access-Control-Expose-Headers': ['x-private'] }, APP_ORIGIN, channels),
-    { 'Content-Encoding': ['gzip'], 'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Expose-Headers': ['content-encoding'] });
+    { 'Content-Encoding': ['gzip'], 'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Expose-Headers': ['content-encoding, retry-after'] });
   assert.deepEqual(PROVIDER_CORS_RULES.filter(rule => rule.exposed).map(rule => rule.name), ['abema-channels']);
 });
 

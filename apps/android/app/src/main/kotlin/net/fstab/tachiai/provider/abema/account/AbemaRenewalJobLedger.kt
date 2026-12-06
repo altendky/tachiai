@@ -8,9 +8,12 @@ import java.util.UUID
 import net.fstab.tachiai.core.AbemaRenewalAttempt
 import net.fstab.tachiai.core.AbemaRenewalReconciled
 import net.fstab.tachiai.core.abemaRenewalConsume
+import net.fstab.tachiai.core.abemaRenewalDefer
 import net.fstab.tachiai.core.abemaRenewalDueTimes as coreDueTimes
 import net.fstab.tachiai.core.abemaRenewalDueWallMs as coreDueWallMs
+import net.fstab.tachiai.core.abemaRenewalPlanValid
 import net.fstab.tachiai.core.abemaRenewalReconcile
+import net.fstab.tachiai.core.abemaRenewalRecovered
 import net.fstab.tachiai.core.abemaRenewalSettle
 import net.fstab.tachiai.presentation.MAX_PROVIDER_INSTANCES
 import net.fstab.tachiai.presentation.validProviderInstanceId
@@ -43,13 +46,8 @@ internal enum class AbemaRenewalJobDisposition {
 // counts those made while the grant was still unexpired.
 internal data class AbemaRenewalJobEntry(val key: AbemaRenewalJobKey, val generation: AbemaRenewalGeneration,
     val dueWallMs: Long, val attempts: Int, val disposition: AbemaRenewalJobDisposition, val earlyAttempts: Int = 0) {
-    init {
-        require(dueWallMs >= generation.expiresWallMs - ABEMA_RENEWAL_LEAD_MS && attempts in 0..3 &&
-            earlyAttempts in 0..ABEMA_RENEWAL_EARLY_STEPS_MS.size)
-        require(disposition != AbemaRenewalJobDisposition.DUE || attempts == 0 && earlyAttempts == 0)
-        require(disposition != AbemaRenewalJobDisposition.RUNNING || attempts + earlyAttempts > 0)
-        require(disposition != AbemaRenewalJobDisposition.RETRY || attempts in 0..2 && attempts + earlyAttempts > 0)
-    }
+    // The shared core's plan checks (#991).
+    init { require(abemaRenewalPlanValid(plan())) }
     val pending get() = disposition in setOf(AbemaRenewalJobDisposition.DUE, AbemaRenewalJobDisposition.RETRY)
     // Before natural expiry, a failed attempt still leaves the grant usable.
     val early get() = dueWallMs < generation.expiresWallMs
@@ -77,8 +75,8 @@ internal class AbemaRenewalJobLedger(private val storage: AbemaRenewalJobStorage
         check(entries == null && !refused)
         try {
             val loaded = storage.read()?.let(::decodeAbemaRenewalJobMetadata) ?: emptyList()
-            val recovered = loaded.map { if (it.disposition == AbemaRenewalJobDisposition.RUNNING)
-                it.copy(disposition = AbemaRenewalJobDisposition.DEFERRED_INTERRUPTED) else it }
+            // A plan that was running when the process died was interrupted (the core's rule).
+            val recovered = loaded.map { it.withPlan(abemaRenewalRecovered(it.plan())) }
             if (recovered != loaded) storage.write(encode(recovered))
             entries = recovered
         } catch (error: Throwable) { refused = true; throw error }
@@ -148,8 +146,8 @@ internal class AbemaRenewalJobLedger(private val storage: AbemaRenewalJobStorage
         require(disposition.name.startsWith("DEFERRED_"))
         val current = snapshot()
         val entry = current.singleOrNull { it.key == key } ?: return
-        if (!entry.pending && entry.disposition != AbemaRenewalJobDisposition.RUNNING) return
-        commit(current - entry + entry.copy(disposition = disposition))
+        val deferred = abemaRenewalDefer(entry.plan(), disposition.core()) ?: return
+        commit(current - entry + entry.withPlan(deferred))
     }
 
     // Outcomes are classified in RAM; no diagnostic is written to this ledger.

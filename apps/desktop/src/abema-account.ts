@@ -127,8 +127,8 @@ const MAXIMUM_TIMER_MS = 2 ** 31 - 1;
 // plan's attempts are counted and retried, which results the readiness
 // retry loop and the timer try again, and what a result means for the plan.
 // Only public scheduling metadata enters it, never a grant.
-export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | 'abemaRenewalConsume' | 'abemaRenewalDueWallMs' |
-  'abemaRenewalLeadReached' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' | 'abemaRenewalRetryApply' | 'abemaRenewalRetryReason' |
+export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | 'abemaRenewalConsume' | 'abemaRenewalDefer' | 'abemaRenewalDueWallMs' |
+  'abemaRenewalLeadReached' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' | 'abemaRenewalRecovered' | 'abemaRenewalRetryApply' | 'abemaRenewalRetryReason' |
   'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict' | AbemaSessionCoreFunction>;
 // The core's account status rules (Android's AbemaAccountSession) and the
 // readiness memo's replay (its AbemaRenewalReadinessCoordinator).

@@ -229,7 +229,7 @@ if (!app.requestSingleInstanceLock()) {
     // ABEMA renewal's plans are kept with the same encryption.
     accounts = new AbemaAccounts(accountStore, approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
-    }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core.abemaRenewalPolicy()) });
+    }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core) });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
     installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption,
       () => model ??= loadModel(coreDirectory(app.isPackaged))));

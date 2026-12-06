@@ -10,5 +10,6 @@ pub mod desktop_grants;
 pub mod java_data;
 pub mod web_grants;
 pub mod web_pair_offsets;
+pub mod web_replay_positions;
 pub mod web_routes;
 pub mod web_setup;

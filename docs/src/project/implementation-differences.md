@@ -169,8 +169,14 @@ differ:
 - **Storage.** The desktop app keeps remembered positions in the main process,
   encrypted with Electron `safeStorage` behind a bridge that reads only the
   asked items, as pair offsets are kept; the browser app in its own IndexedDB
-  database, encrypted with AES-GCM and an origin-local nonextractable key. As
-  on Android, an unreadable record reads as empty and the next save replaces it.
+  database, encrypted with AES-GCM and an origin-local nonextractable key. Both
+  keep the shared model's replay-position document
+  ([#991](https://github.com/altendky/tachiai/issues/991)), as Android does,
+  and record and forget through its functions. The former schema-1 record
+  migrates once: the document is written (checked to read back on desktop),
+  and the former record is deleted with it. As on Android, an unreadable record
+  reads as empty and the next save replaces it, and so does a former record
+  the model cannot migrate.
 - **Input.** Desktop keys play the TV remote's part: Left/Right while the
   overlay is hidden skip and flash the position, Enter reveals on Play/Pause,
   and the scrub bar takes Left/Right with the core's steps, Enter, Escape (as
@@ -211,8 +217,9 @@ unsupported service, intent, codec or language) stays in the document. The web
 and desktop keep their setup the same way; see
 [Normal browser application storage and ownership](#normal-browser-application-storage-and-ownership).
 Their saved routes are the model's route inventory document too
-([routes](#normal-browser-application-storage-and-ownership)); their pair
-offsets, replay positions and ABEMA grants still use their own storage formats.
+([routes](#normal-browser-application-storage-and-ownership)), and so are
+their pair offsets and replay positions; their ABEMA grants still use their
+own storage formats.
 
 Android's pair offsets and remembered replay positions are model documents too
 (`model-pair-offsets`, `model-replay-positions`), migrated the same way from
@@ -1094,14 +1101,21 @@ The desktop and browser apps remember each pair's Timing offset
 A/B orientation and SHA-256) and its 64-pair limit, offset bound, enabled
 state and correspondence. As on Android, a 65th pair, an out-of-range offset
 or an unreadable record is refused, and nothing is reset or evicted. The store
-differs by platform. Android keeps the record in its Keystore-encrypted
-private store as a compact binary record of at most 8192 bytes. Desktop keeps
-one JSON record of at most 64 KiB in the main process, encrypted with
-`safeStorage` with the same keyring checks as saved routes, and the page
-reads or saves one pair's record at a time through the preload. The browser
-app, without that bridge, keeps the same JSON record in its own IndexedDB
-database, encrypted with AES-GCM and an origin-local nonextractable key as
-saved routes are. That is origin storage, not an OS keystore: trusted
+differs by platform; each keeps the shared model's pair-offset document
+([#991](https://github.com/altendky/tachiai/issues/991)) and saves through
+its functions, so a full store holds 64 pairs with their largest evidence
+([Q3](core-data-model.md#decisions-2026-12-03)). Android keeps it in its
+Keystore-encrypted private store. Desktop keeps it in the main process
+(`model-pair-offsets.bin`), encrypted with `safeStorage` with the same keyring
+checks as saved routes, and the page reads or saves one pair's record at a
+time through the preload. The browser app, without that bridge, keeps it in
+its own IndexedDB database (`model-pairs`), encrypted with AES-GCM and an
+origin-local nonextractable key as saved routes are. Their former schema-1
+records migrate once, as saved routes do: the document is checked to read
+back as itself and is written before the former record is deleted, and a
+former record the model cannot migrate stays untouched and is refused. The
+former web and desktop records refused a new pair once their JSON passed 64
+KiB. That is origin storage, not an OS keystore: trusted
 same-origin code can still use the key. A browser write replaces the record
 only if no other tab changed it since it was read. A Twitch stream the web
 app stores by login (`channel`) rather than Android's `broadcaster` id has a

@@ -1029,11 +1029,13 @@ with their tests turned into vectors under `conformance/provider`:
 - **Following.** Read whole, then ordered (#1178): followed-channel pages
   until more than 500 channels are known or none remain (a repeated channel
   keeps its first place), then, unless none is followed, the followed live
-  streams until every read channel is live or none remain; streams of
-  channels not read are ignored. A cursor an endpoint gave before, more than
-  32 followed-channel or 16 live-stream pages refuse it. The result is the
-  first 500 channels in Following's order and, when more are followed, the
-  next followed channel, which `catalog_page_apply` withholds as truncated.
+  streams until more than 500 are known or none remain (#1190: a live
+  channel not read is listed from its stream). A cursor an endpoint gave
+  before, more than 32 followed-channel or 16 live-stream pages refuse it.
+  The result is at most 500 channels in Following's order, chosen live
+  first (in the streams' order) and then the read offline ones newest follow
+  first, and, when more are known, the next of them, which
+  `catalog_page_apply` withholds as truncated.
   The order is live first, then by name upper- then lower-cased with
   Unicode's full case mappings and compared by code point, then login, then
   ID: no locale collation or normalization, so it is the same everywhere.

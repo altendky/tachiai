@@ -34,7 +34,8 @@ import org.junit.Test
 // Opt-in retained-account acceptance only. One positive validation, the
 // Following listing's followed-channel pages (each continuing the previous
 // page's cursor, at most six) and, if any channel is followed, its followed
-// live streams with at most one provider-cursor continuation (#1178). No
+// live streams, each page continuing the previous page's cursor, at most six,
+// until more than 500 are live (#1178, #1190). No
 // factory retirement, capability sweep, refresh, Add, history or playback.
 class TwitchFollowingDeviceTest {
     private enum class ProbeStage { SETUP, VALIDATION_HTTP, VALIDATION_PARSE, VALIDATION_READY,
@@ -47,6 +48,7 @@ class TwitchFollowingDeviceTest {
         private const val BUDGET_MS = 70_000L
         private const val PAGE_LIMIT = 100
         private const val FOLLOWING_PAGE_LIMIT = 6
+        private const val STREAMS_PAGE_LIMIT = 6
         private const val LISTING_LIMIT = 501
         private val retained = mutableListOf<List<Any>>()
     }
@@ -134,7 +136,7 @@ class TwitchFollowingDeviceTest {
         var followedCount = -1
         var streamsCount = -1
         var streamsAggregateRows = 0
-        val streamsIds = mutableSetOf<String>()
+        val streamsIds = linkedSetOf<String>()
         var streamsNext: String? = null
         val consumedStreamsCursors = mutableSetOf<String>()
         var streamsHasNext = false
@@ -252,7 +254,7 @@ class TwitchFollowingDeviceTest {
                             TwitchHelixOperation.FOLLOWED_STREAMS -> {
                                 stage = ProbeStage.STREAMS_ADMISSION
                                 val ids = checkNotNull(followedIds)
-                                admitted(ids.isNotEmpty() && streamsRequests < 2 && (followingNext == null || ids.size >= LISTING_LIMIT),
+                                admitted(ids.isNotEmpty() && streamsRequests < STREAMS_PAGE_LIMIT && (followingNext == null || ids.size >= LISTING_LIMIT),
                                     ProbeFailure.STREAMS_SCOPE)
                                 val cursor = if (streamsRequests == 0) null else {
                                     val next = streamsNext
@@ -305,14 +307,14 @@ class TwitchFollowingDeviceTest {
                                 admitted(page.items.size <= PAGE_LIMIT, ProbeFailure.STREAMS_SHAPE)
                                 streamsAggregateRows += page.items.size
                                 streamsHasNext = page.nextCursor != null
-                                // A followed live channel outside the read listing is
-                                // ignored by the plan; the subset is diagnostic only.
-                                val listed = checkNotNull(followedIds).take(LISTING_LIMIT)
-                                streamsSubset = streamsSubset && page.items.all { it.broadcaster.id in listed }
+                                // A followed live channel outside the read follows is
+                                // listed from its stream (#1190); the subset is diagnostic only.
+                                val read = checkNotNull(followedIds).take(LISTING_LIMIT)
+                                streamsSubset = streamsSubset && page.items.all { it.broadcaster.id in read }
                                 admitted(page.nextCursor == null || page.nextCursor !in consumedStreamsCursors, ProbeFailure.STREAMS_CYCLE)
-                                streamsIds.addAll(page.items.map { it.broadcaster.id }.filter { it in listed })
+                                for (stream in page.items) if (streamsIds.size < LISTING_LIMIT) streamsIds.add(stream.broadcaster.id)
                                 streamsNext = page.nextCursor
-                                streamsCompleted = page.nextCursor == null || streamsIds.size == listed.size
+                                streamsCompleted = page.nextCursor == null || streamsIds.size >= LISTING_LIMIT
                                 stage = ProbeStage.STREAMS_READY
                             }
                         } catch (error: TwitchHelixException) {
@@ -367,8 +369,12 @@ class TwitchFollowingDeviceTest {
             }
         }
         val page = (result as? CatalogResult.Value)?.value
-        val listed = followedIds.orEmpty().take(LISTING_LIMIT)
-        // Read whole and sorted: live channels first, then offline ones (#1178).
+        // Live followed channels first, read or not, then the read offline
+        // ones, newest follow first: the first 500 are shown and one more
+        // marks the listing truncated (#1178, #1190).
+        val listed = (streamsIds.toList() + followedIds.orEmpty().take(LISTING_LIMIT).filter { it !in streamsIds })
+            .take(LISTING_LIMIT)
+        // Read whole and sorted: live channels first, then offline ones.
         val exact = page != null && page.nextCursor == null && page.entries.size <= LISTING_LIMIT &&
             page.entries.map { it.resource.identity }.toSet() == listed.toSet() &&
             page.entries.take(minOf(page.entries.size, LISTING_LIMIT - 1)).let { shown ->
@@ -383,7 +389,7 @@ class TwitchFollowingDeviceTest {
         val withinBudget = SystemClock.elapsedRealtime() - started in 0 until BUDGET_MS
         val requestScope = validationRequests == 1 && followingRequests in 1..FOLLOWING_PAGE_LIMIT &&
             (followingNext == null || followedIds.orEmpty().size >= LISTING_LIMIT) &&
-            (if (followedIds?.isEmpty() == false) streamsRequests in 1..2 && streamsCompleted else streamsRequests == 0)
+            (if (followedIds?.isEmpty() == false) streamsRequests in 1..STREAMS_PAGE_LIMIT && streamsCompleted else streamsRequests == 0)
         val accepted = exact && withinBudget && closeReturned && !mutationRefused.get() && requestScope
         // Provider diagnostics leave the fixture only after record/owner checks
         // and definite cleanup. An acceptance marker also includes its budget.

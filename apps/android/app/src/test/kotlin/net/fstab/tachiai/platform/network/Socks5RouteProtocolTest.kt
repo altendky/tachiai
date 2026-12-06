@@ -29,8 +29,8 @@ class Socks5RouteProtocolTest {
         assertFalse(first.toString().contains("user"))
         assertFalse(first.toString().contains("p%40ss"))
         assertFalse(first.endpoint.contains('@'))
-        assertTrue(routeProtocols.formatLabel.contains(Socks5RouteProtocol.formatLabel))
-        assertTrue(routeProtocols.importHint.contains(Socks5RouteProtocol.importHint))
+        assertTrue(routeProtocols.formatLabel.contains("socks5:// proxy URL"))
+        assertTrue(ConnectionImportFailure.Category.FORMAT.message.contains("a socks5:// proxy URL with an explicit port"))
     }
 
     @Test fun anonymousIpv4Ipv6AndUtf8CredentialsUseTheSameStrictFormat() {

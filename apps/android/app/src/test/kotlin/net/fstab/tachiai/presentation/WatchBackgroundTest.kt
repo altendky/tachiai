@@ -4,6 +4,8 @@ import net.fstab.tachiai.core.PlaybackNotice
 import net.fstab.tachiai.core.WatchBackground
 import net.fstab.tachiai.core.WatchBackgroundAction
 import net.fstab.tachiai.core.WatchPhase
+import net.fstab.tachiai.core.playbackNoticeText
+import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.watchBackground
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -35,6 +37,6 @@ class WatchBackgroundTest {
         assertEquals(WatchPhase.VIEWING, phase)
         assertEquals(WatchBackground(WatchBackgroundAction.STOP_VIEWER, PlaybackNotice.StoppedInBackground), watchBackground(phase))
         assertEquals("Playback stopped while the app was in the background.",
-            net.fstab.tachiai.core.playbackNoticeText(PlaybackNotice.StoppedInBackground).render())
+            playbackNoticeText(PlaybackNotice.StoppedInBackground).render())
     }
 }

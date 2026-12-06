@@ -8,6 +8,7 @@ import kotlinx.coroutines.ensureActive
 import net.fstab.tachiai.core.TwitchAuthFailure
 import net.fstab.tachiai.core.TwitchDevicePoll
 import net.fstab.tachiai.core.TwitchSignInFailure
+import net.fstab.tachiai.core.TwitchSignInProgress
 import net.fstab.tachiai.core.twitchDeviceAcceptance
 import net.fstab.tachiai.core.twitchDeviceCodeFailure
 import net.fstab.tachiai.core.twitchDevicePollFailure
@@ -52,6 +53,20 @@ internal fun twitchSignInFailure(phase: DeviceAuthPhase, failure: TwitchCatalogA
         else -> null
     }
 }
+
+// The shared core's progress line for a phase (#1244).
+internal fun twitchSignInProgress(phase: DeviceAuthPhase): TwitchSignInProgress =
+    twitchSignInFailure(phase, null)?.let { TwitchSignInProgress.Failed(it) } ?: when (phase) {
+        DeviceAuthPhase.READY -> TwitchSignInProgress.Ready
+        DeviceAuthPhase.REQUESTING -> TwitchSignInProgress.Requesting
+        DeviceAuthPhase.WAITING -> TwitchSignInProgress.Waiting
+        DeviceAuthPhase.PAUSED -> TwitchSignInProgress.Paused
+        DeviceAuthPhase.VALIDATING -> TwitchSignInProgress.Validating
+        DeviceAuthPhase.SUCCEEDED -> TwitchSignInProgress.Succeeded
+        DeviceAuthPhase.CANCELLED -> TwitchSignInProgress.Cancelled
+        DeviceAuthPhase.BROWSER_UNAVAILABLE -> TwitchSignInProgress.BrowserUnavailable
+        else -> TwitchSignInProgress.Failed(TwitchSignInFailure.Auth(TwitchAuthFailure.REJECTED))
+    }
 
 // Worker-only result: only phase and allowlisted activation instructions may enter UI.
 // The transport belongs to this attempt and is always closed, including cancellation.

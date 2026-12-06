@@ -7,7 +7,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.*
+import net.fstab.tachiai.core.TwitchAccountStatus
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.twitchAccountStatusText
 import net.fstab.tachiai.core.twitchForgetNotice
 import net.fstab.tachiai.core.twitchForgetNoticeText
 import net.fstab.tachiai.platform.diagnostics.*
@@ -100,7 +102,7 @@ internal class TwitchCatalogSettingsOwner(private val context: Context, private 
     fun loadConnection() {
         if (closed || controller != null || loadingJob?.isActive == true) return
         if (!validInstance()) {
-            initial = initial.copy(status = "Selected provider instance is unavailable.")
+            initial = initial.copy(status = twitchAccountStatusText(TwitchAccountStatus.INSTANCE_UNAVAILABLE).render())
             return
         }
         initial = TwitchCatalogConnectionState(operation = TwitchCatalogConnectionOperation.READ)
@@ -130,8 +132,8 @@ internal class TwitchCatalogSettingsOwner(private val context: Context, private 
             catch (error: Exception) {
                 diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, error)
                 initial = initial.copy(operation = null, canForget = clearingRequired,
-                    status = if (clearingRequired) "Twitch account could not be cleared. Access and return remain blocked. Retry Forget locally."
-                        else "Twitch connection could not be opened. Check the saved instance and route, then retry opening.")
+                    status = twitchAccountStatusText(if (clearingRequired) TwitchAccountStatus.NOT_CLEARED_LOCALLY
+                        else TwitchAccountStatus.OPEN_FAILED).render())
             } finally {
                 binding?.let { discarded -> withContext(NonCancellable + Dispatchers.IO) {
                     runCatching { discarded.close() }.onFailure { diagnostics.report(FailureStage.CATALOG_AUTH_CLEANUP, it) }
@@ -160,7 +162,7 @@ internal class TwitchCatalogSettingsOwner(private val context: Context, private 
                     status = twitchForgetNoticeText(twitchForgetNotice(true, confirmed)).render())
                 loadConnection()
             } else initial = initial.copy(operation = null, canForget = true,
-                status = "Twitch account could not be cleared. Access and return remain blocked. Retry Forget locally.")
+                status = twitchAccountStatusText(TwitchAccountStatus.NOT_CLEARED_LOCALLY).render())
         }
     }
     fun updateForeground(value: Boolean) {

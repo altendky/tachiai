@@ -37,8 +37,10 @@ export class AppEpisodesError extends Error {
 
 export interface AppAccountView {
   status: string;
-  // A second line under the status: what to do after a failed sign-in.
-  detail?: string;
+  // Below the actions: the sign-in's progress line and the last action's
+  // message (Android's account section, #1244).
+  progress?: string;
+  message?: string;
   busy: boolean;
   connected: boolean;
   saved?: boolean;

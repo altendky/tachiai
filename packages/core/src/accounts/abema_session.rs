@@ -55,6 +55,18 @@ pub fn abema_account_base_status(foreground: bool, saved: bool) -> AbemaAccountS
     }
 }
 
+/// The status when the account section could not open the saved account
+/// (#1244): an invalid provider instance cannot be verified; otherwise its
+/// storage could not be read (Android's `AbemaAccountSettingsOwner.load`).
+#[export]
+pub fn abema_account_unopened_status(instance_valid: bool) -> AbemaAccountStatus {
+    if instance_valid {
+        AbemaAccountStatus::StorageFailed
+    } else {
+        AbemaAccountStatus::NotVerified
+    }
+}
+
 /// Whether a saved grant may be used at `now_wall_ms`: not before it was
 /// accepted, not before the latest time this session validated or accepted
 /// a grant (`last_wall_ms`; an earlier time means the clock was rolled

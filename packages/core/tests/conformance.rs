@@ -262,6 +262,7 @@ functions! {
     abema_account_failure_status(failure);
     abema_account_help_text(status, progress);
     abema_account_observed_status(status, usable);
+    abema_account_unopened_status(instance_valid);
     abema_account_progress_text(progress);
     abema_account_readiness_text(readiness);
     abema_account_status_text(status);
@@ -288,6 +289,10 @@ functions! {
     abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
     abema_renewal_verdict(outcome, attempt_current, transport_retryable);
     twitch_account_policy();
+    twitch_account_shows_failure(state);
+    twitch_account_status(route_usable, state);
+    twitch_account_status_text(status);
+    twitch_account_notice_text(notice);
     twitch_admission_deadline_ms(began_ms);
     twitch_auth_failure_reconnects(failure);
     twitch_auth_failure_text(failure);
@@ -303,6 +308,7 @@ functions! {
     twitch_lifetime_shape(field);
     twitch_sign_in_failure_text(failure);
     twitch_sign_in_outcome_text(failure);
+    twitch_sign_in_progress_text(progress);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
     twitch_token_response(response);

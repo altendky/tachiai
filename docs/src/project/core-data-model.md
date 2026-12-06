@@ -1158,9 +1158,11 @@ pub enum AbemaBearerError { Malformed, SubjectMismatch, Expired }
 None holds a value from the input. `Display` text is fixed English for
 diagnostics only; user-visible text comes from Phase 4's catalog, keyed by the
 category and detail. Until then each platform maps them to its existing
-strings (Android's wording wins where they differ, for example the WireGuard
-peer message, `A/platform/network/WireGuardRouteProtocol.kt:103-105` versus
-`W/app-route-profile.ts:10`).
+strings, except a refused route import: its message, with Android's wording,
+is the model's `route_import_failure_text(category, detail, offered)`
+(`packages/model/src/route/messages.rs`), which both platforms render
+(drift 28). The same module words the route kinds' titles, the import field's
+label and the Routes help.
 
 Platform store failures keep their categories: Android's `STORAGE`,
 `INVALID_RECORD`, `CAPACITY` and `CLIENT_MISMATCH`, the web's `STORAGE`,
@@ -1286,7 +1288,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 25 | Stored route check | A restore-parse; W/D canonical byte equality | A |
 | 26 | IPv6 literal parsing | A `InetAddress`; W/D hand parser | Rust `Ipv6Addr`, settled by differential vectors |
 | 27 | Route error taxonomy | A seven import categories; W/D add store categories and `Kind` | Import categories plus `Kind`; store categories native |
-| 28 | WireGuard peer message | "This first importer…" vs "This importer…" | A's wording (Phase 4 catalog) |
+| 28 | WireGuard peer message | "This first importer…" vs "This importer…" (formerly `W/app-route-profile.ts`; both now render `route_import_failure_text`) | A's wording (Phase 4 catalog) |
 | 29 | Twitch refresh marker | A no credentials; W keeps old pair | A, keeping the old access token only for revocation (**Q4**) |
 | 30 | Twitch stored fields | W adds `login`, `validatedAtMs`, `retiringAccessToken`, scope list; A none | `login` optional, `retiringAccessToken` optional, scope list, no `validatedAtMs` |
 | 31 | Twitch `savedAtMs` anchor | A acceptance; W request start | A |

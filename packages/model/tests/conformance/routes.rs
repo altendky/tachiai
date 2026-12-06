@@ -13,6 +13,10 @@ crate::functions! {
     openconnect_route_parts(opaque route) -> plain;
     reveal_openconnect_key(opaque route) -> plain;
     route_kinds() -> plain;
+    route_kind_title(plain kind) -> plain;
+    route_import_label_text(plain offered) -> plain;
+    route_import_help_text(plain offered) -> plain;
+    route_import_failure_text(plain category, plain detail, plain offered) -> plain;
     route_inventory_empty() -> opaque;
     route_inventory_from_storage_bytes(bytes bytes) -> opaque or error;
     route_inventory_to_storage_bytes(opaque inventory) -> bytes or error;

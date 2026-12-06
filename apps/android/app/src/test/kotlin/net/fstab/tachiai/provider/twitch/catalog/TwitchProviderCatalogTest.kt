@@ -127,25 +127,60 @@ class TwitchProviderCatalogTest {
         assertEquals(0, blocked.authValidations.get()); assertTrue(blocked.calls.isEmpty())
     }
 
-    @Test fun parentFollowingContinuationSurvivesPublishedVideoBrowsing() {
+    @Test fun parentSearchContinuationSurvivesPublishedVideoBrowsing() {
         val fixture = Fixture()
         fixture.execute = { request -> when (request.operation) {
-            TwitchHelixOperation.FOLLOWED -> if (request.url.query.contains("after=")) page(listOf(followed("456")))
-                else page(listOf(followed("123")), "provider-parent-page2")
-            TwitchHelixOperation.STREAMS -> page()
+            TwitchHelixOperation.SEARCH -> if (request.url.query.contains("after=")) page(listOf(found("456", false)))
+                else page(listOf(found("123", false)), "provider-parent-page2")
             TwitchHelixOperation.VIDEOS -> page(listOf(video("789")))
             else -> error("Unexpected operation")
         } }
         fixture.catalog.use { catalog ->
-            val parent = value(catalog.browse(CatalogQuery(collectionId = "following")))
+            val parent = value(catalog.browse(CatalogQuery(search = "sumo")))
             assertEquals(listOf(broadcaster("123")), parent.entries.map { it.resource })
             assertNotNull(parent.nextCursor)
             val child = value(catalog.browse(CatalogQuery(parent = parent.entries.single().resource)))
             assertEquals(listOf(vod("789")), child.entries.map { it.resource })
-            val restoredPage = value(catalog.browse(CatalogQuery(collectionId = "following", cursor = parent.nextCursor)))
+            val restoredPage = value(catalog.browse(CatalogQuery(search = "sumo", cursor = parent.nextCursor)))
             assertEquals(listOf(broadcaster("456")), restoredPage.entries.map { it.resource })
             assertNull(restoredPage.nextCursor)
         }
+    }
+
+    // #1178: every page is read, live channels first, then offline ones, each
+    // by name without case; one live read covers every followed channel.
+    @Test fun followingIsReadWholeAndSortedLiveFirstThenByNameWithoutContinuation() {
+        val fixture = Fixture()
+        fixture.execute = { request -> when (request.operation) {
+            TwitchHelixOperation.FOLLOWED -> {
+                assertTrue(request.url.query.contains("first=100"))
+                if (request.url.query.contains("after=page2")) page(listOf(followed("3", name = "bravo"), followed("4", name = "Delta")))
+                else page(listOf(followed("1", name = "Charlie"), followed("2", name = "alpha")), "page2")
+            }
+            TwitchHelixOperation.FOLLOWED_STREAMS -> {
+                assertEquals("user_id=9000&first=100", request.url.query)
+                page(listOf(stream("4"), stream("1")))
+            }
+            else -> error("Unexpected operation")
+        } }
+        val result = value(fixture.catalog.browse(CatalogQuery(collectionId = "following")))
+        assertEquals(listOf("Charlie", "Delta", "alpha", "bravo"), result.entries.map { it.title })
+        assertEquals(listOf(CatalogAvailability.LIVE, CatalogAvailability.LIVE, CatalogAvailability.OFFLINE,
+            CatalogAvailability.OFFLINE), result.entries.map { it.availability })
+        assertNull(result.nextCursor)
+        assertEquals(listOf(TwitchHelixOperation.FOLLOWED, TwitchHelixOperation.FOLLOWED, TwitchHelixOperation.FOLLOWED_STREAMS),
+            fixture.calls.map { it.operation })
+        assertEquals(0, retainedContinuations(fixture.catalog))
+        // No Following continuation exists to ask for.
+        failure(fixture.catalog.browse(CatalogQuery(collectionId = "following", cursor = "page2")), CatalogFailure.INVALID_INPUT)
+        assertEquals(3, fixture.calls.size)
+    }
+
+    @Test fun followingRefusesARepeatedProviderCursorAsTemporary() {
+        val fixture = Fixture()
+        fixture.execute = { page(listOf(followed("1")), "same-cursor") }
+        failure(fixture.catalog.browse(CatalogQuery(collectionId = "following")), CatalogFailure.TEMPORARY)
+        assertEquals(2, fixture.calls.size)
     }
 
     @Test fun historyIsUnverifiedWithOrWithoutCatalogAccessAndNeverTriggersAuthorizationOrMetadata() {
@@ -185,7 +220,10 @@ class TwitchProviderCatalogTest {
                 assertTrue(request.url.query.contains("user_id=9000"))
                 page(listOf(followed("123"), followed("456")))
             }
-            TwitchHelixOperation.STREAMS -> page(listOf(stream("123")))
+            TwitchHelixOperation.FOLLOWED_STREAMS -> {
+                assertTrue(request.url.query.contains("user_id=9000"))
+                page(listOf(stream("123")))
+            }
             else -> error("Unexpected operation")
         } }
         val entries = value(fixture.catalog.browse(CatalogQuery(collectionId = "following"))).entries
@@ -527,7 +565,7 @@ class TwitchProviderCatalogTest {
         val fixture = Fixture(); var followingCalls = 0; var statusCalls = 0
         fixture.execute = { request -> when (request.operation) {
             TwitchHelixOperation.FOLLOWED -> page(listOf(followed(if (++followingCalls == 1) "123" else "456")))
-            TwitchHelixOperation.STREAMS -> if (++statusCalls == 1) TwitchHelixResponse(401) else page()
+            TwitchHelixOperation.FOLLOWED_STREAMS -> if (++statusCalls == 1) TwitchHelixResponse(401) else page()
             else -> error("Unexpected operation")
         } }
         val result = value(fixture.catalog.browse(CatalogQuery(collectionId = "following")))
@@ -587,15 +625,20 @@ class TwitchProviderCatalogTest {
         val fixture = Fixture(); var status = 0
         fixture.execute = { request -> when (request.operation) {
             TwitchHelixOperation.FOLLOWED -> page(listOf(followed("123"), followed("456")))
-            TwitchHelixOperation.STREAMS -> if (++status == 1) page(cursor = "status-cursor") else page(listOf(stream("456")))
+            TwitchHelixOperation.FOLLOWED_STREAMS -> if (++status == 1) page(cursor = "status-cursor") else page(listOf(stream("456")))
             else -> error("Unexpected operation")
         } }
         val result = value(fixture.catalog.browse(CatalogQuery(collectionId = "following")))
-        assertEquals(listOf(CatalogAvailability.OFFLINE, CatalogAvailability.LIVE), result.entries.map { it.availability })
+        assertEquals(listOf(broadcaster("456"), broadcaster("123")), result.entries.map { it.resource })
+        assertEquals(listOf(CatalogAvailability.LIVE, CatalogAvailability.OFFLINE), result.entries.map { it.availability })
         assertEquals(2, status)
+        // A live followed channel not in the listing read (followed since) is
+        // not another channel's live state.
         val unrelated = Fixture(); unrelated.execute = { request -> if (request.operation == TwitchHelixOperation.FOLLOWED)
             page(listOf(followed("123"))) else page(listOf(stream("456"))) }
-        failure(unrelated.catalog.browse(CatalogQuery(collectionId = "following")), CatalogFailure.TEMPORARY)
+        val listed = value(unrelated.catalog.browse(CatalogQuery(collectionId = "following"))).entries
+        assertEquals(listOf(broadcaster("123")), listed.map { it.resource })
+        assertEquals(listOf(CatalogAvailability.OFFLINE), listed.map { it.availability })
     }
 
     @Test fun selectedOwnerOrGrantChangeAfterResponseRejectsPublicationAndPreservesStoredPublicSelection() {
@@ -615,40 +658,36 @@ class TwitchProviderCatalogTest {
                 assertTrue(fixture.store.forget())
                 page(listOf(followed("456")))
             } else page(listOf(followed("123")), "account-a-next")
-            TwitchHelixOperation.STREAMS -> page()
+            TwitchHelixOperation.FOLLOWED_STREAMS -> page()
             else -> error("Unexpected operation")
         } }
-        val first = value(fixture.catalog.browse(CatalogQuery(collectionId = "following")))
-        assertEquals(listOf(broadcaster("123")), first.entries.map { it.resource })
-        failure(fixture.catalog.browse(CatalogQuery(collectionId = "following", cursor = first.nextCursor)),
-            CatalogFailure.ACCESS_REQUIRED)
-        assertEquals(3, fixture.calls.size) // Forgotten response cannot dispatch status enrichment or publish its rows.
+        failure(fixture.catalog.browse(CatalogQuery(collectionId = "following")), CatalogFailure.ACCESS_REQUIRED)
+        assertEquals(2, fixture.calls.size) // Forgotten response cannot dispatch status enrichment or publish its rows.
         assertEquals(0, fixture.refreshes.get())
         assertEquals(TwitchCatalogGrantState.CLEARED, fixture.store.read()!!.state)
         failure(fixture.catalog.browse(CatalogQuery(collectionId = "following")), CatalogFailure.ACCESS_REQUIRED)
-        assertEquals(3, fixture.calls.size)
+        assertEquals(2, fixture.calls.size)
     }
 
-    @Test fun replacementAccountBeforeMoreRejectsOldContinuationWithoutDispatchAndRestartsOnlyFromItsOwnFirstPage() {
+    @Test fun replacementAccountRereadsFollowingOnlyFromItsOwnFirstPage() {
         val fixture = Fixture()
         fixture.execute = { request -> when (request.operation) {
             TwitchHelixOperation.FOLLOWED -> {
                 assertFalse(request.url.query.contains("after="))
-                if (request.url.query.contains("user_id=9000")) page(listOf(followed("123")), "account-a-next")
+                if (request.url.query.contains("user_id=9000")) page(listOf(followed("123")))
                 else {
                     assertTrue(request.url.query.contains("user_id=9001"))
                     page(listOf(followed("456")))
                 }
             }
-            TwitchHelixOperation.STREAMS -> page()
+            TwitchHelixOperation.FOLLOWED_STREAMS -> {
+                assertTrue(request.url.query.contains(if (fixture.authUser == "9000") "user_id=9000" else "user_id=9001"))
+                page()
+            }
             else -> error("Unexpected operation")
         } }
         val first = value(fixture.catalog.browse(CatalogQuery(collectionId = "following")))
         fixture.seed(user = "9001")
-        val calls = fixture.calls.size
-        failure(fixture.catalog.browse(CatalogQuery(collectionId = "following", cursor = first.nextCursor)),
-            CatalogFailure.INVALID_INPUT) // An unusable More continuation tells the manager to clear and retry from page one.
-        assertEquals(calls, fixture.calls.size)
         val replacement = value(fixture.catalog.browse(CatalogQuery(collectionId = "following")))
         assertEquals(listOf(broadcaster("456")), replacement.entries.map { it.resource })
         assertNull(replacement.nextCursor)
@@ -659,16 +698,15 @@ class TwitchProviderCatalogTest {
 
     @Test fun forgottenGrantDuringFailedExchangeStillClearsDiscoveryInsteadOfRetainingAProviderTemporaryFailure() {
         val fixture = Fixture()
-        fixture.execute = { request -> if (request.operation == TwitchHelixOperation.FOLLOWED)
-            page(listOf(followed("123")), "account-a-next") else page() }
-        val first = value(fixture.catalog.browse(CatalogQuery(collectionId = "following")))
-        fixture.execute = {
-            assertTrue(fixture.store.forget())
-            throw TwitchHelixNetworkException(DeviceNetworkFailure.IO)
+        fixture.execute = { request ->
+            if (request.url.query.contains("after=")) {
+                assertTrue(fixture.store.forget())
+                throw TwitchHelixNetworkException(DeviceNetworkFailure.IO)
+            }
+            page(listOf(followed("123")), "account-a-next")
         }
-        failure(fixture.catalog.browse(CatalogQuery(collectionId = "following", cursor = first.nextCursor)),
-            CatalogFailure.ACCESS_REQUIRED)
-        assertEquals(3, fixture.calls.size)
+        failure(fixture.catalog.browse(CatalogQuery(collectionId = "following")), CatalogFailure.ACCESS_REQUIRED)
+        assertEquals(2, fixture.calls.size)
         assertEquals(0, fixture.refreshes.get())
     }
 

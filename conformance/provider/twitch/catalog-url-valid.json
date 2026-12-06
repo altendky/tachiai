@@ -3,16 +3,30 @@
   "description": "The route guard (Android validTwitchHelixUrl): exactly the URL of one of the catalog's requests.",
   "cases": [
     {
-      "name": "a request URL: channels/followed?user_id=123&first=20&after=opaque%2F%26%2B%3D%3F",
+      "name": "a request URL: channels/followed?user_id=123&first=100&after=opaque%2F%26%2B%3D%3F",
       "input": {
-        "url": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=20&after=opaque%2F%26%2B%3D%3F"
+        "url": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=100&after=opaque%2F%26%2B%3D%3F"
       },
       "expected": true
     },
     {
-      "name": "a request URL: channels/followed?user_id=123&first=20",
+      "name": "a request URL: channels/followed?user_id=123&first=100",
       "input": {
-        "url": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=20"
+        "url": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=100"
+      },
+      "expected": true
+    },
+    {
+      "name": "a request URL: streams/followed?user_id=123&first=100&after=opaque%2F%26%2B%3D%3F",
+      "input": {
+        "url": "https://api.twitch.tv/helix/streams/followed?user_id=123&first=100&after=opaque%2F%26%2B%3D%3F"
+      },
+      "expected": true
+    },
+    {
+      "name": "a request URL: streams/followed?user_id=123&first=100",
+      "input": {
+        "url": "https://api.twitch.tv/helix/streams/followed?user_id=123&first=100"
       },
       "expected": true
     },
@@ -227,9 +241,9 @@
       "expected": false
     },
     {
-      "name": "refused: api.twitch.tv/helix/channels/followed?user_id=0123&first=20",
+      "name": "refused: api.twitch.tv/helix/channels/followed?user_id=0123&first=100",
       "input": {
-        "url": "https://api.twitch.tv/helix/channels/followed?user_id=0123&first=20"
+        "url": "https://api.twitch.tv/helix/channels/followed?user_id=0123&first=100"
       },
       "expected": false
     },
@@ -262,9 +276,9 @@
       "expected": false
     },
     {
-      "name": "refused: api.twitch.tv/helix/channels/followed?first=20&user_id=123",
+      "name": "refused: api.twitch.tv/helix/channels/followed?first=100&user_id=123",
       "input": {
-        "url": "https://api.twitch.tv/helix/channels/followed?first=20&user_id=123"
+        "url": "https://api.twitch.tv/helix/channels/followed?first=100&user_id=123"
       },
       "expected": false
     },
@@ -398,6 +412,34 @@
       "name": "refused: api.twitch.tv/helix/schedule?broadcaster_id=123&start_time=1970-01-01T00%3A16%3A40.123Z&first=20#private",
       "input": {
         "url": "https://api.twitch.tv/helix/schedule?broadcaster_id=123&start_time=1970-01-01T00%3A16%3A40.123Z&first=20#private"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: api.twitch.tv/helix/channels/followed?user_id=123&first=20",
+      "input": {
+        "url": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=20"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: api.twitch.tv/helix/streams/followed?user_id=123&first=20",
+      "input": {
+        "url": "https://api.twitch.tv/helix/streams/followed?user_id=123&first=20"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: api.twitch.tv/helix/streams/followed?first=100",
+      "input": {
+        "url": "https://api.twitch.tv/helix/streams/followed?first=100"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: api.twitch.tv/helix/streams/followed?user_id=123&user_id=456&first=100",
+      "input": {
+        "url": "https://api.twitch.tv/helix/streams/followed?user_id=123&user_id=456&first=100"
       },
       "expected": false
     }

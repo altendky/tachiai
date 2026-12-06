@@ -1,0 +1,120 @@
+{
+  "function": "viewer_transport_mode_status",
+  "text": "viewer_status_text",
+  "description": "The status that stands when the transport's mode changes (Android's PrototypePlaybackController.setMember). A pair that forms while its first feed plays keeps that feed's words until Play runs for both.",
+  "cases": [
+    {
+      "name": "no ready feed",
+      "input": {
+        "mode": {
+          "kind": "noFeed"
+        },
+        "playing": false
+      },
+      "expected": {
+        "kind": "noPlayableFeeds"
+      },
+      "text": "No playable feeds."
+    },
+    {
+      "name": "no ready feed, play requested",
+      "input": {
+        "mode": {
+          "kind": "noFeed"
+        },
+        "playing": true
+      },
+      "expected": {
+        "kind": "noPlayableFeeds"
+      },
+      "text": "No playable feeds."
+    },
+    {
+      "name": "a pair's one feed, paused",
+      "input": {
+        "mode": {
+          "kind": "feed",
+          "single": false
+        },
+        "playing": false
+      },
+      "expected": {
+        "kind": "feedPrepared",
+        "single": false
+      },
+      "text": "One feed prepared paused; press Play."
+    },
+    {
+      "name": "a pair's one feed, playing",
+      "input": {
+        "mode": {
+          "kind": "feed",
+          "single": false
+        },
+        "playing": true
+      },
+      "expected": {
+        "kind": "feedPlaying",
+        "single": false
+      },
+      "text": "One feed playing; the other feed is unavailable."
+    },
+    {
+      "name": "a single feed, paused",
+      "input": {
+        "mode": {
+          "kind": "feed",
+          "single": true
+        },
+        "playing": false
+      },
+      "expected": {
+        "kind": "feedPrepared",
+        "single": true
+      },
+      "text": "Feed prepared paused; press Play."
+    },
+    {
+      "name": "a single feed, playing",
+      "input": {
+        "mode": {
+          "kind": "feed",
+          "single": true
+        },
+        "playing": true
+      },
+      "expected": {
+        "kind": "feedPlaying",
+        "single": true
+      },
+      "text": "Feed playing."
+    },
+    {
+      "name": "a pair forms paused",
+      "input": {
+        "mode": {
+          "kind": "pair"
+        },
+        "playing": false
+      },
+      "expected": {
+        "kind": "prepared"
+      },
+      "text": "Prepared paused; press Play."
+    },
+    {
+      "name": "a pair forms while its first feed plays",
+      "input": {
+        "mode": {
+          "kind": "pair"
+        },
+        "playing": true
+      },
+      "expected": {
+        "kind": "feedPlaying",
+        "single": false
+      },
+      "text": "One feed playing; the other feed is unavailable."
+    }
+  ]
+}

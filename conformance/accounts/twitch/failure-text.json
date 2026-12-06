@@ -1,0 +1,104 @@
+{
+  "function": "twitch_auth_failure_text",
+  "description": "What to do about a Twitch authorization or validation failure (#1240; Android's catalogFailureMessage).",
+  "cases": [
+    {
+      "name": "invalidResponse",
+      "input": {
+        "failure": "invalidResponse"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch returned an authorization response Tachiai could not validate. Reconnect to try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejected",
+      "input": {
+        "failure": "rejected"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch rejected the authorization request. Reconnect to try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "clientMismatch",
+      "input": {
+        "failure": "clientMismatch"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization belongs to a different application. Reconnect this account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "userMismatch",
+      "input": {
+        "failure": "userMismatch"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization belongs to a different account. Reconnect this account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "scopeMismatch",
+      "input": {
+        "failure": "scopeMismatch"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch did not grant exactly the required Following permission. Reconnect this account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "expired",
+      "input": {
+        "failure": "expired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization expired. Reconnect this account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "network",
+      "input": {
+        "failure": "network"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization could not be checked. Check the saved route and retry."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -24,9 +24,6 @@ function status(value: TwitchAppAccountObservation, revocationUnconfirmed: strin
     revocationUnconfirmed;
   if (value.reason === 'storage-failed') return 'Saved Twitch account could not be read or changed. Nothing was replaced.';
   if (value.reason === 'expired') return 'Saved authorization expired. Reconnect Twitch to continue.';
-  if (value.reason === 'denied') return 'Twitch authorization declined.';
-  // Android's INVALID_CODE (TwitchCatalogConnectionController).
-  if (value.reason === 'invalid-code') return 'Twitch activation code was rejected. Connect again for a new code.';
   if (value.reason === 'network') return 'Twitch could not be reached. Check the connection and retry.';
   return value.connected && value.displayName ? `Connected · ${value.displayName}` : messages[value.state];
 }
@@ -35,7 +32,7 @@ function status(value: TwitchAppAccountObservation, revocationUnconfirmed: strin
 // providerStartupStatus reads it, and whether a rejection may try the next
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
-  'startupRejectionRetryable' | 'twitchForgetNoticeText'>;
+  'startupRejectionRetryable' | 'twitchForgetNoticeText' | 'twitchSignInOutcomeText' | 'twitchSignInFailureText'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
   const loading = loadingCore ??= (async () => {
@@ -308,12 +305,17 @@ export class BrowserAppAccounts implements AppAccounts {
     // A browser runs no imported route; the desktop app runs them, so there
     // only an instance without a route has none, as Android asks for one.
     const unconfirmed = this.core ? renderText(this.core.twitchForgetNoticeText('revocationUnconfirmed')) : BEFORE_CORE.twitchRevocationUnconfirmed;
-    return { status: route || ['cleanup-unconfirmed', 'storage-failed'].includes(value.reason ?? '') ? status(value, unconfirmed) :
+    // A failed Connect shows the shared core's two lines, as Android does
+    // (#1240): what happened, then what to do.
+    const signIn = route && value.signInFailure && this.core ? value.signInFailure : undefined;
+    return { status: signIn ? renderText(this.core!.twitchSignInOutcomeText(signIn)) :
+      route || ['cleanup-unconfirmed', 'storage-failed'].includes(value.reason ?? '') ? status(value, unconfirmed) :
       `${value.hasSavedGrant ? 'Saved Twitch account.' : 'Not connected.'} ${this.dependencies.routes?.runsSavedRoutes ? 'Choose a route to use this provider.' :
         'The selected route is unavailable in this browser.'}`,
       busy: !route || ['restoring', 'requesting', 'polling', 'checking', 'forgetting'].includes(value.state), connected: route && value.connected,
       saved: value.hasSavedGrant, canForget: (value.hasSavedGrant || value.localRecordUncertain === true) && value.state !== 'forgetting',
       canCancel: route && (!!value.challenge || ['restoring', 'requesting', 'polling', 'checking'].includes(value.state)),
+      ...(signIn ? { detail: renderText(this.core!.twitchSignInFailureText(signIn)) } : {}),
       ...(route && value.challenge ? { challenge: { code: value.challenge.userCode, url: value.challenge.verificationUri } } : {}) };
   }
   // Android's route startup status under Connection (providerStartupStatus),

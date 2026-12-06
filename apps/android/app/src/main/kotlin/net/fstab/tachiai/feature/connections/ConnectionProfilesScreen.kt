@@ -42,7 +42,7 @@ internal fun ConnectionProfilesScreen(profiles: List<ConnectionSummary>, draft: 
     Column(Modifier.fillMaxSize().safeDrawingPadding().tvFocusGroup(!busy, profiles.map { it.id })
         .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsPageHeader("Routes", onClose, help = "Import and save ${routeProtocols.titles} route configurations, then assign one in Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback.", backEnabled = !busy)
+        SettingsPageHeader("Routes", onClose, help = routeProtocols.help, backEnabled = !busy)
         message?.let { Text(it) }
         if (busy) Text("Processing…")
         if (draft == null) {

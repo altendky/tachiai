@@ -6,6 +6,7 @@ import java.security.MessageDigest
 import net.fstab.tachiai.model.OpenConnectRouteParts
 import net.fstab.tachiai.model.ParsedRoute
 import net.fstab.tachiai.model.ParsedRouteInfo
+import net.fstab.tachiai.model.RouteImportCategory
 import net.fstab.tachiai.model.RouteKind
 import net.fstab.tachiai.model.openconnectRouteParts
 import net.fstab.tachiai.model.parsedRouteInfo
@@ -59,16 +60,19 @@ internal fun routeDigest(value: String) = MessageDigest.getInstance("SHA-256")
 // Handlers may supply a fixed, credential-free explanation. Never interpolate
 // imported text, underlying parser exceptions or credentials into this message.
 internal class ConnectionImportFailure(val category: Category, message: String = category.message) : Exception(message) {
-    enum class Category(private val description: String) {
-        SIZE("Configuration is too large. Maximum size is 8 KiB."),
-        TEXT("Use a UTF-8 text configuration, not an archive or image."),
-        FORMAT(""),
-        OPTION("This configuration contains unsupported options. No commands or scripts are executed."),
-        PEERS("The configuration contains an unsupported number of peers."),
-        VALUE("A required field is missing, duplicated or invalid. Nothing was saved."),
-        SOURCE("This file source needs Android 11 or newer. Use a local downloaded file or paste the configuration.");
+    // Each model category's message is the core's (#991); SOURCE, for
+    // content-URI file sources, is Android's own.
+    enum class Category(private val model: RouteImportCategory?) {
+        SIZE(RouteImportCategory.SIZE),
+        TEXT(RouteImportCategory.TEXT),
+        FORMAT(RouteImportCategory.FORMAT),
+        OPTION(RouteImportCategory.OPTION),
+        PEERS(RouteImportCategory.PEERS),
+        VALUE(RouteImportCategory.VALUE),
+        SOURCE(null);
 
-        val message get() = if (this == FORMAT) "Use ${routeProtocols.importHint}." else description
+        val message get() = model?.let(routeProtocols::failureText)
+            ?: "This file source needs Android 11 or newer. Use a local downloaded file or paste the configuration."
     }
 }
 

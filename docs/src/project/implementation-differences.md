@@ -872,8 +872,11 @@ UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
 therefore now follows the decided rules
 ([core data model](core-data-model.md#decisions-2026-12-03), Q2): surrounding
 Unicode white space, a trailing tab or line feed included, is trimmed, and
-both parsers accept an upper-case scheme. The model's import errors map to the
-existing messages; WireGuard's DNS admit refusal uses Android's text.
+both parsers accept an upper-case scheme. A refused route import shows the
+model's `route_import_failure_text`, Android's wording, on every platform, and
+the kinds' titles, the import field's label and the Routes help are the
+model's too (drift 28), naming the kinds the host offers. The desktop's message
+for a kind its build does not run (UX-016) stays its own.
 
 Guest ABEMA live channels and broadcast slots
 ([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's

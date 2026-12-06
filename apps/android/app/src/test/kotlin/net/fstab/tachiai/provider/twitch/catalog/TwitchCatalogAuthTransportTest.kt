@@ -84,6 +84,30 @@ class TwitchCatalogAuthTransportTest {
         assertFalse(transport.toString().contains("fixture"))
     }
 
+    @Test fun RevocationPostsOnlyTheClientAndTokenAndReadsOnlyTheStatus() {
+        listOf(200, 400, 503).forEach { status ->
+            val requests = mutableListOf<Connection>()
+            var decoded = false
+            val transport = TwitchCatalogAuthTransport(open = {
+                Connection(it, status = status, body = ByteArray(0)).also(requests::add)
+            }, decode = { decoded = true; emptyMap() })
+            val response = transport.revoke("fixture-access+/=")
+            assertEquals(status, response.status); assertTrue(response.fields.isEmpty()); assertFalse(decoded)
+            val request = requests.single()
+            assertEquals("https://id.twitch.tv/oauth2/revoke", request.url.toExternalForm())
+            assertEquals("POST", request.requestMethod)
+            assertEquals(mapOf("client_id" to SMART_TV_TWITCH_CLIENT_ID, "token" to "fixture-access+/="), request.form())
+            assertNull(request.getRequestProperty("Authorization"))
+            assertFalse(request.instanceFollowRedirects); assertTrue(request.disconnected)
+        }
+        var opened = false
+        val refused = TwitchCatalogAuthTransport(open = { opened = true; Connection(it) }, decode = { emptyMap() })
+        listOf("", "private\r\nCookie: value", "é").forEach { input ->
+            assertThrows(IllegalArgumentException::class.java) { refused.revoke(input) }
+        }
+        assertFalse(opened)
+    }
+
     @Test fun UnsafeOrOversizedInputIsRefusedBeforeOpeningAnything() {
         var opened = false
         val transport = TwitchCatalogAuthTransport(open = { opened = true; Connection(it) }, decode = { emptyMap() })

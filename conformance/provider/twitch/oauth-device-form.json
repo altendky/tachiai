@@ -1,0 +1,11 @@
+{
+  "function": "twitch_device_form",
+  "description": "The device authorization request (TwitchCatalogAuthTransport.device).",
+  "cases": [
+    {
+      "name": "the client and catalog scope",
+      "input": {},
+      "expected": "client_id=ue6666qo983tsx6so1t0vnawi233wa&scopes=user%3Aread%3Afollows"
+    }
+  ]
+}

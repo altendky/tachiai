@@ -1,5 +1,6 @@
 package net.fstab.tachiai.feature.presentation
 
+import net.fstab.tachiai.core.PairOffsetReadbackMessage
 import android.content.res.Configuration
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -99,7 +100,8 @@ class NativePairViewerOffsetTest {
             fixture.toggle().performClick()
             assertEquals(listOf(true, false, false, false, true), fixture.requests)
 
-            fixture.state = ViewerPairOffsetReadback(null, false, 500, message = "Offset could not be saved.")
+            fixture.state = ViewerPairOffsetReadback(null, false, 500, message = PairOffsetReadbackMessage.Host,
+                hostText = "Offset could not be saved.")
             fixture.viewer.refresh()
             assertEquals("Offset: On", fixture.toggle().text.toString())
             assertTrue(fixture.toggle().isEnabled)
@@ -113,7 +115,7 @@ class NativePairViewerOffsetTest {
         scenario.onActivity {
             fixture.openTiming()
             fixture.state = ViewerPairOffsetReadback(2_500, true, null, available = false,
-                message = "Realign this pair before applying a saved offset.")
+                message = PairOffsetReadbackMessage.Host, hostText = "Realign this pair before applying a saved offset.")
             fixture.viewer.refresh()
             assertEquals("Apply offset", fixture.toggle().text.toString())
             assertFalse(fixture.toggle().isEnabled)

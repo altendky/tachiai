@@ -50,7 +50,7 @@ requirement for which an equivalent implementation has not been established.
 | Android item or requirement | Available iOS interface/library | Fit and concerning gaps |
 | --- | --- | --- |
 | Kotlin, Jetpack Compose and Material 3 | Swift/SwiftUI with UIKit interop; alternatively Kotlin Multiplatform and Compose Multiplatform | **Documented.** Native lists, navigation, menus, dialogs and adaptive layouts are available. Compose Multiplatform's iOS target is stable, but existing Android activities, resources and dependencies still need separation. [SwiftUI][swiftui], [Compose iOS][compose] |
-| Presentation models, source identity, display names, capability and alignment planners | Existing Rust timing core with generated Swift interface; further Rust extraction or equivalent Swift models | **Implemented sharing is narrow:** the initial timing library exists. Most listed application rules remain Android code. Preserve platform-neutral rules and tests while separating effects; generated Swift does not establish Apple linkage. [Shared core](shared-rust-core.md), [KMP integration][kmp-integration] |
+| Presentation models, source identity, display names, capability and alignment planners | Existing Rust timing core with generated Swift interface; further Rust extraction or equivalent Swift models | **Implemented sharing is narrow:** the initial timing library exists. Most listed application rules remain Android code. Preserve platform-neutral rules and tests while separating effects; the `apps/apple` seed links the core and calls it on the iOS Simulator (2026-12-05). [Shared core](shared-rust-core.md), [KMP integration][kmp-integration] |
 | OkHttp and explicit native HTTP clients | Foundation URLSession; Ktor Client with its Darwin engine for shared Kotlin | **Documented.** Ktor Darwin uses URLSession; OkHttp itself is listed for JVM/Android. Cancellation, redirects, bounded response parsing, TLS and route ownership need equivalent policies in the selected engine. [Ktor engines][ktor] |
 | `org.json` and custom record codecs | Swift Codable/Foundation JSON; `kotlinx.serialization` for shared Kotlin | **Documented alternatives.** Existing parsing and record validation are not automatically portable. Keep size limits, schema versions and account/instance bindings. [Kotlin serialization][serialization] |
 | ZXing for device-authorization QR generation | Core Image `CIQRCodeGenerator` | **Documented direct functional alternative.** Generating a QR image does not require adding a third-party scanner dependency. [Apple QR generator][qr] |
@@ -179,7 +179,7 @@ every Apple framework or that adding a system VPN preserves route independence.
 
 Current routebridge builds Android ARM64/x86-64 outputs. An iOS port would need
 device and Simulator framework slices, Apple-specific C/C++ linking and its own
-native-source/license companion. A successful Go compilation alone would not
+native source pointers and license notices. A successful Go compilation alone would not
 verify the embedded OpenVPN/OpenConnect transport closure.
 
 Personal-device Xcode installation and public distribution are separate tasks.

@@ -46,11 +46,11 @@ for task_abi in arm64-v8a x86_64; do
   fi
 done
 cd "$task_bridge"
-# Discard only this builder's generated staging from older flattened layouts
-# before package discovery. The final companion retains its nested go.mod.
+# Discard source companions older builds wrote: their nested go.mod would
+# break package discovery. Releases no longer carry them (#879).
 rm -rf build/openvpn-source-companion
 rm -rf build/openconnect-source-companion
-rm -rf build/native-source-companion
+rm -rf build/native-source-companion build/routebridge-native-source.tar.xz
 go test ./...
 # cgo's default allowlist excludes this linker visibility flag. Admit only
 # the exact flag used by the reviewed static native dependency boundary.
@@ -70,6 +70,18 @@ mkdir -p build/license-payload/assets/routebridge-licenses/openconnect build/lic
 cp "$task_root/apps/android/openconnect-fixture/COPYING.LGPL" \
   build/license-payload/assets/routebridge-licenses/openconnect/OPENCONNECT-LGPL-2.1.txt
 cp "$task_root/apps/android/openconnect-fixture/notices/"*.txt build/license-payload/assets/routebridge-licenses/openconnect/
+# Where the sources are (#879): each pinned upstream archive where its project
+# publishes it, and this repository's commit, rather than a re-hosted copy;
+# with the relinking notes and each ABI's native build identity.
+uv run "$task_root/scripts/android-source-notice.py" build/license-payload/assets/routebridge-licenses/SOURCES.md
+cp "$task_root/apps/android/openconnect-fixture/RELINKING.md" build/license-payload/assets/routebridge-licenses/
+for task_abi in arm64-v8a x86_64; do
+  mkdir -p "build/license-payload/assets/routebridge-licenses/native-build/$task_abi"
+  cp "$task_openconnect/$task_abi/native-inputs.sha256" "$task_openconnect/$task_abi/ndk-source.properties" \
+    "$task_openconnect/$task_abi/ABI" "$task_openconnect/$task_abi/build-inputs.sha256" \
+    "$task_openconnect/$task_abi/native-input-fingerprint.txt" \
+    "$task_openconnect/$task_abi/prefix/lib/SHA256SUMS" "build/license-payload/assets/routebridge-licenses/native-build/$task_abi/"
+done
 for task_abi in arm64-v8a x86_64; do
   mkdir -p "build/license-payload/jni/$task_abi"
   cp "$task_bridge/build/openconnect-native/$task_abi/prefix/lib/"*.so "build/license-payload/jni/$task_abi/"
@@ -104,31 +116,4 @@ for task_abi in arm64-v8a x86_64; do
   uv run "$task_root/apps/android/openconnect-fixture/verify-android-libs.py" "$task_package" "$ANDROID_NDK_HOME" "$task_arch"
   cmp "$task_package/SHA256SUMS" "$task_openconnect/$task_abi/prefix/lib/SHA256SUMS"
 done
-# LGPL application/relink material keeps the exact Android source and both
-# native transport recipes in repository-relative layout. No build outputs,
-# local SDK settings, credentials or signing keys belong in this companion.
-task_companion="$task_bridge/build/native-source-companion"
-mkdir -p "$task_companion/upstream/openconnect" "$task_companion/upstream/openvpn"
-while IFS=$'\t' read -r task_archive _task_url _task_hash; do
-  cp "$task_openconnect/downloads/$task_archive" "$task_companion/upstream/openconnect/"
-done < "$task_root/apps/android/openconnect-fixture/sources.tsv"
-for task_archive in openvpn3 asio openssl fmt lz4; do
-  cp "$task_native/downloads/$task_archive.tar.gz" "$task_companion/upstream/openvpn/"
-done
-(cd "$task_root" && tar --exclude='*/build' --exclude='*/target' --exclude='*/.gradle' --exclude='*/.kotlin' --exclude='*/local.properties' \
-  --exclude='*/__pycache__' --exclude='*.pyc' -cf - apps/android scripts packages tools/core-bindgen \
-  Cargo.toml Cargo.lock rust-toolchain.toml LICENSE-MIT LICENSE-APACHE mise.toml mise.lock) | \
-  tar -xf - -C "$task_companion"
-cp "$task_root/apps/android/openconnect-fixture/RELINKING.md" "$task_companion/RELINKING.md"
-mkdir -p "$task_companion/native-artifact-identities"
-for task_abi in arm64-v8a x86_64; do
-  mkdir -p "$task_companion/native-artifact-identities/$task_abi"
-  cp "$task_openconnect/$task_abi/native-inputs.sha256" "$task_openconnect/$task_abi/ndk-source.properties" \
-    "$task_openconnect/$task_abi/ABI" "$task_openconnect/$task_abi/build-inputs.sha256" \
-    "$task_openconnect/$task_abi/native-input-fingerprint.txt" \
-    "$task_openconnect/$task_abi/prefix/lib/SHA256SUMS" "$task_companion/native-artifact-identities/$task_abi/"
-done
-(cd "$task_companion" && find . -type f ! -path ./SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > ../openconnect-source-SHA256SUMS)
-mv build/openconnect-source-SHA256SUMS "$task_companion/SHA256SUMS"
-tar -cJf build/routebridge-native-source.tar.xz -C build native-source-companion
-sha256sum build/routebridge.aar build/routebridge-native-source.tar.xz
+sha256sum build/routebridge.aar

@@ -160,7 +160,7 @@ export class AbemaProtectedPlayback {
     if (this.used || this.ended || this.viewer || this.provider || !fixture || source.kind !== 'fixture' || source.id !== 'owned-encrypted-dash' ||
       new URL(source.manifest, location.href).href !== expected || fixture.manifest !== expected || this.binding.uri !== expected ||
       fixture.licenseUri !== new URL(import.meta.env.BASE_URL + 'owned-protected-license', location.origin).href) throw new Error('Owned viewer refused');
-    const viewer: NonNullable<AbemaProtectedPlayback['viewer']> = { source: Object.freeze({ ...source }), core, changed, quality: new PlayerQuality(),
+    const viewer: NonNullable<AbemaProtectedPlayback['viewer']> = { source: Object.freeze({ ...source }), core, changed, quality: new PlayerQuality(core),
       formats: { basis: 'last-sdk-buffered-playhead' } as PlayheadFormats, lifetime: new AbortController(), disposed: false,
       disposal: undefined as Promise<void> | undefined, playIntent: 0, wantsPlaying: false };
     this.viewer = viewer;

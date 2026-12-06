@@ -1,0 +1,27 @@
+{
+  "function": "reveal_twitch_validate_authorization",
+  "description": "The validation request's Authorization header (TwitchCatalogAuthTransport.validate).",
+  "cases": [
+    {
+      "name": "an access token",
+      "input": {
+        "accessToken": "CANARY-access"
+      },
+      "expected": "OAuth CANARY-access"
+    },
+    {
+      "name": "an invalid access token",
+      "input": {
+        "accessToken": "CANARY access"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty access token",
+      "input": {
+        "accessToken": ""
+      },
+      "expected": null
+    }
+  ]
+}

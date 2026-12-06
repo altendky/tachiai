@@ -15,11 +15,11 @@ alongside the library; the build then checks that every `#[export]` item is
 present in both (`tools/core-exports`). The Android library module at `apps/android/core` packages
 the Kotlin bindings, native ABIs and JNA dependency for application reuse.
 
-Swift sources, a C FFI header and module map can be generated on Linux. Building
-and testing an Apple-target static library or XCFramework requires the Apple
-toolchain; generated source is not evidence of iOS compilation or runtime
-compatibility. An Apple host should compile this crate for its device/simulator
-targets and link the static library with matching generated bindings.
+Swift sources, a C FFI header and module map can be generated on Linux. On
+macOS, `bash scripts/build-core-apple.sh` builds iOS and tvOS device and
+Simulator static libraries into `build/core/apple/TachiaiCoreFFI.xcframework`
+beside matching bindings; `apps/apple` links them. Simulator UI tests and
+unsigned device builds are not evidence of behavior on physical devices.
 
 The `0.1.0` API is evolving. Keep generated bindings and native libraries from
 the same build; UniFFI's compatibility/checksum validation remains enabled.

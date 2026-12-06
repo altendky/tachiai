@@ -2,21 +2,18 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BaseWindow, ipcMain, net, screen, session, WebContentsView, type Session, type WebContents } from 'electron';
 import {
-  ABEMA_ACCOUNT_START, ABEMA_EMAIL_FILTER, ABEMA_PAGE_ORIGIN, ABEMA_REGION_HOSTS, ACCOUNT_RESPONSE_LIMIT, AbemaAccountError,
+  ABEMA_ACCOUNT_START, ABEMA_EMAIL_FILTER, ACCOUNT_RESPONSE_LIMIT, AbemaAccountError,
   abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed, abemaApprovalResourceAllowed, abemaEmailRegistrationId,
-  abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, APPROVAL_TEXT, APPROVAL_WINDOW, approvalBarHeight, approvalWindowBounds,
+  abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, approvalText, APPROVAL_WINDOW, approvalBarHeight, approvalWindowBounds,
   parseAbemaEmailCandidate, strictAccountUtf8,
 } from './abema-account-policy.js';
-import type { AbemaAccountCore, AbemaAccountGrant } from './abema-account-policy.js';
+import type { AbemaAccountCore, AbemaAccountGrant, ApprovalText } from './abema-account-policy.js';
 import type {
   AbemaApprovalAttempt, AbemaApprovalHost, AbemaApprovalReply, AbemaApprovalResponseRule, AbemaApprovalWindow, AbemaRenewalAttempt,
 } from './abema-account.js';
 import type { RouteManager } from './route-manager.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const REGION_FILTERS = ABEMA_REGION_HOSTS.map(host => `https://${host}/region`);
-// The region resource may carry only ABEMA's account pages as its Origin.
-const REGION_ORIGINS = [ABEMA_PAGE_ORIGIN, 'https://auth.abema.tv'];
 // The bar's channels (abema-approval-bar.cts uses the same names).
 export const APPROVAL_BAR_CHANNELS = {
   status: 'tachiai:abema-approval:status', return: 'tachiai:abema-approval:return', height: 'tachiai:abema-approval:height',
@@ -25,8 +22,6 @@ export const APPROVAL_BAR_CHANNELS = {
 const BAR_PARTITION = 'abema-approval-bar';
 // Until the bar reports its content's height.
 const BAR_INITIAL_HEIGHT = 112;
-// Android's limit for an automatic renewal's page that starts but never commits.
-const RENEWAL_COMMIT_MS = 30_000;
 
 
 // Android's heading: a back control labelled Return to Tachiai, the title, and
@@ -34,9 +29,9 @@ const RENEWAL_COMMIT_MS = 30_000;
 // to it). Static: no script runs in the page itself (the CSP allows none); the
 // bar's preload sets the status, reports the content's height and wires the
 // button.
-const BAR_PAGE = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+const barPage = (text: ApprovalText) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>${APPROVAL_TEXT.title}</title><style>
+<title>${text.title}</title><style>
 :root { color-scheme: dark light; --background: #171a1c; --text: #e8ecee; --muted: #bac7c4; }
 @media (prefers-color-scheme: light) { :root { --background: #faf8f3; --text: #202628; --muted: #54615d; } }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--text); font: 16px system-ui, sans-serif; }
@@ -45,8 +40,8 @@ button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: t
 button:focus-visible { outline: 2px solid currentColor; }
 h1 { margin: 0; font-size: 20px; font-weight: 500; }
 p { margin: 0; padding: 8px 16px; color: var(--muted); line-height: 1.35; }
-</style></head><body><header><button id="return" type="button" aria-label="${APPROVAL_TEXT.return}">←</button><h1>${APPROVAL_TEXT.title}</h1></header>
-<p id="status" role="status">${APPROVAL_TEXT.preparing}</p></body></html>`)}`;
+</style></head><body><header><button id="return" type="button" aria-label="${text.return}">←</button><h1>${text.title}</h1></header>
+<p id="status" role="status">${text.preparing}</p></body></html>`)}`;
 
 interface View {
   window: BaseWindow;
@@ -96,9 +91,12 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   private readonly owned = new Map<string, Owned>();
   private readonly sessions = new WeakMap<Session, Owned>();
   private barSession?: Session;
+  private readonly text: ApprovalText;
+  private readonly barPage: string;
   // `icon` is the app window's own icon, where the platform takes one from the window.
   constructor(private readonly routes: RouteManager, private readonly core: AbemaAccountCore, private readonly development: boolean,
     private readonly icon?: string) {
+    this.text = approvalText(core); this.barPage = barPage(this.text);
     // Android's owner watch: a sign-in whose route was replaced ends at once.
     routes.subscribe(() => {
       for (const owned of this.owned.values()) {
@@ -158,7 +156,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     // The bar loads only its own static data: page (Electron passes data:
     // navigations through webRequest too) and never makes a network request.
     target.webRequest.onBeforeRequest((details, callback) =>
-      callback({ cancel: details.url !== BAR_PAGE || details.resourceType !== 'mainFrame' }));
+      callback({ cancel: details.url !== this.barPage || details.resourceType !== 'mainFrame' }));
     return target;
   }
 
@@ -185,7 +183,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     this.owned.set(instanceId, owned); this.sessions.set(target, owned);
     target.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     target.setPermissionCheckHandler(() => false);
-    target.on('will-download', event => { event.preventDefault(); this.status(owned, APPROVAL_TEXT.downloads); });
+    target.on('will-download', event => { event.preventDefault(); this.status(owned, this.text.downloads); });
     target.setSpellCheckerEnabled(false);
     // Electron allows one listener per event per session; these are this
     // session's only ones. Anything outside the sign-in policy, outside
@@ -197,23 +195,24 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     // route owner on every request).
     const admitted = owned.routed && (owned.view !== undefined && owned.attempt?.current() === true || owned.renewal?.attempt.current() === true ||
         owned.requests > 0) &&
-        abemaApprovalRequestAllowed(details.url, details.method, details.resourceType === 'mainFrame') &&
+        abemaApprovalRequestAllowed(this.core, details.url, details.method, details.resourceType === 'mainFrame') &&
         this.routes.carries('abema', details.url) && !this.routes.blocks(details.url);
       callback({ cancel: !admitted });
     });
     // One listener for the email observation and Android's region check: the
     // region resource is sent with only Accept and a canonical ABEMA Origin;
     // one carrying credentials or several Origins ends the sign-in.
-    target.webRequest.onBeforeSendHeaders({ urls: [ABEMA_EMAIL_FILTER, ...REGION_FILTERS] }, (details, callback) => {
-      if (!REGION_FILTERS.includes(details.url)) {
+    // The two region resources, exactly (the core's policy).
+    const regions = this.core.abemaApprovalPolicy().regionUrls;
+    target.webRequest.onBeforeSendHeaders({ urls: [ABEMA_EMAIL_FILTER, ...regions] }, (details, callback) => {
+      if (!regions.includes(details.url)) {
         try { this.observe(owned, details); } catch {}
         callback({});
         return;
       }
       const headers = Object.entries(details.requestHeaders);
       const origins = headers.filter(([name]) => name.toLowerCase() === 'origin').map(([, value]) => value);
-      if (origins.length > 1 || origins.some(origin => !REGION_ORIGINS.includes(origin)) ||
-        headers.some(([name]) => ['cookie', 'authorization', 'proxy-authorization'].includes(name.toLowerCase()))) {
+      if (!this.core.abemaApprovalRegionRequestAllowed(details.url, headers.map(([name]) => name), origins)) {
         callback({ cancel: true }); this.refuse(owned); return;
       }
       const agent = headers.find(([name]) => name.toLowerCase() === 'user-agent')?.[1];
@@ -221,19 +220,19 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     });
     // A redirect or an unexpected CORS grant refuses the sign-in; a 403 is
     // ABEMA rejecting the route's region. No cookie is kept from it.
-    target.webRequest.onHeadersReceived({ urls: REGION_FILTERS }, (details, callback) => {
+    target.webRequest.onHeadersReceived({ urls: regions }, (details, callback) => {
       const headers = Object.entries(details.responseHeaders ?? {});
       const grants = headers.filter(([name]) => name.toLowerCase() === 'access-control-allow-origin').flatMap(([, values]) => values);
-      if (details.statusCode >= 300 && details.statusCode <= 399 || details.statusCode < 100 || details.statusCode > 599 || grants.length > 1 ||
-        grants.some(grant => grant !== '*' && !REGION_ORIGINS.includes(grant))) {
+      const reply = this.core.abemaApprovalRegionReply(details.statusCode, grants);
+      if (reply === 'redirectRefused' || reply === 'invalid') {
         callback({ cancel: true }); this.refuse(owned); return;
       }
-      if (details.statusCode === 403 && owned.attempt?.current()) this.status(owned, APPROVAL_TEXT.region);
+      if (reply === 'rejected' && owned.attempt?.current()) this.status(owned, this.text.region);
       // An automatic renewal ends at a region rejection.
-      if (details.statusCode === 403 && details.webContents && details.webContents === owned.renewal?.page) owned.renewal.finish();
+      if (reply === 'rejected' && details.webContents && details.webContents === owned.renewal?.page) owned.renewal.finish();
       callback({ responseHeaders: Object.fromEntries(headers.filter(([name]) => name.toLowerCase() !== 'set-cookie')) });
     });
-    target.webRequest.onErrorOccurred({ urls: REGION_FILTERS }, details => {
+    target.webRequest.onErrorOccurred({ urls: regions }, details => {
       // A refused or abandoned request is not a failed check.
       if (details.error !== 'net::ERR_BLOCKED_BY_CLIENT' && details.error !== 'net::ERR_ABORTED' &&
         (owned.attempt?.current() || owned.renewal?.attempt.current())) this.refuse(owned);
@@ -249,8 +248,8 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     if (hidden && details.webContents === hidden.page) { this.observeRenewal(hidden, details); return; }
     const attempt = owned.attempt, view = owned.view;
     if (!attempt || !view || view.page.isDestroyed() || !attempt.current() || details.webContents !== view.page) return;
-    if (!abemaTrustedEmailPage(view.page.getURL()) || abemaEmailRegistrationId(details.url) === undefined) return;
-    if (!abemaEmailRequestFromPage(details.requestHeaders, details.initiatorOrigin)) return;
+    if (!abemaTrustedEmailPage(this.core, view.page.getURL()) || abemaEmailRegistrationId(this.core, details.url) === undefined) return;
+    if (!abemaEmailRequestFromPage(this.core, details.requestHeaders, details.initiatorOrigin)) return;
     const candidate = parseAbemaEmailCandidate(this.core, details.url, details.method, details.requestHeaders, Date.now());
     if (attempt.current() && owned.view === view) attempt.candidate(candidate);
   }
@@ -259,8 +258,8 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   // and then closes its browser at once (Android's automatic return).
   private observeRenewal(hidden: Hidden, details: Electron.OnBeforeSendHeadersListenerDetails) {
     if (hidden.captured || hidden.page.isDestroyed() || !hidden.attempt.current()) return;
-    if (!abemaTrustedEmailPage(hidden.page.getURL()) || abemaEmailRegistrationId(details.url) === undefined) return;
-    if (!abemaEmailRequestFromPage(details.requestHeaders, details.initiatorOrigin)) return;
+    if (!abemaTrustedEmailPage(this.core, hidden.page.getURL()) || abemaEmailRegistrationId(this.core, details.url) === undefined) return;
+    if (!abemaEmailRequestFromPage(this.core, details.requestHeaders, details.initiatorOrigin)) return;
     const candidate = parseAbemaEmailCandidate(this.core, details.url, details.method, details.requestHeaders, Date.now());
     if (!candidate || !hidden.attempt.current()) return;
     hidden.captured = candidate;
@@ -271,11 +270,11 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   // or the other to every new WebContents by its session).
   harden(contents: WebContents): void {
     const owned = this.sessions.get(contents.session);
-    const refused = () => { if (owned?.attempt?.current()) this.status(owned, APPROVAL_TEXT.destination); };
-    contents.on('will-navigate', event => { if (!abemaApprovalNavigationAllowed(event.url)) { event.preventDefault(); refused(); } });
+    const refused = () => { if (owned?.attempt?.current()) this.status(owned, this.text.destination); };
+    contents.on('will-navigate', event => { if (!abemaApprovalNavigationAllowed(this.core, event.url)) { event.preventDefault(); refused(); } });
     // Subframes follow the resource rule; a new frame's blank document loads nothing.
-    const frame = (url: string, mainFrame: boolean) => mainFrame ? abemaApprovalNavigationAllowed(url) :
-      url === 'about:blank' || url === 'about:srcdoc' || abemaApprovalResourceAllowed(url);
+    const frame = (url: string, mainFrame: boolean) => mainFrame ? abemaApprovalNavigationAllowed(this.core, url) :
+      url === 'about:blank' || url === 'about:srcdoc' || abemaApprovalResourceAllowed(this.core, url);
     contents.on('will-redirect', event => { if (!frame(event.url, event.isMainFrame)) { event.preventDefault(); if (event.isMainFrame) refused(); } });
     contents.on('will-frame-navigate', event => { if (!frame(event.url, event.isMainFrame)) { event.preventDefault(); if (event.isMainFrame) refused(); } });
     contents.on('will-attach-webview', event => event.preventDefault());
@@ -295,9 +294,9 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     // renderer ends the sign-in.
     contents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
       // -3 is an abandoned navigation, not a failure.
-      if (mainFrame && code !== -3 && mine()) this.status(owned, APPROVAL_TEXT.network);
+      if (mainFrame && code !== -3 && mine()) this.status(owned, this.text.network);
     });
-    contents.on('did-navigate', (_event, _url, code) => { if (code >= 400 && mine()) this.status(owned, APPROVAL_TEXT.http); });
+    contents.on('did-navigate', (_event, _url, code) => { if (code >= 400 && mine()) this.status(owned, this.text.http); });
     contents.on('certificate-error', (event, _url, _error, _certificate, callback) => {
       event.preventDefault(); callback(false);
       renewal()?.finish();
@@ -343,7 +342,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       .find(candidate => candidate !== null && !candidate.isDestroyed() && !signIn(candidate));
     const display = anchor ? screen.getDisplayMatching(anchor.getBounds()) : screen.getPrimaryDisplay();
     const window = new BaseWindow({ ...approvalWindowBounds(display.workArea), minWidth: APPROVAL_WINDOW.minWidth, minHeight: APPROVAL_WINDOW.minHeight,
-      title: APPROVAL_TEXT.title, backgroundColor: '#171a1c', ...(this.icon ? { icon: this.icon } : {}), show: false });
+      title: this.text.title, backgroundColor: '#171a1c', ...(this.icon ? { icon: this.icon } : {}), show: false });
     // Like Android's approval screen, no menu bar (Linux and Windows show
     // Electron's default one otherwise).
     if (process.platform !== 'darwin') window.removeMenu();
@@ -360,7 +359,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       bar.setBounds({ x: 0, y: 0, width, height: top });
       page.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
     };
-    const view: View = { window, bar: bar.webContents, page: page.webContents, status: APPROVAL_TEXT.preparing, layout };
+    const view: View = { window, bar: bar.webContents, page: page.webContents, status: this.text.preparing, layout };
     layout(); window.on('resize', layout);
     owned.view = view; owned.attempt = attempt;
     let closing = false;
@@ -372,17 +371,17 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       if (returning) attempt.closed();
     });
     // Without its bar the window has no Return to Tachiai or status: the sign-in ends.
-    void bar.webContents.loadURL(BAR_PAGE).catch(() => { if (owned.view === view) this.refuse(owned); });
+    void bar.webContents.loadURL(this.barPage).catch(() => { if (owned.view === view) this.refuse(owned); });
     window.show();
     const handle = {
       close: () => { closing = true; this.discard(owned, view); },
     };
     void (async () => {
       if (fresh) {
-        this.status(owned, APPROVAL_TEXT.clearing);
+        this.status(owned, this.text.clearing);
         try { await owned.session.clearStorageData(); await owned.session.clearCache(); await owned.session.clearAuthCache(); }
         catch { if (owned.view === view) this.refuse(owned); return; }
-        this.status(owned, APPROVAL_TEXT.preparing);
+        this.status(owned, this.text.preparing);
       }
       // ABEMA's route must carry the page from its first request. A profile
       // that cannot follow it ends the sign-in, as Android's route preparation does.
@@ -392,7 +391,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       const ready = await this.routes.settled('abema') && !this.routes.blocks(ABEMA_ACCOUNT_START);
       if (owned.view !== view) return;
       if (!ready || !attempt.current()) { this.refuse(owned); return; }
-      this.status(owned, APPROVAL_TEXT.instructions);
+      this.status(owned, this.text.instructions);
       void view.page.loadURL(ABEMA_ACCOUNT_START).catch(() => {});
     })();
     return handle;
@@ -418,7 +417,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     const owned = this.own(attempt.instanceId);
     if (owned.view || owned.renewal || !attempt.current() || signal.aborted) return Promise.resolve(undefined);
     return new Promise(resolve => {
-      const window = new BaseWindow({ width: 520, height: 820, title: APPROVAL_TEXT.title, show: false });
+      const window = new BaseWindow({ width: 520, height: 820, title: this.text.title, show: false });
       // Hidden pages are not throttled, so the page runs as Android's measured, unattached WebView does.
       const view = new WebContentsView({ webPreferences: { ...this.preferences(), session: owned.session, backgroundThrottling: false } });
       window.contentView.addChildView(view);
@@ -443,7 +442,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       page.on('did-start-navigation', details => {
         if (!details.isMainFrame || details.isSameDocument || hidden.started) return;
         hidden.started = true;
-        hidden.commit = setTimeout(() => { if (!hidden.committed) hidden.finish(); }, RENEWAL_COMMIT_MS);
+        hidden.commit = setTimeout(() => { if (!hidden.committed) hidden.finish(); }, this.core.abemaApprovalPolicy().automaticCommitLimitMs);
       });
       page.on('did-navigate', () => { hidden.committed = true; });
       void (async () => {
@@ -467,7 +466,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     const { limit, contentType } = response;
     const owned = await this.prepare(instanceId);
     if (!await this.routes.settled('abema') || signal.aborted) throw new AbemaAccountError(signal.aborted ? 'CANCELLED' : 'TEMPORARY');
-    if (!abemaApprovalResourceAllowed(url) || !this.routes.carries('abema', url) || this.routes.blocks(url)) throw new AbemaAccountError('TEMPORARY');
+    if (!abemaApprovalResourceAllowed(this.core, url) || !this.routes.carries('abema', url) || this.routes.blocks(url)) throw new AbemaAccountError('TEMPORARY');
     owned.requests++;
     try {
       return await new Promise<AbemaApprovalReply>((resolve, reject) => {

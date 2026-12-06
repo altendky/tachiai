@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.catalog
 
+import net.fstab.tachiai.core.CatalogPageFailure
 import net.fstab.tachiai.core.catalogDuration
 import net.fstab.tachiai.core.catalogDurationText
 import net.fstab.tachiai.core.render
@@ -148,6 +149,16 @@ internal data class CatalogPage(val entries: List<CatalogEntry>, val nextCursor:
     }
 }
 internal enum class CatalogFailure { ACCESS_REQUIRED, UNSUPPORTED, NOT_VERIFIED, NOT_FOUND, RATE_LIMITED, TEMPORARY, INVALID_INPUT }
+// A failure the shared core decided (#991).
+internal fun CatalogPageFailure.catalog(): CatalogFailure = when (this) {
+    CatalogPageFailure.ACCESS_REQUIRED -> CatalogFailure.ACCESS_REQUIRED
+    CatalogPageFailure.UNSUPPORTED -> CatalogFailure.UNSUPPORTED
+    CatalogPageFailure.NOT_VERIFIED -> CatalogFailure.NOT_VERIFIED
+    CatalogPageFailure.NOT_FOUND -> CatalogFailure.NOT_FOUND
+    CatalogPageFailure.RATE_LIMITED -> CatalogFailure.RATE_LIMITED
+    CatalogPageFailure.TEMPORARY -> CatalogFailure.TEMPORARY
+    CatalogPageFailure.INVALID_INPUT -> CatalogFailure.INVALID_INPUT
+}
 internal sealed interface CatalogResult<out T> {
     data class Value<T>(val value: T) : CatalogResult<T>
     data class Failure(val reason: CatalogFailure, val retryAtEpochMs: Long? = null) : CatalogResult<Nothing> {

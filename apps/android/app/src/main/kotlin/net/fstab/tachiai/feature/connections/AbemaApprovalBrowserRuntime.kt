@@ -11,6 +11,8 @@ import android.webkit.*
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.abemaApprovalRegionRequestAllowed
+import net.fstab.tachiai.core.abemaEmailRequestOriginsAllowed
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.web.configureSecureSettings
 import net.fstab.tachiai.presentation.SourceRouteMode
@@ -26,6 +28,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.AbemaApprovalLine
+import net.fstab.tachiai.core.abemaApprovalText
+import net.fstab.tachiai.core.render
+
+// The approval browser's title, controls and status lines, in the shared core's English (#991).
+internal fun approvalText(line: AbemaApprovalLine) = abemaApprovalText(line).render()
 
 // Shared only inside the approval process. The visible Activity retains its
 // foreground policy; an operation host supplies its own bounded admission.
@@ -234,7 +242,7 @@ internal class AbemaApprovalBrowserRuntime(
                     callback?.onReceiveValue(null); return true
                 }
             }
-            browser.setDownloadListener { _, _, _, _, _ -> status("Downloads are unavailable in account approval.") }
+            browser.setDownloadListener { _, _, _, _, _ -> status(approvalText(AbemaApprovalLine.DOWNLOADS)) }
             val serviceWorkers = ServiceWorkerController.getInstance()
             serviceWorkers.serviceWorkerWebSettings.apply {
                 allowFileAccess = false; allowContentAccess = false; blockNetworkLoads = true
@@ -284,7 +292,7 @@ internal class AbemaApprovalBrowserRuntime(
             status("Fresh sign-in is unavailable with this WebView. Return to Tachiai.")
             return
         }
-        if (announce) status("Clearing ABEMA’s remembered browser login…")
+        if (announce) status(approvalText(AbemaApprovalLine.CLEARING))
         val began = SystemClock.elapsedRealtime()
         fun eligible() = !ending && request.current(SystemClock.elapsedRealtime()) &&
             SystemClock.elapsedRealtime() - began in 0 until 5000
@@ -369,10 +377,10 @@ internal class AbemaApprovalBrowserRuntime(
                         Log.i(LOG_TAG, "APPROVAL_ROUTE_PROXY_APPLIED"); observed(AbemaApprovalObservation.ROUTE_APPLIED)
                         if (active) resumeBrowser()
                         status(if (request.automaticReturn)
-                            "ABEMA will return to Tachiai automatically after account confirmation. Sign in here if requested."
+                            approvalText(AbemaApprovalLine.INSTRUCTIONS_AUTOMATIC)
                             else if (request.emailNonce != null)
-                            "If already signed in, stay on Account management and return to Tachiai. Otherwise choose Switch account → Email address and sign in, then return."
-                            else "Complete approval on ABEMA’s pages, then return to Tachiai.")
+                            approvalText(AbemaApprovalLine.INSTRUCTIONS)
+                            else approvalText(AbemaApprovalLine.INSTRUCTIONS_APPROVAL))
                     })
                 }
             }
@@ -397,9 +405,7 @@ internal class AbemaApprovalBrowserRuntime(
             Log.i(LOG_TAG, "PAGE_STARTED"); observed(AbemaApprovalObservation.PAGE_STARTED)
             stall.page(AbemaRenewalStallRecord.Page.STARTED)
             watchCommit()
-            trustedEmailPage = request.emailNonce != null && url?.let {
-                runCatching { java.net.URI(it).host == "abema.tv" && AbemaApprovalBrowserPolicy.allowedNavigation(it) }.getOrDefault(false)
-            } == true
+            trustedEmailPage = request.emailNonce != null && url?.let(AbemaApprovalBrowserPolicy::trustedEmailPage) == true
             if (!current() || url == null || !AbemaApprovalBrowserPolicy.allowedNavigation(url)) refuse(Phase.PAGE, Reason.NAVIGATION_REFUSED)
         }
         override fun onPageCommitVisible(browser: WebView, url: String?) {
@@ -413,7 +419,7 @@ internal class AbemaApprovalBrowserRuntime(
         }
         override fun shouldOverrideUrlLoading(browser: WebView, resource: WebResourceRequest): Boolean {
             val refused = !current() || !AbemaApprovalBrowserPolicy.allowedNavigation(resource.url.toString())
-            if (refused && current()) status("This destination is unavailable in ABEMA account approval.")
+            if (refused && current()) status(approvalText(AbemaApprovalLine.DESTINATION))
             return refused
         }
         override fun shouldInterceptRequest(browser: WebView, resource: WebResourceRequest) = intercept(resource)
@@ -437,7 +443,7 @@ internal class AbemaApprovalBrowserRuntime(
                 Log.i(LOG_TAG, "GATEWAY_NETWORK_ERROR_${error.errorCode.coerceIn(-16, 0)}")
             if (resource.isForMainFrame) {
                 Log.i(LOG_TAG, "MAIN_FRAME_NETWORK_ERROR_${error.errorCode.coerceIn(-16, 0)}")
-                status("ABEMA’s page could not be loaded through this route. Return to Tachiai to retry.")
+                status(approvalText(AbemaApprovalLine.NETWORK))
             }
         }
         override fun onReceivedHttpError(browser: WebView, resource: WebResourceRequest, response: WebResourceResponse) {
@@ -449,7 +455,7 @@ internal class AbemaApprovalBrowserRuntime(
                 Log.i(LOG_TAG, "GATEWAY_HTTP_ERROR_${response.statusCode.coerceIn(100, 599)}")
             if (resource.isForMainFrame) {
                 Log.i(LOG_TAG, "MAIN_FRAME_HTTP_${response.statusCode.coerceIn(100, 599)}")
-                status("ABEMA returned an error page. Return to Tachiai to retry.")
+                status(approvalText(AbemaApprovalLine.HTTP))
             }
         }
         override fun onRenderProcessGone(browser: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -488,8 +494,8 @@ internal class AbemaApprovalBrowserRuntime(
             Log.i(LOG_TAG, "GATEWAY_RESOURCE_ADMITTED")
         if (resource.isForMainFrame) Log.i(LOG_TAG, "MAIN_FRAME_REQUEST_ADMITTED")
         if (request.emailNonce != null && trustedEmailPage && abemaEmailRegistrationId(resource.url.toString()) != null) {
-            val origins = resource.requestHeaders.filterKeys { it.equals("Origin", true) }.values
-            if (origins.size <= 1 && origins.all { it == "https://abema.tv" }) {
+            val origins = resource.requestHeaders.filterKeys { it.equals("Origin", true) }.values.toList()
+            if (coreUrl { abemaEmailRequestOriginsAllowed(origins) }) {
                 val candidate = parseAbemaEmailCandidate(resource.url.toString(), resource.method,
                     resource.requestHeaders, System.currentTimeMillis())
                 val admitted = currentOnWorker()
@@ -519,10 +525,13 @@ internal class AbemaApprovalBrowserRuntime(
             }
         }
         if (resource.url.host !in AbemaApprovalBrowserPolicy.REGION_HOSTS) return null
-        val origins = resource.requestHeaders.filterKeys { it.equals("Origin", true) }.values
-        if (origins.size > 1 || resource.requestHeaders.keys.any {
-            it.equals("Cookie", true) || it.equals("Authorization", true) || it.equals("Proxy-Authorization", true)
-        }) {
+        val origins = resource.requestHeaders.filterKeys { it.equals("Origin", true) }.values.toList()
+        // Credentials or several origins end the approval here; one origin
+        // other than an account page is the check's own refusal.
+        val credentialFree = coreUrl {
+            abemaApprovalRegionRequestAllowed(resource.url.toString(), resource.requestHeaders.keys.toList(), emptyList())
+        }
+        if (origins.size > 1 || !credentialFree) {
             diagnostics.refuse(Phase.REGION, Reason.REFUSED)
             main.post { close(false) }
             return blocked()
@@ -540,7 +549,7 @@ internal class AbemaApprovalBrowserRuntime(
                 if (result.status == 403) observed(AbemaApprovalObservation.REGION_REJECTED)
                 if (result.status == 403) main.post {
                     if (request.automaticReturn) refuse(Phase.REGION, Reason.REGION_REJECTED)
-                    else if (current()) status("ABEMA rejected this route’s region. Return to Tachiai.")
+                    else if (current()) status(approvalText(AbemaApprovalLine.REGION))
                 }
                 WebResourceResponse("text/plain", "UTF-8", result.status, "Provider region response",
                     result.headers, ByteArrayInputStream(ByteArray(0)))
@@ -587,7 +596,7 @@ internal class AbemaApprovalBrowserRuntime(
         ServiceWorkerController.getInstance().serviceWorkerWebSettings.blockNetworkLoads = false
         view?.onResume(); view?.resumeTimers()
         if (!loaded) { loaded = true; view?.loadUrl(request.verificationUri) }
-        if (request.automaticReturn) status("ABEMA will return to Tachiai automatically after account confirmation. Sign in here if requested.")
+        if (request.automaticReturn) status(approvalText(AbemaApprovalLine.INSTRUCTIONS_AUTOMATIC))
     }
     fun resume() {
         if (!claimed || ending || finishedAfterCleanup) return
@@ -666,7 +675,7 @@ internal class AbemaApprovalBrowserRuntime(
                     automaticCandidate = null
                     emailCandidate = null
                     if (returning && nonce != null && candidate != null) {
-                        status("Returning the protected ABEMA account connection…")
+                        status(approvalText(AbemaApprovalLine.RETURNING))
                         AndroidAbemaEmailGrantHandoffClient(applicationContext).deliver(nonce, request.instanceId,
                             request.ownerProof, request.deadlineElapsedMs, candidate) { delivered ->
                             if (delivered && (!request.automaticReturn || !finishedAfterCleanup &&

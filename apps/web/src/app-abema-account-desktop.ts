@@ -1,5 +1,6 @@
 import type { AppResource, AppStream } from './app-config';
 import { renderText } from './core-text';
+import { appForeground, onAppForeground } from './app-lifecycle';
 import { AppCatalogError, type AppCatalogAccess, type AppCatalogFailure, type AppCatalogPage } from './app-services';
 
 // The desktop app's ABEMA account bridge (apps/desktop/src/preload.cts). The
@@ -38,22 +39,26 @@ export interface AbemaAccountView {
   canForget: boolean;
   canCancel: boolean;
   myList: AbemaMyListAccess;
+  // Main's count of returns to the foreground (#1249).
+  returns: number;
 }
 
 const STATUSES: readonly AbemaAccountStatus[] = ['MISSING', 'UNVERIFIED', 'PAUSED', 'CONNECTED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'TEMPORARY', 'STORAGE_FAILED'];
 const PROGRESS: readonly AbemaAccountProgress[] = ['IDLE', 'READING', 'PREPARING', 'CHECKING', 'RENEWING', 'WAITING_APPROVAL', 'FORGETTING'];
 const MY_LIST: readonly AbemaMyListAccess[] = ['AVAILABLE', 'AUTHORIZATION_REQUIRED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'CHECKING'];
-const KEYS = ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'myList', 'progress', 'saved', 'status'];
+const KEYS = ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'myList', 'progress', 'returns', 'saved', 'status'];
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 
 function view(value: unknown): AbemaAccountView | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join(',') !== KEYS.join(',')) return undefined;
   const item = value as Record<string, unknown>;
   if (!STATUSES.includes(item.status as AbemaAccountStatus) || !PROGRESS.includes(item.progress as AbemaAccountProgress) || !MY_LIST.includes(item.myList as AbemaMyListAccess) ||
-    ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'saved'].some(key => typeof item[key] !== 'boolean')) return undefined;
+    ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'saved'].some(key => typeof item[key] !== 'boolean') ||
+    !Number.isSafeInteger(item.returns) || (item.returns as number) < 0) return undefined;
   return { status: item.status as AbemaAccountStatus, progress: item.progress as AbemaAccountProgress, busy: item.busy as boolean,
     connected: item.connected as boolean, saved: item.saved as boolean, expired: item.expired as boolean,
-    canForget: item.canForget as boolean, canCancel: item.canCancel as boolean, myList: item.myList as AbemaMyListAccess };
+    canForget: item.canForget as boolean, canCancel: item.canCancel as boolean, myList: item.myList as AbemaMyListAccess,
+    returns: item.returns as number };
 }
 
 // My List's entries as main sends them: Android's projection, public identity
@@ -96,29 +101,16 @@ export class DesktopAbemaAccounts {
   private readonly acting = new Map<string, { progress: AbemaAccountProgress; answered?: number }>();
   private reads = 0;
   private readonly listeners = new Set<() => void>();
-  // How many times the page has come back to the foreground; each return
-  // lets the shown account section decide again whether to check.
-  private returns = 0;
   constructor(private readonly bridge: DesktopAbemaAccountBridge) {
     bridge.subscribe(() => { for (const id of new Set([...this.views.keys(), ...this.reading])) this.read(id); });
     // Android's account section pauses while the app is in the background
-    // and checks again when it returns (#1245): here the page being hidden
-    // (minimized or otherwise not shown) and shown again. Main hears of it
-    // first, so its account is no longer paused when the section checks.
-    let shown = true;
-    const changed = () => {
-      const visible = document.visibilityState !== 'hidden';
-      if (visible === shown) return;
-      shown = visible;
-      void Promise.resolve().then(() => bridge.foreground(visible)).catch(() => {}).then(() => {
-        if (visible && shown) { this.returns++; this.notify(); }
-      });
-    };
-    document.addEventListener('visibilitychange', changed);
-    changed();
+    // and checks again when it returns (#1245, #1249): main hears of the
+    // app's foreground (app-lifecycle.ts) and counts each return in the
+    // account's state, which the shown section checks again on.
+    const tell = (foreground: boolean) => { void Promise.resolve().then(() => bridge.foreground(foreground)).catch(() => {}); };
+    onAppForeground(tell);
+    if (!appForeground()) tell(false);
   }
-  // Changes each time the page returns to the foreground.
-  get foregroundReturns() { return this.returns; }
   private notify() { for (const listener of this.listeners) { try { listener(); } catch {} } }
   subscribe(changed: () => void): () => void { this.listeners.add(changed); return () => { this.listeners.delete(changed); }; }
   private read(instanceId: string) {

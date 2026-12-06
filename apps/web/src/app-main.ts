@@ -614,14 +614,15 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const observed = bridge.observe(provider.id);
     const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? abemaUnopenedStatus(core, provider.id) : 'MISSING',
       progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false,
-      myList: observed ? 'NOT_VERIFIED' : 'CHECKING' };
+      myList: observed ? 'NOT_VERIFIED' : 'CHECKING', returns: 0 };
     // The account uses this instance's route, so it needs one.
     const ready = observed !== undefined && observed !== 'failed' && provider.routes.length > 0, enabled = !busy();
     // Android validates the saved account each time this section opens and
-    // each time the app returns to the foreground, unless a sign-in is in
-    // progress or Forget runs (the core's rule, #1245).
-    const visit = `${navigationVersion}/${provider.id}/${bridge.foregroundReturns}`;
-    if (ready && abemaVisit !== visit && !state.busy && (state.progress === 'IDLE' || state.canCancel)) {
+    // each time the accounts return to the foreground (the page shown again
+    // or a sign-in window closed, which main counts), unless a sign-in is in
+    // progress or Forget runs (the core's rule, #1245, #1249).
+    const visit = `${navigationVersion}/${provider.id}/${state.returns}`;
+    if (ready && abemaVisit !== visit && (!state.busy && state.progress === 'IDLE' || state.canCancel)) {
       abemaVisit = visit; if (abemaChecksOnForeground(core, state)) void bridge.load(provider.id);
     }
     if (ready && abemaAccountOpening(state)) {

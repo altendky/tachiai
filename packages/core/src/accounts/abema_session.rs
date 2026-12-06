@@ -88,6 +88,43 @@ pub fn abema_account_foreground_action(
     }
 }
 
+/// Whether the account section is in the foreground (#1249): its app is
+/// shown and no ABEMA sign-in page covers it. Android's sign-in browser takes
+/// the app to the background; desktop's separate sign-in window does the same
+/// for its accounts, and a hidden or minimized window or tab is the
+/// background too.
+#[export]
+pub fn abema_account_in_foreground(app_shown: bool, sign_in_shown: bool) -> bool {
+    app_shown && !sign_in_shown
+}
+
+/// What a sign-in does when ABEMA's sign-in page returns to Tachiai (#1249).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaSignInReturn {
+    /// Verify the captured grant once the section is in the foreground.
+    Verify,
+    /// End the sign-in at once, leaving the status as it was.
+    End,
+    /// An automatic renewal ends unverified; the user must sign in.
+    RenewalNotVerified,
+}
+
+/// On the sign-in page's return: a captured grant is verified at the next
+/// foreground; without one, a sign-in the user started ends at once with its
+/// status unchanged (no wait for a late grant), and an automatic renewal
+/// ends unverified.
+#[export]
+pub fn abema_sign_in_return(grant_captured: bool, automatic_renewal: bool) -> AbemaSignInReturn {
+    if grant_captured {
+        AbemaSignInReturn::Verify
+    } else if automatic_renewal {
+        AbemaSignInReturn::RenewalNotVerified
+    } else {
+        AbemaSignInReturn::End
+    }
+}
+
 /// How long a section showing a connected account waits before reading its
 /// status again, so it shows "Reconnect needed" when the grant expires
 /// (#1245): until the expiry, at most `maximum_wait_ms` (but at least a

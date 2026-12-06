@@ -8,7 +8,7 @@ const origin = APP_ORIGIN;
 const ABEMA = '00000000-0000-0000-0000-000000000001';
 type State = Record<string, unknown>;
 const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
-  myList: 'AUTHORIZATION_REQUIRED' };
+  myList: 'AUTHORIZATION_REQUIRED', returns: 0 };
 
 async function open(page: Page, desktop = true, initial: State = idle, hold = false) {
   await page.addInitScript(({ desktop, initial, hold }) => {
@@ -147,11 +147,12 @@ test('while the check made on opening renews the saved grant, provider details s
   await expect(page.getByRole('heading', { name: 'Configured streams', exact: true })).toBeVisible();
 });
 
-test('desktop pauses the account while the page is hidden and checks it again when shown, as Android does in the background', async ({ page }) => {
+test('desktop pauses the account while the page is hidden or a sign-in window covers it, and checks it again on each return, as Android does', async ({ page }) => {
   await open(page);
   const section = page.locator('.settings-section').filter({ has: page.getByRole('heading', { name: 'ABEMA account', exact: true }) });
   const status = section.locator('span[role=status]');
   await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`]);
+  // The app's foreground signal (app-lifecycle.ts) reaches main.
   const visibility = (state: 'hidden' | 'visible') => page.evaluate(state => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -160,16 +161,24 @@ test('desktop pauses the account while the page is hidden and checks it again wh
   await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false']);
   await set(page, { ...idle, status: 'PAUSED' });
   await expect(status).toHaveText('Paused');
-  await set(page, idle);
   await visibility('visible');
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false', 'foreground true']);
+  // Main counts the return; the shown section checks again.
+  await set(page, { ...idle, returns: 1 });
   await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false', 'foreground true', `load ${ABEMA}`]);
-  // Shown again during a sign-in, the account is not checked (the core's rule).
-  await set(page, { ...idle, status: 'UNVERIFIED', saved: true, canCancel: true });
-  await visibility('hidden');
-  await visibility('visible');
-  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false', 'foreground true', `load ${ABEMA}`, 'foreground false', 'foreground true']);
-  await expect(status).toHaveText('Check connection');
+  // A sign-in window covers the app: Paused, with Cancel offered (#1249).
+  await set(page, { ...idle, status: 'PAUSED', canCancel: true, returns: 1 });
+  await expect(status).toHaveText('Paused');
   await expect(section.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  // It returned with a grant, which main verifies: no other check.
+  await set(page, { ...idle, progress: 'CHECKING', busy: true, canCancel: true, returns: 2 });
+  await expect(status).toHaveText('Checking…');
+  await set(page, { ...idle, status: 'CONNECTED', connected: true, saved: true, returns: 2 });
+  await expect(status).toHaveText('Connected');
+  // It returned without a grant: the sign-in ended and the account is checked again.
+  await set(page, { ...idle, status: 'PAUSED', saved: true, canCancel: true, returns: 2 });
+  await set(page, { ...idle, status: 'UNVERIFIED', saved: true, returns: 3 });
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false', 'foreground true', `load ${ABEMA}`, `load ${ABEMA}`]);
 });
 
 test('a browser without the desktop app keeps the unavailable placeholder', async ({ page }) => {

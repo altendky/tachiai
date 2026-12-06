@@ -1,0 +1,38 @@
+{
+  "function": "abema_sign_in_return",
+  "description": "What an ABEMA sign-in does when its sign-in page returns to Tachiai (#1249): a captured grant is verified at the next foreground; without one a sign-in the user started ends at once with its status unchanged, and an automatic renewal ends unverified.",
+  "cases": [
+    {
+      "name": "returned with a grant",
+      "input": {
+        "grantCaptured": true,
+        "automaticRenewal": false
+      },
+      "expected": "verify"
+    },
+    {
+      "name": "an automatic renewal returned with a grant",
+      "input": {
+        "grantCaptured": true,
+        "automaticRenewal": true
+      },
+      "expected": "verify"
+    },
+    {
+      "name": "returned without a grant",
+      "input": {
+        "grantCaptured": false,
+        "automaticRenewal": false
+      },
+      "expected": "end"
+    },
+    {
+      "name": "an automatic renewal returned without a grant",
+      "input": {
+        "grantCaptured": false,
+        "automaticRenewal": true
+      },
+      "expected": "renewalNotVerified"
+    }
+  ]
+}

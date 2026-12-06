@@ -266,6 +266,8 @@ functions! {
     abema_account_unopened_status(instance_valid);
     abema_account_foreground_action(returned_grant, sign_in, forgetting);
     abema_account_expiry_wait_ms(expires_wall_ms, now_wall_ms, maximum_wait_ms);
+    abema_account_in_foreground(app_shown, sign_in_shown);
+    abema_sign_in_return(grant_captured, automatic_renewal);
     abema_account_progress_text(progress);
     abema_account_readiness_text(readiness);
     abema_account_status_text(status);

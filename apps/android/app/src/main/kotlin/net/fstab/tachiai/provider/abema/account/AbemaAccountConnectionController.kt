@@ -8,8 +8,10 @@ import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.fstab.tachiai.core.AbemaAccountForegroundAction
+import net.fstab.tachiai.core.AbemaSignInReturn
 import net.fstab.tachiai.core.abemaAccountExpiryWaitMs
 import net.fstab.tachiai.core.abemaAccountForegroundAction
+import net.fstab.tachiai.core.abemaSignInReturn
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.diagnostics.*
 
@@ -252,15 +254,31 @@ internal class AbemaAccountConnectionController(
         }
         if (!admitted && renewal != null) completeRenewal(renewal, AbemaAutomaticRenewalResult.CANCELLED)
     }
+    // The sign-in page returned (the shared core's abema_sign_in_return,
+    // #1249): a captured grant is verified in the foreground; without one, a
+    // sign-in the user started ends at once with its status unchanged, and the
+    // section then checks again as on any return to the foreground.
     fun emailBrowserReturned() {
+        var action = AbemaSignInReturn.END
         val prepared = synchronized(lock) {
-            emailLink?.takeIf { !closed && it.handedOff }?.also { if (it.candidate != null) it.browserReturned = true }
+            emailLink?.takeIf { !closed && it.handedOff }?.also {
+                action = abemaSignInReturn(it.candidate != null, it.renewal != null)
+                if (action == AbemaSignInReturn.VERIFY) it.browserReturned = true
+            }
         } ?: return
-        if (prepared.candidate == null) {
-            if (prepared.renewal != null) failEmail(prepared, AbemaAccountFailure.NOT_VERIFIED)
-            return
+        when (action) {
+            AbemaSignInReturn.VERIFY -> if (foreground && emailLink === prepared) finishEmailConnection()
+            AbemaSignInReturn.RENEWAL_NOT_VERIFIED -> failEmail(prepared, AbemaAccountFailure.NOT_VERIFIED)
+            AbemaSignInReturn.END -> {
+                // As backing out of the page does (cancelAction).
+                if (emailLink !== prepared) return
+                cancel(false)
+                val run = synchronized(lock) { revision }
+                publish()
+                if (current(run) && abemaAccountForegroundAction(false, !maintenanceAllowed(), forgetting.get()) ==
+                    AbemaAccountForegroundAction.CHECK) load()
+            }
         }
-        if (foreground && emailLink === prepared) finishEmailConnection()
     }
     fun finishEmailConnection() {
         val prepared = synchronized(lock) { emailLink?.takeIf { it.handedOff && it.candidate != null } } ?: return

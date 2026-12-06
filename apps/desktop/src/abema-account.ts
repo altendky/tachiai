@@ -50,6 +50,9 @@ export interface AbemaAccountView {
   // A sign-in is in progress, from Connect until it ends.
   canCancel: boolean;
   myList: AbemaMyListAccess;
+  // How many times the accounts have returned to the foreground (#1249):
+  // the shown account section decides on each whether to check again.
+  returns: number;
 }
 
 // One sign-in attempt, as the window sees it.
@@ -135,7 +138,8 @@ export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | '
 // The core's account status rules (Android's AbemaAccountSession) and the
 // readiness memo's replay (its AbemaRenewalReadinessCoordinator).
 type AbemaSessionCoreFunction = 'abemaAccountBaseStatus' | 'abemaAccountExpiryWaitMs' | 'abemaAccountFailureStatus' | 'abemaAccountObservedStatus' |
-  'abemaAccountWallUsable' | 'abemaReadinessConfig' | 'abemaReadinessCooldownMs';
+  'abemaAccountWallUsable' | 'abemaReadinessConfig' | 'abemaReadinessCooldownMs' | 'abemaAccountForegroundAction' | 'abemaAccountInForeground' |
+  'abemaSignInReturn';
 // The core (renewal's rules and My List's page), and where renewal plans are
 // kept between runs of the app.
 // `diagnostic` writes the account's steps to the diagnostics file
@@ -201,6 +205,11 @@ interface Pending {
   timer?: unknown;
   window?: AbemaApprovalWindow;
   candidate?: AbemaAccountGrant;
+  // The window returned with the grant, which is verified in the foreground.
+  returned?: boolean;
+  // The grant being verified, kept to verify again at the next foreground
+  // if the app leaves it first.
+  verifying?: AbemaAccountGrant;
   ended: boolean;
   // ABEMA's route when the sign-in began.
   route: string;
@@ -289,8 +298,12 @@ export class AbemaAccounts {
   // A failed renewal ledger stops automatic renewal for this run of the app,
   // as Android disables its renewal jobs and timer; checks still renew.
   private automatic = true;
-  // Whether the app's page is shown (Android's foreground, #1245).
+  // Whether the accounts are in the foreground (Android's, #1245, #1249):
+  // the app's page is shown and no sign-in window covers it.
   private foreground = true;
+  private pageShown = true;
+  private returns = 0;
+  private closing = false;
   constructor(private readonly store: AbemaAccountStorage, private readonly host: AbemaApprovalHost,
     private readonly changed: () => void, renewal: AbemaRenewalDependencies, private readonly clock: AbemaAccountClock = {
       now: () => Date.now(), setTimeout: (run, ms) => setTimeout(run, ms), clearTimeout: handle => clearTimeout(handle as NodeJS.Timeout),
@@ -376,7 +389,7 @@ export class AbemaAccounts {
     return {
       status, progress: entry.progress, busy: entry.busy || entry.forgetting, connected: status === 'CONNECTED', saved: entry.record !== null,
       expired: entry.record !== null && this.clock.now() >= entry.record.expiresAtMs, canForget: !entry.forgetting, canCancel: entry.flow,
-      myList: this.myListAccess(entry),
+      myList: this.myListAccess(entry), returns: this.returns,
     };
   }
 
@@ -395,7 +408,8 @@ export class AbemaAccounts {
   }
   private finishRun(entry: Entry, run: number) {
     if (entry.run !== run) return;
-    entry.busy = false; entry.progress = entry.pending ? 'WAITING_APPROVAL' : 'IDLE';
+    // In the background a waiting sign-in shows idle, as Android publishes it.
+    entry.busy = false; entry.progress = entry.pending && this.foreground ? 'WAITING_APPROVAL' : 'IDLE';
     if (!entry.pending) entry.flow = false;
     this.publish();
   }
@@ -835,19 +849,23 @@ export class AbemaAccounts {
         instanceId,
         current,
         candidate: grant => { if (current()) pending.candidate = grant; },
-        closed: () => { if (entry.pending === pending && !pending.ended) void this.returned(instanceId, entry, pending); },
+        closed: () => { if (entry.pending === pending && !pending.ended) this.returned(instanceId, entry, pending); },
         refused: () => {
           if (entry.pending !== pending || pending.ended) return;
           pending.window = undefined;
           const moved = this.host.route() !== pending.route;
-          this.cancel(instanceId);
+          this.stop(entry);
           // A replaced route cancels the sign-in, as a changed route owner does on Android.
           if (moved) { this.failed(entry, 'CANCELLED'); this.publish(); }
+          this.applyForeground();
         },
       }, fresh);
       if (!window) throw new AbemaAccountError('TEMPORARY');
       if (!current()) { window.close(); throw new AbemaAccountError('CANCELLED'); }
+      // The window covers the app: the accounts go to the background, as
+      // Android's sign-in browser takes the app there (#1249).
       pending.window = window;
+      this.applyForeground();
       return true;
     } catch (error) {
       if (entry.run === run) {
@@ -855,7 +873,7 @@ export class AbemaAccounts {
         this.failed(entry, error instanceof AbemaAccountError ? error.category : 'TEMPORARY');
       }
       return false;
-    } finally { this.finishRun(entry, run); }
+    } finally { this.finishRun(entry, run); this.applyForeground(); }
   }
 
   // Ends an attempt: its window closes (without counting as a return) and
@@ -875,22 +893,36 @@ export class AbemaAccounts {
     this.failed(entry, 'EXPIRED');
     entry.busy = false;
     this.finishRun(entry, run);
+    this.applyForeground();
   }
 
-  // The window closed. With a captured grant, it is verified over the route
-  // and saved (Android's finishEmailConnection); without one, the attempt ends.
-  private async returned(instanceId: string, entry: Entry, pending: Pending) {
-    const grant = pending.candidate;
+  // The window closed (the core's abema_sign_in_return, #1249). With a
+  // captured grant, it is verified over the route and saved in the
+  // foreground (Android's finishEmailConnection); without one, the attempt
+  // ends at once with the status unchanged. Either way the accounts come
+  // back to the foreground unless the page is hidden.
+  private returned(instanceId: string, entry: Entry, pending: Pending) {
     pending.window = undefined;
-    if (!grant || this.clock.now() >= pending.deadline || entry.busy) {
+    const usable = !!pending.candidate && this.clock.now() < pending.deadline && !entry.busy;
+    if (this.core.abemaSignInReturn(usable, false) !== 'verify') {
       const run = ++entry.run;
       this.end(entry, pending);
       if (this.clock.now() >= pending.deadline) this.failed(entry, 'EXPIRED');
       else if (this.host.route() !== pending.route) this.failed(entry, 'CANCELLED');
       entry.busy = false; this.finishRun(entry, run);
+    } else pending.returned = true;
+    this.applyForeground();
+  }
+  private async verify(instanceId: string, entry: Entry, pending: Pending) {
+    const grant = pending.candidate;
+    if (!grant || this.clock.now() >= pending.deadline || entry.busy) {
+      const run = ++entry.run;
+      this.end(entry, pending);
+      if (this.clock.now() >= pending.deadline) this.failed(entry, 'EXPIRED');
+      entry.busy = false; this.finishRun(entry, run);
       return;
     }
-    pending.candidate = undefined;
+    pending.candidate = undefined; pending.returned = false; pending.verifying = grant;
     const run = ++entry.run, epoch = entry.epoch;
     entry.busy = true; entry.progress = 'CHECKING'; this.publish();
     try {
@@ -949,7 +981,7 @@ export class AbemaAccounts {
   private myListAccess(entry: Entry): AbemaMyListAccess {
     const checking = !entry.loaded || entry.busy && (entry.progress === 'READING' || entry.progress === 'CHECKING');
     if (entry.record && this.clock.now() >= entry.record.expiresAtMs || entry.status === 'RECONNECT_REQUIRED') return 'RECONNECT_REQUIRED';
-    if (!entry.record) return checking ? 'CHECKING' : entry.status === 'MISSING' ? 'AUTHORIZATION_REQUIRED' : 'NOT_VERIFIED';
+    if (!entry.record) return checking ? 'CHECKING' : entry.status === 'MISSING' || entry.status === 'PAUSED' ? 'AUTHORIZATION_REQUIRED' : 'NOT_VERIFIED';
     const list = entry.list;
     if (!list || !this.listCurrent(entry, list)) return checking ? 'CHECKING' : 'NOT_VERIFIED';
     return list.access === 'PENDING' ? 'CHECKING' : list.access;
@@ -1030,23 +1062,47 @@ export class AbemaAccounts {
     });
   }
 
-  // The app's page was hidden or shown again (#1245), as Android's account
-  // section leaves and returns to the foreground. Either way no account
-  // stays validated: My List's access ends and each status becomes the
-  // core's base status, Paused while hidden. Hiding ends a check in
-  // progress; a sign-in, its verification and Forget continue, and a
-  // sign-in's progress shows idle, as Android publishes it. Shown again, the
-  // page decides whether to check again (abema_account_foreground_action).
-  // Automatic renewal is not affected; Android runs it in the background too.
+  // The app's page was hidden (including a minimized window) or shown again
+  // (#1245, #1249).
   setForeground(value: boolean): void {
+    this.pageShown = value;
+    this.applyForeground();
+  }
+  // The accounts leave or return to the foreground (the core's
+  // abema_account_in_foreground): the page is hidden or a sign-in window
+  // covers it, as Android's account section leaves and returns to the
+  // foreground. Either way no account stays validated: My List's access ends
+  // and each status becomes the core's base status, Paused in the
+  // background. Leaving ends a check in progress; a sign-in, its
+  // verification and Forget continue, and a sign-in's progress shows idle,
+  // as Android publishes it. On returning, a sign-in whose window returned
+  // with a grant verifies it, and the page decides whether to check again
+  // (abema_account_foreground_action). Automatic renewal is not affected;
+  // Android runs it in the background too.
+  private applyForeground(): void {
+    if (this.closing) return;
+    const covered = [...this.entries.values()].some(entry => !!entry.pending?.window && !entry.pending.ended);
+    const value = this.core.abemaAccountInForeground(this.pageShown, covered);
     if (this.foreground === value) return;
     this.foreground = value;
+    if (value) this.returns++;
     for (const entry of this.entries.values()) {
       if (!entry.loaded) continue;
       if (!value && entry.busy && !entry.pending) { entry.run++; entry.abort?.abort(); entry.busy = false; }
-      if (!value && !entry.busy && !entry.forgetting) entry.progress = 'IDLE';
+      // A verification ends too; its grant is verified again on returning.
+      const pending = entry.pending;
+      if (!value && entry.busy && pending?.verifying) {
+        entry.run++; entry.abort?.abort(); entry.busy = false;
+        pending.candidate = pending.verifying; pending.verifying = undefined; pending.returned = true;
+      }
+      if (!entry.busy && !entry.forgetting) entry.progress = 'IDLE';
       entry.validated = false; this.dropList(entry);
       entry.status = statusOf(this.core.abemaAccountBaseStatus(value, !!entry.record));
+    }
+    if (value) for (const [instanceId, entry] of this.entries) {
+      const pending = entry.pending;
+      if (pending && this.core.abemaAccountForegroundAction(!!pending.returned, true, entry.forgetting) === 'finishSignIn')
+        void this.verify(instanceId, entry, pending);
     }
     this.publish();
   }
@@ -1056,12 +1112,16 @@ export class AbemaAccounts {
   cancel(instanceId: string): boolean {
     const entry = this.entry(instanceId);
     if (!entry.flow && !entry.pending) return false;
+    this.stop(entry);
+    this.applyForeground();
+    return true;
+  }
+  private stop(entry: Entry) {
     const run = ++entry.run;
     entry.abort?.abort();
     if (entry.pending) this.end(entry, entry.pending);
     entry.busy = false; entry.flow = false;
     this.finishRun(entry, run);
-    return true;
   }
 
   // Forget deletes this instance's saved grant only. The sign-in browser's
@@ -1077,6 +1137,7 @@ export class AbemaAccounts {
     this.endRenewal(entry); entry.renewed = undefined;
     this.adopt(entry, null); entry.status = 'MISSING'; entry.progress = 'FORGETTING'; entry.loaded = true;
     this.publish();
+    this.applyForeground();
     try { await this.store.forget(instanceId); }
     catch { if (entry.run === run) entry.status = 'STORAGE_FAILED'; }
     finally {
@@ -1098,6 +1159,7 @@ export class AbemaAccounts {
       if (entry.pending) this.end(entry, entry.pending);
       this.clock.clearTimeout(entry.expiry); this.endRenewal(entry); this.dropSchedules(entry);
       this.entries.delete(instanceId);
+      this.applyForeground();
     }
     void this.ledger.reconcile(instanceId, null).catch(() => this.disable());
     let removed = true;
@@ -1109,6 +1171,7 @@ export class AbemaAccounts {
 
   // App shutdown: every attempt ends and nothing more is saved.
   close(): void {
+    this.closing = true;
     for (const entry of this.entries.values()) {
       entry.run++; entry.abort?.abort(); this.dropList(entry);
       if (entry.pending) this.end(entry, entry.pending);

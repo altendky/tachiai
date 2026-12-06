@@ -24,6 +24,7 @@ import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
 import { installRecoveryIpc } from './recovery-ipc.js';
+import { installWindowIpc, WindowShown, WINDOW_CHANNELS } from './window-lifecycle.js';
 import { installTwitchAccountIpc } from './twitch-account-ipc.js';
 import { TwitchAccountStore } from './twitch-account-store.js';
 import { installUpdateIpc } from './update-ipc.js';
@@ -109,6 +110,8 @@ function hardenContents(contents: WebContents): void {
 }
 
 const appWindows = new Set<WebContents>();
+// Each app window's shown state, which its page's foreground follows (#1249).
+const windowsShown = new WeakMap<WebContents, WindowShown>();
 // ABEMA's sign-in windows, once main is ready; their contents get their own
 // policy instead of the app's.
 let approvals: AbemaApprovalBrowsers | undefined;
@@ -152,6 +155,7 @@ function createWindow(target: Session): BrowserWindow {
   window.once('ready-to-show', () => window.show());
   const contents = window.webContents;
   appWindows.add(contents);
+  windowsShown.set(contents, new WindowShown(window, shown => { if (!contents.isDestroyed()) contents.send(WINDOW_CHANNELS.changed, shown); }));
   // The default menu's DevTools shortcut, kept for unpackaged runs (app-menu.ts).
   if (development) contents.on('before-input-event', (event, input) => {
     if (devToolsShortcut(input, process.platform)) { event.preventDefault(); contents.toggleDevTools(); }
@@ -260,6 +264,7 @@ if (!app.requestSingleInstanceLock()) {
     installUpdateIpc(ipcMain, appWindows, new Updates());
     // Quitting stops the routes first (will-quit); the new instance starts
     // once this one has exited.
+    installWindowIpc(ipcMain, appWindows, contents => windowsShown.get(contents)?.shown() ?? true);
     installRecoveryIpc(ipcMain, appWindows, { restart: () => { app.relaunch(); app.quit(); return { ok: true }; } });
     installKeepAwakeIpc(ipcMain, appWindows, new KeepAwake(powerSaveBlocker));
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));

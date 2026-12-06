@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
-// account, Twitch account, pair offsets, replay positions, updates, keep-awake, recovery and diagnostics bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// account, Twitch account, pair offsets, replay positions, updates, window, keep-awake, recovery and diagnostics bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
@@ -13,6 +13,11 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
   });
   for (const kind of ['progress', 'run'] as const) ipcRenderer.on(`tachiai:routes:${kind}`, (_event, value: unknown) => {
     for (const listener of engineListeners) { try { listener(kind, value); } catch {} }
+  });
+  const windowListeners = new Set<(shown: boolean) => void>();
+  ipcRenderer.on('tachiai:window:changed', (_event, shown: unknown) => {
+    if (typeof shown !== 'boolean') return;
+    for (const listener of windowListeners) { try { listener(shown); } catch {} }
   });
   ipcRenderer.on('tachiai:abema-account:changed', () => {
     for (const listener of accountListeners) { try { listener(); } catch {} }
@@ -110,6 +115,17 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       check: () => ipcRenderer.invoke('tachiai:updates:check'),
       download: () => ipcRenderer.invoke('tachiai:updates:download'),
       restart: () => ipcRenderer.invoke('tachiai:updates:restart'),
+    },
+    // Whether the app window is shown, not hidden or minimized (window-lifecycle.ts):
+    // the page's foreground (#1249).
+    window: {
+      shown: () => ipcRenderer.invoke('tachiai:window:shown'),
+      subscribe: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = (shown: boolean) => { (listener as (shown: boolean) => void)(shown); };
+        windowListeners.add(call);
+        return () => { windowListeners.delete(call); };
+      },
     },
     // Restart after a playback cleanup failure (recovery-ipc.ts).
     recovery: {

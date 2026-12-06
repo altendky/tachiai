@@ -1009,8 +1009,8 @@ differences are recorded below. Android's **Finish
 connection** dialog is a fallback for a grant that reached the app process
 without the app finishing it, such as a return while the app was in the
 background; on desktop the main process both observes the grant and sees the
-window close, and verifies at once, so that state cannot occur and the dialog
-is not ported. Deleting an ABEMA instance on either platform ends its
+window close, and verifies it at the next foreground, so that state cannot
+occur and the dialog is not ported. Deleting an ABEMA instance on either platform ends its
 sign-ins and deletes its saved grant
 ([#893](https://github.com/altendky/tachiai/issues/893)). Android uses its
 Forget path: the grant's leases and in-flight saves or renewals lose their
@@ -1116,14 +1116,29 @@ validation and My List access are dropped, and a sign-in handed to the
 browser keeps waiting. On returning, the core's
 `abema_account_foreground_action` decides between finishing a returned
 sign-in, checking the account again and doing nothing during a sign-in or
-Forget ([#1245](https://github.com/altendky/tachiai/issues/1245)). Desktop
-maps the app page's visibility onto the same events: the page tells main
-through the account bridge, which pauses every instance the same way, and the
-provider page asks for the check when shown again. The desktop sign-in window
-is a separate window, so opening it does not hide the page or pause the
-account, and a returned grant is verified at once in main, so the
-verification goes on while the page is hidden rather than waiting for the
-next foreground. Both re-read the account's status when its saved grant
+Forget ([#1245](https://github.com/altendky/tachiai/issues/1245)). When the
+sign-in page returns, the core's `abema_sign_in_return` verifies a captured
+grant in the foreground and otherwise ends the sign-in at once with the
+status unchanged ([#1249](https://github.com/altendky/tachiai/issues/1249)).
+
+Desktop maps its own events onto the same ones (#1249). The app is in the
+background while its page is hidden or its window is hidden or minimized:
+`app-lifecycle.ts` in the web app combines the page's visibility with the
+window state main reports (`window-lifecycle.ts`), because Chromium reports a
+minimized or hidden window as a hidden page only on some platforms and window
+managers (under X11 without a window manager a hidden window stayed visible to
+the page). The page passes that signal to main's accounts through the account
+bridge. Android's sign-in browser takes the app to the background; desktop's
+sign-in is a separate window, so main treats the accounts as in the background
+while a sign-in window is open (the core's `abema_account_in_foreground`),
+whether or not the page is shown. Main counts each return to the foreground
+in the account's state; the shown provider page asks for the check on each
+return, as Android's section checks on resume. A grant verification that the
+background interrupts is verified again at the next foreground; Android
+offers its **Finish connection** dialog for it instead, which desktop does
+not port (above).
+
+Both re-read the account's status when its saved grant
 expires (the core's `abema_account_expiry_wait_ms`); Android rechecks at
 least every 5 minutes, because its timer counts uptime and stops while the
 device sleeps, while desktop waits up to the longest Node timer.

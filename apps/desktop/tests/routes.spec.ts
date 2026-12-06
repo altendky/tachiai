@@ -401,7 +401,8 @@ test.describe('desktop routes', () => {
       await page.evaluate(() => { location.hash = 'routes'; });
       await expect(page.getByText('No saved routes.')).toBeVisible();
       await page.getByRole('button', { name: 'Paste / enter manually' }).click();
-      await page.getByLabel('Route configuration').fill('http://127.0.0.1:9');
+      // Android's label, naming the kinds this build runs.
+      await page.getByLabel(/http:\/\/ proxy URL/).fill('http://127.0.0.1:9');
       await page.getByRole('button', { name: 'Preview import' }).click();
       // The form may render again (the route kinds arriving, for one) while the
       // name is typed, so fill until Save accepts it.

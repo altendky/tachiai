@@ -308,8 +308,11 @@ jobs:
         id: version
         run: |
           code="$(git rev-list --count HEAD)"
-          printf 'code=%s\n' "$code" >> "$GITHUB_OUTPUT"
-          printf 'name=0.1.0-pre.%s+%s\n' "$code" "$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            printf 'code=%s\n' "$code"
+            printf 'name=0.1.0-pre.%s+%s\n' "$code" "$(git rev-parse --short=7 HEAD)"
+            printf 'commit=%s\n' "$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-android
 
@@ -318,8 +321,9 @@ jobs:
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          SOURCE_COMMIT: ${{ steps.version.outputs.commit }}
         run: |
-          ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest "-Ptachiai.versionCode=$VERSION_CODE" "-Ptachiai.versionName=$VERSION_NAME"
+          ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest "-Ptachiai.versionCode=$VERSION_CODE" "-Ptachiai.versionName=$VERSION_NAME" "-Ptachiai.sourceCommit=$SOURCE_COMMIT"
           badging="$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 1)"
           printf '%s\n' "$badging"
           if [[ "$badging" != *"versionCode='$VERSION_CODE'"* || "$badging" != *"versionName='$VERSION_NAME'"* ]]; then

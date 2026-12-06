@@ -89,6 +89,40 @@ test('WireGuard rejects scripts, duplicate fields, peer ambiguity and invalid li
   })).toBe(true);
 });
 
+test('refused imports, the field label, the help and the titles are the core\'s English, with Android\'s wording', async ({ page }) => {
+  expect(await page.evaluate(async () => {
+    const own = (window as any).ownedRoutes, model = await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
+    const key = (byte: number) => btoa(String.fromCharCode(...Array(32).fill(byte)));
+    const good = `[Interface]\nPrivateKey=${key(1)}\nAddress=10.0.0.2/32\n[Peer]\nPublicKey=${key(2)}\nAllowedIPs=0.0.0.0/0\nEndpoint=wg.example.test:51820`;
+    const refused = (input: any, offered?: any) => { try { own.parseAppRoute(input, offered); return null; } catch (error: any) { return [error.category, error.message]; } };
+    return {
+      peers: refused(good + '\n[Peer]\nPublicKey=' + key(3) + '\nAllowedIPs=0.0.0.0/0'),
+      format: refused('not a route'),
+      desktopFormat: refused('not a route', ['http-connect', 'socks5', 'wireguard']),
+      kind: refused('socks5://proxy.example.test:1080', ['wireguard']),
+      text: refused('\u0085http://proxy.example.test:80'),
+      size: refused('http://proxy.example.test:80/' + 'a'.repeat(8192)),
+      label: own.appRouteLabel(model, ['socks5', 'wireguard', 'http-connect']),
+      help: own.appRouteHelp(model, own.APP_ROUTE_KINDS),
+      titles: own.APP_ROUTE_KINDS.map((kind: string) => own.appRouteTitle(model, kind)),
+    };
+  })).toEqual({
+    peers: ['PEERS', 'This first importer supports exactly one WireGuard peer.'],
+    format: ['FORMAT', 'Use a WireGuard configuration or an http:// proxy URL with an explicit port or a socks5:// proxy URL with an explicit port or ' +
+      'a certificate-only OpenVPN configuration with one numeric remote and inline CA, certificate and key or an [OpenConnect] certificate-only ' +
+      'configuration with an HTTPS Server, numeric IPv4 Bootstrap and inline CA, certificate and key.'],
+    desktopFormat: ['FORMAT', 'Use a WireGuard configuration or an http:// proxy URL with an explicit port or a socks5:// proxy URL with an explicit port.'],
+    // A kind this desktop build does not run keeps the desktop's message (UX-016).
+    kind: ['KIND', 'This kind of route is not available on this computer yet. Nothing was saved.'],
+    text: ['TEXT', 'Use a UTF-8 text configuration, not an archive or image.'],
+    size: ['SIZE', 'Configuration is too large. Maximum size is 8 KiB.'],
+    label: 'WireGuard configuration or http:// proxy URL or socks5:// proxy URL',
+    help: 'Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy or OpenVPN or OpenConnect route configurations, then assign one in ' +
+      'Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback.',
+    titles: ['HTTP CONNECT proxy', 'SOCKS5 proxy', 'WireGuard', 'OpenVPN', 'OpenConnect'],
+  });
+});
+
 test('certificate-only native policies reject scripts, interactive auth, unsafe remotes and ambiguous formats', async ({ page }) => {
   expect(await page.evaluate(({ vpn, connect }) => {
     const { parseAppRoute: parse } = (window as any).ownedRoutes;

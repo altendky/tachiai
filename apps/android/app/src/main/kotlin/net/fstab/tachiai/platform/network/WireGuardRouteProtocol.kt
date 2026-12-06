@@ -3,9 +3,7 @@ package net.fstab.tachiai.platform.network
 import routebridge.Routebridge
 
 internal object WireGuardRouteProtocol : RouteProtocol {
-    override val kind = ConnectionKind("wireguard", "WireGuard")
-    override val formatLabel = "WireGuard configuration"
-    override val importHint = "a WireGuard configuration"
+    override val kind = ConnectionKind("wireguard")
     // Where this process's leases come from. The ordinary process owns the
     // devices; the playback process installs a Binder lease source at startup
     // so it never starts a second device with the same key (#275).

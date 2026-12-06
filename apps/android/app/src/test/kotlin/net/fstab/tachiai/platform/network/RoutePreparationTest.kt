@@ -14,9 +14,7 @@ import net.fstab.tachiai.platform.diagnostics.FailureStage
 
 class RoutePreparationTest {
     private class Fixture(private val start: (RoutePreparation) -> RouteBackend) : RouteProtocol {
-        override val kind = ConnectionKind("fixture", "Fixture")
-        override val formatLabel = "fixture"
-        override val importHint = "fixture"
+        override val kind = ConnectionKind("fixture")
         fun parse(text: String) = ConnectionProfile(this, "fixture.example.test", text)
         override fun createBackend(profile: ConnectionProfile, security: RouteProxySecurity, preparation: RoutePreparation) = start(preparation)
     }

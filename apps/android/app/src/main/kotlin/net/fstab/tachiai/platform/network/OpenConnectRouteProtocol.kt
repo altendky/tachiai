@@ -11,9 +11,7 @@ import routebridge.Routebridge
 // authority or private-key matches; native GnuTLS remains authoritative before
 // any gateway handshake.
 internal object OpenConnectRouteProtocol : RouteProtocol {
-    override val kind = ConnectionKind("openconnect", "OpenConnect")
-    override val formatLabel = "certificate-only OpenConnect configuration"
-    override val importHint = "an [OpenConnect] certificate-only configuration with an HTTPS Server, numeric IPv4 Bootstrap and inline CA, certificate and key"
+    override val kind = ConnectionKind("openconnect")
     override fun createBackend(profile: ConnectionProfile, security: RouteProxySecurity, preparation: RoutePreparation): RouteBackend {
         val native = Routebridge.newRoutePreparation()
         var registration: AutoCloseable? = null

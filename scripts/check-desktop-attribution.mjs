@@ -114,10 +114,11 @@ const library = /\.(so(\.\d+)*|dylib|dll)$/;
 const electronResources = new Set(existsSync(join(electronDist, platform === 'darwin' ? 'Electron.app/Contents/Resources' : 'resources'))
   ? readdirSync(join(electronDist, platform === 'darwin' ? 'Electron.app/Contents/Resources' : 'resources')) : []);
 const electronNoticeFiles = ['LICENSE.electron.txt', 'LICENSES.chromium.html'];
-// Tachiai's own files, and the deb and rpm packages' generated AppArmor
-// profile and package-type marker, which hold no third-party code.
+// Tachiai's own files (source-commit names the commit it was built from), and
+// the deb and rpm packages' generated AppArmor profile and package-type marker,
+// which hold no third-party code.
 const ownResources = new Set(['app.asar', 'app-update.yml', 'icon.png', 'icon.icns', 'package-repository', 'web', 'native-licenses', NOTICES,
-  'apparmor-profile', 'package-type']);
+  'source-commit', 'apparmor-profile', 'package-type']);
 for (const name of readdirSync(resources)) {
   if (ownResources.has(name) || electronResources.has(name)) continue;
   // electron-builder copies Electron's notices here on macOS.

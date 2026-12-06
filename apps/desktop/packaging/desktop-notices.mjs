@@ -184,5 +184,9 @@ export async function afterPack(context) {
   const resources = packager.getResourcesDir(appOutDir);
   let frameworks = [];
   if (platform === 'darwin') frameworks = (await readdir(join(resources, '..', 'Frameworks'))).filter(name => name.endsWith('.framework'));
-  await writeDesktopNotices({ resources, platform, version: packager.appInfo.version, frameworks });
+  const commit = packagedCommit();
+  await writeDesktopNotices({ resources, platform, version: packager.appInfo.version, commit, frameworks });
+  // The licenses screen links this commit as a numbered build's corresponding
+  // source (apps/desktop/src/desktop-licenses.ts reads it).
+  if (/^[0-9a-f]{40}$/.test(commit ?? '')) await writeFile(join(resources, 'source-commit'), commit + '\n');
 }

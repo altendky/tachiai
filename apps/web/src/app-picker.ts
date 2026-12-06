@@ -19,7 +19,7 @@ type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
   'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
   'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText' | 'catalogFailureNotice' | 'catalogFailureText' |
-  'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice'> & AbemaAccountTextCore;
+  'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice' | 'watchBackground'> & AbemaAccountTextCore;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus, PlaybackNotice };
 
 let loading: Promise<PickerCore> | undefined;

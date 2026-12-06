@@ -68,6 +68,51 @@ test.describe('product shell', () => {
     } finally { await app.close(); }
   });
 
+  // Android's onPause (#1249): hiding the window with the viewer open stops it
+  // as Stop does, ends its display sleep blocker, and the picker says why.
+  // Showing the window again starts nothing. The open viewer's Twitch feed
+  // fails before reaching the network (no route process and no account).
+  test('hiding the window stops the open viewer and its display sleep blocker, as Android\'s background does', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      await page.evaluate(async () => {
+        const stream = { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Virtual Japan · Live', resource: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, availability: 'UNKNOWN' };
+        const twitch = 'c0000000-0000-4000-8000-000000000001';
+        const config = { schema: 1, providers: [{ id: twitch, service: 'twitch', defaultName: 'Twitch', customName: null, routes: ['system'], streams: [stream] }],
+          assignments: { A: { itemId: stream.id, instanceId: twitch }, B: null } };
+        await new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('tachiai-app-public', 1);
+          open.onupgradeneeded = () => open.result.createObjectStore('setup');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const tx = open.result.transaction('setup', 'readwrite');
+            tx.objectStore('setup').put(config, 'config'); tx.objectStore('setup').delete('bundle');
+            tx.oncomplete = () => { open.result.close(); resolve(); }; tx.onerror = () => reject(tx.error);
+          };
+        });
+        new BroadcastChannel('tachiai-app-public-v1').postMessage('committed');
+      });
+      const held = () => app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 64 }, (_, id) => id).filter(id => powerSaveBlocker.isStarted(id)).length);
+      const status = page.locator('#app-picker-status');
+      await expect(page.locator('#app-source-list input')).not.toHaveCount(0);
+      await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true);
+      await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+      await expect(page.locator('#viewer')).toBeVisible(); await expect(page.locator('#message-A')).toBeVisible();
+      await expect.poll(held).toBe(1);
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+      await expect(page.locator('#viewer')).toBeHidden();
+      await expect(status).toHaveText('Playback stopped while the app was in the background.');
+      await expect.poll(held).toBe(0);
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+      await expect.poll(() => page.evaluate(() => (globalThis as any).tachiaiDesktop.window.shown())).toBe(true);
+      await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('#watch')).toBeEnabled();
+      await expect(status).toHaveText('Playback stopped while the app was in the background.');
+      await expect(page.locator('#viewer')).toBeHidden(); expect(await held()).toBe(0);
+    } finally { await app.close(); }
+  });
+
   test('the Open-source licenses screen adds the desktop package\'s own notices', async () => {
     const notices = join(userData, 'native-licenses');
     await mkdir(join(notices, 'openconnect'), { recursive: true });

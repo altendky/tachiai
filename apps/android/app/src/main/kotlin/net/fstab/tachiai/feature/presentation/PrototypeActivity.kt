@@ -87,6 +87,7 @@ import net.fstab.tachiai.presentation.FeedAutoRecoveryDecision
 import net.fstab.tachiai.presentation.ViewerStartupStatus
 import net.fstab.tachiai.presentation.ViewerBackAction
 import net.fstab.tachiai.presentation.viewerBackAction
+import net.fstab.tachiai.presentation.watchPhase
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 import net.fstab.tachiai.platform.diagnostics.SafeFailure
 import net.fstab.tachiai.platform.media.NativePlaybackDiagnosticSnapshot
@@ -172,6 +173,8 @@ import net.fstab.tachiai.core.ViewerStop
 import net.fstab.tachiai.core.PlaybackNotice
 import net.fstab.tachiai.core.playbackNoticeText
 import net.fstab.tachiai.core.playbackStoppedText
+import net.fstab.tachiai.core.WatchBackgroundAction
+import net.fstab.tachiai.core.watchBackground
 import net.fstab.tachiai.core.viewerStopNotice as coreViewerStopNotice
 import net.fstab.tachiai.core.FeedAutoRecoveryDecision as CoreRecoveryDecision
 import net.fstab.tachiai.platform.network.RouteOwnershipEngine
@@ -3301,6 +3304,9 @@ open class PrototypeActivity : ComponentActivity() {
         }
     }
     override fun onPause() {
+        // The shared core decides what Watch does in the background (#1249).
+        // Abandoning a start is the account check's and startup scopes' ending below.
+        val background = watchBackground(watchPhase(budget != null, checkingAccount, pendingAccountSelection != null))
         setPlaybackIntent(false, PlaybackHealthIntent.BACKGROUND)
         accountReadiness.onPause()
         accountCheckRevision++; checkingAccount = false
@@ -3313,7 +3319,7 @@ open class PrototypeActivity : ComponentActivity() {
         setupRevision++
         resumed.set(false)
         retireStartupScopes()
-        if (budget != null) { dispose(); resumeMessage = noticeLine(PlaybackNotice.StoppedInBackground) }
+        if (background.action == WatchBackgroundAction.STOP_VIEWER) { dispose(); resumeMessage = background.notice?.let(::noticeLine) }
         super.onPause()
     }
     override fun onDestroy() {

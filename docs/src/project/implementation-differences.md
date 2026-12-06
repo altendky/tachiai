@@ -879,6 +879,24 @@ playing media and handlers, so by that rule, while only ABEMA's frames play,
 Chromium pauses or resumes their videos itself; this has not been tried with
 hardware keys.
 
+Leaving the foreground ends Watch as Android's does
+([#1249](https://github.com/altendky/tachiai/issues/1249), the user's decision
+of 2026-12-06, “Match Android fully”). Android's `onPause` and the app page ask
+the core's `watch_background` what happens. A start still checking connections
+and walking routes is abandoned, and the picker's line stays as it was. An
+open viewer, including one still preparing its feeds, stops as Stop stops it:
+its replay positions are saved, and its players, DRM sessions, routes, media
+session and keep-awake (main's `powerSaveBlocker`, or a browser's Screen Wake
+Lock) are released. The picker then shows “Playback stopped while the app was
+in the background.” Returning starts nothing again. Desktop's background is its
+window hidden or minimized, or its page hidden, through the same
+`app-lifecycle.ts` signal as the ABEMA accounts (below); the web app's is a
+hidden tab. The mechanisms differ: Android disposes the viewer synchronously
+in `onPause` and sets the picker's line in `onResume`, while the app page's
+stop is asynchronous and sets the line when the viewer's cleanup ends, which
+can be while the window is still hidden. Android also pauses in cases desktop
+has no equivalent of, such as another activity covering it.
+
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's
 fixed-key fallback) saved routes are unavailable rather than stored weakly.
@@ -1260,8 +1278,9 @@ excluded for one. Its playback intent revision is the viewer's play
 generation (every Play, Pause and timing hold), and its settlement revision
 counts each finished Timing adjustment and transport move, standing in for
 Android's playback intent and timing settlement revisions. Android stops the
-guard while its activity is in the background and playback is held; a
-browser feed can keep playing in a hidden tab, and the guard keeps running
+guard while its activity is in the background and playback is held. The
+app's viewer on the web and desktop stops in the background as Android's does
+([#1249](https://github.com/altendky/tachiai/issues/1249)), so its guard stops
 with it. The web does not log the recovery, where Android logs
 `timing=OFFSET_RECOVERY`.
 

@@ -11,6 +11,7 @@ import { toCanvas } from 'qrcode';
 import { AppStreamDiscovery, CLOSE, entryDetails, icon, REFRESH } from './app-discovery';
 import { catalogFailureExplanation, metadataRefreshExplanation } from './app-catalog-paging';
 import { AppRouteSettings } from './app-route-settings';
+import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
 import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
@@ -40,6 +41,9 @@ export interface AppPlayback {
   watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[], startup?: AppWatchStartup): Promise<string | void>;
   // Android's recovery category once playback cleanup was not confirmed.
   recovery?(): string | undefined;
+  // The app left the foreground with the viewer open (#1249): it stops as
+  // Stop stops it, and watch resolves once its cleanup ends.
+  background?(): void;
   subscribe?(changed: () => void): () => void;
   // instances: the setup's provider instance ids.
   configChanged?(sources: readonly AppConfiguredSource[] | undefined, instances?: readonly string[]): void;
@@ -129,6 +133,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Watch: starting until the viewer covers the picker, then viewing; once it
   // closes, stopping until its cleanup ends.
   let starting: AbortController | undefined, viewing = false, stopping = false, playMessage = '';
+  // The picker's line once a Watch the background ended has ended (#1249).
+  let backgroundLine: string | undefined;
   let stopDialog: object | undefined, recoveryDialog: object | undefined, recoveryAcknowledged = false, restarting = false, restartMessage = '';
   let readVersion = 0, navigationVersion = 0, dragCancel: (() => void) | undefined;
   let updateDialog: object | undefined;
@@ -1012,7 +1018,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   element('watch').onclick = () => {
     // A second Watch while one starts does nothing, as on Android.
     const setup = pickerSetup(), resolved = setup && selection(setup);
-    if (!playback || !setup || resolved?.kind !== 'ready' || !setupReady() || watching || busy() || recovery() || stopping || routesStopping()) return;
+    if (!playback || !setup || resolved?.kind !== 'ready' || !setupReady() || watching || busy() || recovery() || stopping || routesStopping() ||
+      !appForeground()) return;
     // Each ready feed names its configured stream; a collection's plays its chosen episode.
     const sources = configuredSources(setup);
     const choice = (side: AppSide, feed: typeof resolved.a): AppChoice | null => {
@@ -1022,7 +1029,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // The picker stays while provider connections are checked (Android's
     // showPicker("Checking provider connections…")); the viewer then covers it.
     const controller = new AbortController(); let final: string | undefined;
-    starting = controller; watching = true; error = ''; playMessage = playbackLine({ kind: 'checkingConnections' }); render();
+    starting = controller; watching = true; error = ''; backgroundLine = undefined; playMessage = playbackLine({ kind: 'checkingConnections' }); render();
     const startup: AppWatchStartup = {
       signal: controller.signal,
       progress: step => {
@@ -1041,13 +1048,29 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const ended = (message: string) => {
       if (starting === controller) starting = undefined;
       if (stopDialog && dialog.open) dialog.close();
-      watching = viewing = stopping = false; playMessage = message; render();
+      watching = viewing = stopping = false; playMessage = backgroundLine ?? message; backgroundLine = undefined; render();
     };
     const failed = () => ended(controller.signal.aborted ? '' : final ?? 'Playback could not start. Review the selected provider connection.');
     // A route engine stop names its reason, as Android's viewerStopMessage.
     try { void playback.watch({ A: choice('A', resolved.a), B: choice('B', resolved.b) }, sources, startup).then(stopped => ended(stopped ?? ''), failed); }
     catch { failed(); }
   };
+  // Android's onPause (#1249): the app leaving the foreground (a hidden tab,
+  // or desktop's hidden or minimized window) ends Watch by the core's rule.
+  // A start is abandoned with the picker's line left as it was; an open
+  // viewer stops, and the picker says why. Nothing starts again on return.
+  onAppForeground(foreground => {
+    if (foreground || !picker || !watching) return;
+    const background = picker.watchBackground(starting ? 'starting' : viewing ? 'viewing' : 'idle');
+    if (background.action === 'abandonStart' && starting) {
+      backgroundLine = playMessage; starting.abort(); starting = undefined;
+      if (stopDialog && dialog.open) dialog.close();
+      render();
+    } else if (background.action === 'stopViewer') {
+      backgroundLine = background.notice ? playbackLine(background.notice) : undefined;
+      playback?.background?.();
+    }
+  });
   document.addEventListener('click', event => { if (!(event.target as Element).closest('.menu-anchor')) closeMenus(); });
   // A dialog opened again before this close event arrives keeps its content.
   // A save failure waiting behind another dialog shows once that closes.

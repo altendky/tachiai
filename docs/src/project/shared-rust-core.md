@@ -913,6 +913,7 @@ ported from Android's selection with its tests turned into vectors under
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
+| Watch in the background | `WatchPhase`, `WatchBackground`, `watch_background` | `PrototypeActivity.onPause` (`watchPhase`) | `app-main.ts` (`onAppForeground`), `BrowserAppPlayback.background` |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
   restarts. `cleanup_recovery` raises a route's category before playback's;
@@ -928,6 +929,13 @@ category line are `playback_notice_text`'s `RecoveryDetails`.
   otherwise the route. The web confirms retirement as it happens, so it
   always names the route. `playback_stopped_text` adds "Playback cleanup
   reported a failure." after a stop whose cleanup failed.
+- **Watch in the background** (#1249). When the app leaves the foreground
+  (Android's activity pauses; desktop's window is hidden or minimized or the
+  web's tab is hidden), `watch_background` decides from where Watch is: a
+  start is abandoned with the picker's line left as it was, an open viewer
+  stops and the picker shows `StoppedInBackground`, and Android's account
+  handoff keeps waiting. Returning starts nothing again; the picker's live
+  status and the account section decide their own checks.
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
   episode; checking the same stream keeps it. Unchecking the feed's stream,

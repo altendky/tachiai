@@ -126,6 +126,65 @@ test('normal app prepares only the one selected Twitch feed and plays it alone',
     .toEqual({ retained: 1, released: 1, requests: ['/helix/users', '/helix/streams', '/gql', '/helix/users'].sort() });
 });
 
+// Android's onPause (#1249): desktop's window hidden or minimized, which main
+// reports, ends playing feeds as Stop does and the picker says why; showing
+// the window again starts nothing.
+test('a hidden desktop window stops the playing viewer and releases its keep-awake and media session, as Android\'s background does', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.addInitScript(() => {
+    const owned = (window as any).desktopFake = { keepAwake: [] as boolean[], shown: undefined as undefined | ((shown: boolean) => void) };
+    (window as any).tachiaiDesktop = {
+      window: { shown: async () => true, subscribe: (listener: (shown: boolean) => void) => { owned.shown = listener; return () => {}; } },
+      keepAwake: { set: async (wanted: boolean) => { owned.keepAwake.push(wanted); return { ok: true }; } },
+    };
+  });
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const calls = window.backgroundPlayback = { retained: 0, released: 0 };
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw);
+        if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
+          signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
+    await new AppConfigStore().changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1];
+      config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: provider.streams[2].id }; return config; });
+    void bootApp(new BrowserAppPlayback(accounts));
+  ` }));
+  await page.goto('app.html');
+  const playing = () => expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
+  const fake = () => page.evaluate(() => ({ keepAwake: (window as any).desktopFake.keepAwake, session: navigator.mediaSession.playbackState,
+    retained: (window as any).backgroundPlayback.retained, released: (window as any).backgroundPlayback.released }));
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click(); await playing();
+  expect(await fake()).toEqual({ keepAwake: [true], session: 'playing', retained: 1, released: 0 });
+  await page.evaluate(() => (window as any).desktopFake.shown(false));
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.locator('#app-picker-status')).toHaveText('Playback stopped while the app was in the background.');
+  await expect.poll(fake).toEqual({ keepAwake: [true, false], session: 'none', retained: 1, released: 1 });
+  // Shown again, the picker stays with its line; nothing plays until Watch.
+  await page.evaluate(() => (window as any).desktopFake.shown(true));
+  await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('#watch')).toBeEnabled();
+  await page.waitForTimeout(500);
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.locator('#app-picker-status')).toHaveText('Playback stopped while the app was in the background.');
+  await page.locator('#watch').click(); await playing();
+  expect(await fake()).toEqual({ keepAwake: [true, false, true], session: 'playing', retained: 2, released: 1 });
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
+});
+
 test('removing a provider preserves its captured viewer until release, then forgets its account; route changes invalidate it', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());

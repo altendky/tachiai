@@ -11,11 +11,11 @@ import { AppCatalogError } from './app-services';
 export type FeedOutcomeCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
   'providerMediaFailureReason' | 'twitchCatalogFeedFailureReason' | 'twitchPreparationFailureReason'>;
 
-// The shared Twitch login's closed refusal as a preparation step: expired or
-// superseded, unreadable, rejected, a request that failed before Twitch
-// answered, a cancellation or unconfirmed cleanup.
+// The shared Twitch login's closed refusal as a preparation step: missing,
+// expired or superseded, unreadable, rejected, a request that failed before
+// Twitch answered, a cancellation or unconfirmed cleanup.
 const ACCOUNT_STEPS: Partial<Record<PlaybackAccountReason, TwitchPreparationStep>> = {
-  network: 'networkFailed', expired: 'loginExpired', stale: 'loginExpired', invalidated: 'loginExpired',
+  missing: 'loginMissing', network: 'networkFailed', expired: 'loginExpired', stale: 'loginExpired', invalidated: 'loginExpired',
   'storage-failed': 'loginUnavailable', 'validation-failed': 'loginRejected', denied: 'loginRejected',
   cancelled: 'cancelled', 'cleanup-unconfirmed': 'cleanupUnconfirmed' };
 export function twitchAccountFeedReason(core: FeedOutcomeCore, reason: PlaybackAccountReason | undefined): FeedFailureReason {

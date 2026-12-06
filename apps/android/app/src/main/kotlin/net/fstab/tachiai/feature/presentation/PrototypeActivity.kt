@@ -234,6 +234,7 @@ import net.fstab.tachiai.platform.diagnostics.FailureSlot
 import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.cleanupRecovery
+import net.fstab.tachiai.core.ViewerStatus
 
 // Primary picker/viewer. Existing names and process/storage identities are kept
 // so updates retain configured sources, routes and provider authorization.
@@ -438,7 +439,7 @@ open class PrototypeActivity : ComponentActivity() {
     private var progress: TextView? = null
     private var returnButton: android.view.View? = null
     private var playBarrier: PrototypePlayBarrier? = null
-    private var playMessage: String? = null
+    private var playMessage: ViewerStatus? = null
     private var cleanupFailed = false
     private var disposing = false
     private var resumeMessage: String? = null
@@ -1295,7 +1296,7 @@ open class PrototypeActivity : ComponentActivity() {
             onStop = ::confirmStopToPicker,
             onLandscape = { landscape -> requestedOrientation = if (landscape)
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT },
-            setupLabel = "Preparation / provider pages", statusOverride = { playMessage ?: playback?.status },
+            setupLabel = "Preparation / provider pages", statusOverride = { playMessage ?: playback?.statusMessage },
             members = { NativeMixedSide.entries.map { playback?.member(it) } },
             catchUpPlan = { side -> playback?.catchUpPlan(side) ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) },
             playbackBusy = { playback?.busy == true || pairOffsetLoading || pairOffsetSession?.state?.busy == true },
@@ -2169,7 +2170,7 @@ open class PrototypeActivity : ComponentActivity() {
             }
             val peer = runCatching { retry.sibling.timingSnapshot() }.getOrNull()
             if (peer != null && peer.playWhenReady && !peer.playing && peer.state in setOf(2, 3) && !peer.playingAd) {
-                playMessage = "Waiting for the existing feed to resume before rejoining."
+                playMessage = ViewerStatus.WaitingToRejoin
                 return
             }
         }
@@ -2177,7 +2178,7 @@ open class PrototypeActivity : ComponentActivity() {
         // Its adapter can only confirm isolation once its native host is ready.
         // The default cached flow has no original page and remains independent.
         if (!useCachedAbema && sessions.indices.any { sessions[it]?.providerView != null && !prepared[it] }) {
-            playMessage = "Waiting to safely pause the original provider player."
+            playMessage = ViewerStatus.WaitingToPausePlayer
             return
         }
         val hosts = sessions.mapIndexedNotNull { index, host ->

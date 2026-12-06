@@ -311,7 +311,8 @@ generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
 
 The core writes the English for its own messages once (#991; user decision
 2026-12-04): feed failures, recovery actions and waiting panes, route
-startup, Status and pane notices, the viewer's transport and timing notices,
+startup, Status and pane notices, the viewer's transport and timing notices
+and the Status panel's transport status,
 Mark, the pair offset session's status line, the picker's selection and
 status lines, a catalog item's listed length (`catalog_duration_text`), the
 catalog and episode listing failures and the [viewer](#viewer)'s feed panes
@@ -785,6 +786,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
 | A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
 | The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
+| The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); a pair's held skip refusals (`pair.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -823,8 +825,20 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   a density of 1. Only a host with a floating-size menu passes a size other
   than Medium (UX-009 is unconfirmed; the web has no such menu). A brief
   notice shows a new pair status or a feed becoming ready or unavailable,
-  for 3 s; an owner announcement stays first while it shows. The pair's
-  status and announcements are host text.
+  for 3 s; an owner announcement stays first while it shows. The
+  announcements are host text.
+- **Transport status.** A `ViewerStatus` names what Play, Pause, Timing,
+  Mark, skips, Back to live and building delay reported, with its
+  parameters: the feed, the outcome, the remaining delay, and whether the
+  pause that followed a refusal held ("both paused") or was refused ("pause
+  refused; Stop required"). The pair's words differ from those of a lone
+  available feed (`ViewerStatusScope`), as Android's controller words them.
+  Hosts keep their transactions and set the status as they run; the core
+  chooses only why a held skip moved nothing, why Mark or a Timing step moved
+  nothing before holding, and the adjustment line. Seconds are written as
+  Kotlin writes a `Double` ("2.0", "-0.25"). The statuses carry no decision
+  of their own, so `status-text.json` pins each one's English through
+  `viewer_status_text` itself.
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing

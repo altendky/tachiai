@@ -1,5 +1,6 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.OldestResumeNotice
 import net.fstab.tachiai.core.OldestResumePlan
 import net.fstab.tachiai.core.SideTarget
 import net.fstab.tachiai.core.StaleLiveResume
@@ -12,8 +13,6 @@ import net.fstab.tachiai.core.liveRewindSpanMs as coreLiveRewindSpanMs
 import net.fstab.tachiai.core.oldestResumeNotice
 import net.fstab.tachiai.core.oldestResumePlan
 import net.fstab.tachiai.core.staleLiveResume
-import net.fstab.tachiai.core.oldestResumeNoticeText
-import net.fstab.tachiai.core.render
 
 // #618: how much history a live feed's in-memory rewind buffer keeps. The rule
 // is the same for every provider; only the recorder is format specific.
@@ -30,7 +29,6 @@ internal const val LIVE_REWIND_MARGIN_MS = 30_000L
 internal const val LIVE_DELAY_LIMIT_MS = 360_000L
 internal const val LIVE_REWIND_MAX_SPAN_MS = LIVE_DELAY_LIMIT_MS + LIVE_REWIND_MARGIN_MS
 internal const val LIVE_REWIND_MAX_BYTES = 256L * 1024 * 1024
-internal const val LIVE_DELAY_LIMIT_MESSAGE = "Delay is limited to 6:00"
 
 // The rules below are the shared core's (#991); these keep Android's signatures.
 
@@ -104,6 +102,6 @@ internal fun nativeOldestResumePlan(feeds: Map<NativeMixedSide, NativeTimingSnap
             plan.keepsOffset, plan.stale.mapTo(LinkedHashSet()) { it.native() })
     }
 
-internal fun nativeOldestResumeNotice(plan: NativeOldestResumePlan, pair: Boolean): String =
-    oldestResumeNoticeText(oldestResumeNotice(OldestResumePlan(plan.targets.map { SideTarget(it.side.core(), it.targetMs) },
-        plan.keepsOffset, plan.stale.map { it.core() }), pair)).render()
+internal fun nativeOldestResumeNotice(plan: NativeOldestResumePlan, pair: Boolean): OldestResumeNotice =
+    oldestResumeNotice(OldestResumePlan(plan.targets.map { SideTarget(it.side.core(), it.targetMs) },
+        plan.keepsOffset, plan.stale.map { it.core() }), pair)

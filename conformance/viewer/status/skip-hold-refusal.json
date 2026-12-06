@@ -1,0 +1,178 @@
+{
+  "function": "skip_hold_refusal",
+  "text": "skip_hold_refusal_text",
+  "description": "Why a skip, Live or Start over that held both feeds moved neither, from the plan made again once held (Android's NativeMixedPair.heldRefusalReason).",
+  "cases": [
+    {
+      "name": "an advertisement names the blocking feed",
+      "input": {
+        "plan": {
+          "outcome": "adBlocked",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": {
+        "kind": "advertisement",
+        "side": "b"
+      },
+      "text": "B started an advertisement while holding both feeds"
+    },
+    {
+      "name": "a feed that can no longer skip",
+      "input": {
+        "plan": {
+          "outcome": "unsupported",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "a",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": {
+        "kind": "cannotSkip",
+        "side": "a"
+      },
+      "text": "A can no longer skip"
+    },
+    {
+      "name": "a feed outside its window",
+      "input": {
+        "plan": {
+          "outcome": "outsideWindow",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": {
+        "kind": "outsideWindow",
+        "side": "b"
+      },
+      "text": "B is outside its window"
+    },
+    {
+      "name": "a feed at live",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        }
+      },
+      "expected": {
+        "kind": "live",
+        "side": "a"
+      },
+      "text": "A is live"
+    },
+    {
+      "name": "a feed at its limit",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": {
+        "kind": "atLimit",
+        "side": "b"
+      },
+      "text": "B can't move any further"
+    },
+    {
+      "name": "the blocking feed wins over the limiting one",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "a",
+          "limitedBy": "b",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": {
+        "kind": "atLimit",
+        "side": "a"
+      },
+      "text": "A can't move any further"
+    },
+    {
+      "name": "an unavailable plan: the feed wasn't ready",
+      "input": {
+        "plan": {
+          "outcome": "unavailable",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": {
+        "kind": "notReady",
+        "side": "b"
+      },
+      "text": "B wasn't ready once held"
+    },
+    {
+      "name": "no feed named",
+      "input": {
+        "plan": {
+          "outcome": "unavailable",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": {
+        "kind": "notReady",
+        "side": null
+      },
+      "text": "A feed wasn't ready once held"
+    },
+    {
+      "name": "an advertisement without a named feed",
+      "input": {
+        "plan": {
+          "outcome": "adBlocked",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": {
+        "kind": "advertisement",
+        "side": null
+      },
+      "text": "A feed started an advertisement while holding both feeds"
+    }
+  ]
+}

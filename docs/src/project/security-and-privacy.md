@@ -483,6 +483,46 @@ See the [local build, installation and verification instructions](android-develo
 Phone acceptance of the inspection capabilities is required before merging
 issue #248; emulator checks alone do not establish phone behavior.
 
+## Local desktop inspection build approval — 2026-12-06
+
+For [issue #1207](https://github.com/altendky/tachiai/issues/1207), the user
+approved a local desktop inspection build for deep debugging sessions. The
+same decision approved a redacted diagnostics log for all builds
+([#1206](https://github.com/altendky/tachiai/issues/1206)). The inspection
+build is the desktop counterpart of the Android inspection exception above and
+has the same limits.
+
+- **What it is.** An unpackaged desktop build from a local checkout, started
+  by `apps/desktop/scripts/inspect.sh` on the user's real desktop profile, so
+  saved routes and accounts decrypt. It runs under the installed app's
+  product name through a staged, untracked `package.json`; its version ends in
+  `-inspect`.
+- **One app at a time.** The script refuses to start while the installed app
+  runs or while any process holds the profile's lock, and is refused under
+  `CI` or `GITHUB_ACTIONS`.
+- **Localhost only.** DevTools and Chromium's remote debugging listen on
+  127.0.0.1 only. Agents may observe network and console activity and drive
+  the UI, including provider sign-in and account pages, without another
+  approval for each action.
+- **Never shipped.** Only an unpackaged run (`!app.isPackaged`) reads the
+  inspection switch. Installed and CI-published builds keep their fuses and
+  their DevTools and inspector restrictions unchanged. The inspection run
+  keeps Chromium's sandbox, and refuses to start without it, as installed
+  builds do.
+
+The Android limits apply unchanged. There are no app-injected login scripts,
+no native JavaScript bridges to provider content and no TLS bypass. There are
+no route or account-validation changes and no protected-media or key
+extraction. Provider credential entry stays user-controlled on provider pages;
+no passwords are collected and no secrets are logged or retained.
+
+Captured network logs are redacted: no tokens, cookies, query strings or
+bodies. `apps/desktop/scripts/inspect-watch.mjs` prints only a request's
+method, host, path, status and error code, and redacted console text. It never
+reads headers, bodies, license payloads or media. Saved copies are deleted
+after the session. See the
+[desktop usage](../../../apps/desktop/README.md#local-inspection-build).
+
 ## Authentication boundary
 
 The debug [ABEMA guest-only preparation](abema-metadata-runtime.md) runs in a

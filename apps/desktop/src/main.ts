@@ -11,6 +11,7 @@ import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTO
 import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
 import { coreDirectory, loadCore, loadModel, type TachiaiModel } from './core.js';
+import { inspectionPort } from './inspection.js';
 import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
 import { installPairOffsetIpc } from './pair-offset-ipc.js';
 import { PairOffsetStore } from './pair-offset-store.js';
@@ -66,12 +67,18 @@ const allowBasicText = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_STO
 // unpackaged run that asks, so tests never reach ABEMA (#886).
 const abemaRuntimeFetch = !routeFixture && (app.isPackaged || process.env.TACHIAI_DESKTOP_ABEMA_RUNTIME_FETCH === '1');
 
-// Provider pages must run in Chromium's sandbox, so an installed build never
-// runs without it. electron-builder's AppImage launcher adds --no-sandbox when
-// it cannot create user namespaces. Read before enableSandbox() changes the
-// command line. (Tests launch unpackaged runs without the sandbox.)
-const sandboxRefused = app.isPackaged && (app.commandLine.hasSwitch('no-sandbox') || process.argv.includes('--no-sandbox') ||
-  process.env.ELECTRON_DISABLE_SANDBOX !== undefined);
+// The local inspection build (#1207): remote debugging on 127.0.0.1, only in
+// an unpackaged run that asks for it. Appended before the app is ready.
+const inspectPort = inspectionPort(app.isPackaged, process.env);
+if (inspectPort !== undefined) app.commandLine.appendSwitch('remote-debugging-port', String(inspectPort));
+
+// Provider pages must run in Chromium's sandbox, so an installed build, or an
+// inspection run on the user's profile, never runs without it.
+// electron-builder's AppImage launcher adds --no-sandbox when it cannot create
+// user namespaces. Read before enableSandbox() changes the command line.
+// (Tests launch other unpackaged runs without the sandbox.)
+const sandboxRefused = (app.isPackaged || inspectPort !== undefined) && (app.commandLine.hasSwitch('no-sandbox') ||
+  process.argv.includes('--no-sandbox') || process.env.ELECTRON_DISABLE_SANDBOX !== undefined);
 protocol.registerSchemesAsPrivileged([APP_SCHEME_PRIVILEGES]);
 app.enableSandbox();
 // Routed requests must use their route's TCP proxy: QUIC would bypass it.
@@ -166,9 +173,11 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
   void app.whenReady().then(async () => {
     if (sandboxRefused) {
-      dialog.showErrorBox('Tachiai', 'Tachiai cannot start because Chromium\'s sandbox is unavailable on this system. ' +
-        'On Linux, install the .deb or .rpm package instead of the AppImage: on Ubuntu 24.04 and newer the sandbox ' +
-        'needs the AppArmor profile they install. See https://github.com/altendky/tachiai#install');
+      dialog.showErrorBox('Tachiai', app.isPackaged
+        ? 'Tachiai cannot start because Chromium\'s sandbox is unavailable on this system. ' +
+          'On Linux, install the .deb or .rpm package instead of the AppImage: on Ubuntu 24.04 and newer the sandbox ' +
+          'needs the AppArmor profile they install. See https://github.com/altendky/tachiai#install'
+        : 'An inspection run cannot start without Chromium\'s sandbox. See apps/desktop/README.md.');
       app.quit();
       return;
     }

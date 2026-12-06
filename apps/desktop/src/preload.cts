@@ -93,7 +93,7 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
     },
     // Remembered pair offsets (pair-offset-store.ts), one pair's record at a time.
     pairOffsets: {
-      read: (key: unknown) => ipcRenderer.invoke('tachiai:pair-offsets:read', key),
+      read: (...args: unknown[]) => ipcRenderer.invoke('tachiai:pair-offsets:read', ...args),
       save: (key: unknown, preference: unknown) => ipcRenderer.invoke('tachiai:pair-offsets:save', key, preference),
     },
     // Remembered replay positions (replay-position-store.ts), only the asked items'.

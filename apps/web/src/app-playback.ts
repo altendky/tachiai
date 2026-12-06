@@ -221,7 +221,7 @@ export class BrowserAppPlayback implements AppPlayback {
           const source = catalogue.get(id);
           if (!source) throw Error('Selected stream unavailable.');
           return { instanceId: source.instanceId, providerId: source.service, resourceKind: source.resource.kind,
-            identity: source.resource.identity, intent: source.resource.intent, kind: source.resource.intent === 'VIDEO' ? 'REPLAY' : 'LIVE' };
+            identity: source.resource.identity, intent: source.resource.intent };
         };
         return PairOffsetIdentity.forPair(feed(selected.A), feed(selected.B));
       } } } : {}),

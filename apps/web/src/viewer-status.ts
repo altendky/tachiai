@@ -1,6 +1,6 @@
 import type { CommandResult, Observation, TimingCore } from './player';
 import type { TimingAttempt } from './pair';
-import type { ViewerNoticeTiming, ViewerNoticesEvent, ViewerNoticesState, ViewerStatus } from '../../../build/core/web/tachiai_core_web.js';
+import type { ViewerNoticeTiming, ViewerNoticesEvent, ViewerNoticesState, ViewerStatus, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
 import { coreControl, coreTrack, sdkDefaultLine, type QualityKind } from './quality';
 import { renderText } from './core-text';
 
@@ -9,7 +9,6 @@ import { renderText } from './core-text';
 // core's (#991), from Android's NativeMixedPair and PrototypePlaybackController.
 
 export const STATUS_NOTE = 'Requested offsets are not measured synchronization. Live movement is limited to the available window.';
-export const PLAY_REQUESTED: ViewerStatus = { kind: 'playRequested' };
 export const TIMING_HOLDING: ViewerStatus = { kind: 'timingHolding' };
 export const MARK_HOLDING: ViewerStatus = { kind: 'markHolding' };
 
@@ -23,16 +22,19 @@ export function adjustmentText(core: ViewerStatusCore, timed: boolean, valid: bo
   return renderText(core.pairAdjustmentText(core.pairAdjustment(timed, valid, requestedMs)));
 }
 
-// Play's result. A viewer of one feed words it as Android's single-feed viewer.
-export function playStatus(result: CommandResult, paired = true): ViewerStatus | undefined {
-  const scope = paired ? 'pair' : 'feed';
-  if (result === 'completed') return paired ? PLAY_REQUESTED : { kind: 'feedPlaying', single: true };
+// Play's result, worded by the transport's controller (the core's mode,
+// UX-027): a pair's while both of its feeds are ready, otherwise as Android's
+// single-feed controller words its one feed.
+export type TransportStatusCore = Pick<TimingCore, 'viewerTransportOffer' | 'viewerTransportPlaying'>;
+export function playStatus(core: TransportStatusCore, result: CommandResult, mode: ViewerTransportMode): ViewerStatus | undefined {
+  const scope = core.viewerTransportOffer(mode).scope;
+  if (result === 'completed') return core.viewerTransportPlaying(mode);
   if (result === 'cancelled') return undefined;
   if (result === 'unavailable') return { kind: 'notReadyForPlay', scope };
   return { kind: 'playRefused', scope, held: true };
 }
-export const pauseStatus = (held: boolean, paired = true): ViewerStatus =>
-  held ? { kind: 'paused' } : { kind: 'pauseRefused', scope: paired ? 'pair' : 'feed' };
+export const pauseStatus = (core: TransportStatusCore, held: boolean, mode: ViewerTransportMode): ViewerStatus =>
+  held ? { kind: 'paused' } : { kind: 'pauseRefused', scope: core.viewerTransportOffer(mode).scope };
 
 // A relative step's result, as NativeMixedPair's: no full step (the web's
 // outside-window), an advertisement, no change, or no plan at all; a

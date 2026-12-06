@@ -267,10 +267,13 @@ functions! {
     abema_readiness_evidence(memo, instance, matching);
     abema_joined_renewal_outcome(completion);
     abema_renewal_consume(plan, generation, wall_ms);
+    abema_renewal_defer(plan, disposition);
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
     abema_renewal_lead_reached(expires_wall_ms, now_wall_ms, lead_ms);
+    abema_renewal_plan_valid(plan);
     abema_renewal_policy();
+    abema_renewal_recovered(plan);
     abema_renewal_reconcile(plan, generation);
     abema_renewal_retry_apply(config, state, events);
     abema_renewal_retry_reason(outcome, owner_cancelled, clock_refused, admission_refused);
@@ -416,6 +419,12 @@ functions! {
     relative_nudge_refusal(outcome, delay_limited);
     pair_adjustment(paired, valid, requested_ms);
     viewer_status_text(status);
+    viewer_transport_next(state, event);
+    viewer_transport_shown_ms(state, holding, scrubbing_ms, position_ms);
+    viewer_transport_mode(paired, ready_a, ready_b);
+    viewer_transport_offer(mode);
+    viewer_transport_mode_status(mode, playing);
+    viewer_transport_playing(mode);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -506,6 +515,7 @@ texts! {
     skip_hold_refusal_text(SkipHoldRefusal);
     viewer_status_text(ViewerStatus);
     pair_adjustment_text(PairAdjustment);
+    viewer_transport_notice_text(ViewerTransportNotice);
 }
 
 const DAY_MS: i64 = 86_400_000;

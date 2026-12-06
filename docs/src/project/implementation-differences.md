@@ -477,6 +477,28 @@ pair-only controls, never opens a player for that slot, and narrows its
 toolbar grid to the five remaining buttons. Both give the selected feed the
 whole stage and overall gain directly. This adds no UX exception.
 
+### Viewer transport controller
+
+Android's viewer and the web viewer both keep the core's
+`ViewerTransportState` and ask `viewer_transport_next` what a skip, Live or
+Start over press does while their own move settles. Each host reads its own
+players for the inputs. On Android, “settling” is the pair's hold, or a moved
+feed still buffering, within the settle limit. On the web it is the pair's
+`skipping` observation. On Android, “busy” is the pair's playback hold without
+a building delay. On the web it is a Timing or offset run, or the pair's move
+hold. Android passes a single live feed's side for Back to live when there is
+no position row. The web passes none (UX-025), because its Back to live needs
+the live range that the missing row lacks.
+
+Both ask the core's `viewer_transport_mode` which controller runs the
+transport (UX-027). Android counts the members attached to its
+`PrototypePlaybackController`, which a feed joins once prepared and leaves when
+it fails. The web counts a feed whose player is ready and that has not failed
+or begun waiting. Android sets the status a change of mode leaves as it attaches
+or detaches a member. The web sets it when it observes the change, and treats
+Play that it runs itself as a feed joins (that feed's own start, or a saved
+offset's restore) as Android's `playReadyFeeds`.
+
 ### Feed failure reasons and waiting in the browser viewer
 
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))
@@ -1117,7 +1139,11 @@ forgotten then.
 The desktop and browser apps remember each pair's Timing offset
 ([#897](https://github.com/altendky/tachiai/issues/897)) with Android's
 `PairOffsetIdentity` key (the same fields, length-prefixed encoding, canonical
-A/B orientation and SHA-256) and its 64-pair limit, offset bound, enabled
+A/B orientation and SHA-256), now derived by the shared model with Android's
+playback kinds ([#991](https://github.com/altendky/tachiai/issues/991)). The
+web formerly keyed an ABEMA broadcast slot as live; a record saved under that
+former key moves to the shared key when the pair is next opened. They also share
+Android's 64-pair limit, offset bound, enabled
 state and correspondence. As on Android, a 65th pair, an out-of-range offset
 or an unreadable record is refused, and nothing is reset or evicted. The store
 differs by platform; each keeps the shared model's pair-offset document

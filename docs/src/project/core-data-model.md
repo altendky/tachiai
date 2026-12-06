@@ -331,8 +331,9 @@ not playable on Android, `A/presentation/ConfiguredSources.kt:130-135`).
 `playback_kind(resource) -> Option<PlaybackKind>` follows Android
 (`A/presentation/ConfiguredPrototypeSelection.kt:79-91`): `channel` intent is
 `Live`, `broadcast` and `video` are `Replay`, `collection` is `None`. The web
-maps only `video` to `Replay` (`W/app-playback.ts:168`), so its pair-offset
-keys for ABEMA slots differ from Android's (drift 18).
+mapped only `video` to `Replay` (formerly `W/app-playback.ts:168`), so its
+pair-offset keys for ABEMA slots differed from Android's (drift 18). It now
+takes its keys from `pair_offset_feeds_identity`.
 
 ### Configured stream
 
@@ -1015,7 +1016,7 @@ objects to the helpers.
 | --- | --- | --- | --- |
 | `tachiai-app-public` / `setup` / `config` | 1 | `migrate_from_web_app_config(config, quality)` → `SetupBundle` | Implemented: the bundle's canonical JSON text is stored under `bundle` in the same store. Formerly `W/app-config.ts:17-187` (5d32f8d). Merges `tachiai-app-quality` / `defaults` / `record` (formerly `W/app-quality-store.ts:41-48`) into streams; a preference for a stream no longer in the setup is dropped. Intents, availability and codecs lowercased; a stream's scheduled start and length kept (#970). Built-in Twitch live entries dropped and stale A/B choices emptied (Android rules, as the web's former read did since #1045). Routes `'system'`/UUID become route references without a name snapshot. No text settings exist yet. The bundle is written and `config` deleted in one transaction; the quality record, in its own database, is deleted after that commits |
 | `tachiai-route-profiles` / `profiles` / `inventory` | 1 | `migrate_from_web_route_inventory` | Implemented: decrypted with the origin key (AAD `tachiai-route-profiles-v1:<origin>:<revision>`, formerly `W/app-route-store.ts:17`, 5d32f8d); the document's storage bytes are re-encrypted under the same key as `model-inventory` (AAD `tachiai-route-inventory-v1:<origin>:<revision>`), written in the transaction that deletes `inventory` |
-| `tachiai-pair-offsets` / `records` / `pairs` | 1 | `migrate_from_web_pair_offsets` | Implemented: the document is encrypted under the same key as `model-pairs` (AAD `tachiai-pair-offsets-model-v1:<origin>:<revision>`), written in the transaction that deletes `pairs`. Same shape as canonical (formerly `W/pair-offset-record.ts:81-98`, 5d32f8d). Keys for ABEMA slot feeds were derived with `LIVE` (drift 18) and still are: once the web derives the Android key, the store reads under it first and, when absent, under the legacy web key (`pair_offsets_adopt_legacy_key`), then rewrites under the Android key. The fallback is removed after one release |
+| `tachiai-pair-offsets` / `records` / `pairs` | 1 | `migrate_from_web_pair_offsets` | Implemented: the document is encrypted under the same key as `model-pairs` (AAD `tachiai-pair-offsets-model-v1:<origin>:<revision>`), written in the transaction that deletes `pairs`. Same shape as canonical (formerly `W/pair-offset-record.ts:81-98`, 5d32f8d). Keys for ABEMA slot feeds were derived with `LIVE` (drift 18). The web now derives the Android key (`pair_offset_feeds_identity`) and, where it differs, the legacy web key (`pair_offset_legacy_web_identity`); the store reads under the Android key and, when absent, moves a record found under the legacy key to it (`pair_offsets_adopt_legacy_key`) and writes the document. The fallback is removed after one release |
 | `tachiai-replay-positions` / `records` / `positions` | 1 | `migrate_from_web_replay_positions` | Implemented: `item` becomes `key`, most recently saved first; the document is encrypted under the same key as `model-positions` (AAD `tachiai-replay-positions-model-v1:<origin>:<revision>`), written in the transaction that deletes `positions`. One the model refuses reads as empty, as before, and the next save replaces it |
 | `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | Implemented: the record's canonical JSON text is stored with the store's write revision under `model-<instance>` in the same store, read back in the same transaction, and the former record deleted. Formerly `W/twitch-app-account-store.ts:19-66` (d4bfc7c). `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation. A former record the model refuses is kept (**Q9**). A former record found beside the model's was written by a tab still running the former code: its Forget (`grant: null`) clears the model's record, and anything else it wrote is deleted |
 
@@ -1277,7 +1278,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 15 | Link scheme case | A ABEMA insensitive; A Twitch sensitive; W local insensitive; W connected sensitive | Any case, both parsers (**Q2**) |
 | 16 | Empty userinfo in links | A refuses; W accepts | A |
 | 17 | Unparsable Twitch URL | A `INVALID_INPUT`; W uncaught `TypeError` | `InvalidInput` |
-| 18 | Pair-offset playback kind of `broadcast` | A `REPLAY`; W `LIVE` (`W/app-playback.ts:168`) | A, with web key fallback |
+| 18 | Pair-offset playback kind of `broadcast` | A `REPLAY`; W `LIVE` (formerly `W/app-playback.ts:168`; the web now uses the model's key) | A, with web key fallback |
 | 19 | Pair-offset capacity | A 8192-byte binary (about 13 rich records fit, not 64); W/D 64 KiB JSON | 64 records (**Q3**) |
 | 20 | Stream-list capacity | A 8192-byte record can fill before 32 streams | 32 streams (**Q3**) |
 | 21 | Route inventory size | A 8 KiB of binary; W/D 8 KiB of JSON | 8 profiles × 8 KiB each (**Q3**) |
@@ -1301,7 +1302,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 39 | ABEMA `exp` upper bound | A `Long.MAX/1000` (now the shared bound: both read bearers through the core); D `MAX_SAFE_INTEGER/1000` | JavaScript-safe bound (no realistic effect) |
 | 40 | ABEMA forget | A writes an empty record; D deletes the file | A |
 | 41 | ABEMA replace guards | A expected revision and clock rollback; D neither in the store | A |
-| 42 | ABEMA renewal plan | A persisted ledger; D in memory | Phase 3 |
+| 42 | ABEMA renewal plan | A binary ledger; D an encrypted JSON ledger since #969. The plan checks, the recovery of an interrupted plan and deferral are the core's (`abema_renewal_plan_valid`, `abema_renewal_recovered`, `abema_renewal_defer`); each host keeps its own encoding | Phase 3 |
 | 43 | Scheduled start bound | A stored entry ≥ 0 only; other A layers ≤ 99 999 999 999 000 | The bound |
 | 44 | Episode title rule | A episode choice omits Cf; catalog titles include it | Full rule |
 | 45 | Episode encoding size | A encodes without a size check and refuses more than 1024 on decode | Not applicable to JSON |

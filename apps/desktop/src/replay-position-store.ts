@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { access, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { access, readFile, rename, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import {
   parseReplayPositionItems, parseReplayPositions, type ReplayPositionStoreFailure, type StoredReplayPosition,
 } from '#shared/replay-position-record';
 import { loadModel, type TachiaiModel } from './core.js';
+import { syncDirectory, writeSynced } from './durable-file.js';
 import type { RouteEncryption } from './route-store.js';
 
 export type ReplayPositionResult<T> = { ok: true; value: T } | { ok: false; category: ReplayPositionStoreFailure };
@@ -82,10 +83,10 @@ export class ReplayPositionStore {
     const partial = `${this.file}.${randomUUID()}.tmp`;
     try {
       const former = await access(this.former).then(() => true, () => false);
-      await writeFile(partial, await this.encryption.encrypt(text), { mode: 0o600, flag: 'wx' });
+      await writeSynced(partial, await this.encryption.encrypt(text));
       if (former && await this.encryption.decrypt(await readFile(partial)) !== text) fail('STORAGE');
       await rename(partial, this.file);
-      if (former) await rm(this.former, { force: true });
+      if (former) { await syncDirectory(dirname(this.file)); await rm(this.former, { force: true }); }
     } catch {
       await rm(partial, { force: true }).catch(() => {});
       fail('STORAGE');

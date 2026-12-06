@@ -102,7 +102,7 @@ internal fun startOverMovesOnlyReplays(selection: ConfiguredPlaybackSelection?):
 
 internal fun startOverNotice(plan: NativePairSkipPlan, targetMs: Long?, durationMs: Long, pair: Boolean): String? {
     if (plan.outcome != NativeSeekOutcome.REQUESTED && plan.outcome != NativeSeekOutcome.CLAMPED)
-        plan.reason?.let { return "$it; neither feed moved." } // A pair's refusal after holding (#660).
+        plan.reason?.let { return skipUnmovedNotice(it) } // A pair's refusal after holding (#660).
     return coreStartOverNotice(plan.core(), targetMs, durationMs, pair)?.let { startOverNoticeText(it).render() }
 }
 

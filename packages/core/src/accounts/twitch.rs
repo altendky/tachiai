@@ -441,3 +441,30 @@ pub fn twitch_validation_response(response: TwitchValidationResponse) -> TwitchR
         Err(()) => failed(F::InvalidResponse),
     }
 }
+
+/// What Forget tells the user (decision Q4; user decision 2026-12-05, "Show
+/// it on both"): the saved account was cleared, and whether Twitch confirmed
+/// every revocation it was asked for.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchForgetNotice {
+    /// Cleared, and every revocation was confirmed or none was needed.
+    Forgotten,
+    /// Cleared, but Twitch did not confirm a revocation; the token is gone
+    /// from this device either way.
+    RevocationUnconfirmed,
+    /// The saved account could not be cleared.
+    NotCleared,
+}
+
+/// Forget's notice: `cleared` when the saved account was replaced by the
+/// cleared record, `revocation_confirmed` when Twitch confirmed every
+/// revocation Forget asked for, or none was needed.
+#[export]
+pub fn twitch_forget_notice(cleared: bool, revocation_confirmed: bool) -> TwitchForgetNotice {
+    match (cleared, revocation_confirmed) {
+        (false, _) => TwitchForgetNotice::NotCleared,
+        (true, true) => TwitchForgetNotice::Forgotten,
+        (true, false) => TwitchForgetNotice::RevocationUnconfirmed,
+    }
+}

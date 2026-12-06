@@ -67,14 +67,15 @@ class OpenSourceLicensesActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { TachiaiPrototypeTheme {
-            OpenSourceLicensesScreen(BuildConfig.RELEASE_NUMBER, listAssets = { assets.list(it) },
+            OpenSourceLicensesScreen(correspondingSourceUrl(BuildConfig.RELEASE_NUMBER, BuildConfig.SOURCE_COMMIT),
+                listAssets = { assets.list(it) },
                 readAsset = { path -> assets.open(path).use { it.readBytes() } }, onBack = ::finish)
         } }
     }
 }
 
 @Composable
-internal fun OpenSourceLicensesScreen(releaseNumber: Int, listAssets: (String) -> Array<String>?,
+internal fun OpenSourceLicensesScreen(correspondingSource: String?, listAssets: (String) -> Array<String>?,
     readAsset: (String) -> ByteArray, onBack: () -> Unit) {
     var openLabel by rememberSaveable { mutableStateOf<String?>(null) }
     var openPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -84,11 +85,11 @@ internal fun OpenSourceLicensesScreen(releaseNumber: Int, listAssets: (String) -
     if (label != null && path != null) {
         BackHandler { openLabel = null; openPath = null }
         LicenseText(label, path, readAsset) { openLabel = null; openPath = null }
-    } else LicenseList(releaseNumber, listAssets, list, onBack) { openLabel = it.label; openPath = it.path }
+    } else LicenseList(correspondingSource, listAssets, list, onBack) { openLabel = it.label; openPath = it.path }
 }
 
 @Composable
-private fun LicenseList(releaseNumber: Int, listAssets: (String) -> Array<String>?, list: LazyListState,
+private fun LicenseList(correspondingSource: String?, listAssets: (String) -> Array<String>?, list: LazyListState,
     onBack: () -> Unit, onOpen: (LicenseEntry) -> Unit) {
     // Read off the main thread: the generated Rust tree has many directories.
     val groups by produceState<Result<List<LicenseGroup>>?>(null) {
@@ -108,7 +109,7 @@ private fun LicenseList(releaseNumber: Int, listAssets: (String) -> Array<String
             // Plain selectable text: the screen adds no outbound link handling.
             SelectionContainer(selectionModifier()) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Source code: $SOURCE_CODE_URL")
-                correspondingSourceUrl(releaseNumber)?.let {
+                correspondingSource?.let {
                     Text("Corresponding source for this build, including its native components: $it")
                 }
             } }

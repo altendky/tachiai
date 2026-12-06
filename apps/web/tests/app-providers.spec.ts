@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 // Providers, provider details, Find streams and Routes as on Android (#970).
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto('app.html');
@@ -299,6 +300,10 @@ test('child lists have Android\'s Back header; Back and Escape return through ev
   await expect(page.getByRole('heading', { level: 1, name: 'Providers', exact: true })).toBeVisible();
 });
 
+// Catalog paging and navigation follow the shared core (#991), as Android's Find streams.
+const rows = (page: Page) => section(page, 'Find streams').locator('.catalog-row strong');
+const callsSince = async (page: Page, from: number) => (await calls(page)).slice(from).map(call => [call.query, call.cursor ?? null]);
+
 test('reading shows a top progress bar; failures show in the snackbar with Retry catalog', async ({ page }) => {
   await boot(page);
   const find = section(page, 'Find streams');
@@ -323,32 +328,37 @@ test('reading shows a top progress bar; failures show in the snackbar with Retry
   await expect(snackbar.getByRole('button', { name: 'Retry catalog', exact: true })).toBeDisabled();
 });
 
-test('more than 500 results, or exactly 500 with more, are truncated with Android\'s message', async ({ page }) => {
+test('the next page loads as the end nears; more than 500 results, or exactly 500 with more, end truncated with Android\'s message', async ({ page }) => {
   await boot(page);
-  const find = section(page, 'Find streams');
+  const find = section(page, 'Find streams'), shown = find.locator('.catalog-row'), end = find.locator('.discovery-end');
   await t(page, `t.pages = (query, cursor) => { const page = Number(cursor ?? 0);
     return { entries: Array.from({ length: 100 }, (_, i) => ({ resource: { kind: 'video', identity: String(page * 100 + i + 1), intent: 'VIDEO' }, title: 'Video ' + (page * 100 + i + 1), availability: 'AVAILABLE' })),
       ...(page < (t.last ?? 9) ? { cursor: String(page + 1) } : {}) }; }`);
   for (const last of [4, 9]) {
     await t(page, `t.last = ${last}`);
     await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
+    const from = (await calls(page)).length;
+    await find.getByRole('tab', { name: 'Live channels', exact: true }).scrollIntoViewIfNeeded();
     await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
-    for (let page_ = 1; page_ < 5; page_++) await find.getByRole('button', { name: 'More items', exact: true }).click();
-    await expect(find.locator('.catalog-row')).toHaveCount(500);
-    await expect(find.getByRole('button', { name: 'More items', exact: true })).toHaveCount(0);
-    const message = find.getByText('Showing the first 500 results. More results were withheld; narrow your search or choose another collection.', { exact: true });
-    // Exactly 500 without another page is complete.
-    if (last === 4) await expect(message).toHaveCount(0); else await expect(message).toBeVisible();
+    await expect(shown).toHaveCount(100);
+    // Each page is read once, as the user scrolls near the end.
+    for (let count = 200; count <= 500; count += 100) {
+      await shown.last().scrollIntoViewIfNeeded();
+      await expect(shown).toHaveCount(count);
+    }
+    await shown.last().scrollIntoViewIfNeeded();
+    // Exactly 500 without another page is complete; truncation ends the listing in place.
+    await expect(end).toHaveText(last === 4 ? 'No more items.' :
+      'Showing the first 500 results. More results were withheld; narrow your search or choose another collection.');
+    await expect(find.locator('.snackbar')).toHaveCount(0);
+    expect((await callsSince(page, from)).map(([, cursor]) => cursor)).toEqual([null, '1', '2', '3', '4']);
   }
 });
 
-// Catalog paging and navigation follow the shared core (#991), as Android's Find streams.
-const rows = (page: Page) => section(page, 'Find streams').locator('.catalog-row strong');
-const callsSince = async (page: Page, from: number) => (await calls(page)).slice(from).map(call => [call.query, call.cursor ?? null]);
 
 test('pages list each provider, kind, identity and intent once; only a continuation repeating the one sent is refused', async ({ page }) => {
   await boot(page);
-  const find = section(page, 'Find streams'), more = find.getByRole('button', { name: 'More items', exact: true });
+  const find = section(page, 'Find streams'), end = find.locator('.discovery-end');
   await expect(rows(page)).toHaveText(['Followed sample']);
   // The third page leads back to an earlier continuation, which Android accepts;
   // a page whose continuation is the one its request sent is refused.
@@ -359,71 +369,102 @@ test('pages list each provider, kind, identity and intent once; only a continuat
       { resource: { kind: 'video', identity: '2', intent: 'VIDEO' }, title: 'Video two', availability: 'AVAILABLE' }], cursor: 'b' };
     if (cursor === 'a') return { entries: [channel('4', 'Four')], cursor: 'a' };
     return { entries: [channel('3', 'Three')], cursor: 'a' }; }`);
+  const from = (await calls(page)).length;
   await find.getByRole('tab', { name: 'Following', exact: true }).click();
-  await expect(rows(page)).toHaveText(['One', 'Two']);
-  await more.click();
-  await expect(rows(page)).toHaveText(['One', 'Two', 'Video two']);
-  await more.click();
+  await expect(rows(page).first()).toHaveText('One');
+  await rows(page).last().scrollIntoViewIfNeeded();
+  // Nearing the end reads each next page once (#1179); the refused page fails
+  // in place with Retry catalog, and nearing the end again reads nothing.
+  await expect(end.getByRole('status')).toHaveText('The catalog could not be loaded. Retry; your configured streams are retained.');
   await expect(rows(page)).toHaveText(['One', 'Two', 'Video two', 'Three']);
   await expect(find.locator('.snackbar')).toHaveCount(0);
-  await more.click();
-  await expect(find.locator('.snackbar').getByRole('status')).toHaveText('The catalog could not be loaded. Retry; your configured streams are retained.');
+  const following = { collection: 'following' };
+  expect(await callsSince(page, from)).toEqual([[following, null], [following, 'a'], [following, 'b'], [following, 'a']]);
+  // Its continuation may have been discarded since, so Retry catalog reads the
+  // listing again from its first page; the repeated continuation fails again.
+  await end.getByRole('button', { name: 'Retry catalog', exact: true }).click();
+  await expect.poll(async () => (await callsSince(page, from)).length).toBe(6);
+  await expect(end.getByRole('status')).toHaveText('The catalog could not be loaded. Retry; your configured streams are retained.');
   await expect(rows(page)).toHaveText(['One', 'Two', 'Video two', 'Three']);
-  await expect(more).toBeVisible();
+  expect((await callsSince(page, from)).slice(4)).toEqual([[following, null], [following, 'a']]);
 });
 
-test('More rebuilds a listing whose continuation may be discarded, keeping its rows until it lists more', async ({ page }) => {
+test('the next page rebuilds a listing whose continuation may be discarded, keeping its rows until it lists more', async ({ page }) => {
   await boot(page);
-  const find = section(page, 'Find streams'), more = find.getByRole('button', { name: 'More items', exact: true }), snackbar = find.locator('.snackbar');
+  const find = section(page, 'Find streams'), end = find.locator('.discovery-end');
   await expect(rows(page)).toHaveText(['Followed sample']);
-  await t(page, `t.version = 1; t.pages = (query, cursor) => {
+  // A held next page waits for t.release().
+  await t(page, `t.version = 1; t.holdMore = true; t.pages = async (query, cursor) => {
     const channel = (id, title) => ({ resource: { kind: 'broadcaster', identity: id, intent: 'CHANNEL' }, title, availability: 'LIVE' });
+    if (cursor !== undefined && t.holdMore) await new Promise(resolve => { t.release = resolve; });
     if (cursor !== undefined && cursor === t.failOn) throw t.failWith;
     if ('parent' in query) return { entries: [{ resource: { kind: 'video', identity: '8', intent: 'VIDEO' }, title: 'Nested video', availability: 'AVAILABLE' }] };
     if (query.collection === 'live') return { entries: [channel('9', 'Live sample')] };
     if (cursor === undefined) return { entries: [channel('1', 'Followed one v' + t.version), channel('2', 'Followed two')], cursor: 'p2' };
     if (cursor === 'p2') return { entries: [channel('3', 'Followed three')], cursor: 'p3' };
     return { entries: [channel('4', 'Followed four')] }; }`);
+  const following = { collection: 'following' };
+  let from = (await calls(page)).length;
   await find.getByRole('tab', { name: 'Following', exact: true }).click();
   await expect(rows(page)).toHaveText(['Followed one v1', 'Followed two']);
-  // A child list is another catalog call; Back shows the listing, whose More
-  // reads it again from its first page while its rows stay.
+  await rows(page).last().scrollIntoViewIfNeeded();
+  // The next page is read near the end; its rows stay usable meanwhile.
+  await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toBeVisible();
+  await expect.poll(() => callsSince(page, from)).toEqual([[following, null], [following, 'p2']]);
+  await expect(find.getByRole('button', { name: 'Add Followed two', exact: true })).toBeEnabled();
+  // A child list is another catalog call, which ends the read; Back shows the
+  // listing, whose next page reads it again from its first page while its rows stay.
   await find.getByRole('button', { name: 'Browse Followed one v1', exact: true }).click();
   await expect(find.getByRole('heading', { name: 'Videos from Followed one v1', exact: true })).toBeVisible();
+  from = (await calls(page)).length;
+  await t(page, 't.version = 2');
+  // Its rows are still in view.
   await find.getByRole('button', { name: 'Back to Following', exact: true }).click();
-  let from = (await calls(page)).length;
-  await t(page, 't.version = 2; t.hold = true');
-  await more.click();
-  await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toBeVisible();
+  await expect.poll(() => callsSince(page, from)).toEqual([[following, null], [following, 'p2']]);
   await expect(rows(page)).toHaveText(['Followed one v1', 'Followed two']);
-  await t(page, 't.hold = false; t.resolve()');
+  await t(page, 't.release()');
   // A row read again takes the later read.
   await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three']);
-  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'following' }, 'p2']]);
-  // A kept tab's listing is shown again without a request; its More rebuilds.
-  // A refused continuation during a rebuild keeps the rows.
+  await expect.poll(() => callsSince(page, from)).toEqual([[following, null], [following, 'p2'], [following, 'p3']]);
+  // A kept tab's listing is shown again without a request; its next page
+  // rebuilds. A failed rebuild keeps the rows and offers Retry catalog in place.
   await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
   await expect(rows(page)).toHaveText(['Live sample']);
+  await t(page, 't.holdMore = false; t.failOn = "p2"; t.failWith = new t.AppCatalogError("TEMPORARY")');
   from = (await calls(page)).length;
   await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(end.getByRole('status')).toHaveText('The catalog could not be loaded. Retry; your configured streams are retained.');
   await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three']);
-  expect(await callsSince(page, from)).toEqual([]);
-  await t(page, 't.failOn = "p2"; t.failWith = new t.AppCatalogError("INVALID_INPUT")');
-  await more.click();
-  await expect(snackbar.getByRole('status')).toHaveText('The input or catalog selection is invalid.');
-  await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three']);
-  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'following' }, 'p2']]);
-  // Retry catalog after a failed More rebuilds too, until it lists more than was shown.
-  await t(page, 't.failWith = new t.AppCatalogError("TEMPORARY")');
-  await snackbar.getByRole('button', { name: 'Dismiss stream notice', exact: true }).click();
-  await more.click();
-  await expect(snackbar.getByRole('status')).toHaveText('The catalog could not be loaded. Retry; your configured streams are retained.');
+  await expect(find.locator('.snackbar')).toHaveCount(0);
+  expect(await callsSince(page, from)).toEqual([[following, null], [following, 'p2']]);
+  // Retry catalog rebuilds too, until it lists more than was shown.
   await t(page, 't.failOn = undefined');
   from = (await calls(page)).length;
-  await snackbar.getByRole('button', { name: 'Retry catalog', exact: true }).click();
+  await end.getByRole('button', { name: 'Retry catalog', exact: true }).click();
   await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three', 'Followed four']);
-  await expect(more).toHaveCount(0);
-  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'following' }, 'p2'], [{ collection: 'following' }, 'p3']]);
+  await expect(end).toHaveText('No more items.');
+  expect(await callsSince(page, from)).toEqual([[following, null], [following, 'p2'], [following, 'p3']]);
+});
+
+test('keyboard focus stays on its control while the next page is read and its rows are added', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams');
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await t(page, `t.pages = async (query, cursor) => {
+    const channel = (id, title) => ({ resource: { kind: 'broadcaster', identity: id, intent: 'CHANNEL' }, title, availability: 'LIVE' });
+    if (cursor === undefined) return { entries: [channel('1', 'One'), channel('2', 'Two')], cursor: 'p2' };
+    await new Promise(resolve => { t.release = resolve; });
+    return { entries: [channel('3', 'Three')] }; }`);
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(rows(page)).toHaveText(['One', 'Two']);
+  const add = find.getByRole('button', { name: 'Add Two', exact: true });
+  await add.focus();
+  await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toBeVisible();
+  await expect(add).toBeFocused();
+  await t(page, 't.release()');
+  await expect(rows(page)).toHaveText(['One', 'Two', 'Three']);
+  await expect(find.locator('.discovery-end')).toHaveText('No more items.');
+  await expect(add).toBeFocused();
 });
 
 test('a refused continuation of the shown listing clears every listing and kept tab', async ({ page }) => {
@@ -433,18 +474,19 @@ test('a refused continuation of the shown listing clears every listing and kept 
   await t(page, `t.pages = (query, cursor) => {
     if (cursor !== undefined && cursor === t.failOn) throw t.failWith;
     const title = query.collection === 'live' ? 'Live sample' : 'Followed sample';
-    return { entries: [{ resource: { kind: 'broadcaster', identity: query.collection, intent: 'CHANNEL' }, title, availability: 'LIVE' }], cursor: 'next' }; }`);
+    return { entries: [{ resource: { kind: 'broadcaster', identity: query.collection, intent: 'CHANNEL' }, title, availability: 'LIVE' }],
+      ...(query.collection === 'live' ? {} : { cursor: 'next' }) }; }`);
   await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
   await expect(rows(page)).toHaveText(['Live sample']);
   await find.getByRole('tab', { name: 'Following', exact: true }).click();
-  await find.getByRole('tab', { name: 'Following', exact: true }).click();
-  await expect(find.getByRole('button', { name: 'More items', exact: true })).toBeVisible();
-  // The provider refuses the listing's continuation.
+  // The provider refuses the listing's continuation, read as the end nears.
   await t(page, 't.failOn = "next"; t.failWith = new t.AppCatalogError("INVALID_INPUT")');
-  await find.getByRole('button', { name: 'More items', exact: true }).click();
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await rows(page).last().scrollIntoViewIfNeeded();
   await expect(find.locator('.snackbar').getByRole('status')).toHaveText('The input or catalog selection is invalid.');
   await expect(rows(page)).toHaveCount(0);
-  await expect(find.getByRole('button', { name: 'More items', exact: true })).toHaveCount(0);
+  await expect(find.locator('.discovery-end')).toHaveCount(0);
   // The kept Live channels listing was cleared with it.
   const from = (await calls(page)).length;
   await t(page, 't.failOn = undefined');
@@ -655,8 +697,14 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
     const sent: string[] = [], reset = Math.floor(Date.now() / 1000) + 600;
     const account = { request: async (raw: string) => {
       const url = new URL(raw); sent.push(url.pathname + url.search);
-      if (url.pathname === '/helix/channels/followed') return Response.json({ data: [{ broadcaster_id: '1', broadcaster_login: 'one', broadcaster_name: 'One' },
-        { broadcaster_id: '2', broadcaster_login: 'two', broadcaster_name: 'Two' }], pagination: {} });
+      // Following is read whole and sorted (#1178): live first, then by name without case.
+      // A live followed channel not among the follows read is listed from its stream (#1190).
+      if (url.pathname === '/helix/channels/followed') return Response.json(url.searchParams.get('after') === 'p2' ?
+        { data: [{ broadcaster_id: '3', broadcaster_login: 'three', broadcaster_name: 'alpha' }], pagination: {} } :
+        { data: [{ broadcaster_id: '1', broadcaster_login: 'one', broadcaster_name: 'One' },
+          { broadcaster_id: '2', broadcaster_login: 'two', broadcaster_name: 'Two' }], pagination: { cursor: 'p2' } });
+      if (url.pathname === '/helix/streams/followed') return Response.json({ data: [{ id: '93', user_id: '3', user_login: 'three', user_name: 'alpha', type: 'live' },
+        { id: '98', user_id: '8', user_login: 'eight', user_name: 'Eight', type: 'live' }], pagination: {} });
       if (url.pathname === '/helix/streams' && url.searchParams.has('user_id')) return Response.json({ data: url.searchParams.getAll('user_id').filter(id => id === '1')
         .map(id => ({ id: '9' + id, user_id: id, user_login: 'one', user_name: 'One', type: 'live' })), pagination: {} });
       if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '93', user_id: '3', user_login: 'three', user_name: 'Three', type: 'live' }] });
@@ -686,11 +734,46 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
         admit('user_id=1&user_id=2&first=20&first=20'), admit('user_id=1&user_id=2&first=100')] };
   });
   expect(result).toEqual({
-    following: [['One', 'LIVE', null], ['Two', 'OFFLINE', null]], followingSent: ['/helix/channels/followed?user_id=12345&first=20', '/helix/streams?user_id=1&user_id=2&first=20'],
+    following: [['alpha', 'LIVE', null], ['Eight', 'LIVE', null], ['One', 'OFFLINE', null], ['Two', 'OFFLINE', null]],
+    followingSent: ['/helix/channels/followed?user_id=12345&first=100', '/helix/channels/followed?user_id=12345&first=100&after=p2',
+      '/helix/streams/followed?user_id=12345&first=100'],
     live: [['Three', 'LIVE', null]], search: [['Four', 'OFFLINE', null]], videos: [['Nine', 'AVAILABLE', 3723]],
     lookup: [['Two', 'OFFLINE', null], ['Nine', 'AVAILABLE', 3723]], gone: [['Unavailable Twitch channel 404', 'UNAVAILABLE'], ['Unavailable Twitch video 404', 'UNAVAILABLE']],
     limited: { name: 'AppCatalogError', failure: 'RATE_LIMITED', reset: true },
     admitted: [true, true, false, false, false, false] });
+});
+
+test('Twitch catalog retries a 503 once and follows each continuation once, as Android does', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');
+    let unavailable = 0;
+    const account = { request: async (raw: string) => {
+      const url = new URL(raw);
+      if (url.pathname === '/helix/videos' && url.searchParams.get('id') === '503')
+        return unavailable++ < 1 ? new Response('', { status: 503 }) : Response.json({ data: [{ id: '503', user_id: '2', title: 'Retried', type: 'archive', duration: '45s' }] });
+      if (url.pathname === '/helix/videos' && url.searchParams.get('id') === '504') return new Response('', { status: 503 });
+      return Response.json({ data: [{ id: '4', broadcaster_login: 'four', display_name: 'Four', is_live: false }], pagination: { cursor: 'same' } });
+    } };
+    const catalog = new TwitchAppCatalog(account), signal = new AbortController().signal;
+    const failure = async (work: () => Promise<unknown>) => { try { await work(); return 'listed'; } catch (error) { return (error as { failure?: string }).failure ?? 'refused'; } };
+    const retried = await catalog.refresh({ kind: 'video', identity: '503', intent: 'VIDEO' }, signal);
+    const first = await catalog.browse({ search: ' four ' }, undefined, undefined, signal);
+    return {
+      retried: [retried.title, retried.durationSeconds, unavailable],
+      twice: await failure(() => catalog.refresh({ kind: 'video', identity: '504', intent: 'VIDEO' }, signal)),
+      first: [first.entries.map(entry => entry.title), first.cursor],
+      repeated: await failure(() => catalog.browse({ search: 'four' }, undefined, 'same', signal)),
+      used: await failure(() => catalog.browse({ search: 'four' }, undefined, 'same', signal)),
+      unknown: await failure(() => catalog.browse({ search: 'four' }, undefined, 'never-listed', signal)),
+      otherListing: await failure(async () => {
+        const { cursor } = await catalog.browse({ search: 'four' }, undefined, undefined, signal);
+        return catalog.browse({ collection: 'live' }, undefined, cursor, signal);
+      }),
+      search: await failure(() => catalog.browse({ search: 'four​' }, undefined, undefined, signal)),
+    };
+  });
+  expect(result).toEqual({ retried: ['Retried', 45, 2], twice: 'TEMPORARY', first: [['Four'], 'same'], repeated: 'TEMPORARY',
+    used: 'INVALID_INPUT', unknown: 'INVALID_INPUT', otherListing: 'INVALID_INPUT', search: 'INVALID_INPUT' });
 });
 
 test('saved streams keep a known scheduled start and length within Android\'s bounds', async ({ page }) => {

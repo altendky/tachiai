@@ -69,6 +69,9 @@ import net.fstab.tachiai.platform.web.configureSecureSettings
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.PrototypeFeedFailureLatch
 import net.fstab.tachiai.presentation.PrototypeFailureReason
+import net.fstab.tachiai.presentation.feedReason
+import net.fstab.tachiai.presentation.providerMedia
+import net.fstab.tachiai.core.ProviderMediaEvent
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import net.fstab.tachiai.provider.abema.account.AndroidAbemaAccountAccessClient
 import net.fstab.tachiai.provider.abema.account.AbemaAccountAccessIpc
@@ -830,11 +833,10 @@ internal class CachedPrototypeAbemaSession(
             if (first || helperEvidence.firstFailure == AbemaCachedHelperFailure.NONE) helperFailure = when {
                 value.failure == AbemaCachedHelperFailure.TIMER_EXPIRED -> PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_TIMEOUT)
                 value.failure == AbemaCachedHelperFailure.OWNED_CANCELLED -> PrototypeFeedFailure(PrototypeFailureReason.STOPPED)
-                value.failure == AbemaCachedHelperFailure.FETCH_REJECTED_BEFORE_HTTP -> PrototypeFeedFailure(PrototypeFailureReason.NETWORK_FAILED)
-                value.failure == AbemaCachedHelperFailure.HTTP_REFUSED -> PrototypeFeedFailure(if (http == 404) PrototypeFailureReason.MEDIA_NOT_FOUND
-                    else PrototypeFailureReason.HTTP_REJECTED, httpStatus = http)
-                http >= 400 -> PrototypeFeedFailure(if (http == 404) PrototypeFailureReason.MEDIA_NOT_FOUND
-                    else PrototypeFailureReason.HTTP_REJECTED, httpStatus = http)
+                value.failure == AbemaCachedHelperFailure.FETCH_REJECTED_BEFORE_HTTP ->
+                    PrototypeFeedFailure(ProviderMediaEvent.REQUEST_FAILED.feedReason(0))
+                value.failure == AbemaCachedHelperFailure.HTTP_REFUSED || http >= 400 ->
+                    PrototypeFeedFailure(ProviderMediaEvent.HTTP_REJECTED.feedReason(http), httpStatus = http)
                 // A future slot (#587): the viewer waits for its start.
                 phase == "SLOT_NOT_STARTED" -> PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET,
                     scheduledStartEpochMs = value.startAtEpochSeconds?.let { it * 1000 })
@@ -1216,14 +1218,10 @@ internal class CachedPrototypeAbemaSession(
     }
 
     private fun rememberMedia(event: NativeMediaEvent, code: Int) {
-        val reason = when (event) {
-            NativeMediaEvent.HTTP_REJECTED -> if (code == 404) PrototypeFailureReason.MEDIA_NOT_FOUND else PrototypeFailureReason.HTTP_REJECTED
-            NativeMediaEvent.SOURCE_NOT_ALLOWLISTED -> PrototypeFailureReason.MEDIA_BLOCKED
-            NativeMediaEvent.REQUEST_FAILED -> PrototypeFailureReason.NETWORK_FAILED
-            NativeMediaEvent.ENCRYPTION_UNSUPPORTED, NativeMediaEvent.PLAYLIST_UNSUPPORTED -> PrototypeFailureReason.UNSUPPORTED_MEDIA
-            NativeMediaEvent.LIMIT_REACHED -> PrototypeFailureReason.PLAYBACK_LIMIT
-            else -> return
-        }
+        // The reason is the shared core's (#991); the player's own failure is
+        // remembered from its native event.
+        val media = event.providerMedia()?.takeIf { it != ProviderMediaEvent.PLAYER_FAILED } ?: return
+        val reason = media.feedReason(code)
         remember(PrototypeFeedFailure(reason, httpStatus = if (event == NativeMediaEvent.HTTP_REJECTED)
             code.takeIf { it in 100..599 } else null))
     }
@@ -1233,12 +1231,7 @@ internal class CachedPrototypeAbemaSession(
             if (!closed.get() && active()) firstFailure.rememberPlayerFailure(code.takeIf { it in 1000..9999 })
             return
         }
-        val reason = when (event) {
-            NativeDashEvent.DRM_REFUSED, NativeDashEvent.DRM_FAILED, NativeDashEvent.DRM_PREWARM_FAILED -> PrototypeFailureReason.LICENSE_FAILED
-            NativeDashEvent.LIMIT_REACHED -> PrototypeFailureReason.PLAYBACK_LIMIT
-            NativeDashEvent.STOPPED -> PrototypeFailureReason.STOPPED
-            else -> return
-        }
+        val reason = event.providerMedia()?.feedReason(code) ?: return
         if (event == NativeDashEvent.STOPPED) remember(PrototypeFeedFailure(reason))
         else if (!closed.get() && active()) firstFailure.rememberTerminalFailure(PrototypeFeedFailure(reason))
     }

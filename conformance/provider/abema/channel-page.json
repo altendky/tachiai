@@ -1,0 +1,107 @@
+{
+  "function": "abema_channel_page",
+  "description": "A listing's 20-channel pages (Android AbemaChannelCatalog.page and its continuations).",
+  "cases": [
+    {
+      "name": "a short listing is one page",
+      "input": {
+        "offset": 0,
+        "total": 7
+      },
+      "expected": {
+        "end": 7,
+        "more": false
+      }
+    },
+    {
+      "name": "exactly 20 is one page",
+      "input": {
+        "offset": 0,
+        "total": 20
+      },
+      "expected": {
+        "end": 20,
+        "more": false
+      }
+    },
+    {
+      "name": "21 continues",
+      "input": {
+        "offset": 0,
+        "total": 21
+      },
+      "expected": {
+        "end": 20,
+        "more": true
+      }
+    },
+    {
+      "name": "the second page",
+      "input": {
+        "offset": 20,
+        "total": 45
+      },
+      "expected": {
+        "end": 40,
+        "more": true
+      }
+    },
+    {
+      "name": "the last page",
+      "input": {
+        "offset": 40,
+        "total": 45
+      },
+      "expected": {
+        "end": 45,
+        "more": false
+      }
+    },
+    {
+      "name": "an empty listing",
+      "input": {
+        "offset": 0,
+        "total": 0
+      },
+      "expected": {
+        "end": 0,
+        "more": false
+      }
+    },
+    {
+      "name": "500 channels",
+      "input": {
+        "offset": 480,
+        "total": 500
+      },
+      "expected": {
+        "end": 500,
+        "more": false
+      }
+    },
+    {
+      "name": "more than 500 is refused",
+      "input": {
+        "offset": 0,
+        "total": 501
+      },
+      "expected": null
+    },
+    {
+      "name": "an offset past the listing is refused",
+      "input": {
+        "offset": 21,
+        "total": 20
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative offset is refused",
+      "input": {
+        "offset": -1,
+        "total": 20
+      },
+      "expected": null
+    }
+  ]
+}

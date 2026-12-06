@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { APP_ROUTE_KINDS, AppRouteError, parseAppRoute, privateAppRouteConfiguration, restoreAppRoute, type AppRouteFailure,
-  type AppRouteKind } from '#shared/app-route-profile';
+import { APP_ROUTE_KINDS, AppRouteError, admitAppRoute, appKind, appRouteFromParsed, privateAppRouteConfiguration,
+  type AppRouteFailure, type AppRouteKind } from '#shared/app-route-profile';
+import { modelError, withHandle } from '#shared/app-model';
 import { loadModel, type TachiaiModel } from './core.js';
 import { ROUTE_TEXT_LIMIT, validRouteId, validRouteName } from './policy.js';
 
@@ -12,9 +13,8 @@ export interface RouteSummary { id: string; name: string; kind: AppRouteKind; en
 // Main-process only. The configuration never leaves the main process except
 // as the sidecar's stdin line.
 export interface RouteProfile { kind: AppRouteKind; configuration: string }
-interface Entry { id: string; name: string; kind: AppRouteKind; configuration: string }
 // Main-process only, like RouteProfile.
-export type SavedRoute = Entry;
+export interface SavedRoute { id: string; name: string; kind: AppRouteKind; configuration: string }
 
 // The OS-backed string encryption the store needs. Electron's safeStorage
 // provides it; tests substitute their own.
@@ -26,31 +26,37 @@ export interface RouteEncryption {
 
 export type RouteResult<T> = { ok: true; value: T } | { ok: false; category: AppRouteFailure };
 
-const MAXIMUM_ROUTES = 8;
-const FILE = 'route-profiles.bin';
+// The shared model's route inventory document (#991). The former schema-1
+// file is migrated from once (core-data-model.md "Migration").
+const FILE = 'route-inventory.bin', FORMER = 'route-profiles.bin';
+// The model's largest inventory document (eight 8 KiB profiles, escaped).
+const DOCUMENT_LIMIT = 256 * 1024;
 const fail = (category: AppRouteFailure): never => { throw new AppRouteError(category); };
+type Inventory = ReturnType<TachiaiModel['routeInventoryEmpty']>;
+const using = async <H extends { free(): void }, T>(handle: H, work: (handle: H) => Promise<T> | T): Promise<T> => {
+  try { return await work(handle); } finally { handle.free(); }
+};
 
-// A stored profile must restore as its kind (parse rules only, as Android);
-// it is kept as stored, not required to equal the parser's canonical output.
-function entries(model: TachiaiModel, value: unknown): Entry[] {
-  const record = value as { schema?: unknown; entries?: unknown };
-  if (!record || typeof record !== 'object' || Object.keys(record).sort().join(',') !== 'entries,schema' || record.schema !== 1 ||
-    !Array.isArray(record.entries) || record.entries.length > MAXIMUM_ROUTES) fail('STORAGE');
-  const found = (record.entries as unknown[]).map(raw => {
-    const item = raw as Record<string, unknown>;
-    if (!item || typeof item !== 'object' || Object.keys(item).sort().join(',') !== 'configuration,id,kind,name' ||
-      !validRouteId(item.id) || !validRouteName(item.name) || !(APP_ROUTE_KINDS as readonly unknown[]).includes(item.kind) ||
-      typeof item.configuration !== 'string') fail('STORAGE');
-    restoreAppRoute(model, item.kind as AppRouteKind, item.configuration as string);
-    return { id: item.id as string, name: item.name as string, kind: item.kind as AppRouteKind, configuration: item.configuration as string };
-  });
-  if (new Set(found.map(entry => entry.id)).size !== found.length) fail('STORAGE');
-  return found;
+// The model's canonical storage text, checked to read back as itself.
+function storageText(model: TachiaiModel, inventory: Inventory): string {
+  let bytes: Uint8Array;
+  try { bytes = model.routeInventoryToStorageBytes(inventory); } catch { return fail('LIMIT'); }
+  let again: Uint8Array | undefined;
+  try {
+    again = withHandle(model.routeInventoryFromStorageBytes(bytes.slice()), read => model.routeInventoryToStorageBytes(read));
+    if (!Buffer.from(again!).equals(Buffer.from(bytes))) fail('STORAGE');
+    return Buffer.from(bytes).toString('utf8');
+  } catch { return fail('STORAGE'); } finally { bytes.fill(0); again?.fill(0); }
 }
-
-const summaries = (model: TachiaiModel, value: readonly Entry[]): RouteSummary[] => value.map(entry => {
-  const profile = restoreAppRoute(model, entry.kind, entry.configuration);
-  return { id: entry.id, name: entry.name, kind: entry.kind, endpoint: profile.endpoint, publicKey: profile.publicKey };
+const parse = (model: TachiaiModel, text: string): Inventory => {
+  const bytes = Buffer.from(text, 'utf8');
+  try { return model.routeInventoryFromStorageBytes(bytes); } finally { bytes.fill(0); }
+};
+// The saved routes this build can show, in saved order; a kind it does not
+// run stays stored, as on Android.
+const summaries = (model: TachiaiModel, inventory: Inventory): RouteSummary[] => model.routeInventorySummaries(inventory).flatMap((summary: ReturnType<TachiaiModel['routeInventorySummaries']>[number]): RouteSummary[] => {
+  const kind = appKind(summary.kind);
+  return kind && summary.endpoint !== null ? [{ id: summary.id, name: summary.name, kind, endpoint: summary.endpoint, publicKey: summary.publicKey }] : [];
 });
 
 // Saved route profiles, encrypted with OS-backed storage in the profile
@@ -59,12 +65,13 @@ const summaries = (model: TachiaiModel, value: readonly Entry[]): RouteSummary[]
 export class RouteStore {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly file: string;
+  private readonly directory: string;
   // offers(kind) says whether this build runs that kind; a route it cannot run
   // is not saved. model() supplies the shared data model (core.ts), which
-  // parses and restores the profiles.
+  // keeps the inventory document.
   constructor(directory: string, private readonly encryption: RouteEncryption, private readonly changed: () => void,
     private readonly offers: (kind: AppRouteKind) => boolean = () => true, private readonly model: () => TachiaiModel = loadModel) {
-    this.file = join(directory, FILE);
+    this.directory = directory; this.file = join(directory, FILE);
   }
   private run<T>(work: () => Promise<T>): Promise<RouteResult<T>> {
     const next = this.queue.then(work).then(value => ({ ok: true as const, value }),
@@ -72,69 +79,107 @@ export class RouteStore {
     this.queue = next;
     return next;
   }
-  private async read(): Promise<Entry[]> {
-    if (!await this.encryption.available()) fail('STORAGE');
-    let raw: Buffer;
-    try { raw = await readFile(this.file); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; fail('STORAGE'); }
-    try {
-      if (raw!.byteLength > ROUTE_TEXT_LIMIT * 4) fail('STORAGE');
-      const plaintext = await this.encryption.decrypt(raw!);
-      if (Buffer.byteLength(plaintext, 'utf8') > ROUTE_TEXT_LIMIT) fail('STORAGE');
-      return entries(this.model(), JSON.parse(plaintext));
-    } catch { fail('STORAGE'); }
-    return [];
+  private async decrypt(raw: Buffer, limit: number): Promise<string> {
+    if (raw.byteLength > limit * 4 + 1024) fail('STORAGE');
+    const plaintext = await this.encryption.decrypt(raw);
+    if (Buffer.byteLength(plaintext, 'utf8') > limit) fail('STORAGE');
+    return plaintext;
   }
-  private async write(updated: Entry[]): Promise<RouteSummary[]> {
-    const plaintext = JSON.stringify({ schema: 1, entries: updated });
-    if (updated.length > MAXIMUM_ROUTES || Buffer.byteLength(plaintext, 'utf8') > ROUTE_TEXT_LIMIT) fail('LIMIT');
+  private async load(name: string): Promise<Buffer | undefined> {
+    try { return await readFile(join(this.directory, name)); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; return fail('STORAGE'); }
+  }
+  // Encrypts the text to a new file, verifies that it reads back, then
+  // replaces the document with it.
+  private async save(text: string): Promise<void> {
     if (!await this.encryption.available()) fail('STORAGE');
     const partial = `${this.file}.${randomUUID()}.tmp`;
     try {
-      await writeFile(partial, await this.encryption.encrypt(plaintext), { mode: 0o600, flag: 'wx' });
+      await writeFile(partial, await this.encryption.encrypt(text), { mode: 0o600, flag: 'wx' });
+      if (await this.decrypt(await readFile(partial), DOCUMENT_LIMIT) !== text) fail('STORAGE');
       await rename(partial, this.file);
     } catch {
       await rm(partial, { force: true }).catch(() => {});
       fail('STORAGE');
     }
+  }
+  // The stored inventory; the caller frees it. A former file is migrated
+  // first: the document is written and verified before the former file is
+  // deleted. A former file the model cannot migrate stays untouched and the
+  // routes are unavailable.
+  private async read(model: TachiaiModel): Promise<Inventory> {
+    if (!await this.encryption.available()) fail('STORAGE');
+    const raw = await this.load(FILE);
+    if (raw) {
+      // A former file left by an interrupted migration is already in the document.
+      await rm(join(this.directory, FORMER), { force: true }).catch(() => {});
+      try { return parse(model, await this.decrypt(raw, DOCUMENT_LIMIT)); } catch { return fail('STORAGE'); }
+    }
+    const former = await this.load(FORMER);
+    if (!former) return model.routeInventoryEmpty();
+    let inventory: Inventory;
+    try {
+      const plaintext = Buffer.from(await this.decrypt(former, ROUTE_TEXT_LIMIT), 'utf8');
+      try { inventory = model.migrateFromWebRouteInventory(plaintext); } finally { plaintext.fill(0); }
+    } catch { return fail('STORAGE'); }
+    try {
+      await this.save(storageText(model, inventory));
+      await rm(join(this.directory, FORMER), { force: true });
+    } catch { inventory.free(); return fail('STORAGE'); }
+    return inventory;
+  }
+  private async write(model: TachiaiModel, updated: Inventory): Promise<RouteSummary[]> {
+    await this.save(storageText(model, updated));
     try { this.changed(); } catch {}
-    return summaries(this.model(), updated);
+    return summaries(model, updated);
+  }
+  // Runs `work` on the stored inventory and frees it.
+  private withInventory<T>(work: (model: TachiaiModel, inventory: Inventory) => Promise<T> | T): Promise<RouteResult<T>> {
+    return this.run(async () => { const model = this.model(); return using(await this.read(model), inventory => work(model, inventory)); });
   }
   list(): Promise<RouteResult<RouteSummary[]>> {
-    return this.run(async () => { const found = await this.read(); return found.length ? summaries(this.model(), found) : []; });
+    return this.withInventory(summaries);
   }
   add(name: string, text: string): Promise<RouteResult<RouteSummary[]>> {
-    return this.run(async () => {
+    return this.withInventory((model, previous) => {
       if (!validRouteName(name)) fail('NAME');
-      // Admitted again here, for the kinds this build runs: the stored text is
-      // the model's canonical output.
-      const profile = parseAppRoute(this.model(), text, APP_ROUTE_KINDS.filter(kind => this.offers(kind)));
-      const configuration = privateAppRouteConfiguration(profile);
-      const previous = await this.read();
-      if (previous.length >= MAXIMUM_ROUTES) fail('LIMIT');
-      return this.write([...previous, { id: randomUUID(), name, kind: profile.kind, configuration }]);
+      // Admitted again here, for the kinds this build runs.
+      const route = admitAppRoute(model, text, APP_ROUTE_KINDS.filter(kind => this.offers(kind)));
+      const updated = withHandle(route, handle => {
+        try { return model.routeInventoryAdd(previous, randomUUID(), name, handle); }
+        catch (error) {
+          const refused = modelError<{ error?: { path: string; reason: { kind: string } } }>(error, 'RecordError')?.error;
+          return fail(refused?.reason.kind === 'tooMany' ? 'LIMIT' : refused?.path === 'name' ? 'NAME' : 'VALUE');
+        }
+      });
+      return using(updated, next => this.write(model, next));
     });
   }
   remove(id: string): Promise<RouteResult<RouteSummary[]>> {
-    return this.run(async () => {
+    return this.withInventory((model, previous) => {
       if (!validRouteId(id)) fail('MISSING');
-      const previous = await this.read();
-      if (!previous.some(entry => entry.id === id)) fail('MISSING');
-      return this.write(previous.filter(entry => entry.id !== id));
+      let updated: Inventory;
+      try { updated = model.routeInventoryRemove(previous, id); } catch { return fail('MISSING'); }
+      return using(updated, next => this.write(model, next));
     });
+  }
+  // The restored canonical route, as Android hands its engine.
+  private static route(model: TachiaiModel, inventory: Inventory, id: string): RouteProfile {
+    let route: ReturnType<TachiaiModel['routeInventoryRoute']>;
+    try { route = model.routeInventoryRoute(inventory, id); } catch { return fail('MISSING'); }
+    return withHandle(route, handle => { const found = appRouteFromParsed(model, handle);
+      return { kind: found.kind, configuration: privateAppRouteConfiguration(found) }; });
   }
   // For the route engine in this process only: every saved route with its
   // private configuration, in saved order.
   inventory(): Promise<RouteResult<SavedRoute[]>> {
-    return this.run(async () => (await this.read()).map(entry => ({ ...entry })));
+    return this.withInventory((model, inventory) => summaries(model, inventory).map(({ id, name }) => ({ id, name, ...RouteStore.route(model, inventory, id) })));
   }
   // For the route sessions in this process only.
   profile(id: string): Promise<RouteResult<RouteProfile>> {
-    return this.run(async () => {
-      const found = validRouteId(id) ? (await this.read()).find(entry => entry.id === id) : undefined;
-      if (!found) fail('MISSING');
-      // The restored canonical configuration, as Android hands its engine.
-      return { kind: found!.kind, configuration: privateAppRouteConfiguration(restoreAppRoute(this.model(), found!.kind, found!.configuration)) };
+    return this.withInventory((model, inventory) => {
+      if (!validRouteId(id)) fail('MISSING');
+      return RouteStore.route(model, inventory, id);
     });
   }
 }

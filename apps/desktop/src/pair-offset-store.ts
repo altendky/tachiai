@@ -1,30 +1,39 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  MAX_PAIR_OFFSET_RECORDS, PAIR_OFFSET_PLAINTEXT_LIMIT, parsePairOffsetPreference, parsePairOffsetRecords, serializePairOffsetRecords,
-  validPairOffsetKey, type PairOffsetPreference, type PairOffsetStoreFailure,
-} from '#shared/pair-offset-record';
+import { parsePairOffsetPreference, validPairOffsetKey, type PairOffsetPreference, type PairOffsetStoreFailure } from '#shared/pair-offset-record';
+import { modelError } from '#shared/app-model';
+import { loadModel, type TachiaiModel } from './core.js';
 import type { RouteEncryption } from './route-store.js';
 
 export type PairOffsetResult<T> = { ok: true; value: T } | { ok: false; category: PairOffsetStoreFailure };
 
-const FILE = 'pair-offsets.bin';
+// The shared model's pair-offset document (#991); the former schema-1 file
+// is migrated from once (core-data-model.md "Migration").
+const FILE = 'model-pair-offsets.bin', FORMER = 'pair-offsets.bin';
+// The model's largest pair-offset document, and the former file's bound.
+const DOCUMENT_LIMIT = 256 * 1024, FORMER_LIMIT = 65536;
+type Offsets = ReturnType<TachiaiModel['pairOffsetsFromJson']>;
+const EMPTY = (): Offsets => ({ records: [], schemaMinor: 0, extra: [] });
+// Records are keyed in canonical orientation; the page orients them.
+const canonical = (key: string) => ({ digest: key, reversed: false });
 class PairOffsetStoreError extends Error {
   constructor(readonly category: PairOffsetStoreFailure) { super(category); }
 }
 const fail = (category: PairOffsetStoreFailure): never => { throw new PairOffsetStoreError(category); };
 
-// Remembered pair offsets (#897), as Android's PairOffsetStore: one record of
-// at most 64 pairs, encrypted with the same OS-backed encryption and checks as
-// saved routes. Operations run one at a time and writes replace the file
-// atomically. A rejected read or write never resets the record, invents a
-// successful save, or evicts another pair; a full record refuses a new pair.
+// Remembered pair offsets (#897), as Android's PairOffsetStore: the shared
+// model's document of at most 64 pairs, encrypted with the same OS-backed
+// encryption and checks as saved routes. Operations run one at a time and
+// writes replace the file atomically. A rejected read or write never resets
+// the record, invents a successful save, or evicts another pair; a full
+// record refuses a new pair.
 export class PairOffsetStore {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly file: string;
-  constructor(directory: string, private readonly encryption: RouteEncryption) {
-    this.file = join(directory, FILE);
+  private readonly former: string;
+  constructor(directory: string, private readonly encryption: RouteEncryption, private readonly model: () => TachiaiModel = loadModel) {
+    this.file = join(directory, FILE); this.former = join(directory, FORMER);
   }
   private run<T>(work: () => Promise<T>): Promise<PairOffsetResult<T>> {
     const next = this.queue.then(work).then(value => ({ ok: true as const, value }),
@@ -32,43 +41,73 @@ export class PairOffsetStore {
     this.queue = next;
     return next;
   }
-  private async readNow(): Promise<Map<string, PairOffsetPreference>> {
-    if (!await this.encryption.available()) fail('STORAGE');
+  private async load(file: string, limit: number): Promise<string | undefined> {
     let raw: Buffer;
-    try { raw = await readFile(this.file); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Map(); return fail('STORAGE'); }
+    try { raw = await readFile(file); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; return fail('STORAGE'); }
+    if (raw.byteLength > limit * 4 + 1024) fail('INVALID_RECORD');
     let plaintext: string;
     try { plaintext = await this.encryption.decrypt(raw); } catch { return fail('STORAGE'); }
+    if (Buffer.byteLength(plaintext, 'utf8') > limit) fail('INVALID_RECORD');
+    return plaintext;
+  }
+  // Encrypts the model's document to a new file, verifies that it reads back
+  // as itself, then replaces the document with it.
+  private async write(model: TachiaiModel, offsets: Offsets): Promise<void> {
+    let text: string;
     try {
-      if (Buffer.byteLength(plaintext, 'utf8') > PAIR_OFFSET_PLAINTEXT_LIMIT) fail('INVALID_RECORD');
-      return parsePairOffsetRecords(JSON.parse(plaintext));
+      text = model.pairOffsetsToJson(offsets);
+      if (model.pairOffsetsToJson(model.pairOffsetsFromJson(text)) !== text) fail('INVALID_RECORD');
     } catch { return fail('INVALID_RECORD'); }
+    if (!await this.encryption.available()) fail('STORAGE');
+    const partial = `${this.file}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(partial, await this.encryption.encrypt(text), { mode: 0o600, flag: 'wx' });
+      if (await this.encryption.decrypt(await readFile(partial)) !== text) fail('STORAGE');
+      await rename(partial, this.file);
+    } catch {
+      await rm(partial, { force: true }).catch(() => {});
+      fail('STORAGE');
+    }
+  }
+  // A former file is migrated first: the document is written and verified
+  // before the former file is deleted. A former file the model cannot
+  // migrate stays untouched and the offsets are unavailable.
+  private async readNow(model: TachiaiModel): Promise<Offsets> {
+    if (!await this.encryption.available()) fail('STORAGE');
+    const text = await this.load(this.file, DOCUMENT_LIMIT);
+    if (text !== undefined) {
+      // A former file left by an interrupted migration is already in the document.
+      await rm(this.former, { force: true }).catch(() => {});
+      try { return model.pairOffsetsFromJson(text); } catch { return fail('INVALID_RECORD'); }
+    }
+    const former = await this.load(this.former, FORMER_LIMIT);
+    if (former === undefined) return EMPTY();
+    let offsets: Offsets;
+    try { offsets = model.migrateFromWebPairOffsets(former); } catch { return fail('INVALID_RECORD'); }
+    await this.write(model, offsets);
+    try { await rm(this.former, { force: true }); } catch { fail('STORAGE'); }
+    return offsets;
   }
   // One pair's saved preference, or null when it has none.
   read(key: string): Promise<PairOffsetResult<PairOffsetPreference | null>> {
     return this.run(async () => {
       if (!validPairOffsetKey(key)) fail('STORAGE');
-      return (await this.readNow()).get(key) ?? null;
+      const model = this.model(), value = model.pairOffsetsLookup(await this.readNow(model), canonical(key));
+      return value === null ? null : parsePairOffsetPreference(value.correspondence ? value : { offsetMs: value.offsetMs, enabled: value.enabled });
     });
   }
   save(key: string, preference: PairOffsetPreference): Promise<PairOffsetResult<null>> {
     return this.run(async () => {
       if (!validPairOffsetKey(key)) fail('STORAGE');
-      const value = parsePairOffsetPreference(preference);
-      const previous = await this.readNow();
-      if (!previous.has(key) && previous.size >= MAX_PAIR_OFFSET_RECORDS) fail('CAPACITY');
-      const updated = new Map(previous).set(key, value);
-      const plaintext = serializePairOffsetRecords(updated);
-      if (Buffer.byteLength(plaintext, 'utf8') > PAIR_OFFSET_PLAINTEXT_LIMIT) fail('CAPACITY');
-      if (!await this.encryption.available()) fail('STORAGE');
-      const partial = `${this.file}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(partial, await this.encryption.encrypt(plaintext), { mode: 0o600, flag: 'wx' });
-        await rename(partial, this.file);
-      } catch {
-        await rm(partial, { force: true }).catch(() => {});
-        fail('STORAGE');
+      const value = parsePairOffsetPreference(preference), model = this.model(), previous = await this.readNow(model);
+      let updated: Offsets;
+      try { updated = model.pairOffsetsPut(previous, canonical(key), { ...value, correspondence: value.correspondence ?? null }); }
+      catch (error) {
+        const refused = modelError<{ error?: { reason: { kind: string } } }>(error, 'RecordError')?.error;
+        return fail(refused?.reason.kind === 'tooMany' ? 'CAPACITY' : 'INVALID_RECORD');
       }
+      await this.write(model, updated);
       return null;
     });
   }

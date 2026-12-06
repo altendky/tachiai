@@ -24,7 +24,7 @@ export const PLAYBACK_FAILURE_PHASES = closed<PlaybackFailurePhase>()(['setup', 
 // 'invalidated': the shared account was retired without a recorded reason.
 export type PlaybackAccountReason = TwitchAppAccountReason | 'invalidated';
 const ACCOUNT_REASONS = closed<PlaybackAccountReason>()(['network', 'invalid-response', 'invalid-code', 'validation-failed', 'expired', 'denied',
-  'cancelled', 'storage-failed', 'stale', 'busy', 'cleanup-unconfirmed', 'invalidated']);
+  'cancelled', 'storage-failed', 'stale', 'busy', 'cleanup-unconfirmed', 'missing', 'invalidated']);
 const LIVE_STATUSES = closed<TwitchLivePermission['status']>()(['not-forbidden', 'forbidden', 'unavailable']);
 const LIVE_REASONS = closed<TwitchLiveReason>()(['NONE', 'UNAUTHORIZED', 'UNAUTHORIZED_ENTITLEMENTS', 'GEOBLOCKED',
   'CHANNEL_RESTRICTED_BANNED_USER', 'absent', 'other']);

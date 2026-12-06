@@ -1,0 +1,637 @@
+{
+  "function": "twitch_helix_url",
+  "description": "The catalog's Helix request URLs (Android TwitchHelixRequest): fixed paths, form-encoded fields in a fixed order, 20 rows a page; refused input is null.",
+  "cases": [
+    {
+      "name": "followed channels with a cursor",
+      "input": {
+        "query": {
+          "kind": "following",
+          "userId": "123",
+          "after": "opaque/&+=?"
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=100&after=opaque%2F%26%2B%3D%3F"
+    },
+    {
+      "name": "followed channels, first page",
+      "input": {
+        "query": {
+          "kind": "following",
+          "userId": "123",
+          "after": null
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/channels/followed?user_id=123&first=100"
+    },
+    {
+      "name": "followed live streams with a cursor",
+      "input": {
+        "query": {
+          "kind": "followedStreams",
+          "userId": "123",
+          "after": "opaque/&+=?"
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/streams/followed?user_id=123&first=100&after=opaque%2F%26%2B%3D%3F"
+    },
+    {
+      "name": "followed live streams, first page",
+      "input": {
+        "query": {
+          "kind": "followedStreams",
+          "userId": "123",
+          "after": null
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/streams/followed?user_id=123&first=100"
+    },
+    {
+      "name": "a search is form-encoded",
+      "input": {
+        "query": {
+          "kind": "search",
+          "query": "sumo & bouts",
+          "after": "opaque/&+=?"
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/search/channels?query=sumo+%26+bouts&live_only=false&first=20&after=opaque%2F%26%2B%3D%3F"
+    },
+    {
+      "name": "a Japanese search is UTF-8 encoded",
+      "input": {
+        "query": {
+          "kind": "search",
+          "query": "大相撲",
+          "after": null
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/search/channels?query=%E5%A4%A7%E7%9B%B8%E6%92%B2&live_only=false&first=20"
+    },
+    {
+      "name": "users by ID",
+      "input": {
+        "query": {
+          "kind": "usersById",
+          "ids": [
+            "123",
+            "456"
+          ]
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/users?id=123&id=456"
+    },
+    {
+      "name": "repeated IDs are asked once",
+      "input": {
+        "query": {
+          "kind": "usersById",
+          "ids": [
+            "123",
+            "456",
+            "123"
+          ]
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/users?id=123&id=456"
+    },
+    {
+      "name": "a user by login",
+      "input": {
+        "query": {
+          "kind": "userByLogin",
+          "login": "sumo"
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/users?login=sumo"
+    },
+    {
+      "name": "every live stream",
+      "input": {
+        "query": {
+          "kind": "streams",
+          "userIds": [],
+          "after": null
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/streams?first=20"
+    },
+    {
+      "name": "these users' streams after a cursor",
+      "input": {
+        "query": {
+          "kind": "streams",
+          "userIds": [
+            "123",
+            "456"
+          ],
+          "after": "opaque/&+=?"
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/streams?user_id=123&user_id=456&first=20&after=opaque%2F%26%2B%3D%3F"
+    },
+    {
+      "name": "one video",
+      "input": {
+        "query": {
+          "kind": "video",
+          "id": "789"
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/videos?id=789"
+    },
+    {
+      "name": "a broadcaster's videos",
+      "input": {
+        "query": {
+          "kind": "videos",
+          "broadcasterId": "123",
+          "after": "opaque/&+=?"
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/videos?user_id=123&type=all&sort=time&first=20&after=opaque%2F%26%2B%3D%3F"
+    },
+    {
+      "name": "a schedule from a millisecond instant",
+      "input": {
+        "query": {
+          "kind": "schedule",
+          "broadcasterId": "123",
+          "startEpochMs": 1000123
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/schedule?broadcaster_id=123&start_time=1970-01-01T00%3A16%3A40.123Z&first=20"
+    },
+    {
+      "name": "a schedule from a whole second has no fraction",
+      "input": {
+        "query": {
+          "kind": "schedule",
+          "broadcasterId": "123",
+          "startEpochMs": 1791590400000
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/schedule?broadcaster_id=123&start_time=2026-10-10T00%3A00%3A00Z&first=20"
+    },
+    {
+      "name": "a schedule at the epoch",
+      "input": {
+        "query": {
+          "kind": "schedule",
+          "broadcasterId": "123",
+          "startEpochMs": 0
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/schedule?broadcaster_id=123&start_time=1970-01-01T00%3A00%3A00Z&first=20"
+    },
+    {
+      "name": "a schedule at the last millisecond of 9999",
+      "input": {
+        "query": {
+          "kind": "schedule",
+          "broadcasterId": "123",
+          "startEpochMs": 253402300799999
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/schedule?broadcaster_id=123&start_time=9999-12-31T23%3A59%3A59.999Z&first=20"
+    },
+    {
+      "name": "a schedule before the epoch is refused",
+      "input": {
+        "query": {
+          "kind": "schedule",
+          "broadcasterId": "123",
+          "startEpochMs": -1
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a schedule after 9999 is refused",
+      "input": {
+        "query": {
+          "kind": "schedule",
+          "broadcasterId": "123",
+          "startEpochMs": 253402300800000
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty ID is refused",
+      "input": {
+        "query": {
+          "kind": "following",
+          "userId": "",
+          "after": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a zero ID is refused",
+      "input": {
+        "query": {
+          "kind": "video",
+          "id": "0"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a leading zero is refused",
+      "input": {
+        "query": {
+          "kind": "video",
+          "id": "0123"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a letter is refused",
+      "input": {
+        "query": {
+          "kind": "videos",
+          "broadcasterId": "a",
+          "after": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "33 digits are refused",
+      "input": {
+        "query": {
+          "kind": "video",
+          "id": "111111111111111111111111111111111"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a newline after an ID is refused",
+      "input": {
+        "query": {
+          "kind": "following",
+          "userId": "123\n",
+          "after": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "no IDs are refused",
+      "input": {
+        "query": {
+          "kind": "usersById",
+          "ids": []
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "101 IDs are refused",
+      "input": {
+        "query": {
+          "kind": "streams",
+          "userIds": [
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123"
+          ],
+          "after": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "100 IDs are allowed",
+      "input": {
+        "query": {
+          "kind": "usersById",
+          "ids": [
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123",
+            "123"
+          ]
+        }
+      },
+      "expected": "https://api.twitch.tv/helix/users?id=123"
+    },
+    {
+      "name": "an upper-case login is refused",
+      "input": {
+        "query": {
+          "kind": "userByLogin",
+          "login": "Sumo"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a 65-character login is refused",
+      "input": {
+        "query": {
+          "kind": "userByLogin",
+          "login": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty search is refused",
+      "input": {
+        "query": {
+          "kind": "search",
+          "query": "",
+          "after": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "surrounding white space is refused",
+      "input": {
+        "query": {
+          "kind": "search",
+          "query": " private ",
+          "after": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a format character is refused",
+      "input": {
+        "query": {
+          "kind": "search",
+          "query": "query​",
+          "after": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a control character is refused",
+      "input": {
+        "query": {
+          "kind": "search",
+          "query": "query\n",
+          "after": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "161 units are refused",
+      "input": {
+        "query": {
+          "kind": "search",
+          "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "after": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty cursor is refused",
+      "input": {
+        "query": {
+          "kind": "streams",
+          "userIds": [],
+          "after": ""
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a 2049-unit cursor is refused",
+      "input": {
+        "query": {
+          "kind": "streams",
+          "userIds": [],
+          "after": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a control character in a cursor is refused",
+      "input": {
+        "query": {
+          "kind": "streams",
+          "userIds": [],
+          "after": "private\n"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a format character in a cursor is refused",
+      "input": {
+        "query": {
+          "kind": "following",
+          "userId": "123",
+          "after": "a​b"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

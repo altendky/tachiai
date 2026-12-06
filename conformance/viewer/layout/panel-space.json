@@ -1,0 +1,34 @@
+{
+  "cases": [
+    {
+      "expected": "reserve",
+      "input": {
+        "panel": "timing"
+      },
+      "name": "Timing reserves"
+    },
+    {
+      "expected": "reserve",
+      "input": {
+        "panel": "quality"
+      },
+      "name": "Quality reserves"
+    },
+    {
+      "expected": "overlay",
+      "input": {
+        "panel": "audio"
+      },
+      "name": "Audio floats"
+    },
+    {
+      "expected": "overlay",
+      "input": {
+        "panel": "status"
+      },
+      "name": "Status floats"
+    }
+  ],
+  "description": "Whether an open panel reserves space or floats over the video.",
+  "function": "viewer_panel_space"
+}

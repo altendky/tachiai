@@ -1,0 +1,6 @@
+https://nsis.sourceforge.io/mediawiki/images/4/4c/SpiderBanner_plugin.zip
+  sha256 45c79a024e5122834a3473a87649757bc11958a11602a3ce2d9f7ce006f0e2b7 (matches electron-builder-binaries pin)
+  SpiderBanner.txt           = archive member Docs/SpiderBanner/SpiderBanner.txt (readme; states NO license terms)
+  SpiderBanner.c-header.txt  = archive member Contrib/SpiderBanner/SpiderBanner.c, lines 1-14 (authorship only, no license)
+  nsis-api.h-header.txt      = archive member Contrib/SpiderBanner/nsis/api.h, lines 1-15 (NSIS zlib/libpng header for the bundled NSIS plugin API, not a license for SpiderBanner itself)
+Plugin page: https://nsis.sourceforge.io/SpiderBanner_plug-in

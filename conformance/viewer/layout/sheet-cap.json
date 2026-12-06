@@ -1,0 +1,42 @@
+{
+  "cases": [
+    {
+      "expected": 252,
+      "input": {
+        "bottomBarHeight": 64,
+        "height": 420,
+        "topBarHeight": 64
+      },
+      "name": "the bars limit a short viewer"
+    },
+    {
+      "expected": 480,
+      "input": {
+        "bottomBarHeight": 64,
+        "height": 800,
+        "topBarHeight": 64
+      },
+      "name": "60% of a tall viewer"
+    },
+    {
+      "expected": 0,
+      "input": {
+        "bottomBarHeight": 64,
+        "height": 100,
+        "topBarHeight": 64
+      },
+      "name": "no space"
+    },
+    {
+      "expected": 600,
+      "input": {
+        "bottomBarHeight": 0,
+        "height": 1001,
+        "topBarHeight": 0
+      },
+      "name": "a fractional 60% truncates"
+    }
+  ],
+  "description": "Panel content scrolls within 60% of the height and the space between bars.",
+  "function": "viewer_sheet_cap"
+}

@@ -2,6 +2,7 @@
 
 use tachiai_model::legacy::android_keys::*;
 use tachiai_model::legacy::web_pair_offsets::*;
+use tachiai_model::legacy::web_replay_positions::*;
 use tachiai_model::pair_offset::*;
 use tachiai_model::replay_position::*;
 
@@ -24,4 +25,5 @@ crate::functions! {
     migrate_from_android_pair_offsets(bytes plain) -> plain or error;
     migrate_from_android_replay_positions(bytes plain) -> plain or error;
     migrate_from_web_pair_offsets(plain json) -> plain or error;
+    migrate_from_web_replay_positions(plain json) -> plain or error;
 }

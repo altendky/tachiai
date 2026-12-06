@@ -17,7 +17,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.concurrent.Executors
+import net.fstab.tachiai.core.render
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
+import net.fstab.tachiai.model.routeImportUnreadableText
 import net.fstab.tachiai.platform.network.ConnectionImportFailure
 import net.fstab.tachiai.platform.network.ConnectionProfile
 import net.fstab.tachiai.platform.network.ConnectionProfileStore
@@ -104,7 +106,7 @@ class ConnectionProfilesActivity : ComponentActivity() {
                 busy = false; importSignal = null
                 result.fold(onSuccess = { draft = it; message = "Review before saving. No connection was started." },
                     onFailure = { message = (it as? ConnectionImportFailure)?.message
-                        ?: "Could not read the configuration. Try sharing the downloaded file again, or use Import file." })
+                        ?: routeImportUnreadableText().render() })
             }
         }
         refresh()

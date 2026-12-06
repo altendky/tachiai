@@ -8,7 +8,8 @@ import { AbemaRenewalLedger, renewalPlanPending, type AbemaRenewalLedgerStorage 
 import type { TachiaiCore } from './core.js';
 import type {
   AbemaGrantGeneration, AbemaRenewalCompletion, AbemaRenewalPolicy, AbemaRenewalRetryEvent, AbemaRenewalRetryOutcome, AbemaRenewalRetryState,
-  AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult,
+  AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult, AbemaAccountStatus as CoreAccountStatus,
+  AbemaAccountFailure as CoreAccountFailure, AbemaReadinessConfig,
 } from '../../../build/core/node/tachiai_core_web.js';
 import { abemaMyListResponse, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyList, type AbemaMyListCore, type AbemaMyListEntry, type AbemaMyListPage } from './abema-my-list.js';
 
@@ -128,7 +129,11 @@ const MAXIMUM_TIMER_MS = 2 ** 31 - 1;
 // Only public scheduling metadata enters it, never a grant.
 export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | 'abemaRenewalConsume' | 'abemaRenewalDefer' | 'abemaRenewalDueWallMs' |
   'abemaRenewalLeadReached' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' | 'abemaRenewalRecovered' | 'abemaRenewalRetryApply' | 'abemaRenewalRetryReason' |
-  'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict'>;
+  'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict' | AbemaSessionCoreFunction>;
+// The core's account status rules (Android's AbemaAccountSession) and the
+// readiness memo's replay (its AbemaRenewalReadinessCoordinator).
+type AbemaSessionCoreFunction = 'abemaAccountBaseStatus' | 'abemaAccountFailureStatus' | 'abemaAccountObservedStatus' | 'abemaAccountWallUsable' |
+  'abemaReadinessConfig' | 'abemaReadinessCooldownMs';
 // The core (renewal's rules and My List's page), and where renewal plans are
 // kept between runs of the app.
 export interface AbemaRenewalDependencies { core: AbemaRenewalCore & AbemaMyListCore & AbemaAccountCore; ledger: AbemaRenewalLedgerStorage }
@@ -137,9 +142,10 @@ const RENEWAL_MS = 90_000;
 // How often a caller waiting for the retry loop's backoff looks again
 // (Android's readiness polling).
 const RENEWAL_RETRY_POLL_MS = 500;
-// A temporary failure is replayed to other callers this long; other failures a minute.
-const RENEWAL_TEMPORARY_REPLAY_MS = 10_000;
-const RENEWAL_REPLAY_MS = 60_000;
+// The core's status and failure names ('reconnectRequired') as the page's ('RECONNECT_REQUIRED').
+const statusOf = (status: CoreAccountStatus) => status.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AbemaAccountStatus;
+const coreFailure = (failure: AbemaAccountFailure) =>
+  failure.toLowerCase().replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()) as CoreAccountFailure;
 
 const coreResults: Record<AbemaRenewalResult, CoreRenewalResult> = {
   SUCCESS: 'success', INTERACTION_REQUIRED: 'interactionRequired', CANCELLED: 'cancelled', TEMPORARY_FAILURE: 'temporaryFailure', STORAGE_FAILURE: 'storageFailure',
@@ -239,6 +245,9 @@ interface Entry {
   loaded: boolean;
   // The loaded record passed the profile and email checks in this run of the app.
   validated: boolean;
+  // The latest wall time a grant was accepted or found usable at: an earlier
+  // clock means it was rolled back, and the grant is not used (Android's lastWall).
+  lastWall: number;
   // Every action and Cancel takes a new run; work from an older run is dropped.
   run: number;
   // Forget takes a new epoch; a save that finishes after it is not adopted.
@@ -268,6 +277,7 @@ export class AbemaAccounts {
   private readonly core: AbemaRenewalCore & AbemaMyListCore & AbemaAccountCore;
   private readonly myListResponse: ReturnType<typeof abemaMyListResponse>;
   private readonly policy: AbemaRenewalPolicy;
+  private readonly readiness: AbemaReadinessConfig;
   private readonly ledger: AbemaRenewalLedger;
   // A failed renewal ledger stops automatic renewal for this run of the app,
   // as Android disables its renewal jobs and timer; checks still renew.
@@ -276,7 +286,7 @@ export class AbemaAccounts {
     private readonly changed: () => void, renewal: AbemaRenewalDependencies, private readonly clock: AbemaAccountClock = {
       now: () => Date.now(), setTimeout: (run, ms) => setTimeout(run, ms), clearTimeout: handle => clearTimeout(handle as NodeJS.Timeout),
     }) {
-    this.core = renewal.core; this.policy = renewal.core.abemaRenewalPolicy();
+    this.core = renewal.core; this.policy = renewal.core.abemaRenewalPolicy(); this.readiness = renewal.core.abemaReadinessConfig();
     this.myListResponse = abemaMyListResponse(renewal.core);
     this.ledger = new AbemaRenewalLedger(renewal.ledger, renewal.core);
   }
@@ -296,7 +306,7 @@ export class AbemaAccounts {
       this.clock.clearTimeout(idle[1].expiry); this.dropSchedules(idle[1]); idle[1].run++; this.dropList(idle[1]); this.entries.delete(idle[0]);
     }
     if (!entry) {
-      entry = { id: instanceId, status: 'MISSING', progress: 'READING', busy: true, forgetting: false, record: null, loaded: false, validated: false,
+      entry = { id: instanceId, status: 'MISSING', progress: 'READING', busy: true, forgetting: false, record: null, loaded: false, validated: false, lastWall: 0,
         run: 0, epoch: 0, flow: false, lists: Promise.resolve(), timing: false, jobRunning: false };
       this.entries.set(instanceId, entry);
       entry.loading = this.load(instanceId, entry);
@@ -308,7 +318,7 @@ export class AbemaAccounts {
     try {
       const record = await this.store.read(instanceId);
       if (entry.run !== run || entry.epoch !== epoch) return;
-      this.adopt(entry, record); entry.status = record ? 'UNVERIFIED' : 'MISSING';
+      this.adopt(entry, record); entry.status = statusOf(this.core.abemaAccountBaseStatus(true, !!record));
     } catch { if (entry.run === run && entry.epoch === epoch) { entry.record = null; entry.status = 'STORAGE_FAILED'; } }
     finally { if (entry.run === run) { entry.loaded = true; entry.busy = false; entry.progress = 'IDLE'; this.publish(); } }
   }
@@ -327,11 +337,24 @@ export class AbemaAccounts {
     if (wait > 0) entry.expiry = this.clock.setTimeout(() => { entry.expiry = undefined; if (record.expiresAtMs > this.clock.now()) this.watchExpiry(entry); else this.publish(); },
       Math.min(wait, MAXIMUM_TIMER_MS));
   }
-  // Android's session.status(): a connected grant past its expiry needs reconnection.
+  // Whether the saved grant may be used now: from its acceptance, not before
+  // the latest time it was found usable (a rolled-back clock), until expiry.
+  private wallUsable(entry: Entry, record: StoredAbemaAccount, now = this.clock.now()): boolean {
+    return this.core.abemaAccountWallUsable(record.acceptedAtMs, record.expiresAtMs, entry.lastWall, now);
+  }
+  // A usable grant at this moment, which raises the latest usable time.
+  private markUsable(entry: Entry, record: StoredAbemaAccount): boolean {
+    const now = this.clock.now();
+    if (!this.wallUsable(entry, record, now)) return false;
+    entry.lastWall = now;
+    return true;
+  }
+  // Android's session.status(): a connected grant past its expiry, or seen
+  // with a rolled-back clock, needs reconnection.
   private settle(entry: Entry): AbemaAccountStatus {
-    if (entry.status === 'CONNECTED' && (!entry.record || this.clock.now() >= entry.record.expiresAtMs)) {
-      entry.validated = false; entry.status = 'RECONNECT_REQUIRED';
-    }
+    if (entry.status !== 'CONNECTED') return entry.status;
+    const status = statusOf(this.core.abemaAccountObservedStatus('connected', !!entry.record && this.wallUsable(entry, entry.record)));
+    if (status !== 'CONNECTED') { entry.validated = false; entry.status = status; }
     return entry.status;
   }
 
@@ -347,9 +370,8 @@ export class AbemaAccounts {
   // Android's session.failed(): a refused new connection keeps a validated,
   // unexpired account; otherwise the failure sets the status.
   private failed(entry: Entry, category: AbemaAccountFailure) {
-    if (entry.validated && entry.record && this.clock.now() < entry.record.expiresAtMs && entry.status === 'CONNECTED') return;
-    entry.status = category === 'EXPIRED' ? 'RECONNECT_REQUIRED' : category === 'STORAGE_FAILED' ? 'STORAGE_FAILED' :
-      category === 'NOT_VERIFIED' || category === 'REFUSED' ? 'NOT_VERIFIED' : 'TEMPORARY';
+    if (entry.validated && entry.record && this.markUsable(entry, entry.record) && entry.status === 'CONNECTED') return;
+    entry.status = statusOf(this.core.abemaAccountFailureStatus(coreFailure(category)));
   }
   private begin(entry: Entry, progress: AbemaAccountProgress): number | undefined {
     if (!entry.loaded || entry.busy || entry.forgetting || entry.pending) return undefined;
@@ -415,12 +437,12 @@ export class AbemaAccounts {
     try {
       const record = await this.store.read(instanceId);
       if (entry.run !== run || entry.epoch !== epoch) throw new AbemaAccountError('CANCELLED');
-      this.adopt(entry, record); entry.status = record ? 'UNVERIFIED' : 'MISSING';
+      this.adopt(entry, record); entry.status = statusOf(this.core.abemaAccountBaseStatus(true, !!record));
       checkTime();
       if (!record) return true;
       const grantCurrent = () => {
         checkTime();
-        if (this.clock.now() >= record.expiresAtMs) throw new AbemaAccountError('EXPIRED');
+        if (!this.markUsable(entry, record)) throw new AbemaAccountError('EXPIRED');
         if (entry.run !== run || entry.record !== record) throw new AbemaAccountError('CANCELLED');
       };
       let decoded: AbemaAccountGrant | undefined;
@@ -487,7 +509,7 @@ export class AbemaAccounts {
     if (!record || entry.forgetting || !entry.loaded || !this.core.abemaRenewalLeadReached(record.expiresAtMs, now, leadMs)) return { kind: 'result', result: 'READY' };
     const renewed = entry.renewed;
     const last = renewed && sameRecord(renewed.record, record) && renewed.route === route && now >= renewed.at &&
-      now - renewed.at < (renewed.result === 'TEMPORARY_FAILURE' ? RENEWAL_TEMPORARY_REPLAY_MS : RENEWAL_REPLAY_MS) ? renewed : undefined;
+      now - renewed.at < this.core.abemaReadinessCooldownMs(this.readiness, renewed.result === 'TEMPORARY_FAILURE', false) ? renewed : undefined;
     let relaunch = false;
     if (retry && (!last || last.result === 'TEMPORARY_FAILURE')) {
       const decision = this.decide(entry, { record, route, epoch: entry.epoch }, deadline);
@@ -624,7 +646,8 @@ export class AbemaAccounts {
   // List's access follows the new expiry (Android keeps the leases).
   private adoptRenewed(entry: Entry, stored: StoredAbemaAccount) {
     const previous = entry.record, list = entry.list;
-    entry.record = stored; entry.validated = true; entry.status = 'CONNECTED';
+    entry.record = stored; entry.validated = true;
+    entry.status = this.markUsable(entry, stored) ? 'CONNECTED' : 'RECONNECT_REQUIRED';
     if (list && sameRecord(list.record, previous) && list.route === this.host.route()) list.record = stored;
     // A check in progress proves My List itself once it has validated.
     else if (!entry.busy) this.proveMyList(entry.id, entry);
@@ -858,7 +881,7 @@ export class AbemaAccounts {
       const grantCurrent = () => {
         const now = this.clock.now();
         if (now >= pending.deadline) throw new AbemaAccountError('EXPIRED');
-        if (now < began || now >= grant.expiresAtMs) throw new AbemaAccountError('EXPIRED');
+        if (now < began || now < entry.lastWall || now >= grant.expiresAtMs) throw new AbemaAccountError('EXPIRED');
         if (entry.run !== run || entry.pending !== pending || pending.ended || this.host.route() !== pending.route) throw new AbemaAccountError('CANCELLED');
       };
       grantCurrent();
@@ -877,7 +900,8 @@ export class AbemaAccounts {
       // keeps it, unvalidated.
       if (entry.epoch === epoch) {
         this.adopt(entry, stored);
-        if (entry.run === run) { entry.validated = true; entry.status = 'CONNECTED'; this.watchExpiry(entry); this.proveMyList(instanceId, entry); }
+        if (!this.markUsable(entry, stored)) entry.status = 'RECONNECT_REQUIRED';
+        else if (entry.run === run) { entry.validated = true; entry.status = 'CONNECTED'; this.watchExpiry(entry); this.proveMyList(instanceId, entry); }
         else entry.status = 'UNVERIFIED';
       }
     } catch (error) {
@@ -899,7 +923,7 @@ export class AbemaAccounts {
   }
   private listCurrent(entry: Entry, list: MyList): boolean {
     return entry.list === list && entry.validated && entry.status === 'CONNECTED' && entry.record === list.record &&
-      this.clock.now() < list.record.expiresAtMs && this.host.route() === list.route;
+      this.wallUsable(entry, list.record) && this.host.route() === list.route;
   }
   // Android's access(): no saved account needs one (AUTHORIZATION_REQUIRED),
   // an expired one reconnection; a validated account's list is AVAILABLE only

@@ -198,7 +198,7 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
       play: async (token, feeds) => {
         calls.events.push('play ' + feeds.map(feed => feed.feed).join());
         // The run's first route lines may arrive before its number.
-        emit('run', { run: 5, feeds: feeds.map(({ feed }) => ({ feed, status: { kind: 'route', route: japan }, pane: null })) });
+        emit('run', { run: 5, feeds: feeds.map(({ feed }) => ({ feed, status: { kind: 'route', route: japan }, pane: null, moving: false, recovery: { attempt: null, pending: false, exhausted: false } })) });
         return { ok: true, run: 5 };
       },
       event: async (run, event) => { calls.events.push('event ' + run + ' ' + event.kind + (event.feed === undefined ? '' : ' ' + event.feed) + (event.switch === undefined ? '' : ' ' + event.switch)); return { ok: true }; },
@@ -244,12 +244,14 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   await expect.poll(routeLines).toEqual(['A route: Japan', 'B route: Japan']);
 
   // A route switch retires both feeds; their panes follow the switch with
-  // Retry disabled, and Status the route being tried.
+  // a disabled Retrying… (Android's), and Status the route being tried.
   await emit('run', { run: 5, effects: [{ kind: 'retireFeeds', switch: 7, feeds: [0, 1] }],
-    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'trying', route: tokyo }, pane: { kind: 'trying', from: japan, trying: tokyo } })) });
+    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'trying', route: tokyo }, pane: { kind: 'trying', from: japan, trying: tokyo },
+      moving: true, recovery: { attempt: null, pending: false, exhausted: false } })) });
   for (const side of ['A', 'B']) {
     await expect(page.locator(`#message-${side} span`)).toHaveText('Japan isn\'t responding. Trying Tokyo 2…');
     await expect(page.locator(`#retry-${side}`)).toBeDisabled();
+    await expect(page.locator(`#retry-${side}`)).toHaveText('Retrying…');
   }
   await expect.poll(routeLines).toEqual(['A route: trying Tokyo 2…', 'B route: trying Tokyo 2…']);
   await expect.poll(async () => (await events()).includes('event 5 feedsRetired 7')).toBe(true);
@@ -261,7 +263,7 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   // naming the route) does not show.
   await page.locator('#panel-back').click(); await expect(page.locator('#status-panel')).toBeHidden();
   await emit('run', { run: 5, effects: [{ kind: 'notice', notice: { kind: 'nowUsing', route: tokyo } }],
-    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'route', route: tokyo }, pane: null })) });
+    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'route', route: tokyo }, pane: null, moving: false, recovery: { attempt: null, pending: false, exhausted: false } })) });
   await expect(page.locator('#viewer-notice')).toContainText('Now using Tokyo 2');
   await openStatus();
   await expect.poll(routeLines).toEqual(['A route: Tokyo 2', 'B route: Tokyo 2']);

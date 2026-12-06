@@ -14,6 +14,8 @@ import androidx.media3.exoplayer.source.SinglePeriodTimeline
 import java.io.ByteArrayInputStream
 import java.net.URI
 import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.platform.media.NativeHlsLiveRecorder
@@ -42,6 +44,12 @@ class TwitchLiveStartTest {
 
     private val playlistUri = "https://edge.example/v1/index-live.m3u8"
 
+    // Twitch's date form, always with three fraction digits. Instant.toString
+    // leaves the fraction out at a whole second, and Media3 then reads the
+    // missing fraction through TextUtils.isEmpty, which these JVM tests stub
+    // to answer false: the parse fails with a NumberFormatException.
+    private val programDateTime = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
+
     // A low-latency Twitch media playlist: 2 s segments [first, last] and two
     // trailing prefetch hints. Its dates are written so the newest listed
     // media (the hints included) ends datesAheadMs ahead of the device clock.
@@ -51,7 +59,7 @@ class TwitchLiveStartTest {
         append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:$first\n")
         append("#EXT-X-TWITCH-ELAPSED-SECS:${first * 2}.000\n")
         for (index in first..last) {
-            append("#EXT-X-PROGRAM-DATE-TIME:${Instant.ofEpochMilli(firstStartMs + (index - first) * 2_000)}\n")
+            append("#EXT-X-PROGRAM-DATE-TIME:${programDateTime.format(Instant.ofEpochMilli(firstStartMs + (index - first) * 2_000))}\n")
             append("#EXTINF:2.000,live\nhttps://edge.example/v1/seg-$index.ts\n")
         }
         for (hint in 1..2) append("#EXT-X-TWITCH-PREFETCH:https://edge.example/v1/seg-${last + hint}.ts\n")

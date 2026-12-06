@@ -139,7 +139,6 @@ jobs:
           name: routebridge-${{ github.sha }}
           path: |
             apps/android/routebridge/build/routebridge.aar
-            apps/android/routebridge/build/routebridge-native-source.tar.xz
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -309,8 +308,11 @@ jobs:
         id: version
         run: |
           code="$(git rev-list --count HEAD)"
-          printf 'code=%s\n' "$code" >> "$GITHUB_OUTPUT"
-          printf 'name=0.1.0-pre.%s+%s\n' "$code" "$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            printf 'code=%s\n' "$code"
+            printf 'name=0.1.0-pre.%s+%s\n' "$code" "$(git rev-parse --short=7 HEAD)"
+            printf 'commit=%s\n' "$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-android
 
@@ -319,8 +321,9 @@ jobs:
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          SOURCE_COMMIT: ${{ steps.version.outputs.commit }}
         run: |
-          ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest "-Ptachiai.versionCode=$VERSION_CODE" "-Ptachiai.versionName=$VERSION_NAME"
+          ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest "-Ptachiai.versionCode=$VERSION_CODE" "-Ptachiai.versionName=$VERSION_NAME" "-Ptachiai.sourceCommit=$SOURCE_COMMIT"
           badging="$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 1)"
           printf '%s\n' "$badging"
           if [[ "$badging" != *"versionCode='$VERSION_CODE'"* || "$badging" != *"versionName='$VERSION_NAME'"* ]]; then
@@ -368,6 +371,12 @@ jobs:
             ram: 2048M
             classes: net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.presentation.AndroidTvFlowTest,net.fstab.tachiai.feature.connections.TwitchActivationRevealTest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/android-device-tests.sh
+          sparse-checkout-cone-mode: false
+
       - name: Download the APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -380,11 +389,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Each script line runs separately. The run passes only when the
+      # The script waits until the device stays ready after boot and retries
+      # setup only on adb transport errors. The run passes only when the
       # instrumentation reports OK.
       - name: Run device tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          DEVICE: ${{ matrix.device }}
           APKS: ${{ runner.temp }}/apks
           RESULTS: ${{ runner.temp }}/instrumentation-${{ matrix.device }}.txt
           DEVICE_TEST_CLASSES: ${{ matrix.classes }}
@@ -396,13 +407,7 @@ jobs:
           ram-size: ${{ matrix.ram }}
           cores: 4
           enable-hw-keyboard: true
-          script: |
-            adb shell cmd uimode night yes
-            if [ "${{ matrix.device }}" = phone ]; then adb shell cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.threebutton; fi
-            adb install -r "$APKS/debug/app-debug.apk"
-            adb install -r "$APKS/androidTest/debug/app-debug-androidTest.apk"
-            adb shell am instrument -w -e class "$DEVICE_TEST_CLASSES" net.fstab.tachiai.test/androidx.test.runner.AndroidJUnitRunner | tee "$RESULTS"
-            grep -q '^OK (' "$RESULTS"
+          script: bash scripts/android-device-tests.sh
 
       - name: Upload device test output
         if: failure()
@@ -436,7 +441,6 @@ jobs:
             apps/android/core/build/intermediates/source_jar/release/release-sources.jar
             apps/android/core/build/publications/release/pom-default.xml
             apps/android/core/README.md
-            apps/android/routebridge/build/routebridge-native-source.tar.xz
             docs/src/project/shared-rust-core.md
           if-no-files-found: error
           compression-level: 0
@@ -446,14 +450,13 @@ jobs:
         working-directory: apps/android
         run: sha256sum app/build/outputs/apk/release/app-release-unsigned.apk
 
-      - name: Upload unsigned release APK and native source companion
+      - name: Upload unsigned release APK
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tachiai-release-unsigned-${{ github.sha }}
           path: |
             apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
-            apps/android/routebridge/build/routebridge-native-source.tar.xz
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -522,15 +525,14 @@ jobs:
         if: always()
         run: rm -f "$HOME/.android/debug.keystore"
 
-      # A flat artifact: the APK under its user-facing name beside the native
-      # source companion it must accompany.
-      - name: Stage pre-release APK and native source companion
+      # A flat artifact: the APK under its user-facing name. Its notices name
+      # where its native sources are published (#879).
+      - name: Stage pre-release APK
         run: |
           mkdir -p "$RUNNER_TEMP/prerelease"
           cp "$RUNNER_TEMP/tachiai.apk" "$RUNNER_TEMP/prerelease/tachiai.apk"
-          cp apps/android/routebridge/build/routebridge-native-source.tar.xz "$RUNNER_TEMP/prerelease/"
 
-      - name: Upload pre-release APK and native source companion
+      - name: Upload pre-release APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tachiai-prerelease-${{ github.sha }}
@@ -583,16 +585,16 @@ jobs:
           set -euo pipefail
           [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
           # Every platform's build, or no release at all.
-          for file in tachiai.apk routebridge-native-source.tar.xz \
-            tachiai-win-x64.exe tachiai-windows-x86_64-native-source.tar.xz latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip tachiai-darwin-arm64-native-source.tar.xz latest-mac.yml \
-            tachiai-linux-x86_64.AppImage tachiai-linux-amd64.deb tachiai-linux-x86_64.rpm tachiai-linux-x86_64-native-source.tar.xz latest-linux.yml; do
+          for file in tachiai.apk \
+            tachiai-win-x64.exe latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip latest-mac.yml \
+            tachiai-linux-x86_64.AppImage tachiai-linux-amd64.deb tachiai-linux-x86_64.rpm latest-linux.yml; do
             test -f "$file"
           done
           # The desktop metadata names this build's version.
           for metadata in latest.yml latest-mac.yml latest-linux.yml; do
             grep -qx "version: 0.1.0-pre.$VERSION_CODE" "$metadata"
           done
-          files=(tachiai.apk routebridge-native-source.tar.xz tachiai-* latest.yml latest-mac.yml latest-linux.yml)
+          files=(tachiai.apk tachiai-* latest.yml latest-mac.yml latest-linux.yml)
           sha256sum "${files[@]}" > SHA256SUMS
           published() {
             gh release list --limit 200 --json tagName \
@@ -607,8 +609,8 @@ jobs:
             printf 'Pre-release build %s of \140main\140 (%s).\n\n' "$VERSION_NAME" "$COMMIT"
             printf 'Not a finished release. Install steps are in the [README](https://github.com/altendky/tachiai#install).\n\n'
             printf 'The APK is signed with the shared development certificate, SHA-256:\n\140%s\140\n\n' "$ANDROID_DEBUG_CERT_SHA256"
-            printf '\140routebridge-native-source.tar.xz\140 holds the native sources that accompany this APK.\n\n'
-            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon), and on Linux \140tachiai-linux-amd64.deb\140 or \140tachiai-linux-x86_64.rpm\140, which add Tachiai'"'"'s signed package repository for updates, or \140tachiai-linux-x86_64.AppImage\140 for other distributions. The \140tachiai-*-native-source.tar.xz\140 files hold the source and recipes for each desktop build'"'"'s OpenConnect libraries. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
+            printf 'The APK'"'"'s open-source notices (\140SOURCES.md\140) name where its native libraries'"'"' sources are published and this commit, which holds Tachiai'"'"'s changes and recipes.\n\n'
+            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon), and on Linux \140tachiai-linux-amd64.deb\140 or \140tachiai-linux-x86_64.rpm\140, which add Tachiai'"'"'s signed package repository for updates, or \140tachiai-linux-x86_64.AppImage\140 for other distributions. Each desktop build'"'"'s open-source notices name where its native libraries'"'"' sources are published and this commit, which holds Tachiai'"'"'s changes and recipes. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
           } > notes.md
           notes=(--notes-file notes.md)
           if [[ -n "$newest" ]] && (( newest < VERSION_CODE )); then
@@ -1063,7 +1065,6 @@ jobs:
           path: |
             apps/desktop/build/native/windows-x86_64
             apps/desktop/build/native-tests/windows-x86_64
-            apps/desktop/build/native/tachiai-windows-x86_64-native-source.tar.xz
           if-no-files-found: error
           retention-days: 1
 
@@ -1243,6 +1244,14 @@ jobs:
           CSC_FOR_PULL_REQUEST: "true"
         run: npx electron-builder --publish never -c.extraMetadata.version="0.1.0-pre.$(git rev-list --count HEAD)"
 
+      # Every npm package, Go module, native library, Electron file and
+      # packaging component the package ships is attributed under an allowed
+      # license (#879); licenses awaiting the maintainer's review show as
+      # warnings.
+      - name: Check the package's third-party attribution
+        if: matrix.package
+        run: node scripts/check-desktop-attribution.mjs apps/desktop
+
       # appstreamcli validates the packages' AppStream metadata (#880).
       - name: Install the AppStream validator
         if: runner.os == 'Linux' && matrix.package
@@ -1256,16 +1265,13 @@ jobs:
         if: runner.os == 'Linux' && matrix.package
         run: bash scripts/tests/linux-packages.sh apps/desktop
 
-      # A flat artifact: the installer, its update metadata and, where this OS
-      # ships native route libraries, their corresponding source.
+      # A flat artifact: the installer and its update metadata. Its notices
+      # name where each native source is published (#879).
       - name: Stage the desktop installer
         if: matrix.package
         run: |
           mkdir -p "$RUNNER_TEMP/desktop-installer"
           cp apps/desktop/build/installers/tachiai-* apps/desktop/build/installers/latest*.yml "$RUNNER_TEMP/desktop-installer/"
-          if compgen -G 'apps/desktop/build/native/tachiai-*-native-source.tar.xz' > /dev/null; then
-            cp apps/desktop/build/native/tachiai-*-native-source.tar.xz "$RUNNER_TEMP/desktop-installer/"
-          fi
 
       - name: Upload the desktop installer
         if: matrix.package

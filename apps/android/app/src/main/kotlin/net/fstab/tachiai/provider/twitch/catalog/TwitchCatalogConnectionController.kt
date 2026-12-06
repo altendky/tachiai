@@ -7,6 +7,9 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.twitchForgetNotice
+import net.fstab.tachiai.core.twitchForgetNoticeText
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.platform.diagnostics.*
 
@@ -285,9 +288,11 @@ internal class TwitchCatalogConnectionController(
         publish { it.copy(operation = TwitchCatalogConnectionOperation.FORGET, ready = false, activation = null, message = null) }
         val write = CoroutineScope(SupervisorJob() + io).launch(start = CoroutineStart.LAZY) {
             var failed = true
+            var confirmed = true
             try {
                 val result = session.forget()
                 failed = result.summary.state != TwitchCatalogSessionState.MISSING
+                confirmed = result.revocationConfirmed
                 if (failed) diagnostics.report(FailureStage.CATALOG_AUTH_STORAGE)
                 TwitchCatalogConnectionWrites.markFailure(owner.instanceId, failed)
                 summary(result.summary)
@@ -296,7 +301,7 @@ internal class TwitchCatalogConnectionController(
                 TwitchCatalogConnectionWrites.markFailure(owner.instanceId, true)
             }
             finally { publish { it.copy(operation = null, ready = owner.routeUsable && !failed && foreground.isForeground,
-                canForget = failed, message = if (failed) "Twitch account could not be cleared. Access remains blocked. Retry Forget." else "Twitch account forgotten on this device.") } }
+                canForget = failed, message = twitchForgetNoticeText(twitchForgetNotice(!failed, confirmed)).render()) } }
         }
         TwitchCatalogConnectionWrites.track(owner.instanceId, write); write.start()
     }

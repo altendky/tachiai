@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
-import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession, pairOffsetAction, pairOffsetClockPoint,
+import { readFileSync } from 'node:fs';
+import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession,
   pairOffsetView, type PairOffsetFeed } from '../src/pair-offset';
 import { MAX_PAIR_OFFSET_MS, type PairOffsetCorrespondence } from '../src/pair-offset-record';
 import { DesktopPairOffsets } from '../src/app-pair-offsets-desktop';
@@ -64,7 +65,7 @@ test('swapping the slots flips the offset and correspondence; identical sources 
 
 test('the session restores once, saves settled changes and keeps the saved value on failure, with Android text', () => {
   const token = {};
-  const session = new PairOffsetSession({ offsetMs: 1500, enabled: true });
+  const session = new PairOffsetSession(core, { offsetMs: 1500, enabled: true });
   session.bind(token);
   const startup = session.planStartup(token)!;
   expect(startup).toMatchObject({ origin: 'STARTUP', deltaMs: 1500 });
@@ -104,23 +105,23 @@ test('the session restores once, saves settled changes and keeps the saved value
   session.bind({});
   expect(session.state).toMatchObject({ appliedOffsetMs: null, message: 'Offset baseline changed; saved preference retained.' });
   // Disabled or absent preferences never restore; a range overflow is refused.
-  const disabled = new PairOffsetSession({ offsetMs: 1500, enabled: false }); disabled.bind(token);
+  const disabled = new PairOffsetSession(core, { offsetMs: 1500, enabled: false }); disabled.bind(token);
   expect(disabled.planStartup(token)).toBeUndefined();
-  const empty = new PairOffsetSession(undefined); empty.bind(token);
+  const empty = new PairOffsetSession(core, undefined); empty.bind(token);
   expect(empty.planStartup(token)).toBeUndefined();
   expect(empty.planToggle(token, true)).toBeUndefined();
   expect(empty.state.message).toBe('Adjust timing or mark an event before saving an offset.');
-  const edge = new PairOffsetSession(undefined); edge.bind(token);
+  const edge = new PairOffsetSession(core, undefined); edge.bind(token);
   const full = edge.planManual(token, MAX_PAIR_OFFSET_MS)!; edge.settle(full, 'completed'); edge.saveCompleted(edge.pendingSave!.id, true);
   expect(edge.planManual(token, 100)).toBeUndefined();
   expect(edge.state.message).toBe('Offset exceeds the supported range.');
   // An explicit Play or Pause before the restore supersedes it.
-  const skipped = new PairOffsetSession({ offsetMs: 1500, enabled: true }); skipped.bind(token); skipped.skipStartup();
+  const skipped = new PairOffsetSession(core, { offsetMs: 1500, enabled: true }); skipped.bind(token); skipped.skipStartup();
   expect(skipped.planStartup(token)).toBeUndefined();
 });
 
 test('after a feed retry the saved offset is reapplied once as an estimate, as Android\'s planRestart', () => {
-  const session = new PairOffsetSession({ offsetMs: 1500, enabled: true }), first = {};
+  const session = new PairOffsetSession(core, { offsetMs: 1500, enabled: true }), first = {};
   session.bind(first);
   const startup = session.planStartup(first)!; session.settle(startup, 'completed');
   // A feed failed and was retried: the new pair's baseline is unknown.
@@ -147,17 +148,17 @@ test('after a feed retry the saved offset is reapplied once as an estimate, as A
   session.bind(third);
   expect(session.planRestart(third)).toMatchObject({ deltaMs: 1500, targetOffsetMs: null });
   // An explicit action, or a disabled offset, prevents it.
-  const skipped = new PairOffsetSession({ offsetMs: 1500, enabled: true }); skipped.bind({}); skipped.unbind();
+  const skipped = new PairOffsetSession(core, { offsetMs: 1500, enabled: true }); skipped.bind({}); skipped.unbind();
   const token = {}; skipped.bind(token); skipped.skipStartup();
   expect(skipped.planRestart(token, 100)).toBeUndefined();
-  const disabled = new PairOffsetSession({ offsetMs: 1500, enabled: false }); disabled.bind({}); disabled.unbind();
+  const disabled = new PairOffsetSession(core, { offsetMs: 1500, enabled: false }); disabled.bind({}); disabled.unbind();
   const other = {}; disabled.bind(other);
   expect(disabled.planRestart(other, 100)).toBeUndefined();
 });
 
 test('a moved feed\'s recovery restores the applied relationship without saving, as Android\'s planRecovery', () => {
   const token = {}, restored = 'Alignment restored after a feed moved on its own; it remains an estimate.';
-  const session = new PairOffsetSession({ offsetMs: 1500, enabled: true });
+  const session = new PairOffsetSession(core, { offsetMs: 1500, enabled: true });
   session.bind(token);
   // Only a settled, enabled, applied offset is recovered.
   expect(session.planRecovery(token, -5000)).toBeUndefined();
@@ -184,7 +185,7 @@ test('a moved feed\'s recovery restores the applied relationship without saving,
     message: 'Offset change could not be confirmed; saved preference retained.' });
   expect(session.planRecovery(token, 4000)).toBeUndefined();
   // An offset turned off, or one still saving, is not recovered.
-  const toggled = new PairOffsetSession({ offsetMs: 1500, enabled: true }); toggled.bind(token);
+  const toggled = new PairOffsetSession(core, { offsetMs: 1500, enabled: true }); toggled.bind(token);
   toggled.settle(toggled.planStartup(token)!, 'completed');
   toggled.settle(toggled.planToggle(token, false)!, 'completed');
   expect(toggled.pendingSave).toBeDefined();
@@ -318,18 +319,16 @@ test('a browser live window, which reports only its distance from the window end
 });
 
 test('the retry estimate restores the last playing relationship from each feed\'s own clock', () => {
-  const feed = (positionMs: number, live = false, durationMs = 60_000, paused = false) =>
-    ({ state: 'ready', positionMs, durationMs, live, paused, seeking: false }) as Observation;
-  // Replay position; live distance behind its window end on the sample clock.
-  expect(pairOffsetClockPoint(feed(5000), 1000)).toEqual({ clockMs: 5000, sliding: false });
-  expect(pairOffsetClockPoint(feed(50_000, true), 100_000)).toEqual({ clockMs: 90_000, sliding: true });
-  expect(pairOffsetClockPoint(feed(5000, false, 60_000, true), 1000)).toBeUndefined();
-  expect(pairOffsetClockPoint(feed(70_000, true), 1000)).toBeUndefined();
-  const estimate = new PairOffsetRetryEstimate();
+  // The core's rules: a replay's position; a live feed's distance behind its
+  // window end on the sample clock; nothing unless plainly playing.
+  const feed = (positionMs: number, live = false, durationMs = 60_000) => playing(positionMs, live, durationMs);
+  const estimate = new PairOffsetRetryEstimate(core);
   expect(estimate.correctionMs(feed(1), feed(1), 1)).toBeUndefined();
   estimate.remember(feed(11_000), feed(10_000), 1000);
   // A was restored to its last position while B played on for 3 s.
   expect(estimate.correctionMs(feed(11_000), feed(13_000), 4000)).toBe(3000);
+  // A paused feed has no clock.
+  expect(estimate.correctionMs(feed(11_000), { ...feed(13_000), playing: false }, 4000)).toBeUndefined();
   // A live B that stayed 20 s behind its window end needs A to catch up the same 3 s.
   estimate.remember(feed(11_000), feed(40_000, true), 1000);
   expect(estimate.correctionMs(feed(11_000), feed(40_000, true), 4000)).toBe(3000);
@@ -340,23 +339,27 @@ test('the retry estimate restores the last playing relationship from each feed\'
 });
 
 test('the Timing readback uses Android labels and lines', () => {
-  const view = (value: Parameters<typeof pairOffsetView>[0]) => ({ ...pairOffsetView(value), action: pairOffsetAction(value) });
-  expect(view({ savedOffsetMs: null, enabled: false, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false, hasCorrespondence: false }))
-    .toEqual({ toggle: 'Offset: Off', on: false, stateDescription: 'Offset off', action: undefined, text: 'No offset value to apply.\nNo offset applied.' });
-  expect(view({ savedOffsetMs: 1500, enabled: true, appliedOffsetMs: 1500, busy: false, available: true, offsetActive: true, hasCorrespondence: false,
-    message: 'Pair offset saved.' })).toEqual({ toggle: 'Offset: On', on: true, stateDescription: 'Offset applied', action: false,
+  const none = { offsetActive: null, hasCorrespondence: false, timeline: null, message: null };
+  const view = (value: Parameters<typeof pairOffsetView>[1]) => pairOffsetView(core, value);
+  expect(view({ ...none, savedOffsetMs: null, enabled: false, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false }))
+    .toEqual({ toggle: 'Offset: Off', on: false, stateDescription: 'Offset off', text: 'No offset value to apply.\nNo offset applied.' });
+  expect(view({ ...none, savedOffsetMs: 1500, enabled: true, appliedOffsetMs: 1500, busy: false, available: true, offsetActive: true,
+    message: { kind: 'host' }, hostText: 'Pair offset saved.' })).toEqual({ toggle: 'Offset: On', on: true, stateDescription: 'Offset applied', action: false,
     text: 'Offset value: advance A by 1.5 s relative to B.\nApplied offset: advance A by 1.5 s relative to B.\nPair offset saved.' });
-  expect(view({ savedOffsetMs: -250, enabled: false, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false, hasCorrespondence: false }))
+  expect(view({ ...none, savedOffsetMs: -250, enabled: false, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false }))
     .toEqual({ toggle: 'Offset: Off', on: false, stateDescription: 'Offset off', action: true,
       text: 'Offset value: advance B by 0.25 s relative to A.\nNo offset applied.\nOffset value is retained.' });
-  expect(view({ savedOffsetMs: 5000, enabled: true, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false, hasCorrespondence: false }).toggle)
+  expect(view({ ...none, savedOffsetMs: 5000, enabled: true, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false }).toggle)
     .toBe('Apply offset');
-  expect(view({ savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: true, available: false, hasCorrespondence: false,
-    message: 'Loading pair offset…' })).toMatchObject({ action: undefined, stateDescription: 'Current offset unknown',
-    text: 'No offset value to apply.\nCurrent offset is unknown.\nUpdating offset…\nLoading pair offset…' });
-  expect(view({ savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: false, available: false, hasCorrespondence: false,
-    message: 'Pair offset could not be read; saved data was not replaced.' }).text)
+  expect(view({ ...none, savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: true, available: false, message: { kind: 'loading' } }))
+    .toEqual({ toggle: 'Offset: Off', on: false, stateDescription: 'Current offset unknown',
+      text: 'No offset value to apply.\nCurrent offset is unknown.\nUpdating offset…\nLoading pair offset…' });
+  expect(view({ ...none, savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: false, available: false, message: { kind: 'readFailed' } }).text)
     .toBe('No offset value to apply.\nCurrent offset is unknown.\nOffset changes are unavailable right now.\nPair offset could not be read; saved data was not replaced.');
+  // The browser has no timeline evidence, so marked timestamps read as unverified.
+  expect(view({ ...none, savedOffsetMs: 1000, enabled: false, appliedOffsetMs: 0, busy: false, available: true, hasCorrespondence: true, timeline: 'unknown',
+    message: { kind: 'host' }, hostText: '  ' }).text).toBe('Offset value: advance A by 1 s relative to B.\nNo offset applied.\nOffset value is retained.\n' +
+      'Marked timestamps saved. Timeline continuity is unverified. The seconds offset remains a fallback estimate.');
 });
 
 test('the desktop bridge adapter accepts only valid records and reports every failure as unsaved', async () => {
@@ -658,7 +661,7 @@ test('the browser app keeps offsets in its own encrypted store and restores them
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const tx = open.result.transaction(['records', 'keys']);
-      const record = tx.objectStore('records').get('pairs'), key = tx.objectStore('keys').get('origin-key');
+      const record = tx.objectStore('records').get('model-pairs'), key = tx.objectStore('keys').get('origin-key');
       tx.oncomplete = () => {
         open.result.close();
         resolve({ fields: Object.keys(record.result).sort(), extractable: key.result.key.extractable,
@@ -685,8 +688,8 @@ test('the browser store refuses a 65th pair, out-of-range offsets and unreadable
       try {
         return await new Promise<any>((resolve, reject) => {
           const tx = db.transaction('records', replacement === undefined ? 'readonly' : 'readwrite'), records = tx.objectStore('records');
-          if (replacement !== undefined) records.put(replacement, 'pairs');
-          const read = records.get('pairs');
+          if (replacement !== undefined) records.put(replacement, 'model-pairs');
+          const read = records.get('model-pairs');
           tx.oncomplete = () => resolve(read.result); tx.onerror = () => reject(tx.error);
         });
       } finally { db.close(); }
@@ -738,4 +741,67 @@ test('the browser store refuses a viewer read of unreadable data and never repla
       request.onsuccess = () => { open.result.close(); resolve(request.result); }; };
   }));
   expect(keys).toBe(0);
+});
+
+// The former schema-1 record migrates once into the shared model's document
+// (#991, core-data-model.md "Migration"), with no way back (Q5).
+// app-former-pair-offsets.json is the plaintext the stores of 5d32f8d wrote
+// (their shared serializer) for three pairs; it is encrypted here as the
+// former browser store did.
+const FORMER_PAIRS: { schema: 1; records: Array<{ key: string; offsetMs: number; enabled: boolean; correspondence?: unknown }> } =
+  JSON.parse(readFileSync(new URL('./app-former-pair-offsets.json', import.meta.url), 'utf8'));
+async function openStore(page: Page) {
+  const origin = new URL(test.info().project.use.baseURL as string).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  // Only the store runs in the page, not the app.
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts',
+    route => route.fulfill({ contentType: 'application/javascript', body: 'export {};' }));
+  await page.goto('app.html');
+}
+const seedFormerPairs = (page: Page, plaintext: string) => page.evaluate(async plaintext => {
+  const key = { schema: 1, id: crypto.randomUUID(), key: await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
+  const revision = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, tagLength: 128,
+    additionalData: new TextEncoder().encode('tachiai-pair-offsets-v1:' + location.origin + ':' + revision) }, key.key, new TextEncoder().encode(plaintext));
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('tachiai-pair-offsets', 1);
+    open.onupgradeneeded = () => { open.result.createObjectStore('records'); open.result.createObjectStore('keys'); };
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction(['records', 'keys'], 'readwrite');
+      tx.objectStore('keys').put(key, 'origin-key'); tx.objectStore('records').put({ schema: 1, revision, iv: iv.buffer, ciphertext }, 'pairs');
+      tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(Error('Owned write failed'));
+    };
+  });
+}, plaintext);
+const pairRecordKeys = (page: Page) => page.evaluate(() => new Promise<string[]>(resolve => {
+  const open = indexedDB.open('tachiai-pair-offsets', 1); open.onsuccess = () => {
+    const request = open.result.transaction('records').objectStore('records').getAllKeys();
+    request.onsuccess = () => { open.result.close(); resolve((request.result as string[]).sort()); };
+  };
+}));
+
+test('a former pair-offset record migrates once into the model\'s document, keeping every pair', async ({ page }) => {
+  await openStore(page);
+  await seedFormerPairs(page, JSON.stringify(FORMER_PAIRS));
+  const keys = FORMER_PAIRS.records.map(record => record.key);
+  const read = await page.evaluate(async keys => {
+    const { BrowserPairOffsets } = await import('/harness/src/app-pair-offset-store.ts');
+    const store = new BrowserPairOffsets(), found = [];
+    for (const key of keys) found.push(await store.read(key));
+    return { found, again: await new BrowserPairOffsets().read(keys[1]) };
+  }, keys);
+  expect(read).toEqual({ found: FORMER_PAIRS.records.map(({ key, ...preference }) => preference), again: { offsetMs: 26400, enabled: true } });
+  expect(await pairRecordKeys(page)).toEqual(['model-pairs']);
+});
+
+test('a former pair-offset record the model refuses is kept as it was, and reads and saves are refused', async ({ page }) => {
+  await openStore(page);
+  await seedFormerPairs(page, JSON.stringify({ ...FORMER_PAIRS, records: [FORMER_PAIRS.records[0], FORMER_PAIRS.records[0]] }));
+  const key = FORMER_PAIRS.records[0].key;
+  expect(await page.evaluate(async key => {
+    const { BrowserPairOffsets } = await import('/harness/src/app-pair-offset-store.ts');
+    const store = new BrowserPairOffsets(), outcome = (promise: Promise<unknown>) => promise.then(() => 'done', () => 'refused');
+    return [await outcome(store.read(key)), await outcome(store.save(key, { offsetMs: 0, enabled: true }))];
+  }, key)).toEqual(['refused', 'refused']);
+  expect(await pairRecordKeys(page)).toEqual(['pairs']);
 });

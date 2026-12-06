@@ -1,12 +1,13 @@
-import {
-  MAX_PAIR_OFFSET_RECORDS, PAIR_OFFSET_PLAINTEXT_LIMIT, parsePairOffsetPreference, parsePairOffsetRecords, serializePairOffsetRecords,
-  validPairOffsetKey, type PairOffsetPreference,
-} from './pair-offset-record';
+import { parsePairOffsetPreference, validPairOffsetKey, type PairOffsetPreference } from './pair-offset-record';
 import type { PairOffsetStore } from './pair-offset';
+import type { TachiaiModel } from './app-model';
+import { loadAppModel } from './app-model-loader';
 
+type Offsets = ReturnType<TachiaiModel['pairOffsetsFromJson']>;
+const EMPTY = (): Offsets => ({ records: [], schemaMinor: 0, extra: [] });
 interface Envelope { schema: 1; revision: string; iv: ArrayBuffer; ciphertext: ArrayBuffer }
 interface KeyEntry { schema: 1; id: string; key: CryptoKey }
-interface Snapshot { records: Map<string, PairOffsetPreference>; revision: string | null; key?: KeyEntry }
+interface Snapshot { offsets: Offsets; revision: string | null; key?: KeyEntry }
 
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
@@ -15,7 +16,15 @@ const exact = (value: unknown, keys: string[]): value is Record<string, unknown>
   Object.values(Object.getOwnPropertyDescriptors(value)).every(property => 'value' in property);
 const unavailable = (): never => { throw new Error('Pair offsets unavailable.'); };
 const encode = (value: string) => new TextEncoder().encode(value);
-const aad = (revision: string) => encode('tachiai-pair-offsets-v1:' + location.origin + ':' + revision);
+// The shared model's pair-offset document (#991), under its own key and
+// label; the former schema-1 record is migrated from once.
+const RECORD = 'model-pairs', FORMER = 'pairs';
+const LABEL = 'tachiai-pair-offsets-model-v1', FORMER_LABEL = 'tachiai-pair-offsets-v1';
+// The model's largest pair-offset document, and the former record's bound.
+const DOCUMENT_LIMIT = 256 * 1024, FORMER_LIMIT = 65536;
+const aad = (label: string, revision: string) => encode(label + ':' + location.origin + ':' + revision);
+// Records are keyed in canonical orientation; the page orients them.
+const canonical = (key: string) => ({ digest: key, reversed: false });
 
 function keyEntry(value: unknown): KeyEntry {
   if (!exact(value, ['schema', 'id', 'key']) || value.schema !== 1 || !uuid(value.id) || !(value.key instanceof CryptoKey) ||
@@ -23,12 +32,33 @@ function keyEntry(value: unknown): KeyEntry {
     (value.key.algorithm as AesKeyAlgorithm).length !== 256 || [...value.key.usages].sort().join(',') !== 'decrypt,encrypt') unavailable();
   return value as unknown as KeyEntry;
 }
-function envelope(value: unknown): Envelope {
+function envelope(value: unknown, limit: number): Envelope {
   if (!exact(value, ['schema', 'revision', 'iv', 'ciphertext']) || value.schema !== 1 || !uuid(value.revision) ||
     !(value.iv instanceof ArrayBuffer) || value.iv.byteLength !== 12 || !(value.ciphertext instanceof ArrayBuffer) ||
-    value.ciphertext.byteLength < 16 || value.ciphertext.byteLength > PAIR_OFFSET_PLAINTEXT_LIMIT + 16) unavailable();
+    value.ciphertext.byteLength < 16 || value.ciphertext.byteLength > limit + 16) unavailable();
   return value as unknown as Envelope;
 }
+async function decrypt(key: KeyEntry, record: Envelope, label: string, limit: number): Promise<string> {
+  const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv, additionalData: aad(label, record.revision), tagLength: 128 },
+    key.key, record.ciphertext);
+  if (plaintext.byteLength > limit) unavailable();
+  return new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+}
+async function seal(key: KeyEntry, text: string): Promise<Envelope> {
+  const revision = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
+  try {
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(LABEL, revision), tagLength: 128 }, key.key, encode(text));
+    return { schema: 1, revision, iv: iv.buffer, ciphertext };
+  } catch { return unavailable(); }
+}
+// The model's canonical document, checked to read back as itself.
+function documentText(model: TachiaiModel, offsets: Offsets): string {
+  const text = model.pairOffsetsToJson(offsets);
+  if (model.pairOffsetsToJson(model.pairOffsetsFromJson(text)) !== text) unavailable();
+  return text;
+}
+const preference = (value: ReturnType<TachiaiModel['pairOffsetsLookup']>): PairOffsetPreference | null => value === null ? null :
+  parsePairOffsetPreference(value.correspondence ? value : { offsetMs: value.offsetMs, enabled: value.enabled });
 
 // The browser app's remembered pair offsets (#897), as Android's
 // PairOffsetStore and the desktop app's: one record of at most 64 pairs, keyed
@@ -63,30 +93,60 @@ export class BrowserPairOffsets implements PairOffsetStore {
     this.queue = next.catch(() => {});
     return next;
   }
-  private async raw(): Promise<{ record?: Envelope; key?: KeyEntry }> {
+  private async raw(): Promise<{ record?: Envelope; former?: Envelope; key?: KeyEntry }> {
     try {
       const db = await this.open();
       return await new Promise((resolve, reject) => {
-        const tx = db.transaction(['records', 'keys'], 'readonly'), record = tx.objectStore('records').get('pairs'), key = tx.objectStore('keys').get('origin-key');
+        const tx = db.transaction(['records', 'keys'], 'readonly'), records = tx.objectStore('records');
+        const record = records.get(RECORD), former = records.get(FORMER), key = tx.objectStore('keys').get('origin-key');
         tx.onabort = tx.onerror = () => reject(new Error('Pair offsets unavailable.'));
         tx.oncomplete = () => { try {
-          const saved = record.result === undefined ? undefined : envelope(record.result);
+          const saved = record.result === undefined ? undefined : envelope(record.result, DOCUMENT_LIMIT);
+          const old = saved || former.result === undefined ? undefined : envelope(former.result, FORMER_LIMIT);
           const owner = key.result === undefined ? undefined : keyEntry(key.result);
-          if (saved && !owner) unavailable(); resolve({ record: saved, key: owner });
+          if ((saved || old) && !owner) unavailable(); resolve({ record: saved, former: old, key: owner });
         } catch { reject(new Error('Pair offsets unavailable.')); } };
       });
     } catch { return unavailable(); }
   }
-  private async snapshot(): Promise<Snapshot> {
+  // A former record is migrated first (core-data-model.md "Migration"): the
+  // document is checked to read back as itself, then written in the
+  // transaction that deletes the former record. A former record the model
+  // cannot migrate stays untouched and the offsets are unavailable.
+  private async snapshot(model: TachiaiModel, retry = true): Promise<Snapshot> {
     const value = await this.raw();
-    if (!value.record) return { records: new Map(), revision: null, key: value.key };
+    if (value.record) {
+      try {
+        return { offsets: model.pairOffsetsFromJson(await decrypt(value.key!, value.record, LABEL, DOCUMENT_LIMIT)),
+          revision: value.record.revision, key: value.key };
+      } catch { return unavailable(); }
+    }
+    if (!value.former) return { offsets: EMPTY(), revision: null, key: value.key };
+    let offsets: Offsets;
+    try { offsets = model.migrateFromWebPairOffsets(await decrypt(value.key!, value.former, FORMER_LABEL, FORMER_LIMIT)); }
+    catch { return unavailable(); }
+    const sealed = await seal(value.key!, documentText(model, offsets));
+    let moved = false;
     try {
-      const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: value.record.iv,
-        additionalData: aad(value.record.revision), tagLength: 128 }, value.key!.key, value.record.ciphertext);
-      if (plaintext.byteLength > PAIR_OFFSET_PLAINTEXT_LIMIT) unavailable();
-      return { records: parsePairOffsetRecords(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext))),
-        revision: value.record.revision, key: value.key };
-    } catch { return unavailable(); }
+      const db = await this.open();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(['records', 'keys'], 'readwrite'), records = tx.objectStore('records');
+        const record = records.get(RECORD), former = records.get(FORMER), key = tx.objectStore('keys').get('origin-key'); let wrote = false;
+        const ready = () => { if ([record, former, key].some(request => request.readyState !== 'done')) return;
+          try {
+            // Another tab migrated, or the former record changed: read again.
+            if (record.result !== undefined || former.result === undefined ||
+              envelope(former.result, FORMER_LIMIT).revision !== value.former!.revision || keyEntry(key.result).id !== value.key!.id) { tx.abort(); return; }
+            records.put(sealed, RECORD); records.delete(FORMER); wrote = true;
+          } catch { tx.abort(); }
+        };
+        record.onsuccess = former.onsuccess = key.onsuccess = ready;
+        // Moved only once the transaction has committed.
+        tx.oncomplete = () => { moved = wrote; resolve(); }; tx.onabort = tx.onerror = () => reject(new Error('Pair offsets unavailable.'));
+      });
+    } catch { /* Read again below. */ }
+    if (!moved) return retry ? this.snapshot(model, false) : unavailable();
+    return { offsets, revision: sealed.revision, key: value.key };
   }
   private async ensureKey(): Promise<KeyEntry> {
     try {
@@ -95,14 +155,14 @@ export class BrowserPairOffsets implements PairOffsetStore {
       const db = await this.open();
       return await new Promise((resolve, reject) => {
         const tx = db.transaction(['keys', 'records'], 'readwrite'), keys = tx.objectStore('keys');
-        const existing = keys.get('origin-key'), record = tx.objectStore('records').get('pairs'); let chosen: KeyEntry;
-        const ready = () => { if (existing.readyState !== 'done' || record.readyState !== 'done') return;
+        const records = tx.objectStore('records'), existing = keys.get('origin-key'), record = records.get(RECORD), former = records.get(FORMER); let chosen: KeyEntry;
+        const ready = () => { if ([existing, record, former].some(request => request.readyState !== 'done')) return;
           try {
             if (existing.result !== undefined) chosen = keyEntry(existing.result);
-            else { if (record.result !== undefined) unavailable(); chosen = fresh; keys.put(fresh, 'origin-key'); }
+            else { if (record.result !== undefined || former.result !== undefined) unavailable(); chosen = fresh; keys.put(fresh, 'origin-key'); }
           } catch { tx.abort(); }
         };
-        existing.onsuccess = record.onsuccess = ready;
+        existing.onsuccess = record.onsuccess = former.onsuccess = ready;
         tx.oncomplete = () => resolve(chosen); tx.onabort = tx.onerror = () => reject(new Error('Pair offsets unavailable.'));
       });
     } catch { return unavailable(); }
@@ -112,32 +172,30 @@ export class BrowserPairOffsets implements PairOffsetStore {
   read(key: string): Promise<PairOffsetPreference | null> {
     return this.run(async () => {
       if (!validPairOffsetKey(key)) unavailable();
-      return (await this.snapshot()).records.get(key) ?? null;
+      const model = await loadAppModel();
+      return preference(model.pairOffsetsLookup((await this.snapshot(model)).offsets, canonical(key)));
     });
   }
 
+  // A new pair beyond 64 is refused, as on Android.
   save(key: string, preference: PairOffsetPreference): Promise<void> {
     return this.run(async () => {
       if (!validPairOffsetKey(key)) unavailable();
-      const value = parsePairOffsetPreference(preference);
-      const previous = await this.snapshot();
-      if (!previous.records.has(key) && previous.records.size >= MAX_PAIR_OFFSET_RECORDS) unavailable();
-      const plaintext = encode(serializePairOffsetRecords(new Map(previous.records).set(key, value)));
-      if (plaintext.byteLength > PAIR_OFFSET_PLAINTEXT_LIMIT) unavailable();
-      const owner = previous.key ?? await this.ensureKey(), revision = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
-      let ciphertext: ArrayBuffer;
-      try { ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(revision), tagLength: 128 }, owner.key, plaintext); }
+      const value = parsePairOffsetPreference(preference), model = await loadAppModel(), previous = await this.snapshot(model);
+      let updated: Offsets;
+      try { updated = model.pairOffsetsPut(previous.offsets, canonical(key), { ...value, correspondence: value.correspondence ?? null }); }
       catch { return unavailable(); }
+      const owner = previous.key ?? await this.ensureKey(), sealed = await seal(owner, documentText(model, updated));
       try {
         const db = await this.open();
         await new Promise<void>((resolve, reject) => {
           const tx = db.transaction(['records', 'keys'], 'readwrite'), records = tx.objectStore('records');
-          const actual = records.get('pairs'), actualKey = tx.objectStore('keys').get('origin-key');
+          const actual = records.get(RECORD), actualKey = tx.objectStore('keys').get('origin-key');
           const ready = () => { if (actual.readyState !== 'done' || actualKey.readyState !== 'done') return;
             try {
-              const actualRevision = actual.result === undefined ? null : envelope(actual.result).revision;
+              const actualRevision = actual.result === undefined ? null : envelope(actual.result, DOCUMENT_LIMIT).revision;
               if (actualRevision !== previous.revision || keyEntry(actualKey.result).id !== owner.id) { tx.abort(); return; }
-              records.put({ schema: 1, revision, iv: iv.buffer, ciphertext }, 'pairs');
+              records.put(sealed, RECORD);
             } catch { tx.abort(); }
           };
           actual.onsuccess = actualKey.onsuccess = ready;

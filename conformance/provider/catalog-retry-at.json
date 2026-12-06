@@ -1,0 +1,62 @@
+{
+  "function": "catalog_retry_at_ms",
+  "description": "When a rate-limited catalog request retries (Android's TwitchProviderCatalog and AbemaChannelCatalog boundedRetryAt): the provider's time within [now, now + 1 day], or a minute from now.",
+  "cases": [
+    {
+      "name": "the provider's time",
+      "input": {
+        "retryAtMs": 1791590430000,
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590430000
+    },
+    {
+      "name": "none stated: a minute",
+      "input": {
+        "retryAtMs": null,
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "a past time: now",
+      "input": {
+        "retryAtMs": 1791590399999,
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590400000
+    },
+    {
+      "name": "beyond a day: a day",
+      "input": {
+        "retryAtMs": 1791676800001,
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791676800000
+    },
+    {
+      "name": "exactly a day is kept",
+      "input": {
+        "retryAtMs": 1791676800000,
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791676800000
+    },
+    {
+      "name": "a negative clock counts as zero",
+      "input": {
+        "retryAtMs": null,
+        "nowWallMs": -5
+      },
+      "expected": 60000
+    },
+    {
+      "name": "a negative clock keeps a time within a day of zero",
+      "input": {
+        "retryAtMs": 1000,
+        "nowWallMs": -5
+      },
+      "expected": 1000
+    }
+  ]
+}

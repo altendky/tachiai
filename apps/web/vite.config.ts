@@ -1,9 +1,13 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { safeShakaAliases } from './scripts/prepare-safe-shaka.mjs';
+import { bundleNotices } from './scripts/bundle-notices.mjs';
 
 export default defineConfig({
   resolve: { alias: safeShakaAliases() },
+  // The notices of the npm packages the build bundles (#879). The alias
+  // above bundles a copy of Shaka Player from node_modules/.cache.
+  plugins: [bundleNotices({ root: fileURLToPath(new URL('.', import.meta.url)), derived: { '.cache/tachiai-shaka': 'shaka-player' } })],
   // Exercise a non-root production deployment, including the generated Wasm.
   base: '/harness/',
   publicDir: 'build/public',

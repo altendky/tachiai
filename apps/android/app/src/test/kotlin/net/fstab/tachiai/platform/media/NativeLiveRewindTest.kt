@@ -1,5 +1,8 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.oldestResumeNoticeText
+import net.fstab.tachiai.core.render
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,7 +61,6 @@ class NativeLiveRewindTest {
         val atLimit = live.copy(positionMs = 0, liveOffsetMs = 370_000)
         assertTrue(nativeLiveDelayExceeded(atLimit, -1))
         assertFalse(nativeLiveDelayExceeded(live.copy(live = false, dynamic = false), -3_600_000))
-        assertEquals(LIVE_DELAY_LIMIT_MESSAGE, "Delay is limited to 6:00")
     }
 
     @Test fun `a lone feed paused past its oldest point resumes just inside the window`() {
@@ -68,7 +70,7 @@ class NativeLiveRewindTest {
         assertTrue(plan.keepsOffset)
         assertEquals(setOf(NativeMixedSide.A), plan.stale)
         assertEquals("The feed passed the oldest recorded point while paused, so playback resumed there.",
-            nativeOldestResumeNotice(plan, pair = false))
+            oldestResumeNoticeText(nativeOldestResumeNotice(plan, pair = false)).render())
         // A very short window resumes in its middle.
         val short = stale.copy(durationMs = 6_000)
         assertEquals(3_000L, nativeOldestResumePlan(mapOf(NativeMixedSide.A to short))!!.targets.single().targetMs)
@@ -82,12 +84,12 @@ class NativeLiveRewindTest {
         assertEquals(listOf(NativeOldestResumeTarget(NativeMixedSide.A, 5_000), NativeOldestResumeTarget(NativeMixedSide.B, 65_000)),
             plan.targets)
         assertEquals("A passed the oldest recorded point while paused, so playback resumed there.",
-            nativeOldestResumeNotice(plan, pair = true))
+            oldestResumeNoticeText(nativeOldestResumeNotice(plan, pair = true)).render())
         // Both stale: the further one sets the movement.
         val both = checkNotNull(nativeOldestResumePlan(mapOf(NativeMixedSide.A to a, NativeMixedSide.B to b.copy(positionMs = -2_000))))
         assertEquals(listOf(5_000L, 23_000L), both.targets.map { it.targetMs })
         assertEquals("Both feeds passed the oldest recorded point while paused, so playback resumed there.",
-            nativeOldestResumeNotice(both, pair = true))
+            oldestResumeNoticeText(nativeOldestResumeNotice(both, pair = true)).render())
     }
 
     @Test fun `a pair whose other feed cannot move as far moves only the stale feed`() {
@@ -97,7 +99,7 @@ class NativeLiveRewindTest {
         assertFalse(plan.keepsOffset)
         assertEquals(listOf(NativeOldestResumeTarget(NativeMixedSide.A, 5_000)), plan.targets)
         assertEquals("A passed the oldest recorded point while paused, so playback resumed there; the offset was not kept.",
-            nativeOldestResumeNotice(plan, pair = true))
+            oldestResumeNoticeText(nativeOldestResumeNotice(plan, pair = true)).render())
     }
 
     @Test fun `nothing to resume or nothing repairable returns no plan`() {

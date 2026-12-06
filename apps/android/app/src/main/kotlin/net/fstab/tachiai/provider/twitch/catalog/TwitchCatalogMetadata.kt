@@ -3,7 +3,12 @@ package net.fstab.tachiai.provider.twitch.catalog
 import java.nio.charset.CharacterCodingException
 import net.fstab.tachiai.core.TwitchHelixBroadcaster
 import net.fstab.tachiai.core.TwitchHelixBroadcasterPage
+import net.fstab.tachiai.core.TwitchFollowingAnswer
 import net.fstab.tachiai.core.TwitchHelixResponseException
+import net.fstab.tachiai.core.TwitchHelixStream
+import net.fstab.tachiai.core.TwitchHelixStreamPage
+import net.fstab.tachiai.core.TwitchHelixVideo
+import net.fstab.tachiai.core.TwitchHelixVideoPage
 import net.fstab.tachiai.core.twitchHelixFollowing
 import net.fstab.tachiai.core.twitchHelixScheduleStart
 import net.fstab.tachiai.core.twitchHelixSearch
@@ -52,6 +57,11 @@ private fun TwitchHelixBroadcasterPage.catalog() = TwitchHelixPage(items.map { i
 
 internal fun parseTwitchFollowing(response: TwitchHelixResponse) =
     parsed { twitchHelixFollowing(response.status, response.body) }.catalog()
+// A Following listing's answers, for the shared core's plan (twitchFollowingStep).
+internal fun twitchFollowingPage(response: TwitchHelixResponse) =
+    TwitchFollowingAnswer.Followed(parsed { twitchHelixFollowing(response.status, response.body) })
+internal fun twitchFollowedStreamsPage(response: TwitchHelixResponse) =
+    TwitchFollowingAnswer.LiveFollowed(parsed { twitchHelixStreams(response.status, response.body) })
 internal fun parseTwitchSearch(response: TwitchHelixResponse) =
     parsed { twitchHelixSearch(response.status, response.body) }.catalog()
 internal fun parseTwitchUsers(response: TwitchHelixResponse) =
@@ -65,6 +75,15 @@ internal fun parseTwitchVideos(response: TwitchHelixResponse) =
     parsed { twitchHelixVideos(response.status, response.body) }.let { page ->
         TwitchHelixPage(page.items.map { TwitchCatalogVideo(it.id, it.broadcasterId, it.title, it.durationSeconds) }, page.nextCursor)
     }
+
+// The core's own pages again, for its checks of a page against its request.
+private fun TwitchCatalogBroadcaster.core() = TwitchHelixBroadcaster(id, login, name, live)
+internal fun TwitchHelixPage<TwitchCatalogBroadcaster>.broadcasterPage() =
+    TwitchHelixBroadcasterPage(items.map { it.core() }, nextCursor)
+internal fun TwitchHelixPage<TwitchCatalogLiveStream>.streamPage() =
+    TwitchHelixStreamPage(items.map { TwitchHelixStream(it.broadcastId, it.broadcaster.core()) }, nextCursor)
+internal fun TwitchHelixPage<TwitchCatalogVideo>.videoPage() =
+    TwitchHelixVideoPage(items.map { TwitchHelixVideo(it.id, it.broadcasterId, it.title, it.durationSeconds) }, nextCursor)
 
 // Context from one page only. Cancellation and vacation filtering never
 // changes channel availability or turns a scheduled occurrence into a video.

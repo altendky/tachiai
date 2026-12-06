@@ -252,6 +252,14 @@ test('a WireGuard import whose DNS server is not routed through the peer is refu
   await expect(page.getByText('WireGuard · Endpoint: 192.0.2.1:51820', { exact: true })).toBeVisible();
 });
 
+test('a file that cannot be read shows Android\'s unreadable configuration line', async ({ page }) => {
+  await page.getByRole('button', { name: 'Routes', exact: true }).click();
+  await expect(page.getByText('No saved routes.', { exact: true })).toBeVisible();
+  await page.evaluate(() => { Blob.prototype.arrayBuffer = () => Promise.reject(new Error('unreadable')); });
+  await page.locator('input[type=file]').setInputFiles({ name: 'route.conf', mimeType: 'text/plain', buffer: Buffer.from('socks5://proxy.example.test:1080') });
+  await expect(page.getByRole('alert')).toHaveText('Could not read the configuration. Try sharing the downloaded file again, or use Import file.');
+});
+
 test('provider pointer drag commits the preview once on release', async ({ page }) => {
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   const from = await page.getByRole('button', { name: 'Reorder Twitch', exact: true }).boundingBox();

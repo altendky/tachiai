@@ -876,7 +876,9 @@ both parsers accept an upper-case scheme. A refused route import shows the
 model's `route_import_failure_text`, Android's wording, on every platform, and
 the kinds' titles, the import field's label and the Routes help are the
 model's too (drift 28), naming the kinds the host offers. The desktop's message
-for a kind its build does not run (UX-016) stays its own.
+for a kind its build does not run (UX-016) stays its own. A file that cannot
+be read, or a preview that fails unexpectedly, shows Android's "Could not read
+the configuration…" (`route_import_unreadable_text`).
 
 Guest ABEMA live channels and broadcast slots
 ([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's

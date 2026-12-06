@@ -107,11 +107,14 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    catalog_access_text(access);
     catalog_duration(seconds);
     catalog_failure_notice(failure, retry_at_epoch_ms);
     collection_episodes_failure(failure);
     catalog_limits();
+    catalog_metadata_refresh_text(access);
     catalog_navigation_apply(state, events);
+    catalog_notice_text(notice);
     catalog_page_apply(state, events);
     catalog_page_tail(state);
     feed_airing_apply(state, events);
@@ -159,6 +162,9 @@ functions! {
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
+    playback_notice_text(notice);
+    playback_stopped_text(notice, cleanup_failed);
+    viewer_stop_notice(stop, playback_retiring);
     cleanup_recovery(route_cleanup_unconfirmed, playback_cleanup_unconfirmed);
     cleanup_recovery_code(recovery);
     cleanup_recovery_policy();
@@ -482,6 +488,7 @@ texts! {
     route_status_line_text(RouteStatusLine);
     picker_selection_failure_text(PickerSelectionFailure);
     picker_status_lines(PickerStatus);
+    playback_notice_text(PlaybackNotice);
     cleanup_recovery_text(CleanupRecovery);
     twitch_forget_notice_text(TwitchForgetNotice);
     countdown_clock_text(CountdownClock);

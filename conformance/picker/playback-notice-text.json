@@ -1,0 +1,376 @@
+{
+  "function": "playback_notice_text",
+  "description": "The picker's lines about starting and stopping playback and the saved setup (Android's PrototypeActivity).",
+  "cases": [
+    {
+      "name": "checkingConnections",
+      "input": {
+        "notice": {
+          "kind": "checkingConnections"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Checking provider connections…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stopped",
+      "input": {
+        "notice": {
+          "kind": "stopped"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback stopped."
+          }
+        ]
+      }
+    },
+    {
+      "name": "stoppedInBackground",
+      "input": {
+        "notice": {
+          "kind": "stoppedInBackground"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback stopped while the app was in the background."
+          }
+        ]
+      }
+    },
+    {
+      "name": "stoppedCleanupUnconfirmed",
+      "input": {
+        "notice": {
+          "kind": "stoppedCleanupUnconfirmed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback stopped because cleanup could not be confirmed."
+          }
+        ]
+      }
+    },
+    {
+      "name": "playbackCleanupUnconfirmed",
+      "input": {
+        "notice": {
+          "kind": "playbackCleanupUnconfirmed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback cleanup could not be confirmed. Use Recovery options to restart."
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeCleanupUnconfirmed",
+      "input": {
+        "notice": {
+          "kind": "routeCleanupUnconfirmed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Route cleanup could not be confirmed. Use Recovery options to restart."
+          }
+        ]
+      }
+    },
+    {
+      "name": "routePreparationFailed",
+      "input": {
+        "notice": {
+          "kind": "routePreparationFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Route preparation failed. Playback stopped."
+          }
+        ]
+      }
+    },
+    {
+      "name": "routesIncompatible",
+      "input": {
+        "notice": {
+          "kind": "routesIncompatible"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Selected ABEMA instances need available, identical routes. Their WebView proxy is shared."
+          }
+        ]
+      }
+    },
+    {
+      "name": "routesIncompatibleStopped",
+      "input": {
+        "notice": {
+          "kind": "routesIncompatibleStopped"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Selected ABEMA instances need available, identical routes. Their WebView proxy is shared; no route or playback was started."
+          }
+        ]
+      }
+    },
+    {
+      "name": "providerConnectionStopped",
+      "input": {
+        "notice": {
+          "kind": "providerConnectionStopped"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The provider connection stopped. Check its routes and retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeStoppingRetry",
+      "input": {
+        "notice": {
+          "kind": "routeStoppingRetry"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The previous route is still stopping. Please retry shortly."
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeStoppingWait",
+      "input": {
+        "notice": {
+          "kind": "routeStoppingWait"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The previous route is still stopping. Please wait."
+          }
+        ]
+      }
+    },
+    {
+      "name": "restartFailed",
+      "input": {
+        "notice": {
+          "kind": "restartFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Restart could not be completed. Playback remains blocked; your saved setup was not cleared."
+          }
+        ]
+      }
+    },
+    {
+      "name": "setupUnavailable",
+      "input": {
+        "notice": {
+          "kind": "setupUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider setup is unavailable; playback was not started."
+          }
+        ]
+      }
+    },
+    {
+      "name": "setupUnreadable",
+      "input": {
+        "notice": {
+          "kind": "setupUnreadable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider, stream setup or quality preferences could not be read. Nothing was replaced or routed through a fallback. Close and reopen to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "setupObsolete",
+      "input": {
+        "notice": {
+          "kind": "setupObsolete"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stream settings belong to the previous catalogue. Reset stream settings to continue. Saved routes and provider configuration will be kept. No playback started."
+          }
+        ]
+      }
+    },
+    {
+      "name": "setupResetting",
+      "input": {
+        "notice": {
+          "kind": "setupResetting"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Resetting obsolete stream settings… Saved routes and provider configuration will be kept."
+          }
+        ]
+      }
+    },
+    {
+      "name": "setupResetFailed",
+      "input": {
+        "notice": {
+          "kind": "setupResetFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stream settings could not be reset. Playback remains unavailable; saved routes and provider configuration were not changed. Close and reopen to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "choicesUnsaved",
+      "input": {
+        "notice": {
+          "kind": "choicesUnsaved"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A/B choices could not be saved. Your current choices remain selected."
+          }
+        ]
+      }
+    },
+    {
+      "name": "choicesUnreadable",
+      "input": {
+        "notice": {
+          "kind": "choicesUnreadable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved A/B choices could not be read. Choose sources again; the saved record was not replaced."
+          }
+        ]
+      }
+    },
+    {
+      "name": "connectionCheckEnded",
+      "input": {
+        "notice": {
+          "kind": "connectionCheckEnded"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The saved connection check ended. Choose Watch to start again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "playbackBlocked names its code",
+      "input": {
+        "notice": {
+          "kind": "playbackBlocked",
+          "code": "PLAYBACK_CLEANUP"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback blocked. Recovery category: PLAYBACK_CLEANUP."
+          }
+        ]
+      }
+    },
+    {
+      "name": "recoveryDetails names its code",
+      "input": {
+        "notice": {
+          "kind": "recoveryDetails",
+          "code": "PLAYBACK_CLEANUP"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Ignore dismisses this dialog; playback stays blocked. Restart returns to the main menu and preserves your saved setup and picker choices.\n\nRecovery category: PLAYBACK_CLEANUP."
+          }
+        ]
+      }
+    }
+  ]
+}

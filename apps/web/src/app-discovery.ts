@@ -4,8 +4,9 @@ import { BEFORE_CORE } from './core-text';
 import { formatCatalogDuration, type DurationCore } from './app-collection-episodes';
 import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
   type AppCatalogQuery } from './app-services';
-import { catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState, catalogShownListing, loadCatalogCore,
-  pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore, type CatalogPageFailure, type CatalogPageState } from './app-catalog-paging';
+import { catalogAccessExplanation, catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState,
+  catalogShownListing, loadCatalogCore, metadataRefreshExplanation, pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore,
+  type CatalogPageFailure, type CatalogPageState } from './app-catalog-paging';
 import { renderText } from './core-text';
 
 type Entry = Omit<AppStream, 'id'>;
@@ -44,25 +45,6 @@ const SEARCH = 'M9.5,3a6.5,6.5 0,1 0,3.97 11.65L19.82,21 21,19.82l-6.35,-6.35A6.
 export const CLOSE = 'M6.4,5L12,10.6L17.6,5L19,6.4L13.4,12L19,17.6L17.6,19L12,13.4L6.4,19L5,17.6L10.6,12L5,6.4Z';
 export const REFRESH = 'M18,6L21,3V10H14L16.6,7.4A6,6 0,1 0,18 14H20A8,8 0,1 1,18 6Z', BACK = 'M20,11H7.83L13.42,5.41L12,4L4,12L12,20L13.42,18.59L7.83,13H20Z';
 
-// Android's catalogAccessExplanation (StreamManagementScreen.kt); CHECKING
-// reads as Android's not-yet-loaded access. Its catalogFailureExplanation is
-// the core's (app-catalog-paging.ts).
-export const catalogAccessExplanation = (access: AppCatalogAccess) => ({
-  AVAILABLE: 'Available',
-  AUTHORIZATION_REQUIRED: 'Connect a catalog account to access this list.',
-  RECONNECT_REQUIRED: 'Reconnect the catalog account to access this list.',
-  NOT_VERIFIED: 'Access to this list has not been verified.',
-  CHECKING: 'Access to this list has not been verified.',
-} as const)[access];
-// Android's metadataRefreshExplanation, for the Configured streams help.
-export const metadataRefreshExplanation = (access: AppCatalogAccess) => ({
-  AVAILABLE: undefined,
-  AUTHORIZATION_REQUIRED: 'Refresh metadata: Connect a catalog account.',
-  RECONNECT_REQUIRED: 'Refresh metadata: Reconnect the catalog account.',
-  NOT_VERIFIED: 'Refresh metadata access is not verified.',
-  CHECKING: 'Refresh metadata is unavailable until provider access is checked.',
-} as const)[access];
-const SAVE_FAILED = 'Configured streams could not be saved. Retry; the list was not replaced.';
 // Android's controller refuses a list it cannot access before any request.
 const unavailable = (access: AppCatalogAccess): AppCatalogFailure => access === 'NOT_VERIFIED' || access === 'CHECKING' ? 'NOT_VERIFIED' : 'ACCESS_REQUIRED';
 const failureOf = (error: unknown) => error instanceof AppCatalogError ? { failure: error.failure, retryAtMs: error.retryAtMs } : { failure: 'TEMPORARY' as const };
@@ -145,9 +127,13 @@ export class AppStreamDiscovery {
     return 'collection' in query ? this.tabs(provider).find(tab => tab.id === query.collection)?.access ?? 'NOT_VERIFIED' : this.access(provider);
   }
   // Android's Find streams help: each list this instance cannot access and why.
+  // Both wait for the shared core's English, which loads with the page.
   accessHelp(provider: AppProvider) {
-    return this.tabs(provider).filter(tab => tab.access !== 'AVAILABLE').map(tab => `\n\n${tab.title}: ${catalogAccessExplanation(tab.access)}`).join('');
+    const core = this.core; if (!core) return '';
+    return this.tabs(provider).filter(tab => tab.access !== 'AVAILABLE').map(tab => `\n\n${tab.title}: ${catalogAccessExplanation(core, tab.access)}`).join('');
   }
+  // Android's metadataRefreshExplanation, for the Configured streams help.
+  refreshHelp(provider: AppProvider) { return this.core && metadataRefreshExplanation(this.core, this.access(provider)); }
   // A configured row's child listing (Browse videos ›), when its access allows it.
   childrenOf(provider: AppProvider, resource: AppResource) {
     const children = this.capabilities(provider).children;
@@ -363,14 +349,14 @@ export class AppStreamDiscovery {
     }).finally(() => { if (serial === this.serial) { this.loading = this.saving = false; this.request = undefined; this.changed(); } });
   }
   // A configured-stream write that failed (Android's mutate message).
-  saveFailed() { this.message = SAVE_FAILED; this.dismissed = undefined; this.changed(); }
+  saveFailed() { this.message = BEFORE_CORE.streamsSaveFailed; this.dismissed = undefined; this.changed(); }
   private save(entry: Entry) {
     const provider = this.provider;
     if (!provider || this.loading || this.saving) return;
     // Entries are added as listed, as on Android.
     const serial = this.serial; this.saving = true; this.message = ''; this.failure = undefined; this.changed();
-    void this.add(provider, structuredClone(entry)).then(saved => { if (!saved && serial === this.serial) this.message = SAVE_FAILED; },
-      () => { if (serial === this.serial) this.message = SAVE_FAILED; })
+    void this.add(provider, structuredClone(entry)).then(saved => { if (!saved && serial === this.serial) this.message = BEFORE_CORE.streamsSaveFailed; },
+      () => { if (serial === this.serial) this.message = BEFORE_CORE.streamsSaveFailed; })
       .finally(() => { if (serial === this.serial) { this.saving = false; this.changed(); } });
   }
   private retryWait() { const at = this.failure?.retryAtMs; return at === undefined ? 0 : at - Date.now(); }
@@ -468,7 +454,7 @@ export class AppStreamDiscovery {
       tab.setAttribute('aria-selected', String(id === this.tab));
       tab.disabled = this.saving || access === 'CHECKING';
       // Android's tab keeps a slot for its access icon and explains its access.
-      tab.setAttribute('aria-description', catalogAccessExplanation(access));
+      tab.setAttribute('aria-description', catalogAccessExplanation(this.core, access));
       const mark = node('span', access === 'AVAILABLE' ? '' : ' ⓘ', 'tab-access'); mark.setAttribute('aria-hidden', 'true'); tab.append(mark);
       tabList.append(tab);
     }
@@ -493,7 +479,7 @@ export class AppStreamDiscovery {
       back.className = 'icon-button'; back.setAttribute('aria-label', frame.backLabel);
       header.append(back, node('h3', frame.heading ?? 'Find streams')); container.append(header);
     } else if (frame?.heading) container.append(node('h3', frame.heading));
-    if (frame && !frame.entries.length && !this.loading && !this.failure) container.append(node('p', 'No catalog items found.'));
+    if (frame && !frame.entries.length && !this.loading && !this.failure) container.append(node('p', renderText(this.core.catalogNoticeText('noItems'))));
     for (const entry of frame?.entries ?? []) {
       // Android's catalog row: the title and details browse its children, with
       // the action beside the details, a primary Add icon and a divider below.

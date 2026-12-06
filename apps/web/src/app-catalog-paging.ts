@@ -1,7 +1,7 @@
 import type { CatalogEntrySource, CatalogListingKind, CatalogNavigationEvent, CatalogNavigationOutcome, CatalogPageEvent, CatalogPageFailure,
   CatalogPageOutcome, CatalogPageState, CatalogPageTail, CatalogShownListing } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppProvider, AppStream } from './app-config';
-import type { AppCatalogFailure, AppCatalogQuery } from './app-services';
+import type { AppCatalogAccess, AppCatalogFailure, AppCatalogQuery } from './app-services';
 import { renderText } from './core-text';
 
 // Find streams' paging and navigation rules come from the shared core
@@ -12,7 +12,8 @@ import { renderText } from './core-text';
 // keeps the entries and frames.
 export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
   'catalogLimits' | 'catalogPageApply' | 'catalogPageTail' | 'catalogPageEndText' | 'catalogNavigationApply' | 'catalogDuration' |
-  'catalogDurationText' | 'catalogFailureNotice' | 'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText'>;
+  'catalogDurationText' | 'catalogFailureNotice' | 'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText' |
+  'catalogAccessText' | 'catalogMetadataRefreshText' | 'catalogNoticeText'>;
 export type { CatalogPageFailure, CatalogPageState, CatalogPageTail };
 
 let loading: Promise<CatalogCore> | undefined;
@@ -62,9 +63,21 @@ export const catalogNavigation = (core: CatalogCore, childLists: number, tabs: I
 // A failed request in Find streams and a collection's episode listing
 // failure, in the shared core's English (#991) as on Android; a retry time
 // in the device's medium date and time.
-export const catalogFailureExplanation = (core: CatalogCore, failure: AppCatalogFailure, retryAtMs?: number): string =>
+export const catalogFailureExplanation = (core: Pick<CatalogCore, 'catalogFailureNotice' | 'catalogFailureText'>, failure: AppCatalogFailure, retryAtMs?: number): string =>
   pageFailureExplanation(core, pageFailure(failure), retryAtMs);
-export const pageFailureExplanation = (core: CatalogCore, failure: CatalogPageFailure, retryAtMs?: number): string =>
+export const pageFailureExplanation = (core: Pick<CatalogCore, 'catalogFailureNotice' | 'catalogFailureText'>, failure: CatalogPageFailure, retryAtMs?: number): string =>
   renderText(core.catalogFailureText(core.catalogFailureNotice(failure, retryAtMs ?? null)));
 export const collectionEpisodesFailureMessage = (core: CatalogCore, failure: AppCatalogFailure): string =>
   renderText(core.collectionEpisodesFailureText(core.collectionEpisodesFailure(pageFailure(failure))));
+// Find streams' access lines in the core's English (#991), as Android's
+// catalogAccessExplanation and metadataRefreshExplanation
+// (StreamManagementScreen.kt). CHECKING reads as Android's access before it
+// is checked: not verified for a list, none yet for Refresh metadata.
+const coreAccess = (access: Exclude<AppCatalogAccess, 'CHECKING'>) =>
+  access.toLowerCase().replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase()) as Parameters<CatalogCore['catalogAccessText']>[0];
+export const catalogAccessExplanation = (core: Pick<CatalogCore, 'catalogAccessText'>, access: AppCatalogAccess) =>
+  renderText(core.catalogAccessText(coreAccess(access === 'CHECKING' ? 'NOT_VERIFIED' : access)));
+export function metadataRefreshExplanation(core: Pick<CatalogCore, 'catalogMetadataRefreshText'>, access: AppCatalogAccess): string | undefined {
+  const text = core.catalogMetadataRefreshText(access === 'CHECKING' ? null : coreAccess(access));
+  return text ? renderText(text) : undefined;
+}

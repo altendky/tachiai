@@ -1,26 +1,26 @@
 {
   "function": "watch_background",
-  "description": "What Watch does when the app leaves the foreground (#1249; Android's PrototypeActivity.onPause): a start is abandoned with the picker left as it was (its line, and an open Stop playback?, which stays open through the return), a viewer stops and the picker says why on return, and an account handoff keeps waiting. Desktop's hidden or minimized window and the web's hidden tab are the same background.",
+  "description": "What Watch does when the app leaves the foreground (#1249; Android's PrototypeActivity.onPause): a start is abandoned and the picker's startup line cleared (#1262), while an open Stop playback? stays open through the return, a viewer stops and the picker says why on return, and an account handoff keeps waiting. Desktop's hidden or minimized window and the web's hidden tab are the same background.",
   "cases": [
     {
       "name": "the picker with no Watch",
       "input": {"phase": "idle"},
-      "expected": {"action": "keep", "notice": null}
+      "expected": {"action": "keep", "line": {"kind": "unchanged"}}
     },
     {
       "name": "Watch checks provider connections",
       "input": {"phase": "starting"},
-      "expected": {"action": "abandonStart", "notice": null}
+      "expected": {"action": "abandonStart", "line": {"kind": "cleared"}}
     },
     {
       "name": "Watch waits for ABEMA's sign-in page",
       "input": {"phase": "awaitingSignIn"},
-      "expected": {"action": "keep", "notice": null}
+      "expected": {"action": "keep", "line": {"kind": "unchanged"}}
     },
     {
       "name": "the viewer prepares or plays, paused included",
       "input": {"phase": "viewing"},
-      "expected": {"action": "stopViewer", "notice": {"kind": "stoppedInBackground"}}
+      "expected": {"action": "stopViewer", "line": {"kind": "shown", "notice": {"kind": "stoppedInBackground"}}}
     }
   ]
 }

@@ -1,51 +1,51 @@
 {
   "function": "watch_navigation",
-  "description": "What Watch does when the picker goes to another screen (#1249): Episodes, and the streams it closes back to, are part of Android's picker, so Watch keeps going (the viewer closes Episodes when it opens); Providers, Routes and Open-source licenses are other activities on Android, which pause the picker's, so Watch ends as in the background (watch_background).",
+  "description": "What Watch does when the picker goes to another screen (#1249): Episodes, and the streams it closes back to, are part of Android's picker, so Watch keeps going (the viewer closes Episodes when it opens); Providers, Routes and Open-source licenses are other activities on Android, which pause the picker's, so Watch ends as in the background (watch_background): a start is abandoned and the picker's line cleared (#1262).",
   "cases": [
     {
       "name": "opening Episodes while Watch starts",
       "input": {"destination": "episodes", "phase": "starting"},
-      "expected": {"action": "keep", "notice": null}
+      "expected": {"action": "keep", "line": {"kind": "unchanged"}}
     },
     {
       "name": "returning from Episodes to the streams while Watch starts",
       "input": {"destination": "streams", "phase": "starting"},
-      "expected": {"action": "keep", "notice": null}
+      "expected": {"action": "keep", "line": {"kind": "unchanged"}}
     },
     {
       "name": "opening Providers while Watch starts",
       "input": {"destination": "providers", "phase": "starting"},
-      "expected": {"action": "abandonStart", "notice": null}
+      "expected": {"action": "abandonStart", "line": {"kind": "cleared"}}
     },
     {
       "name": "opening Routes while Watch starts",
       "input": {"destination": "routes", "phase": "starting"},
-      "expected": {"action": "abandonStart", "notice": null}
+      "expected": {"action": "abandonStart", "line": {"kind": "cleared"}}
     },
     {
       "name": "opening Open-source licenses while Watch starts",
       "input": {"destination": "licenses", "phase": "starting"},
-      "expected": {"action": "abandonStart", "notice": null}
+      "expected": {"action": "abandonStart", "line": {"kind": "cleared"}}
     },
     {
       "name": "opening Providers with no Watch",
       "input": {"destination": "providers", "phase": "idle"},
-      "expected": {"action": "keep", "notice": null}
+      "expected": {"action": "keep", "line": {"kind": "unchanged"}}
     },
     {
       "name": "opening Providers while Watch waits for ABEMA's sign-in page",
       "input": {"destination": "providers", "phase": "awaitingSignIn"},
-      "expected": {"action": "keep", "notice": null}
+      "expected": {"action": "keep", "line": {"kind": "unchanged"}}
     },
     {
       "name": "opening Episodes while a viewer is open",
       "input": {"destination": "episodes", "phase": "viewing"},
-      "expected": {"action": "keep", "notice": null}
+      "expected": {"action": "keep", "line": {"kind": "unchanged"}}
     },
     {
       "name": "opening Providers while a viewer is open",
       "input": {"destination": "providers", "phase": "viewing"},
-      "expected": {"action": "stopViewer", "notice": {"kind": "stoppedInBackground"}}
+      "expected": {"action": "stopViewer", "line": {"kind": "shown", "notice": {"kind": "stoppedInBackground"}}}
     }
   ]
 }

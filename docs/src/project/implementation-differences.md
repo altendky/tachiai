@@ -894,9 +894,12 @@ Leaving the foreground ends Watch as Android's does
 ([#1249](https://github.com/altendky/tachiai/issues/1249), the user's decision
 of 2026-12-06, “Match Android fully”). Android's `onPause` and the app page
 ask the core's `watch_background` what happens. A start still checking
-connections and walking routes is abandoned, and the picker stays as it was:
-its line, and a **Stop playback?** asked during the start, which stays open
-through the return. Its **Stop** then shows “Playback stopped.” as Android's
+connections and walking routes is abandoned, and the core clears the picker's
+startup line so the picker returns to its idle state
+([#1262](https://github.com/altendky/tachiai/issues/1262), the user's decision
+of 2026-12-06, on Android too: Android's `onResume` shows the picker again
+without it). A **Stop playback?** asked during the start stays open through
+the return. Its **Stop** then shows “Playback stopped.” as Android's
 `stopToPicker` does (also when asked during an ordinary start), and **Keep
 watching** only closes it. An open viewer, including one still preparing its
 feeds, stops as Stop stops it: its replay positions are saved, and its
@@ -918,7 +921,7 @@ Open-source licenses; the app page's matching screens replace the picker
 instead, so leaving the picker for a screen while Watch starts asks the core's
 `watch_navigation`: Providers, Routes (Android's Connections) and Open-source
 licenses take Android's pause (`watch_background`), which abandons the start
-with the picker's line kept, while Episodes and its return to the streams are
+and clears the picker's line, while Episodes and its return to the streams are
 part of Android's picker, so the start goes on and the viewer closes Episodes
 when it opens. While Watch starts the app page does not follow browser
 history, so Episodes' Back returns to the streams in place.

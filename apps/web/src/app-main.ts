@@ -15,7 +15,7 @@ import { AppRouteSettings } from './app-route-settings';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
-import type { PickerDestination, RouteStartupStatus, WatchBackground, WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
+import type { PickerDestination, RouteStartupStatus, WatchBackground, WatchLine, WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
 import { abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
@@ -141,7 +141,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Watch: starting until the viewer covers the picker, then viewing; once it
   // closes, stopping until its cleanup ends.
   let starting: AbortController | undefined, viewing = false, stopping = false, playMessage = '';
-  // The picker's line once a Watch the background ended has ended (#1249),
+  // The picker's line once a Watch the background ended has ended (#1249, #1262),
   // and the start it abandoned, whose ending leaves "Stop playback?" open.
   let backgroundLine: string | undefined, abandoned: AbortController | undefined;
   let stopDialog: object | undefined, recoveryDialog: object | undefined, recoveryAcknowledged = false, restarting = false, restartMessage = '';
@@ -291,7 +291,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // While Watch starts, the core's watch_navigation decides (#1249), as on
     // Android: Episodes is part of its picker, so the start goes on and the
     // viewer closes Episodes when it opens; Providers, Routes and licenses
-    // are other activities, whose pause abandons the start with its line kept.
+    // are other activities, whose pause abandons the start and clears its line.
     if (starting) { if (picker) applyWatchBackground(picker.watchNavigation(pickerDestination(next), watchPhase())); else stopStarting(); }
     const version = ++navigationVersion;
     await routes.whenIdle(); if (version !== navigationVersion) return;
@@ -1123,16 +1123,17 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   };
   // Android's onPause (#1249): the app leaving the foreground (a hidden tab,
   // or desktop's hidden or minimized window) ends Watch by the core's rule.
-  // A start is abandoned with the picker left as it was: its line, and an
-  // open "Stop playback?", whose Stop and Keep watching work on return as
-  // Android's do. An open viewer stops, and the picker says why. Nothing
-  // starts again on return; the picker's live status checks again once
-  // Watch has ended, as on resume.
+  // A start is abandoned and the core clears the picker's line (#1262); an
+  // open "Stop playback?" stays, and its Stop and Keep watching work on
+  // return as Android's do. An open viewer stops, and the picker says why.
+  // Nothing starts again on return; the picker's live status checks again
+  // once Watch has ended, as on resume.
+  const watchLine = (line: WatchLine) => line.kind === 'unchanged' ? playMessage : line.kind === 'cleared' ? '' : playbackLine(line.notice);
   const applyWatchBackground = (background: WatchBackground) => {
     if (background.action === 'abandonStart' && starting) {
-      backgroundLine = playMessage; abandoned = starting; starting.abort(); starting = undefined;
+      backgroundLine = playMessage = watchLine(background.line); abandoned = starting; starting.abort(); starting = undefined; render();
     } else if (background.action === 'stopViewer') {
-      backgroundLine = background.notice ? playbackLine(background.notice) : undefined;
+      backgroundLine = background.line.kind === 'unchanged' ? undefined : watchLine(background.line);
       playback?.background?.();
     }
   };

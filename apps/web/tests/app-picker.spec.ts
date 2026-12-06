@@ -398,7 +398,7 @@ test('while Watch starts the picker shows its status, and Back asks before stopp
 
 // Android opens Providers as another activity, which pauses the picker's:
 // the start is abandoned by the same rule as the background (#1249).
-test('leaving the picker for Providers while Watch starts abandons it with its line kept, as Android\'s pause does', async ({ page }) => {
+test('leaving the picker for Providers while Watch starts abandons it and clears its line, as Android\'s pause does (#1262)', async ({ page }) => {
   await bootFake(page);
   await watch(page).click();
   await drive(page, `pickerFake.startup.progress({ status: { kind: 'trying', ordinal: 1, count: 2, route: { kind: 'systemNetwork' } }, final: false })`);
@@ -406,16 +406,16 @@ test('leaving the picker for Providers while Watch starts abandons it with its l
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Providers', exact: true })).toBeVisible();
   expect(await drive(page, 'pickerFake.aborted')).toBe(true);
-  // Back at the picker the line is as it was; nothing starts again.
+  // Back at the picker the startup line is cleared (#1262); nothing starts again.
   await page.goBack();
   await expect(page.locator('#picker')).toBeVisible();
-  await expect(status(page)).toHaveText('Trying 1 of 2 · System network'); await expect(watch(page)).toBeEnabled();
+  await expect(status(page)).toBeHidden(); await expect(watch(page)).toBeEnabled();
   expect(await drive(page, 'pickerFake.watches')).toBe(1); expect(await drive(page, 'pickerFake.backgrounds')).toBeUndefined();
 });
 
 // Android's onPause (#1249): the app leaving the foreground (desktop's hidden
 // or minimized window, or a hidden tab) ends Watch by the core's rule.
-test('a start the background ends is abandoned with its line and Stop playback? kept, and nothing starts again on return, as on Android', async ({ page }) => {
+test('a start the background ends is abandoned with its line cleared and Stop playback? kept, and nothing starts again on return, as on Android', async ({ page }) => {
   await bootFake(page, { desktopWindow: true });
   await watch(page).click();
   await drive(page, `pickerFake.startup.progress({ status: { kind: 'trying', ordinal: 1, count: 2, route: { kind: 'systemNetwork' } }, final: false })`);
@@ -423,26 +423,26 @@ test('a start the background ends is abandoned with its line and Stop playback? 
   await page.keyboard.press('Escape');
   const stop = page.getByRole('heading', { name: 'Stop playback?', exact: true });
   await expect(stop).toBeVisible();
-  // Main reports the window hidden or minimized: the start ends, and the
-  // picker stays as it was, with its dialog open.
+  // Main reports the window hidden or minimized: the start ends, its line
+  // is cleared (#1262) and its dialog stays open.
   await drive(page, 'pickerFake.shown(false)');
   expect(await drive(page, 'pickerFake.aborted')).toBe(true);
-  await expect(status(page)).toHaveText('Trying 1 of 2 · System network'); await expect(stop).toBeVisible();
+  await expect(status(page)).toBeHidden(); await expect(stop).toBeVisible();
   // Watch does nothing in the background, as Android's paused activity starts none.
   await drive(page, `document.getElementById('watch').click()`); expect(await drive(page, 'pickerFake.watches')).toBe(1);
   await drive(page, 'pickerFake.shown(true)');
-  await expect(stop).toBeVisible(); await expect(status(page)).toHaveText('Trying 1 of 2 · System network');
+  await expect(stop).toBeVisible(); await expect(status(page)).toBeHidden();
   expect(await drive(page, 'pickerFake.watches')).toBe(1); expect(await drive(page, 'pickerFake.backgrounds')).toBeUndefined();
   // Keep watching only closes it; nothing is starting any more.
   await page.getByRole('button', { name: 'Keep watching', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(status(page)).toHaveText('Trying 1 of 2 · System network'); await expect(watch(page)).toBeEnabled();
+  await expect(status(page)).toBeHidden(); await expect(watch(page)).toBeEnabled();
   await watch(page).click(); expect(await drive(page, 'pickerFake.watches')).toBe(2);
   await expect(status(page)).toHaveText('Checking provider connections…');
   // Stop on return stops to the picker, as Android's stopToPicker.
   await page.keyboard.press('Escape'); await expect(stop).toBeVisible();
   await drive(page, 'pickerFake.shown(false)'); await drive(page, 'pickerFake.shown(true)');
-  await expect(stop).toBeVisible(); await expect(status(page)).toHaveText('Checking provider connections…');
+  await expect(stop).toBeVisible(); await expect(status(page)).toBeHidden();
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden(); await expect(status(page)).toHaveText('Playback stopped.');
   await expect(watch(page)).toBeEnabled(); expect(await drive(page, 'pickerFake.watches')).toBe(2);

@@ -87,6 +87,7 @@ import net.fstab.tachiai.presentation.FeedAutoRecoveryDecision
 import net.fstab.tachiai.presentation.ViewerStartupStatus
 import net.fstab.tachiai.presentation.ViewerBackAction
 import net.fstab.tachiai.presentation.viewerBackAction
+import net.fstab.tachiai.presentation.resumeLine
 import net.fstab.tachiai.presentation.watchPhase
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 import net.fstab.tachiai.platform.diagnostics.SafeFailure
@@ -464,6 +465,8 @@ open class PrototypeActivity : ComponentActivity() {
     private var cleanupFailed = false
     private var disposing = false
     private var resumeMessage: String? = null
+    // An abandoned start's cleared line keeps its open "Stop playback?" (#1262).
+    private var resumeKeepsExitConfirmation = false
     private var desiredPlaying = false
     private var lastAuthorizationPoll = 0L
     private var lastSample = 0L
@@ -562,12 +565,12 @@ open class PrototypeActivity : ComponentActivity() {
             routeDiagnostics else FailureDiagnostics.create(this)
     }
 
-    private fun showPicker(message: String?) {
+    private fun showPicker(message: String?, keepExitConfirmation: Boolean = false) {
         // An asynchronous startup status cannot replace a viewer that still
         // owns players. Intentional navigation disposes that viewer first.
         if (budget != null) return
         // A startup that ended without a viewer leaves nothing to stop.
-        if (!startingPlayback) exitConfirmation?.let { exitConfirmation = null; it.dismiss() }
+        if (!startingPlayback && !keepExitConfirmation) exitConfirmation?.let { exitConfirmation = null; it.dismiss() }
         val previous = root
         root = null; progress = null; returnButton = null
         ViewerMainSteps.time("pickerOrientation") { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -3058,7 +3061,7 @@ open class PrototypeActivity : ComponentActivity() {
             // The worker serializes accepted quality writes before this read.
             // A disposed session cannot publish its callback into a new viewer.
             ViewerMainSteps.time("stopRefreshSetup") { refreshSetup() }
-        } else resumeMessage = result
+        } else { resumeMessage = result; resumeKeepsExitConfirmation = false }
     } }
 
     // Stopping while Watch still checks provider connections abandons that
@@ -3232,7 +3235,8 @@ open class PrototypeActivity : ComponentActivity() {
         episodeAccountReadiness.onResume()
         recoveryState.addObserver(recoveryObserver)
         handler.post { updateRecoveryState() }
-        resumeMessage?.let { resumeMessage = null; showPicker(it) }
+        resumeMessage?.let { resumeMessage = null; showPicker(it.ifEmpty { null }, resumeKeepsExitConfirmation) }
+        resumeKeepsExitConfirmation = false
         syncPickerLive(budget == null)
         if (budget == null) refreshSetup()
     }
@@ -3322,8 +3326,9 @@ open class PrototypeActivity : ComponentActivity() {
         }
     }
     override fun onPause() {
-        // The shared core decides what Watch does in the background (#1249).
-        // Abandoning a start is the account check's and startup scopes' ending below.
+        // The shared core decides what Watch does in the background (#1249),
+        // and the picker's line on resume (#1262). Abandoning a start is the
+        // account check's and startup scopes' ending below.
         val background = watchBackground(watchPhase(budget != null, checkingAccount, pendingAccountSelection != null))
         setPlaybackIntent(false, PlaybackHealthIntent.BACKGROUND)
         accountReadiness.onPause()
@@ -3337,7 +3342,10 @@ open class PrototypeActivity : ComponentActivity() {
         setupRevision++
         resumed.set(false); syncPickerLive(false)
         retireStartupScopes()
-        if (background.action == WatchBackgroundAction.STOP_VIEWER) { dispose(); resumeMessage = background.notice?.let(::noticeLine) }
+        if (background.action == WatchBackgroundAction.STOP_VIEWER) dispose()
+        resumeLine(background.line, ::noticeLine)?.let {
+            resumeMessage = it; resumeKeepsExitConfirmation = background.action == WatchBackgroundAction.ABANDON_START
+        }
         super.onPause()
     }
     override fun onDestroy() {

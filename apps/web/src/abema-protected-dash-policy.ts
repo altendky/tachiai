@@ -18,8 +18,10 @@ export interface AbemaProtectedCdmGate {
 }
 export type AbemaProtectedFixture = { manifest: string; licenseUri: string; media: (uri: string) => boolean;
   clock?: { now(): number; wall(): number } };
+// requestMs: the shared core's limit for one ABEMA request, which Android's
+// helper also gives its license request (abemaRequestLimits, #1258).
 type Options = { fetch: typeof fetch; transform: (freshProviderJson: unknown, userId: string) => ArrayBuffer;
-  cdm: AbemaProtectedCdmGate; fixture?: AbemaProtectedFixture; scope?: Readonly<AbemaAppScope> };
+  cdm: AbemaProtectedCdmGate; requestMs: number; fixture?: AbemaProtectedFixture; scope?: Readonly<AbemaAppScope> };
 // How the license request ended, as Android's helper reports its license
 // step (#1258): no failure, no HTTP answer, its timeout, or a failure after an
 // answer. Only a failure after an answer carries a status: the answer's, or 0
@@ -116,7 +118,8 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     const remaining = validate(binding, options.fixture, scope);
     // A live channel or slot is a dynamic provider manifest that refreshes.
     super(binding.uri, binding.nonce, remaining, options.fixture?.media, options.fixture?.clock?.now, !!scope, !!binding.live);
-    if (typeof options.fetch !== 'function' || typeof options.transform !== 'function' || !options.cdm) throw new Error('Dependency refused');
+    if (typeof options.fetch !== 'function' || typeof options.transform !== 'function' || !options.cdm ||
+      !Number.isSafeInteger(options.requestMs) || options.requestMs < 1 || options.requestMs > 120000) throw new Error('Dependency refused');
     this.binding = Object.freeze({ ...binding, ...(scope ? { scope } : {}) }); this.options = { ...options, ...(scope ? { scope } : {}) };
     this.clockNow = options.fixture?.clock?.now ?? (() => performance.now()); this.clockWall = options.fixture?.clock?.wall ?? (() => Date.now());
     this.lastClock = this.clockNow(); this.lastWall = this.clockWall();
@@ -258,7 +261,7 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     const media = this.createMediaPlugin(fetcher);
     const plugin: shaka.extern.SchemePlugin = (uri, request, type, progress, received, context) => {
       if (type !== shaka.net.NetworkingEngine.RequestType.LICENSE) return media(uri, request, type, progress, received, context);
-      const cancel = new AbortController(), timeout = AbortSignal.timeout(10000);
+      const cancel = new AbortController(), timeout = AbortSignal.timeout(this.options.requestMs);
       const operation = (async (): Promise<shaka.extern.Response> => {
         let response: Response | undefined, dispatched = false;
         try {

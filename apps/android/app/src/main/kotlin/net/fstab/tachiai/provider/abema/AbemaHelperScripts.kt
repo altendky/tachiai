@@ -1,0 +1,20 @@
+package net.fstab.tachiai.provider.abema
+
+import android.content.Context
+import net.fstab.tachiai.core.abemaRequestLimits
+
+// The shared core's limit for one ABEMA provider request (#1258). The app's
+// guest and provider frame read the same value.
+internal val ABEMA_REQUEST_MS = abemaRequestLimits().requestMs
+
+private const val REQUEST_MS_TOKEN = "__ABEMA_REQUEST_MS__"
+
+// A helper script with the core's request limit in place of its token. A
+// script without the token is refused rather than run with its own value.
+internal fun abemaHelperScript(source: String): String {
+    require(source.contains(REQUEST_MS_TOKEN))
+    return source.replace(REQUEST_MS_TOKEN, ABEMA_REQUEST_MS.toString())
+}
+
+internal fun abemaHelperScript(context: Context, asset: String): ByteArray =
+    abemaHelperScript(context.assets.open(asset).bufferedReader().use { it.readText() }).toByteArray(Charsets.UTF_8)

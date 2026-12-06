@@ -41,7 +41,7 @@ class AbemaCachedHelperDiagnosticsDeviceTest {
         assumeTrue(Application.getProcessName() == "${instrumentation.targetContext.packageName}:prototype_cached_player")
         val context = instrumentation.targetContext
         instrumentation.runOnMainSync { configureAbemaCachedPlaybackProfile(context) }
-        val script = context.assets.open("abema/native-bootstrap.js").bufferedReader().use { it.readText() }
+        val script = abemaHelperScript(context.assets.open("abema/native-bootstrap.js").bufferedReader().use { it.readText() })
         val nonce = "1234567890abcdef1234567890abcdef"
         for (timed in listOf(false, true)) {
             val view = AtomicReference<WebView>()

@@ -17,6 +17,8 @@ import { ABEMA_UNBOUNDED_MS, abemaAppScope, abemaAppTimer, type AbemaAppScope } 
 export type AbemaProtectedPlaybackOptions = {
   fetch: typeof fetch;
   transform: (freshJSON: unknown, userId: string) => ArrayBuffer;
+  // The shared core's limit for one ABEMA request, sent by the app (#1258).
+  requestMs: number;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
   scope?: Readonly<AbemaAppScope>;
 };
@@ -130,7 +132,11 @@ export class AbemaProtectedPlayback {
         abr: this.viewer ? { enabled: true, allowAudioFallback: false, restrictToScreenSize: true, restrictToElementSize: false } : { enabled: false },
         manifest: { disableText: true, disableThumbnails: true, retryParameters: { maxAttempts: 1 }, raiseFatalErrorOnManifestUpdateRequestFailure: true,
           dash: { initialSegmentLimit: 1000, clockSyncUri: '' } },
-        drm: { servers: { 'org.w3.clearkey': this.binding.licenseUri }, clearKeys: {}, retryParameters: { maxAttempts: 1 },
+        // The license request's only limit is the shared core's, set by the
+        // policy as Android's helper times it (#1258); Shaka's own connection
+        // (10 s) and stall timers would otherwise end it first.
+        drm: { servers: { 'org.w3.clearkey': this.binding.licenseUri }, clearKeys: {},
+          retryParameters: { maxAttempts: 1, connectionTimeout: 0, stallTimeout: 0, timeout: 0 },
           logLicenseExchange: false, preferredKeySystems: ['org.w3.clearkey'], parseInbandPsshEnabled: false,
           ignoreDuplicateInitData: true, renewalIntervalSec: 0, delayLicenseRequestUntilPlayed: false,
           initDataTransform: cdm.initDataTransform },

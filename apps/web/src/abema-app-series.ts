@@ -1,6 +1,7 @@
 import type { AppResource } from './app-config';
 import { AppEpisodesError, type AppEpisodeEntry, type AppEpisodePage } from './app-services';
 import { AbemaAppGuest } from './abema-app-guest';
+import { loadAbemaChannelCore } from './abema-app-catalog';
 
 // A saved ABEMA series or exact season's episodes on the picker (#550), as
 // Android's AbemaSeriesChildrenCatalog: the content-list chain ABEMA's own
@@ -143,7 +144,7 @@ export async function fetchAbemaAppSeriesPage(request: AbemaAppSeriesRequest, ge
 // One page through a fresh anonymous metadata guest, closed afterwards.
 export async function guestAbemaAppSeriesPage(request: AbemaAppSeriesRequest, signal: AbortSignal): Promise<AbemaAppSeriesPage> {
   let guest: AbemaAppGuest;
-  try { guest = await AbemaAppGuest.prepare({ signal, metadata: true }); }
+  try { guest = await AbemaAppGuest.prepare({ signal, metadata: true, requestMs: (await loadAbemaChannelCore()).abemaRequestLimits().requestMs }); }
   catch { throw new AppEpisodesError('TEMPORARY'); }
   try { return await fetchAbemaAppSeriesPage(request, (uri, maximum) => guest.contentList(uri, maximum)); }
   catch (error) { throw error instanceof AppEpisodesError ? error : new AppEpisodesError('TEMPORARY'); }

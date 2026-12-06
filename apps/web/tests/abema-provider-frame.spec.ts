@@ -321,8 +321,9 @@ test('independent fresh leases admit duplicate ABEMA selections in separate CDM 
   await create(page); expect(await ready(page)).toBe('completed');
   const load = await page.evaluate(async () => {
     const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const second = (window as any).secondaryProviderFrame = new AbemaProviderFrame({ id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
-      {} as any, () => {}, async () => {
+      core, () => {}, async () => {
         const value = structuredClone((window as any).lastSyntheticFresh), start = BigInt(Math.ceil(performance.now() * 1000000));
         value.requestStartedNs = start.toString(); value.request.clockSampleNs = (start + 1n).toString();
         value.request.deadlineNs = (start + 120000000000n).toString(); value.request.expiresAtMs = Date.now() + 120000;
@@ -426,6 +427,21 @@ for (const [name, answer, failure, text] of [
   expect(result.diagnostic).toEqual(['cleanup', 'decodedFrames', 'mediaAdvanceMs', 'mediaKeysDetached', 'sessionClosed', 'sessionCreated', 'updateAccepted', 'violation']);
   expect(requests).toBe(1); expect(viewerText(result.failure)).toBe(text);
   expect(JSON.stringify(result)).not.toContain('PUBLIC_SYNTHETIC');
+});
+
+// The frame's license request has the shared core's limit for one request,
+// which the app sends it, as Android's helper times its license request.
+test('a license request that outlives the core limit fails the feed as Android\'s timeout', async ({ page }) => {
+  test.setTimeout(90000);
+  let sent = 0;
+  await page.route('**/harness/owned-protected-license', () => { sent = Date.now(); });
+  await create(page, { app: configured('394-72_s10_p8530'), lifetimeMs: 60000, expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const waited = Date.now() - sent, failure = await page.evaluate(() => (window as any).providerFrame.failure());
+  expect(nodeCore.abemaRequestLimits().requestMs).toBe(15000);
+  expect(sent).toBeGreaterThan(0);
+  expect(waited).toBeGreaterThanOrEqual(nodeCore.abemaRequestLimits().requestMs - 500);
+  expect(waited).toBeLessThan(nodeCore.abemaRequestLimits().requestMs + 10000);
+  expect(failure).toEqual({ stage: 'timeout', phase: 'license', reason: 'preparation-timeout' });
 });
 
 test('a frame failure outside its license request stays the player\'s failure', async ({ page }) => {

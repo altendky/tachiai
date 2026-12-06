@@ -228,7 +228,10 @@ export class AbemaProviderFrame implements PlayerSession {
         const remaining = Math.floor(Math.min(ABEMA_UNBOUNDED_MS, viewingDeadline - performance.now(), binding.expiresAtMs - Date.now()));
         if (remaining < 1) throw refused();
         const { deadlineMs: _deadline, ...timeless } = packet;
-        const wire = JSON.stringify({ source: this.source, packet: timeless, remainingMs: remaining, ...(this.scope ? { scope: this.scope } : {}) });
+        // The frame has no core, so it receives the core's limit for one
+        // request, which its license request uses as Android's helper does (#1258).
+        const wire = JSON.stringify({ source: this.source, packet: timeless, remainingMs: remaining,
+          requestMs: this.core.abemaRequestLimits().requestMs, ...(this.scope ? { scope: this.scope } : {}) });
         if (wire.length > 32768) throw refused();
         this.initialized = true;
         const result = await this.wait(port.call('initialize', wire));

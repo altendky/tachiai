@@ -66,6 +66,29 @@ pub fn abema_response_limits() -> AbemaResponseLimits {
     }
 }
 
+/// The longest one ABEMA provider request runs before the host gives up on
+/// it: a guest, profile, media token, program, gateway, region, channel, slot
+/// or license request, from sending it to its whole answer. Android's helper
+/// times each request this long (`native-bootstrap.js`); the app's guest and
+/// provider frame use the same value (#1258).
+const REQUEST_MS: i32 = 15_000;
+
+/// ABEMA request limits, for hosts making provider requests.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaRequestLimits {
+    /// The longest one provider request runs, in milliseconds.
+    pub request_ms: i32,
+}
+
+/// ABEMA request limits.
+#[export]
+pub fn abema_request_limits() -> AbemaRequestLimits {
+    AbemaRequestLimits {
+        request_ms: REQUEST_MS,
+    }
+}
+
 /// A refused ABEMA answer. It carries nothing from the body.
 #[export(error)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

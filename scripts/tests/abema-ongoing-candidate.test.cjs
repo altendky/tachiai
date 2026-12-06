@@ -5,7 +5,12 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '../..');
-const source = fs.readFileSync(path.join(root, 'apps/android/app/src/main/assets/abema/metadata-runtime.js'), 'utf8');
+// The host puts the shared core's one-request limit in place of its token
+// (AbemaHelperScripts.kt, #1258); its conformance vector states the value.
+const requestMs = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conformance/provider/abema/request-limits.json'), 'utf8'))
+  .cases[0].expected.requestMs;
+const source = fs.readFileSync(path.join(root, 'apps/android/app/src/main/assets/abema/metadata-runtime.js'), 'utf8')
+  .replaceAll('__ABEMA_REQUEST_MS__', String(requestMs));
 const helper = fs.readFileSync(path.join(root,
   'apps/android/app/src/androidTest/kotlin/net/fstab/tachiai/provider/abema/AbemaScheduleOngoingCandidateObservation.kt'), 'utf8');
 const projection = helper.match(/val TEST_SCHEDULE_PROJECTION = """([\s\S]*?)"""\.trimIndent\(\)/);

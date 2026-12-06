@@ -5,6 +5,7 @@ import type { FeedFailureReason } from './feed-failure';
 import { twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason } from './twitch-feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailureStage } from './playback-failure';
 import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
+import { diagnostic } from './diagnostics';
 import type { TwitchLivePermission as CorePermission } from '../../../build/core/web/tachiai_core_web.js';
 
 // Source requests in order: identity, live stream, playback access (GQL),
@@ -38,7 +39,11 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
       const reason = twitchAppAccountFailureReason(error);
       throw unavailable({ stage: 'account', phase, reason: twitchAccountFeedReason(core, reason), ...(reason === undefined ? {} : { accountReason: reason }) });
     }
-    status = httpStatus(response.status); return response;
+    status = httpStatus(response.status);
+    // Android's phase=ACCESS http=200 line; playback access is its ACCESS.
+    diagnostic('twitchPlayback', [['kind', resource.intent === 'VIDEO' ? 'replay' : 'live'], ['phase', phase === 'gql' ? 'ACCESS' : phase],
+      ['http', response.status]]);
+    return response;
   } };
   // Playback access (Android's ACCESS), or a Helix request's catalog failure.
   const stepReason = (error?: unknown): FeedFailureReason => phase === 'gql' ? twitchAccessFeedReason(core, status) : twitchCatalogFeedReason(core, error);

@@ -6,6 +6,7 @@ import {
 import type { StoredAbemaAccount } from './abema-account-store.js';
 import { AbemaRenewalLedger, renewalPlanPending, type AbemaRenewalLedgerStorage } from './abema-renewal-ledger.js';
 import type { TachiaiCore } from './core.js';
+import { diagnosticFields, type DiagnosticEntries, type DiagnosticField, type DiagnosticTag } from '#shared/diagnostic-fields';
 import type {
   AbemaGrantGeneration, AbemaRenewalCompletion, AbemaRenewalPolicy, AbemaRenewalRetryEvent, AbemaRenewalRetryOutcome, AbemaRenewalRetryState,
   AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult, AbemaAccountStatus as CoreAccountStatus,
@@ -136,7 +137,11 @@ type AbemaSessionCoreFunction = 'abemaAccountBaseStatus' | 'abemaAccountFailureS
   'abemaReadinessConfig' | 'abemaReadinessCooldownMs';
 // The core (renewal's rules and My List's page), and where renewal plans are
 // kept between runs of the app.
-export interface AbemaRenewalDependencies { core: AbemaRenewalCore & AbemaMyListCore & AbemaAccountCore; ledger: AbemaRenewalLedgerStorage }
+// `diagnostic` writes the account's steps to the diagnostics file
+// (diagnostic-log.ts): each request's step and HTTP status, each failure's
+// category and each renewal's result, never the account, its email or grant.
+export interface AbemaRenewalDependencies { core: AbemaRenewalCore & AbemaMyListCore & AbemaAccountCore; ledger: AbemaRenewalLedgerStorage;
+  diagnostic?: (tag: DiagnosticTag, fields: DiagnosticField[]) => void }
 // One renewal's limit (Android's browser and readiness limit).
 const RENEWAL_MS = 90_000;
 // How often a caller waiting for the retry loop's backoff looks again
@@ -279,6 +284,7 @@ export class AbemaAccounts {
   private readonly policy: AbemaRenewalPolicy;
   private readonly readiness: AbemaReadinessConfig;
   private readonly ledger: AbemaRenewalLedger;
+  private readonly diagnostic: (tag: DiagnosticTag, fields: DiagnosticField[]) => void;
   // A failed renewal ledger stops automatic renewal for this run of the app,
   // as Android disables its renewal jobs and timer; checks still renew.
   private automatic = true;
@@ -289,7 +295,9 @@ export class AbemaAccounts {
     this.core = renewal.core; this.policy = renewal.core.abemaRenewalPolicy(); this.readiness = renewal.core.abemaReadinessConfig();
     this.myListResponse = abemaMyListResponse(renewal.core);
     this.ledger = new AbemaRenewalLedger(renewal.ledger, renewal.core);
+    this.diagnostic = renewal.diagnostic ?? (() => {});
   }
+  private log(entries: DiagnosticEntries) { try { this.diagnostic('abemaAccount', diagnosticFields(entries)); } catch {} }
 
   private publish() { try { this.changed(); } catch {} }
   private entry(instanceId: string): Entry {
@@ -370,6 +378,7 @@ export class AbemaAccounts {
   // Android's session.failed(): a refused new connection keeps a validated,
   // unexpired account; otherwise the failure sets the status.
   private failed(entry: Entry, category: AbemaAccountFailure) {
+    this.log([['state', entry.progress], ['outcome', 'FAILED'], ['failure', category]]);
     if (entry.validated && entry.record && this.markUsable(entry, entry.record) && entry.status === 'CONNECTED') return;
     entry.status = statusOf(this.core.abemaAccountFailureStatus(coreFailure(category)));
   }
@@ -386,12 +395,13 @@ export class AbemaAccounts {
     this.publish();
   }
 
-  private async request(instanceId: string, entry: Entry, run: number, url: string, bearer: string, limit: number) {
+  private async request(instanceId: string, entry: Entry, run: number, url: string, bearer: string, limit: number, phase: 'PROFILE' | 'EMAIL') {
     if (entry.run !== run) throw new AbemaAccountError('CANCELLED');
     const abort = entry.abort = new AbortController();
     const timer = this.clock.setTimeout(() => abort.abort(), Math.max(0, Math.min(REQUEST_MS, limit - this.clock.now())));
     try {
       const reply = await this.host.request(instanceId, url, bearer, abort.signal);
+      this.log([['phase', phase], ['http', reply.status]]);
       if (entry.run !== run) throw new AbemaAccountError('CANCELLED');
       if (abort.signal.aborted) throw new AbemaAccountError('TIME_LIMIT_REACHED');
       return reply;
@@ -450,11 +460,11 @@ export class AbemaAccounts {
       if (!decoded || decoded.expiresAtMs !== record.expiresAtMs) throw new AbemaAccountError('EXPIRED');
       if (entry.progress !== 'CHECKING') { entry.progress = 'CHECKING'; this.publish(); }
       grantCurrent();
-      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(record.userId), record.bearer, deadline)));
+      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(record.userId), record.bearer, deadline, 'PROFILE')));
       grantCurrent();
       if (profile.kind === 'inconclusive') throw new AbemaAccountError('TEMPORARY');
       if (profile.kind === 'rejected' || profile.id !== record.userId) throw new AbemaAccountError('REFUSED');
-      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(record.userId), record.bearer, deadline)));
+      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(record.userId), record.bearer, deadline, 'EMAIL')));
       grantCurrent();
       if (email === 'INCONCLUSIVE') throw new AbemaAccountError('TEMPORARY');
       if (email !== 'REGISTERED') throw new AbemaAccountError('REFUSED');
@@ -556,7 +566,7 @@ export class AbemaAccounts {
     if (loop === 'relaunch') this.retryEvent(entry, scope, { kind: 'launched' });
     else if (loop === 'ordinary') entry.retry = undefined;
     renewal.promise = this.runRenewal(entry, renewal, Math.min(now + RENEWAL_MS, deadline)).then(result => {
-      renewal.ended = true;
+      renewal.ended = true; this.log([['phase', 'RENEWAL'], ['outcome', result]]);
       if (entry.renewal === renewal) entry.renewal = undefined;
       const ownerCancelled = renewal.abort.signal.aborted && !renewal.expired, success = result === 'SUCCESS';
       // A renewal its owner cancelled did not fail (Android's retireCancelled).
@@ -633,6 +643,7 @@ export class AbemaAccounts {
     const timer = this.clock.setTimeout(stop, Math.max(0, Math.min(REQUEST_MS, deadline - this.clock.now())));
     try {
       const reply = await this.host.request(instanceId, url, bearer, abort.signal);
+      this.log([['phase', 'RENEWAL_CHECK'], ['http', reply.status]]);
       if (abort.signal.aborted) throw new AbemaAccountError('CANCELLED');
       return reply;
     } catch (error) {
@@ -885,10 +896,10 @@ export class AbemaAccounts {
         if (entry.run !== run || entry.pending !== pending || pending.ended || this.host.route() !== pending.route) throw new AbemaAccountError('CANCELLED');
       };
       grantCurrent();
-      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(grant.userId), grant.bearer, pending.deadline)));
+      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(grant.userId), grant.bearer, pending.deadline, 'PROFILE')));
       grantCurrent();
       if (profile.kind !== 'identity' || profile.id !== grant.userId) throw new AbemaAccountError('REFUSED');
-      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(grant.userId), grant.bearer, pending.deadline)));
+      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(grant.userId), grant.bearer, pending.deadline, 'EMAIL')));
       grantCurrent();
       if (email !== 'REGISTERED') throw new AbemaAccountError('REFUSED');
       grantCurrent();

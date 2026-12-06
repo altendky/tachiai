@@ -490,6 +490,9 @@ test('refresh and its failures put no credential into console output, observatio
   });
   expect(texts.length).toBe(4);
   expect([...texts, ...output].join('\n')).not.toMatch(/SYNTHETIC_|PRIVATE_SYNTHETIC|refresh_token=/);
+  // Its diagnostic lines (#1206) name only each request's endpoint and status.
+  await expect.poll(() => output.join('\n')).toMatch(/^TachiaiTwitchAuth phase=TOKEN http=400$/m);
+  for (const line of output.filter(text => text.startsWith('Tachiai'))) expect(line).toMatch(/^TachiaiTwitchAuth( [a-zA-Z]+=[A-Z0-9_]+)*$/);
 });
 
 test('temporary validation failure retains the exact stored record for Retry without falsely connected status', async ({ page }) => {

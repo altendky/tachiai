@@ -367,6 +367,20 @@ resource or key indirection yet, and UI-only text stays in each platform.
 When translations are wanted, the core's English moves out into a catalog;
 that move is mechanical because the English is already in one place.
 
+## Diagnostic lines
+
+`diagnostic_line` (`packages/core/src/diagnostics.rs`, #1206) formats one
+diagnostic event as Android's logcat line: a closed `DiagnosticTag` (written
+as Android's tag, such as `TachiaiPrototypeTwitch`) and `key=value` fields
+with closed `DiagnosticKey`s. Each key takes one kind of value: a short
+enum-like name (written in `SCREAMING_SNAKE_CASE`), a bounded number or a
+flag. Anything else is written `REDACTED`, so a URL, host, token, key,
+cookie, account identifier, password, license payload or frame-derived text
+cannot reach a line. The vectors (`conformance/diagnostics/line.json`) feed
+secret-shaped values holding `CANARY`. Desktop and the web app use it
+([implementation differences](implementation-differences.md#diagnostic-lines));
+Android does not call it yet.
+
 ## Feed failures
 
 `packages/core/src/feed` holds the feed-failure engine (#991 phase 3), ported

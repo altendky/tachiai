@@ -7,6 +7,7 @@ import { ABEMA_APP_CHANNELS, ABEMA_APP_REGION_PAGE, AbemaAppLiveRefusal, abemaAp
 import { ABEMA_APP_VERSION } from './abema-bundles';
 import type { FeedFailureReason } from './feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase, type PlaybackFailureStage } from './playback-failure';
+import { diagnostic } from './diagnostics';
 
 // metadata: a guest only for catalog reads (the series content list, #622),
 // as Android's metadata runtime: guest login and profile, no media token, and
@@ -115,6 +116,12 @@ export class AbemaAppGuest {
     }
     this.lastClock = clock; this.lastWall = wall;
   }
+  // Each request's step and HTTP status (#1206): the guest, profile, media
+  // token, program, gateway, region, channel or slot read; never its address.
+  private logStep(status: number): void {
+    diagnostic(this.options.metadata ? 'catalog' : 'abemaPlayback', [['provider', this.options.metadata ? 'ABEMA' : undefined],
+      ['phase', this.state.phase], ['http', status]]);
+  }
   private async request(uri: string, init: RequestInit): Promise<Response> {
     try { return await this.fetch(uri, init); }
     catch (error) { if (!this.signal.aborted) this.networkFailed = true; throw error; }
@@ -122,7 +129,7 @@ export class AbemaAppGuest {
   private async json(uri: string, init: RequestInit, maximum = 65536, nodes?: number): Promise<Record<string, unknown>> {
     this.active(); this.status = undefined;
     const response = await this.request(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
-    this.status = httpStatus(response.status);
+    this.status = httpStatus(response.status); this.logStep(response.status);
     this.active(); if (response.status !== 200 || response.redirected) throw refused();
     const value = abemaAppJson(await abemaAppBody(response, maximum, this.signal), maximum, nodes); this.active();
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused(); return value as Record<string, unknown>;
@@ -215,7 +222,7 @@ export class AbemaAppGuest {
   private async text(uri: string, maximum: number): Promise<string> {
     this.active(); this.status = undefined;
     const response = await this.request(uri, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
-    this.status = httpStatus(response.status);
+    this.status = httpStatus(response.status); this.logStep(response.status);
     this.active(); if (response.status !== 200 || response.redirected) throw refused();
     const text = await abemaAppBody(response, maximum, this.signal); this.active(); return text;
   }

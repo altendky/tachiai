@@ -525,7 +525,7 @@ export class PairFixture {
     this.offsetRun?.close(); this.offsetToken = undefined; this.offsetDeferredPlay = false;
     // Only a pair has a remembered offset; a single feed has none, as on Android.
     const { A, B } = this.selected;
-    this.offsetRun = this.offsets && A !== undefined && B !== undefined ? new PairOffsetRun(this.offsets, { A, B }, () => this.publish()) : undefined;
+    this.offsetRun = this.offsets && A !== undefined && B !== undefined ? new PairOffsetRun(this.core, this.offsets, { A, B }, () => this.publish()) : undefined;
     this.offsetDeviation = this.offsetRun && new PairOffsetDeviationGuard(this.core);
     this.positions = { A: undefined, B: undefined };
     this.results = { A: undefined, B: undefined };
@@ -787,7 +787,7 @@ export class PairFixture {
       const now = Math.round(performance.now());
       if (token) {
         const a = this.slots.A.current?.observe(), b = this.slots.B.current?.observe();
-        if (!this.timing && !this.move && !run.busy && session.state.enabledApplied) run.estimate.remember(a, b, now);
+        if (!this.timing && !this.move && !run.busy && session.state.enabledApplied) run.estimate.remember(this.sample('A'), this.sample('B'), now);
         // A settled offset whose feeds later moved on their own is restored
         // (Android's OFFSET_RECOVERY), with the same marked alignment.
         const running = this.desiredPlaying && !this.timing && !this.move && !run.busy && session.state.enabledApplied &&
@@ -801,7 +801,7 @@ export class PairFixture {
         }
         if (settled && ready) {
           const playing = [a, b].every((value) => value?.state === 'ready' && !value.paused);
-          const command = run.restartWanted && playing ? session.planRestart(token, run.estimate.correctionMs(a, b, now)) :
+          const command = run.restartWanted && playing ? session.planRestart(token, run.estimate.correctionMs(this.sample('A'), this.sample('B'), now)) :
             session.planStartup(token);
           if (command) { void this.adjust('align', command.deltaMs, command, true); return; }
         }

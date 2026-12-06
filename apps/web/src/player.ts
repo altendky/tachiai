@@ -247,7 +247,7 @@ export class BrowserPlayer implements PlayerAdapter, PlayerSession {
   }
 
   private seekTo(seconds: number, toleranceMs: number, dispatched?: () => void): Promise<CommandResult> {
-    return settleSeek(this.video, this.player, this.lifetime.signal, () => this.state === 'ready', seconds, toleranceMs, dispatched);
+    return settleSeek(this.core, this.video, this.player, this.lifetime.signal, () => this.state === 'ready', seconds, toleranceMs, dispatched);
   }
 
   dispose(): Promise<void> {

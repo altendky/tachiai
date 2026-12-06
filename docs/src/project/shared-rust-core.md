@@ -1363,6 +1363,16 @@ particular, a live-default plan must use the player's default-position command;
 its observed target is not permission to use arbitrary seeking. Nothing in a
 plan establishes acoustic synchronization or extends a media budget.
 
+`command_seek_step` decides how a dispatched command seek ends, from what the
+host's media element reports (vectors in
+`conformance/seek/command-seek-step.json`). A seek completes when it settles
+within the host's tolerance and fails elsewhere. If a player's gap jumper
+moves it before the player has seen its `seeking` event, the host seeks the
+same target again, at most eight times (#1251). A jump after that event is the
+player's own. The web's `seekTo` (`player-commands.ts`) reports Shaka's
+`gapjumped` events. Android does not call it, because Media3 has no gap
+jumper that moves a pending seek.
+
 Android's existing timing snapshot retains buffered ranges, playback state and
 other platform observations for its current callers. Its adapter sends only
 the portable subset to Rust and translates the returned plan. Media3 state

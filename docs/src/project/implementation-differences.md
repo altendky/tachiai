@@ -499,6 +499,20 @@ or detaches a member. The web sets it when it observes the change, and treats
 Play that it runs itself as a feed joins (that feed's own start, or a saved
 offset's restore) as Android's `playReadyFeeds`.
 
+### Command seeks under Shaka's gap jumper
+
+A browser fires a seek's `seeking` event in a later task than the
+`currentTime` change. Until Shaka sees that event, its gap jumper still holds
+the previous seek's state. A segment append or its timer can then move a seek
+into unbuffered media on to the next buffered range, which happens most often
+when a queued skip runs right after Live's seek settles (#1251). The web's
+`seekTo` (`player-commands.ts`), used by the owned-media, Twitch and ABEMA
+protected players, listens for Shaka's `gapjumped` event while a command seek
+is pending. It asks the core's `command_seek_step` whether to seek the same
+target again. Android's Media3 lands a seek into unbuffered media where asked
+and has no such step. Both end at the requested position, so the visible
+result is the same.
+
 ### Feed failure reasons and waiting in the browser viewer
 
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))

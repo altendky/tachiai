@@ -1,0 +1,55 @@
+{
+  "function": "twitch_playback_access_request",
+  "description": "The GraphQL playback access request, as the web's prepareTwitchAppSource writes it with JSON.stringify.",
+  "cases": [
+    {
+      "name": "live",
+      "input": {
+        "kind": "live",
+        "resource": "bobross"
+      },
+      "expected": {
+        "url": "https://gql.twitch.tv/gql",
+        "body": "{\"operationName\":\"StreamPlaybackAccessToken\",\"variables\":{\"login\":\"bobross\",\"platform\":\"web\",\"playerType\":\"site\"},\"query\":\"query StreamPlaybackAccessToken($login: String!, $platform: String!, $playerType: String!) { streamPlaybackAccessToken(channelName: $login, params: { platform: $platform, playerBackend: \\\"mediaplayer\\\", playerType: $playerType }) { signature value authorization { isForbidden forbiddenReasonCode } } }\"}"
+      }
+    },
+    {
+      "name": "live keeps the login's case",
+      "input": {
+        "kind": "live",
+        "resource": "Bob_Ross1"
+      },
+      "expected": {
+        "url": "https://gql.twitch.tv/gql",
+        "body": "{\"operationName\":\"StreamPlaybackAccessToken\",\"variables\":{\"login\":\"Bob_Ross1\",\"platform\":\"web\",\"playerType\":\"site\"},\"query\":\"query StreamPlaybackAccessToken($login: String!, $platform: String!, $playerType: String!) { streamPlaybackAccessToken(channelName: $login, params: { platform: $platform, playerBackend: \\\"mediaplayer\\\", playerType: $playerType }) { signature value authorization { isForbidden forbiddenReasonCode } } }\"}"
+      }
+    },
+    {
+      "name": "replay",
+      "input": {
+        "kind": "replay",
+        "resource": "2080217716"
+      },
+      "expected": {
+        "url": "https://gql.twitch.tv/gql",
+        "body": "{\"operationName\":\"VideoPlaybackAccessToken\",\"variables\":{\"id\":\"2080217716\",\"platform\":\"web\",\"playerType\":\"site\"},\"query\":\"query VideoPlaybackAccessToken($id: ID!, $platform: String!, $playerType: String!) { videoPlaybackAccessToken(id: $id, params: { platform: $platform, playerBackend: \\\"mediaplayer\\\", playerType: $playerType }) { signature value } }\"}"
+      }
+    },
+    {
+      "name": "an invalid login",
+      "input": {
+        "kind": "live",
+        "resource": "bob\"ross"
+      },
+      "expected": null
+    },
+    {
+      "name": "an invalid video ID",
+      "input": {
+        "kind": "replay",
+        "resource": "0123"
+      },
+      "expected": null
+    }
+  ]
+}

@@ -1,14 +1,18 @@
 // Remembered pair offsets (#897), ported from Android's PairOffsetIdentity
-// (presentation/PairOffsetPreference.kt), PairOffsetSession and the Timing
+// (presentation/PairOffsetPreference.kt), PairOffsetSession (the core's
+// session engine) and the Timing
 // panel's offset readback (NativePairViewer.refreshPairOffset), with
 // PairOffsetRetryEstimate's retry fallback and PairOffsetDeviationGuard's
 // moved-feed recovery (the core's rules). The browser has no timeline
 // evidence, so only the seconds offset or the retry estimate is applied here;
 // a saved correspondence is kept unchanged until a new manual adjustment
 // replaces it, as on Android.
-import { MAX_PAIR_OFFSET_MS, validPairOffsetMs, type PairOffsetCorrespondence, type PairOffsetPreference } from './pair-offset-record';
-import type { Observation, TimingCore } from './player';
-import type { PairOffsetDeviationEvent, PairOffsetDeviationState, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+import type { PairOffsetCorrespondence, PairOffsetPreference } from './pair-offset-record';
+import type { TimingCore } from './player';
+import type { PairOffsetDeviationEvent, PairOffsetDeviationState, PairOffsetMessage, PairOffsetPreference as CorePreference,
+  PairOffsetReadback as CorePairOffsetReadback, PairOffsetRetryEvent, PairOffsetRetryReference, PairOffsetSessionEvent, PairOffsetSessionOutcome, PairOffsetSessionState as SessionState,
+  TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+import { renderText } from './core-text';
 
 export interface PairOffsetFeed {
   instanceId: string;
@@ -87,220 +91,159 @@ export interface PairOffsetSessionState {
 // moved without a confirmed result.
 export type PairOffsetSettlement = 'completed' | 'refused' | 'uncertain';
 
-const bounded = (...values: (number | null)[]) => values.every(value => value === null || validPairOffsetMs(value));
-const same = (first: PairOffsetPreference | undefined, second: PairOffsetPreference | undefined) =>
-  JSON.stringify(first ?? null) === JSON.stringify(second ?? null);
+type SessionCore = Pick<TimingCore, 'pairOffsetSessionApply' | 'pairOffsetSessionStart' | 'pairOffsetSessionView' |
+  'pairOffsetSessionIsCurrent' | 'pairOffsetMessageText'>;
+const corePreference = (value: PairOffsetPreference): CorePreference =>
+  ({ offsetMs: value.offsetMs, enabled: value.enabled, correspondence: value.correspondence ?? null });
+const webPreference = (value: CorePreference): PairOffsetPreference => value.correspondence === null ?
+  { offsetMs: value.offsetMs, enabled: value.enabled } : { offsetMs: value.offsetMs, enabled: value.enabled, correspondence: value.correspondence };
+// Never a bound pair's id or a command's instance.
+const FOREIGN = -1;
 
-// One viewer's intended correction relative to its first prepared pair. The
-// owner serializes calls; a save request contains an already settled preference.
+// One viewer's intended correction relative to its first prepared pair, as
+// Android's PairOffsetSession: the rules are the shared core's (#991), and
+// pair tokens and commands cross as ids, the host's own reasons as handles to
+// their text. The owner serializes calls; a save request contains an already
+// settled preference. The browser has no timeline evidence and settles each
+// command itself, so its settlements are the session's only revisions.
 export class PairOffsetSession {
-  private preference: PairOffsetPreference | undefined;
-  private persisted: PairOffsetPreference | undefined;
+  private state_: SessionState;
   private token: object | undefined;
-  private boundOnce = false;
-  private startupAttempted = false;
-  private restartAttempted = false;
-  private applied: number | null = null;
-  private enabledTarget: number | null = null;
-  private enabledApplied = false;
+  private pairId = FOREIGN;
+  private nextPairId = 0;
   private command: PairOffsetCommand | undefined;
-  private nextId = 0;
-  private message: string | undefined;
-  pendingSave: PairOffsetSaveRequest | undefined;
+  private commandInstance = FOREIGN;
+  private revision = 0;
+  private readonly hostReasons = new Map<number, string>();
+  private nextReason = 0;
 
-  constructor(initial: PairOffsetPreference | undefined) { this.preference = this.persisted = initial; }
+  constructor(private readonly core: SessionCore, initial: PairOffsetPreference | undefined) {
+    this.state_ = core.pairOffsetSessionStart(initial ? corePreference(initial) : null);
+  }
 
+  get pendingSave(): PairOffsetSaveRequest | undefined {
+    const request = this.state_.pendingSave;
+    return request ? { id: request.id, preference: webPreference(request.preference) } : undefined;
+  }
   get state(): PairOffsetSessionState {
-    return { preference: this.preference, appliedOffsetMs: this.applied, busy: this.command !== undefined || this.pendingSave !== undefined,
-      available: this.token !== undefined && this.applied !== null && this.command === undefined && this.pendingSave === undefined,
-      saving: this.pendingSave !== undefined, saved: same(this.preference, this.persisted), message: this.message,
-      enabledApplied: this.enabledApplied };
+    const view = this.core.pairOffsetSessionView(this.state_);
+    return { preference: view.preference ? webPreference(view.preference) : undefined, appliedOffsetMs: view.appliedOffsetMs,
+      busy: view.busy, available: view.available, saving: view.saving, saved: view.saved,
+      message: view.message === null ? undefined : this.messageText(view.message), enabledApplied: view.enabledApplied };
+  }
+  // The session's line as the Timing readback shows it, and a host reason's own text.
+  get readbackMessage(): PairOffsetMessage | null { return this.state_.message; }
+  get hostReasonText(): string {
+    const message = this.state_.message;
+    return message?.kind === 'hostReason' ? this.hostReasons.get(message.id) ?? '' : '';
   }
   bound(token: object): boolean { return this.token === token; }
+
+  private idOf(token: object): number { return this.token === token ? this.pairId : FOREIGN; }
+  private instanceOf(value: PairOffsetCommand): number { return value === this.command ? this.commandInstance : FOREIGN; }
+  private apply(event: PairOffsetSessionEvent): PairOffsetSessionOutcome {
+    const update = this.core.pairOffsetSessionApply(this.state_, [event]);
+    this.state_ = update.state;
+    if (this.state_.pair === null) { this.token = undefined; this.pairId = FOREIGN; }
+    const current = this.state_.message?.kind === 'hostReason' ? this.state_.message.id : undefined;
+    for (const id of [...this.hostReasons.keys()]) if (id !== current) this.hostReasons.delete(id);
+    return update.outcomes[0];
+  }
+  private planned(token: object, event: PairOffsetSessionEvent): PairOffsetCommand | undefined {
+    const outcome = this.apply(event);
+    const planned = outcome.kind === 'planned' ? outcome.command : null;
+    if (!planned) return undefined;
+    this.commandInstance = planned.instance;
+    return this.command = { id: planned.id, origin: planned.origin.toUpperCase() as Origin, token, deltaMs: planned.deltaMs,
+      targetEnabled: planned.targetEnabled, targetOffsetMs: planned.targetOffsetMs, fallbackOffsetMs: planned.fallbackOffsetMs };
+  }
+  // A host reason: its default stays a core message; other text is kept here.
+  private reason(text: string | undefined, fallback: PairOffsetMessage): PairOffsetMessage {
+    if (text === undefined || text === this.messageText(fallback)) return fallback;
+    const id = ++this.nextReason;
+    this.hostReasons.set(id, text);
+    return { kind: 'hostReason', id };
+  }
+  // The core's English, or a host reason's own text.
+  private messageText(message: PairOffsetMessage): string {
+    const text = this.core.pairOffsetMessageText(message);
+    return text ? renderText(text) : message.kind === 'hostReason' ? this.hostReasons.get(message.id) ?? '' : '';
+  }
 
   // The first binding's applied offset is zero, or a resumed pair's
   // displacement (null: unknown); a later one is unknown. True for the first.
   bind(token: object, baselineMs: number | null = 0): boolean {
     if (this.token === token) return false;
-    const first = !this.boundOnce;
-    this.token = token; this.boundOnce = true;
-    this.command = undefined; this.enabledTarget = null; this.enabledApplied = false;
-    this.restartAttempted = false;
-    this.applied = first ? baselineMs : null;
-    if (!first) { this.startupAttempted = true; this.message = 'Offset baseline changed; saved preference retained.'; }
+    const first = !this.state_.boundOnce, id = ++this.nextPairId;
+    this.apply({ kind: 'bind', pair: id, initialAppliedMs: baselineMs });
+    this.token = token; this.pairId = id;
     return first;
   }
-  invalidate(token: object, reason = 'Offset baseline is unavailable; saved preference retained.'): void {
-    if (this.token !== token) return;
-    this.applied = null; this.command = undefined; this.startupAttempted = true; this.enabledApplied = false;
-    this.message = reason;
+  invalidate(token: object, reason?: string): void {
+    this.apply({ kind: 'invalidate', pair: this.idOf(token), reason: this.reason(reason, { kind: 'baselineUnavailable' }) });
   }
-  unbind(reason = 'Offset baseline changed; saved preference retained.'): void {
-    this.token = undefined; this.applied = null; this.command = undefined; this.enabledApplied = false;
-    this.startupAttempted = true; this.message = reason;
-  }
-  skipStartup(): void {
-    this.startupAttempted = true;
-    this.restartAttempted = true;
-    if (this.command?.origin === 'STARTUP') this.command = undefined;
-  }
-
-  private plan(token: object, origin: Origin, deltaMs: number, enabled: boolean, target: number | null,
-    fallback: number | null = target): PairOffsetCommand | undefined {
-    if (this.token !== token) return undefined;
-    if (this.pendingSave) { this.message = 'Wait for the pair offset to finish saving.'; return undefined; }
-    if (!bounded(deltaMs, target, fallback)) { this.message = 'Offset exceeds the supported range.'; return undefined; }
-    this.message = undefined;
-    return this.command = { id: ++this.nextId, origin, token, deltaMs, targetEnabled: enabled, targetOffsetMs: target, fallbackOffsetMs: fallback };
-  }
+  unbind(reason?: string): void { this.apply({ kind: 'unbind', reason: this.reason(reason, { kind: 'baselineChanged' }) }); }
+  skipStartup(): void { this.apply({ kind: 'skipStartup' }); }
 
   planStartup(token: object): PairOffsetCommand | undefined {
-    if (this.token !== token || this.startupAttempted || this.command) return undefined;
-    this.startupAttempted = true;
-    const desired = this.preference, current = this.applied;
-    if (!desired || current === null || !desired.enabled) return undefined;
-    const target = desired.offsetMs, delta = target - current;
-    // No seek is needed when the pair already holds the offset.
-    if (delta === 0) return undefined;
-    return this.plan(token, 'STARTUP', delta, true, target);
+    return this.planned(token, { kind: 'planStartup', pair: this.idOf(token), beforeRevision: this.revision, timelineCorrectionMs: null });
   }
-
   // After a feed retry: the last playing relationship, else the saved seconds
-  // estimate. The browser has no timeline evidence for the marked timestamps.
-  // A replacement still destroys the reversible scalar baseline; an estimate
-  // never becomes a new saved measurement.
+  // estimate. A replacement still destroys the reversible scalar baseline; an
+  // estimate never becomes a new saved measurement.
   planRestart(token: object, fallbackCorrectionMs?: number): PairOffsetCommand | undefined {
-    if (this.token !== token || this.restartAttempted || this.applied !== null || this.command || this.pendingSave) return undefined;
-    const desired = this.preference?.enabled ? this.preference : undefined;
-    if (!desired) return undefined;
-    this.restartAttempted = true;
-    return this.plan(token, 'STARTUP', fallbackCorrectionMs ?? desired.offsetMs, true, null, desired.offsetMs);
+    return this.planned(token, { kind: 'planRestart', pair: this.idOf(token), beforeRevision: this.revision,
+      timelineCorrectionMs: null, fallbackCorrectionMs: fallbackCorrectionMs ?? null });
   }
-
-  // Restores the applied relationship after a feed moved on its own. Only an
-  // already settled, enabled offset with nothing pending can be recovered;
-  // the saved preference and its correspondence never change.
+  // Restores the applied relationship after a feed moved on its own.
   planRecovery(token: object, deltaMs: number): PairOffsetCommand | undefined {
-    if (this.token !== token || !this.enabledApplied || this.command || this.pendingSave || deltaMs === 0) return undefined;
-    const target = this.applied;
-    return this.plan(token, 'RECOVERY', deltaMs, true, target, target ?? this.preference?.offsetMs ?? null);
+    return this.planned(token, { kind: 'planRecovery', pair: this.idOf(token), beforeRevision: this.revision, deltaMs });
   }
-
   planManual(token: object, deltaMs: number): PairOffsetCommand | undefined {
-    if (this.token !== token) return undefined;
-    this.startupAttempted = true; // A user action supersedes an unstarted restore.
-    this.restartAttempted = true;
-    if (this.command) {
-      if (this.command.origin === 'STARTUP') this.command = undefined;
-      else { this.interrupt(); return undefined; }
-    }
-    const target = this.applied === null ? null : this.applied + deltaMs;
-    if (target !== null && !validPairOffsetMs(target)) { this.message = 'Offset exceeds the supported range.'; return undefined; }
-    return this.plan(token, 'MANUAL', deltaMs, true, target);
+    return this.planned(token, { kind: 'planManual', pair: this.idOf(token), deltaMs, beforeRevision: this.revision, marked: null });
   }
-
   planToggle(token: object, enabled: boolean): PairOffsetCommand | undefined {
-    if (this.token !== token) return undefined;
-    this.startupAttempted = true;
-    this.restartAttempted = true;
-    if (this.interrupt()) return undefined;
-    const desired = this.preference;
-    if (!desired) { this.message = 'Adjust timing or mark an event before saving an offset.'; return undefined; }
-    const current = this.applied;
-    if (current === null) { this.message = 'Offset baseline is unknown; automatic reversal is unavailable.'; return undefined; }
-    const target = enabled ? this.enabledTarget ?? desired.offsetMs : 0;
-    return this.plan(token, 'TOGGLE', target - current, enabled, target);
+    return this.planned(token, { kind: 'planToggle', pair: this.idOf(token), enabled, beforeRevision: this.revision, timelineCorrectionMs: null });
   }
 
-  private interrupt(): boolean {
-    if (!this.command) return false;
-    this.applied = null; this.enabledApplied = false; this.command = undefined;
-    this.message = 'Wait for the current playback adjustment; its result is unconfirmed.';
-    return true;
-  }
-
+  // The browser's result for a command, as Android's dispatch result and its
+  // timing settlement.
   settle(value: PairOffsetCommand, result: PairOffsetSettlement): void {
-    if (this.command !== value || this.token !== value.token) return;
-    if (result === 'completed') { this.complete(value); return; }
-    if (result === 'uncertain') { this.applied = null; this.enabledApplied = false; }
-    this.command = undefined;
-    this.message = this.applied === null ? 'Offset change could not be confirmed; saved preference retained.'
-      : 'Offset adjustment is unavailable in the current playback window.';
-  }
-
-  private complete(value: PairOffsetCommand): void {
-    this.applied = value.targetOffsetMs; this.command = undefined;
-    // The same relationship as before the feed moved; nothing new to save.
-    if (value.origin === 'RECOVERY') { this.message = 'Alignment restored after a feed moved on its own; it remains an estimate.'; return; }
-    const target = value.targetOffsetMs;
-    this.enabledApplied = value.targetEnabled && (target !== null && target !== 0 ||
-      value.origin === 'STARTUP' && value.fallbackOffsetMs !== null ||
-      value.origin === 'TOGGLE' && this.preference?.correspondence !== undefined);
-    if (value.targetEnabled && target !== null) this.enabledTarget = target;
-    if (value.origin === 'STARTUP') {
-      this.message = target === null ? 'Previous offset reapplied as an estimate; relative offset baseline remains unknown.'
-        : 'Saved offset requested for this session; alignment remains an estimate.';
+    const instance = this.instanceOf(value);
+    if (!this.core.pairOffsetSessionIsCurrent(this.state_, instance)) return;
+    if (result !== 'completed') {
+      this.apply({ kind: 'dispatched', instance, outcome: result === 'uncertain' ? 'requested' : 'unavailable',
+        movementUncertain: result === 'uncertain' });
       return;
     }
-    if (target === null) { this.message = 'Timing changed, but its unknown baseline cannot be remembered as an offset.'; return; }
-    // A toggle keeps the saved value and correspondence; a manual change
-    // replaces both (the browser cannot mark a new correspondence).
-    this.preference = value.origin === 'TOGGLE' ? { ...this.preference!, enabled: value.targetEnabled } : { offsetMs: target, enabled: true };
-    this.pendingSave = { id: ++this.nextId, preference: this.preference };
-    this.message = 'Saving pair offset…';
+    if (value.deltaMs === 0) { this.apply({ kind: 'dispatched', instance, outcome: 'noChange', movementUncertain: false }); return; }
+    const before = this.state_.command!.beforeSettlementRevision;
+    this.apply({ kind: 'dispatched', instance, outcome: 'requested', movementUncertain: false });
+    this.revision = before + 1;
+    this.apply({ kind: 'observe', pair: this.pairId, settlementRevision: this.revision, settlementDeltaMs: value.deltaMs, busy: false });
   }
 
-  saveCompleted(id: number, success: boolean): void {
-    const request = this.pendingSave;
-    if (!request || request.id !== id) return;
-    this.pendingSave = undefined;
-    if (success) {
-      const dropped = this.persisted?.correspondence !== undefined && request.preference.correspondence === undefined;
-      this.persisted = request.preference;
-      this.message = dropped ? 'Pair offset saved. Mark again to save a timestamp mapping for this timing.' : 'Pair offset saved.';
-    } else this.message = 'Offset kept for this session; it could not be saved.';
-  }
-}
-
-// One feed's playing clock on a monotonic sample timeline, as Android's
-// pairOffsetClockPoint: a live feed's distance behind its window end, a
-// replay's position. Unrelated provider timestamps are never subtracted.
-// Undefined unless the feed is plainly playing.
-export interface PairOffsetClockPoint { clockMs: number; sliding: boolean }
-export function pairOffsetClockPoint(value: Observation | undefined, nowMs: number): PairOffsetClockPoint | undefined {
-  if (!value || !Number.isSafeInteger(nowMs) || nowMs < 0 || value.state !== 'ready' || value.paused || value.seeking) return undefined;
-  const position = value.positionMs;
-  if (position === undefined || position < 0) return undefined;
-  if (!value.live) return { clockMs: position, sliding: false };
-  const duration = value.durationMs;
-  if (duration === undefined || duration <= 0 || position > duration) return undefined;
-  const clockMs = nowMs - (duration - position);
-  return Number.isSafeInteger(clockMs) ? { clockMs, sliding: true } : undefined;
-}
-
-// The movement that restores a saved A/B relationship (positive advances A).
-export function pairOffsetRestoreDeltaMs(savedA: PairOffsetClockPoint, savedB: PairOffsetClockPoint,
-  a: PairOffsetClockPoint, b: PairOffsetClockPoint): number | undefined {
-  if (a.sliding !== savedA.sliding || b.sliding !== savedB.sliding) return undefined;
-  const delta = (b.clockMs - savedB.clockMs) - (a.clockMs - savedA.clockMs);
-  return Number.isSafeInteger(delta) && Math.abs(delta) <= MAX_PAIR_OFFSET_MS ? delta : undefined;
+  saveCompleted(id: number, success: boolean): void { this.apply({ kind: 'saveCompleted', id, success }); }
 }
 
 // Session-only retry fallback (Android's PairOffsetRetryEstimate): the last
-// settled, enabled relationship while both feeds played.
+// settled, enabled relationship while both feeds played, from each feed's own
+// clock (a live feed's distance behind its window end, a replay's position).
+// The rules are the shared core's (#991).
+type RetryCore = Pick<TimingCore, 'pairOffsetRetryApply'>;
 export class PairOffsetRetryEstimate {
-  private reference: { a: PairOffsetClockPoint; b: PairOffsetClockPoint; sampledMs: number } | undefined;
-  // An accepted timing edit supersedes this relationship.
-  clear(): void { this.reference = undefined; }
-  remember(a: Observation | undefined, b: Observation | undefined, nowMs: number): void {
-    const pa = pairOffsetClockPoint(a, nowMs), pb = pairOffsetClockPoint(b, nowMs);
-    if (pa && pb) this.reference = { a: pa, b: pb, sampledMs: nowMs };
+  private reference: PairOffsetRetryReference | null = null;
+  constructor(private readonly core: RetryCore) {}
+  private apply(event: PairOffsetRetryEvent): number | undefined {
+    const update = this.core.pairOffsetRetryApply(this.reference, [event]);
+    this.reference = update.state;
+    return update.outcomes[0] ?? undefined;
   }
-  correctionMs(a: Observation | undefined, b: Observation | undefined, nowMs: number): number | undefined {
-    const saved = this.reference;
-    if (!saved || nowMs < saved.sampledMs) return undefined;
-    const pa = pairOffsetClockPoint(a, nowMs), pb = pairOffsetClockPoint(b, nowMs);
-    return pa && pb ? pairOffsetRestoreDeltaMs(saved.a, saved.b, pa, pb) : undefined;
+  // An accepted timing edit supersedes this relationship.
+  clear(): void { this.apply({ kind: 'clear' }); }
+  remember(a: TimingSample | null, b: TimingSample | null, nowMs: number): void { this.apply({ kind: 'remember', a, b, nowMs }); }
+  correctionMs(a: TimingSample | null, b: TimingSample | null, nowMs: number): number | undefined {
+    return this.apply({ kind: 'correction', a, b, nowMs });
   }
 }
 
@@ -349,18 +292,9 @@ export class PairOffsetDeviationGuard {
   }
 }
 
-// What the Timing panel shows, as Android's ViewerPairOffsetReadback.
-export interface PairOffsetReadback {
-  savedOffsetMs: number | null;
-  enabled: boolean;
-  appliedOffsetMs: number | null;
-  busy: boolean;
-  available: boolean;
-  message?: string;
-  offsetActive?: boolean;
-  hasCorrespondence: boolean;
-  timelineStatus?: string;
-}
+// What the Timing panel shows, as Android's ViewerPairOffsetReadback: the
+// core's readback, and the host's own line (this session's English).
+export interface PairOffsetReadback extends CorePairOffsetReadback { hostText?: string }
 
 // Saved pair offsets. Both reject when storage fails; nothing is replaced then.
 export interface PairOffsetStore {
@@ -385,8 +319,10 @@ export class PairOffsetRun {
   private skip = false;
   private suppressed = false;
   baselineLost = false;
-  readonly estimate = new PairOffsetRetryEstimate();
-  constructor(private readonly offsets: PairOffsets, selected: Readonly<Record<'A' | 'B', string>>, private readonly changed: () => void) {
+  readonly estimate: PairOffsetRetryEstimate;
+  constructor(private readonly core: SessionCore & RetryCore, private readonly offsets: PairOffsets, selected: Readonly<Record<'A' | 'B', string>>,
+    private readonly changed: () => void) {
+    this.estimate = new PairOffsetRetryEstimate(core);
     void this.load(selected);
   }
   private async load(selected: Readonly<Record<'A' | 'B', string>>): Promise<void> {
@@ -396,7 +332,7 @@ export class PairOffsetRun {
       const preference = saved === null ? undefined : identity.toDisplayPreference(saved);
       if (saved !== null && !preference) throw Error('Invalid pair offset.');
       if (this.closed) return;
-      this.identity = identity; this.session = new PairOffsetSession(preference);
+      this.identity = identity; this.session = new PairOffsetSession(this.core, preference);
     } catch { this.readFailed = true; }
     this.loading = false;
     if (!this.closed) this.changed();
@@ -450,50 +386,33 @@ export class PairOffsetRun {
   }
 
   readback(bound: boolean): PairOffsetReadback {
-    if (this.loading) return { savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: true, available: false,
-      message: 'Loading pair offset…', hasCorrespondence: false };
+    const none = { savedOffsetMs: null, enabled: false, appliedOffsetMs: null, offsetActive: null, hasCorrespondence: false, timeline: null };
+    if (this.loading) return { ...none, busy: true, available: false, message: { kind: 'loading' } };
     const state = this.session?.state;
-    if (!state) return { savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: false, available: false,
-      message: this.readFailed ? 'Pair offset could not be read; saved data was not replaced.' : 'Waiting for both feeds.', hasCorrespondence: false };
-    const correspondence = state.preference?.correspondence !== undefined;
+    if (!state) return { ...none, busy: false, available: false, message: { kind: this.readFailed ? 'readFailed' : 'waitingForFeeds' } };
+    const correspondence = state.preference?.correspondence !== undefined, message = this.session!.readbackMessage;
     return { savedOffsetMs: state.preference?.offsetMs ?? null, enabled: state.preference?.enabled === true,
       appliedOffsetMs: state.appliedOffsetMs, busy: state.busy, available: state.available && bound,
-      message: state.message ?? (bound ? undefined : 'Waiting for both feeds.'), offsetActive: state.enabledApplied,
+      // The session's line, or a host reason's own text.
+      message: message === null ? bound ? null : { kind: 'waitingForFeeds' } : message.kind === 'hostReason' ? { kind: 'host' } :
+        { kind: 'session', message }, ...(message?.kind === 'hostReason' ? { hostText: this.session!.hostReasonText } : {}),
+      offsetActive: state.enabledApplied,
       hasCorrespondence: correspondence,
       // The browser has no timeline evidence, so continuity is never verified.
-      ...(correspondence ? { timelineStatus: 'Marked timestamps saved. Timeline continuity is unverified. The seconds offset remains a fallback estimate.' } : {}) };
+      timeline: correspondence ? 'unknown' : null };
   }
 }
 
-// true: turn on, false: turn off, undefined: no action is available.
-export function pairOffsetAction(value: PairOffsetReadback): boolean | undefined {
-  if (!value.available || value.busy || value.appliedOffsetMs === null) return undefined;
-  if (value.offsetActive ?? value.appliedOffsetMs !== 0) return false;
-  return value.hasCorrespondence || value.savedOffsetMs !== null && value.savedOffsetMs !== 0 ? true : undefined;
-}
-
-function describe(offset: number): string {
-  if (offset === 0) return 'no relative advance';
-  const seconds = String(Math.abs(offset) / 1000);
-  return offset > 0 ? `advance A by ${seconds} s relative to B` : `advance B by ${seconds} s relative to A`;
-}
-
-export interface PairOffsetView { toggle: string; on: boolean; stateDescription: string; text: string }
-// Android's Timing labels and readback text (NativePairViewer.refreshPairOffset).
-export function pairOffsetView(value: PairOffsetReadback): PairOffsetView {
-  const on = value.offsetActive ?? (value.appliedOffsetMs !== null && value.appliedOffsetMs !== 0);
-  const toggle = on ? 'Offset: On' :
-    !value.hasCorrespondence && (value.savedOffsetMs === null || value.savedOffsetMs === 0) ||
-      !value.enabled && value.appliedOffsetMs === 0 ? 'Offset: Off' : 'Apply offset';
-  const stateDescription = on ? 'Offset applied' : value.appliedOffsetMs === null ? 'Current offset unknown' :
-    value.appliedOffsetMs === 0 ? 'Offset off' : 'Offset not applied';
-  const lines = [value.savedOffsetMs !== null ? `Offset value: ${describe(value.savedOffsetMs)}.` : 'No offset value to apply.',
-    value.appliedOffsetMs === null ? 'Current offset is unknown.' : value.appliedOffsetMs === 0 ? 'No offset applied.' :
-      `Applied offset: ${describe(value.appliedOffsetMs)}.`];
-  if (value.savedOffsetMs !== null && !on) lines.push('Offset value is retained.');
-  if (value.timelineStatus) lines.push(value.timelineStatus);
-  if (value.busy) lines.push('Updating offset…');
-  else if (!value.available) lines.push('Offset changes are unavailable right now.');
-  if (value.message?.trim()) lines.push(value.message);
-  return { toggle, on, stateDescription, text: lines.join('\n') };
+type ViewCore = Pick<TimingCore, 'pairOffsetReadbackView' | 'pairOffsetReadbackText' | 'pairOffsetToggleText' | 'pairOffsetToggleStateText'>;
+export interface PairOffsetView { toggle: string; on: boolean; stateDescription: string; text: string;
+  // true: turn on, false: turn off, undefined: no action is available.
+  action?: boolean }
+// Android's Timing labels and readback text, which the shared core decides
+// and words (#991).
+export function pairOffsetView(core: ViewCore, value: PairOffsetReadback): PairOffsetView {
+  const { hostText, ...readback } = value;
+  const view = core.pairOffsetReadbackView(readback);
+  return { toggle: renderText(core.pairOffsetToggleText(view.toggle)), on: view.on,
+    stateDescription: renderText(core.pairOffsetToggleStateText(view.state)),
+    text: renderText(core.pairOffsetReadbackText(view.lines, hostText ?? '')), ...(view.action === null ? {} : { action: view.action }) };
 }

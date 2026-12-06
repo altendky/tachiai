@@ -10,9 +10,7 @@ import routebridge.Routebridge
 // grammar. It does not establish cryptographic validity; native Core must
 // validate the inline certificates and unencrypted key before a handshake.
 internal object OpenVpnRouteProtocol : RouteProtocol {
-    override val kind = ConnectionKind("openvpn", "OpenVPN")
-    override val formatLabel = "certificate-only OpenVPN configuration"
-    override val importHint = "a certificate-only OpenVPN configuration with one numeric remote and inline CA, certificate and key"
+    override val kind = ConnectionKind("openvpn")
     override fun createBackend(profile: ConnectionProfile, security: RouteProxySecurity, preparation: RoutePreparation): RouteBackend {
         val native = Routebridge.newRoutePreparation()
         var registration: AutoCloseable? = null

@@ -17,13 +17,18 @@ import net.fstab.tachiai.model.TwitchValidation
 import net.fstab.tachiai.model.migrateFromAndroidTwitchGrant
 import net.fstab.tachiai.model.revealTwitchAccessToken
 import net.fstab.tachiai.model.revealTwitchRefreshToken
+import net.fstab.tachiai.model.revealTwitchRetiringAccessToken
+import net.fstab.tachiai.model.twitchGrantAbandon
 import net.fstab.tachiai.model.twitchGrantBeginRefresh
 import net.fstab.tachiai.model.twitchGrantCleared
 import net.fstab.tachiai.model.twitchGrantCompleteConnection
 import net.fstab.tachiai.model.twitchGrantCompleteRefresh
 import net.fstab.tachiai.model.twitchGrantConnecting
+import net.fstab.tachiai.model.twitchGrantForget
 import net.fstab.tachiai.model.twitchGrantFromStorageBytes
 import net.fstab.tachiai.model.twitchGrantInfo
+import net.fstab.tachiai.model.twitchGrantReconnecting
+import net.fstab.tachiai.model.twitchGrantRetiredToken
 import net.fstab.tachiai.model.twitchGrantTighten
 import net.fstab.tachiai.model.twitchGrantToStorageBytes
 import net.fstab.tachiai.model.twitchTokenGrant
@@ -93,8 +98,11 @@ internal class TwitchCatalogReplacement(
 // the same process and OS lock. This is deliberately a blocking worker API.
 // The record is the shared model's Twitch grant (#991) and every change is one
 // of its transitions; a [legacy] Android record is migrated on the first read
-// with its generation kept exactly. Android does not revoke yet (decision Q4 is
-// Phase 3), so no transition here keeps a retiring access token.
+// with its generation kept exactly. A transition that ends a pair (Reconnect,
+// Forget, the refresh marker, a rejected or abandoned pair) keeps its access
+// token as the record's retiring token until [revokeRetiring] attempts its
+// revocation on Reconnect or Forget (decision Q4); a completed refresh drops
+// the old token without one.
 internal class TwitchCatalogGrantStore(
     private val storage: PrivateSecretStore,
     val instanceId: String,
@@ -242,6 +250,40 @@ internal class TwitchCatalogGrantStore(
     private fun reconnectMarker(generation: String): TwitchGrantRecord = try { twitchGrantConnecting(instanceId, generation) }
     catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
 
+    // An explicit Connect or Forget replaces the stored record through
+    // [change], keeping its access token for revocation. A record that cannot
+    // be read or that the model refuses (another client's, or an unsupported
+    // version) is replaced by [fresh]; its token cannot be revoked.
+    private fun replacementUnlocked(change: (TwitchGrantRecord) -> TwitchGrantRecord,
+        fresh: () -> TwitchGrantRecord): TwitchGrantRecord {
+        val previous = try { openUnlocked { slot.read() } } catch (_: TwitchCatalogStoreException) { null }
+        return previous?.let { try { change(it) } catch (_: Exception) { null } } ?: fresh()
+    }
+
+    // A model transition or reveal the store's own inputs always satisfy.
+    private fun <T> transition(change: () -> T): T = try { change() }
+    catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
+
+    // Decision Q4: revoke the access token a transition left awaiting
+    // revocation, then clear it from the record whether or not Twitch confirmed
+    // it, including when the request could not be sent. The request runs
+    // without the store lock; a token another transition has since replaced is
+    // left for its own attempt. Answers whether Twitch confirmed the
+    // revocation, or none was needed.
+    fun revokeRetiring(revoke: (String) -> Boolean): Boolean {
+        val token = locked {
+            val record = openUnlocked { slot.read() } ?: return@locked null
+            transition { revealTwitchRetiringAccessToken(record) }
+        } ?: return true
+        val confirmed = try { revoke(token) } catch (_: Exception) { false }
+        locked {
+            val record = openUnlocked { slot.read() } ?: return@locked
+            val retired = transition { twitchGrantRetiredToken(record, token) }
+            if (twitchGrantInfo(retired).retiringAccessToken != twitchGrantInfo(record).retiringAccessToken) writeUnlocked(retired)
+        }
+        return confirmed
+    }
+
     fun beginConnection(): TwitchCatalogConnectionAttempt {
         // A pending failed clear can only be retried, never replaced by Connect.
         checkPendingClear()
@@ -249,7 +291,8 @@ internal class TwitchCatalogGrantStore(
         return locked {
             checkPendingClear()
             val generation = UUID.randomUUID().toString()
-            writeUnlocked(reconnectMarker(generation))
+            // A ready access token is kept for revocation (decision Q4).
+            writeUnlocked(replacementUnlocked({ twitchGrantReconnecting(it, generation) }) { reconnectMarker(generation) })
             allowRevision(revision)
             TwitchCatalogConnectionAttempt(generation, revision)
         }
@@ -286,9 +329,12 @@ internal class TwitchCatalogGrantStore(
                 } catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
             }
             // Explicit clearing may replace a corrupt record; implicit reads,
-            // validation and refresh never overwrite corruption.
-            writeUnlocked(try { twitchGrantCleared(instanceId, UUID.randomUUID().toString()) }
-                catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) })
+            // validation and refresh never overwrite corruption. A readable
+            // record's access token is kept for revocation (decision Q4).
+            val generation = UUID.randomUUID().toString()
+            writeUnlocked(replacementUnlocked({ twitchGrantForget(it, generation) }) {
+                transition { twitchGrantCleared(instanceId, generation) }
+            })
             // The cleared record supersedes a legacy record never read since the
             // upgrade (#991); a failure leaves the pending clear for the retry.
             try { slot.deleteLegacy() }
@@ -350,9 +396,10 @@ internal class TwitchCatalogGrantStore(
 
     private fun abandonUnlocked(grant: TwitchCatalogStoredGrant, revision: Long): TwitchCatalogStoredGrant? {
         try {
-            val current = readUnlocked()
-            if (current?.generation != grant.generation || current.state != TwitchCatalogGrantState.READY) return null
-            writeUnlocked(reconnectMarker(grant.generation))
+            val (record, current) = readRecordUnlocked() ?: return null
+            if (current.generation != grant.generation || current.state != TwitchCatalogGrantState.READY) return null
+            // The pair's access token is kept for revocation (decision Q4).
+            writeUnlocked(transition { twitchGrantAbandon(record) })
             return TwitchCatalogStoredGrant(grant.generation, TwitchCatalogGrantState.RECONNECT, revision)
         } catch (error: TwitchCatalogStoreException) {
             invalidate()
@@ -367,12 +414,13 @@ internal class TwitchCatalogGrantStore(
     }
 
     fun requireReconnect(grant: TwitchCatalogStoredGrant): TwitchCatalogStoredGrant? = locked {
-        val previous = readUnlocked() ?: return@locked null
+        val (record, previous) = readRecordUnlocked() ?: return@locked null
         if (previous.generation != grant.generation || !isRevisionCurrent(grant.revision)) return@locked null
         invalidate()
         val revision = revision()
         val generation = UUID.randomUUID().toString()
-        writeUnlocked(reconnectMarker(generation))
+        // The rejected access token awaits the next Reconnect or Forget (Q4).
+        writeUnlocked(transition { twitchGrantReconnecting(record, generation) })
         allowRevision(revision)
         TwitchCatalogStoredGrant(generation, TwitchCatalogGrantState.RECONNECT, revision)
     }
@@ -434,6 +482,7 @@ internal class TwitchCatalogGrantStore(
         if (current.generation != grant.generation || current.state != TwitchCatalogGrantState.READY ||
             !isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
         val credentials = checkNotNull(current.credentials)
+        // The marker keeps the old access token for revocation (decision Q4).
         val marker = try { twitchGrantBeginRefresh(record) }
         catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
         writeUnlocked(marker)

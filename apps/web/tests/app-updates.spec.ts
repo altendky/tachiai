@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 // The desktop app's Check for updates (UX-015) against a stand-in for the
 // desktop updates bridge, one result per test.
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 async function open(page: Page, install: 'in-app' | 'download-page' | 'system') {
   await page.addInitScript(install => {
     const calls: string[] = [];

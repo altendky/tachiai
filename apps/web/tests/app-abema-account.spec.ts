@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 // The desktop app's ABEMA account section (#882) against a stand-in for the
 // desktop account bridge. Labels, states and help are Android's
 // (AbemaAccountConnectionScreen.kt). No provider is reached.
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 const ABEMA = '00000000-0000-0000-0000-000000000001';
 type State = Record<string, unknown>;
 const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
@@ -154,7 +155,7 @@ const lists = (page: Page, value: Record<string, unknown>) => page.evaluate(valu
 }, value);
 const findStreams = (page: Page) => page.locator('.settings-section').filter({ has: page.getByRole('heading', { name: 'Find streams', exact: true }) });
 
-test('desktop adds the account\'s My List beside Channels; its entries page on and are added as listed', async ({ page }) => {
+test('desktop adds the account\'s My List beside Channels; its entries page on as the end nears and are added as listed', async ({ page }) => {
   await open(page, true, connected);
   await lists(page, {
     null: { ok: true, entries: [entry('episode', 'ep-1', 'VIDEO', 'Saved episode'), entry('series', 'series-1', 'COLLECTION', 'Saved series')], cursor: NEXT },
@@ -166,9 +167,10 @@ test('desktop adds the account\'s My List beside Channels; its entries page on a
   await find.getByRole('tab', { name: 'My List', exact: true }).click();
   await expect(find.getByRole('tab', { name: 'My List', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode', 'Saved series']);
-  await find.getByRole('button', { name: 'More items', exact: true }).click();
+  // The next page loads as the end of the listing nears (#1179).
+  await find.locator('.settings-row strong').last().scrollIntoViewIfNeeded();
   await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode', 'Saved series', 'Saved broadcast']);
-  await expect(find.getByRole('button', { name: 'More items', exact: true })).toHaveCount(0);
+  await expect(find.locator('.discovery-end')).toHaveText('No more items.');
   expect((await calls(page)).filter(call => call.startsWith('myList'))).toEqual([`myList ${ABEMA} null`, `myList ${ABEMA} ${NEXT}`]);
   // Added without a metadata request, as Android adds a browsed entry.
   await find.getByRole('button', { name: 'Add Saved episode', exact: true }).click();

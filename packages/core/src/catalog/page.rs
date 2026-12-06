@@ -1,5 +1,6 @@
 //! A listing's pages: merging, deduplication, the result limit, the
-//! continuation guards and which failures clear the listing.
+//! continuation guards, which failures clear the listing and when the next
+//! page is read as the user nears the end of the shown entries (#1179).
 
 use crate::export;
 
@@ -49,6 +50,13 @@ pub struct CatalogPageState {
     pub truncated: bool,
     /// The rebuild in progress, if any.
     pub rebuild: Option<CatalogRebuild>,
+    /// The continuation of the next page being read, after
+    /// [`CatalogPageOutcome::Request`]. Nearing the end again requests
+    /// nothing until it is answered.
+    pub requested: Option<String>,
+    /// Why the last request for the next page failed. The next page is not
+    /// read automatically again; the end of the listing offers a retry.
+    pub failed: Option<CatalogPageFailure>,
 }
 
 /// Why a catalog request failed, as the host's adapter reported it.
@@ -89,6 +97,12 @@ pub enum CatalogPageEvent {
         failure: CatalogPageFailure,
         cursor: Option<String>,
     },
+    /// The user is near the end of the shown entries: the last
+    /// [`CatalogLimits::near_end_entries`](super::CatalogLimits) entries, or
+    /// the end of the listing, are on screen or hold focus.
+    NearEnd,
+    /// The user chose to retry the failed next page.
+    RetryPage,
 }
 
 /// Where a listed entry comes from.
@@ -126,6 +140,13 @@ pub enum CatalogPageOutcome {
     /// Lost access or a refused continuation: clear every listing, Back step
     /// and kept tab listing, then show the failure.
     Cleared,
+    /// Read the next page with `cursor`: a page of the listing, or a rebuild
+    /// from its first page when the host knows the continuation may have
+    /// expired.
+    Request { cursor: String },
+    /// Nothing to read now: the next page is being read, it failed and waits
+    /// for a retry, or the listing has no next page.
+    NotRequested,
 }
 
 /// A listing after events, with one outcome per event.
@@ -192,6 +213,8 @@ fn listed(
         next_cursor: if truncated { None } else { next_cursor },
         truncated,
         rebuild: None,
+        requested: None,
+        failed: None,
     };
     CatalogPageOutcome::Listed { entries: sources }
 }
@@ -204,6 +227,7 @@ fn page(
 ) -> CatalogPageOutcome {
     // A continuation that leads back to itself would repeat the page forever.
     if next_cursor.is_some() && next_cursor == cursor {
+        refused(state);
         return CatalogPageOutcome::RepeatedCursor;
     }
     let (mut keys, mut sources) = if cursor.is_some() {
@@ -243,6 +267,7 @@ fn rebuild_page(
     merge(&mut rebuild.keys, &mut sources, page, true);
     if let Some(next) = &next_cursor {
         if rebuild.cursors.contains(next) {
+            refused(state);
             return CatalogPageOutcome::RepeatedCursor;
         }
         rebuild.cursors.push(next.clone());
@@ -256,12 +281,21 @@ fn rebuild_page(
         return listed(state, rebuild.keys, sources, None);
     };
     if rebuild.pages >= MAX_REBUILD_PAGES {
+        refused(state);
         return CatalogPageOutcome::PageLimit;
     }
     state.rebuild = Some(rebuild);
     CatalogPageOutcome::RebuildNext {
         cursor: next,
         entries: sources,
+    }
+}
+
+/// A refused page fails as temporary; a requested next page waits for a
+/// retry.
+fn refused(state: &mut CatalogPageState) {
+    if state.requested.take().is_some() {
+        state.failed = Some(CatalogPageFailure::Temporary);
     }
 }
 
@@ -277,9 +311,38 @@ fn failed(
         || !rebuilding && cursor.is_some() && failure == CatalogPageFailure::InvalidInput;
     if clear {
         *state = CatalogPageState::default();
-        CatalogPageOutcome::Cleared
-    } else {
-        CatalogPageOutcome::FailureShown
+        return CatalogPageOutcome::Cleared;
+    }
+    // The next page failed, directly or while its listing was rebuilt.
+    if state.requested.take().is_some() {
+        state.failed = Some(failure);
+    }
+    CatalogPageOutcome::FailureShown
+}
+
+/// Whether a failed next page offers a retry: a temporary failure or a rate
+/// limit. Other failures need another listing or provider access.
+fn retryable(failure: CatalogPageFailure) -> bool {
+    matches!(
+        failure,
+        CatalogPageFailure::Temporary | CatalogPageFailure::RateLimited
+    )
+}
+
+fn request(state: &mut CatalogPageState, retry: bool) -> CatalogPageOutcome {
+    let ready = match state.failed {
+        None => !retry,
+        Some(failure) => retry && retryable(failure),
+    };
+    match &state.next_cursor {
+        Some(cursor) if ready && state.requested.is_none() && state.rebuild.is_none() => {
+            state.failed = None;
+            state.requested = Some(cursor.clone());
+            CatalogPageOutcome::Request {
+                cursor: cursor.clone(),
+            }
+        }
+        _ => CatalogPageOutcome::NotRequested,
     }
 }
 
@@ -292,6 +355,12 @@ fn failed(
 /// or a rebuild continuation received before, is refused. A failure keeps
 /// the shown entries unless access was lost or the provider refused the
 /// listing's continuation.
+///
+/// Nearing the end of a listing with a next page requests it once: until it
+/// is answered or fails, nearing the end again requests nothing. A failed
+/// next page (including a refused or rebuilt one) is not requested again
+/// automatically; a retry requests it when the failure was temporary or a
+/// rate limit. The host waits for a rate limit's retry time.
 #[export]
 pub fn catalog_page_apply(
     state: Option<CatalogPageState>,
@@ -312,7 +381,67 @@ pub fn catalog_page_apply(
                 next_cursor,
             } => rebuild_page(&mut state, cursor, keys, next_cursor),
             CatalogPageEvent::Failed { failure, cursor } => failed(&mut state, failure, cursor),
+            CatalogPageEvent::NearEnd => request(&mut state, false),
+            CatalogPageEvent::RetryPage => request(&mut state, true),
         })
         .collect();
     CatalogPageApplied { state, outcomes }
+}
+
+/// How a listing that reads no further pages ends.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CatalogPageEnd {
+    /// Every entry is shown.
+    Complete,
+    /// The listing shows the result limit; more were withheld.
+    Truncated,
+}
+
+/// What the end of a shown listing offers, below its last entry.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CatalogPageTail {
+    /// No entries: the host shows its empty or reading state.
+    Empty,
+    /// A next page exists. It is read when the user nears the end.
+    More,
+    /// The next page is being read.
+    Reading,
+    /// The next page failed, with a retry when `retry`.
+    Failed {
+        failure: CatalogPageFailure,
+        retry: bool,
+    },
+    /// No further pages: the end of the listing.
+    Ended { end: CatalogPageEnd },
+}
+
+/// What the end of a listing shows: the next page's progress or failure, or
+/// that the listing is complete or truncated.
+#[export]
+pub fn catalog_page_tail(state: CatalogPageState) -> CatalogPageTail {
+    if let Some(failure) = state.failed {
+        return CatalogPageTail::Failed {
+            failure,
+            retry: retryable(failure),
+        };
+    }
+    if state.requested.is_some() || state.rebuild.is_some() {
+        return CatalogPageTail::Reading;
+    }
+    if state.next_cursor.is_some() {
+        return CatalogPageTail::More;
+    }
+    if state.truncated {
+        return CatalogPageTail::Ended {
+            end: CatalogPageEnd::Truncated,
+        };
+    }
+    if state.keys.is_empty() {
+        return CatalogPageTail::Empty;
+    }
+    CatalogPageTail::Ended {
+        end: CatalogPageEnd::Complete,
+    }
 }

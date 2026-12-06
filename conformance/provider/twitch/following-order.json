@@ -1,0 +1,448 @@
+{
+  "function": "twitch_following_order",
+  "description": "Following's order (user decision 2026-12-05): live channels first, then the others; within each by display name after Unicode full upper- then lower-case mapping, by code point, then login, then ID.",
+  "cases": [
+    {
+      "name": "live channels come first, then offline ones, each by name",
+      "input": {
+        "channels": [
+          {
+            "id": "1",
+            "login": "zulu",
+            "name": "Zulu",
+            "live": false
+          },
+          {
+            "id": "2",
+            "login": "yankee",
+            "name": "Yankee",
+            "live": true
+          },
+          {
+            "id": "3",
+            "login": "alpha",
+            "name": "Alpha",
+            "live": false
+          },
+          {
+            "id": "4",
+            "login": "bravo",
+            "name": "Bravo",
+            "live": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "4",
+          "login": "bravo",
+          "name": "Bravo",
+          "live": true
+        },
+        {
+          "id": "2",
+          "login": "yankee",
+          "name": "Yankee",
+          "live": true
+        },
+        {
+          "id": "3",
+          "login": "alpha",
+          "name": "Alpha",
+          "live": false
+        },
+        {
+          "id": "1",
+          "login": "zulu",
+          "name": "Zulu",
+          "live": false
+        }
+      ]
+    },
+    {
+      "name": "names are compared without case",
+      "input": {
+        "channels": [
+          {
+            "id": "1",
+            "login": "charlie",
+            "name": "charlie",
+            "live": false
+          },
+          {
+            "id": "2",
+            "login": "bravo",
+            "name": "BRAVO",
+            "live": false
+          },
+          {
+            "id": "3",
+            "login": "alpha",
+            "name": "Alpha",
+            "live": false
+          },
+          {
+            "id": "4",
+            "login": "alpha2",
+            "name": "ALPHA2",
+            "live": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "3",
+          "login": "alpha",
+          "name": "Alpha",
+          "live": false
+        },
+        {
+          "id": "4",
+          "login": "alpha2",
+          "name": "ALPHA2",
+          "live": false
+        },
+        {
+          "id": "2",
+          "login": "bravo",
+          "name": "BRAVO",
+          "live": false
+        },
+        {
+          "id": "1",
+          "login": "charlie",
+          "name": "charlie",
+          "live": false
+        }
+      ]
+    },
+    {
+      "name": "equal names without case fall back to the login, then the ID",
+      "input": {
+        "channels": [
+          {
+            "id": "3",
+            "login": "sumo_b",
+            "name": "Sumo",
+            "live": false
+          },
+          {
+            "id": "2",
+            "login": "sumo_a",
+            "name": "SUMO",
+            "live": false
+          },
+          {
+            "id": "1",
+            "login": "sumo_a",
+            "name": "sumo",
+            "live": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "1",
+          "login": "sumo_a",
+          "name": "sumo",
+          "live": false
+        },
+        {
+          "id": "2",
+          "login": "sumo_a",
+          "name": "SUMO",
+          "live": false
+        },
+        {
+          "id": "3",
+          "login": "sumo_b",
+          "name": "Sumo",
+          "live": false
+        }
+      ]
+    },
+    {
+      "name": "full case mappings: ß matches ss and final sigma matches sigma",
+      "input": {
+        "channels": [
+          {
+            "id": "1",
+            "login": "strasse_b",
+            "name": "Straße",
+            "live": false
+          },
+          {
+            "id": "2",
+            "login": "strasse_a",
+            "name": "STRASSE",
+            "live": false
+          },
+          {
+            "id": "3",
+            "login": "odos_b",
+            "name": "ΟΔΟΣ",
+            "live": false
+          },
+          {
+            "id": "4",
+            "login": "odos_a",
+            "name": "οδος",
+            "live": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "2",
+          "login": "strasse_a",
+          "name": "STRASSE",
+          "live": false
+        },
+        {
+          "id": "1",
+          "login": "strasse_b",
+          "name": "Straße",
+          "live": false
+        },
+        {
+          "id": "4",
+          "login": "odos_a",
+          "name": "οδος",
+          "live": false
+        },
+        {
+          "id": "3",
+          "login": "odos_b",
+          "name": "ΟΔΟΣ",
+          "live": false
+        }
+      ]
+    },
+    {
+      "name": "code point order: digits, underscore, Latin, accented Latin, Greek, Cyrillic, hiragana, katakana, kanji",
+      "input": {
+        "channels": [
+          {
+            "id": "1",
+            "login": "kanji",
+            "name": "相撲",
+            "live": false
+          },
+          {
+            "id": "2",
+            "login": "katakana",
+            "name": "スモウ",
+            "live": false
+          },
+          {
+            "id": "3",
+            "login": "hiragana",
+            "name": "すもう",
+            "live": false
+          },
+          {
+            "id": "4",
+            "login": "cyrillic",
+            "name": "Добро",
+            "live": false
+          },
+          {
+            "id": "5",
+            "login": "greek",
+            "name": "Ωmega",
+            "live": false
+          },
+          {
+            "id": "6",
+            "login": "accented",
+            "name": "Émile",
+            "live": false
+          },
+          {
+            "id": "7",
+            "login": "latin",
+            "name": "zeta",
+            "live": false
+          },
+          {
+            "id": "8",
+            "login": "under",
+            "name": "_under",
+            "live": false
+          },
+          {
+            "id": "9",
+            "login": "digits",
+            "name": "9lives",
+            "live": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "9",
+          "login": "digits",
+          "name": "9lives",
+          "live": false
+        },
+        {
+          "id": "8",
+          "login": "under",
+          "name": "_under",
+          "live": false
+        },
+        {
+          "id": "7",
+          "login": "latin",
+          "name": "zeta",
+          "live": false
+        },
+        {
+          "id": "6",
+          "login": "accented",
+          "name": "Émile",
+          "live": false
+        },
+        {
+          "id": "5",
+          "login": "greek",
+          "name": "Ωmega",
+          "live": false
+        },
+        {
+          "id": "4",
+          "login": "cyrillic",
+          "name": "Добро",
+          "live": false
+        },
+        {
+          "id": "3",
+          "login": "hiragana",
+          "name": "すもう",
+          "live": false
+        },
+        {
+          "id": "2",
+          "login": "katakana",
+          "name": "スモウ",
+          "live": false
+        },
+        {
+          "id": "1",
+          "login": "kanji",
+          "name": "相撲",
+          "live": false
+        }
+      ]
+    },
+    {
+      "name": "Japanese names sort by code point, not reading",
+      "input": {
+        "channels": [
+          {
+            "id": "1",
+            "login": "a",
+            "name": "加藤純一",
+            "live": true
+          },
+          {
+            "id": "2",
+            "login": "b",
+            "name": "あさひ",
+            "live": true
+          },
+          {
+            "id": "3",
+            "login": "c",
+            "name": "アサヒ",
+            "live": true
+          },
+          {
+            "id": "4",
+            "login": "d",
+            "name": "朝日",
+            "live": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "2",
+          "login": "b",
+          "name": "あさひ",
+          "live": true
+        },
+        {
+          "id": "3",
+          "login": "c",
+          "name": "アサヒ",
+          "live": true
+        },
+        {
+          "id": "1",
+          "login": "a",
+          "name": "加藤純一",
+          "live": true
+        },
+        {
+          "id": "4",
+          "login": "d",
+          "name": "朝日",
+          "live": true
+        }
+      ]
+    },
+    {
+      "name": "an unknown live state sorts with the offline channels",
+      "input": {
+        "channels": [
+          {
+            "id": "1",
+            "login": "beta",
+            "name": "Beta",
+            "live": null
+          },
+          {
+            "id": "2",
+            "login": "alpha",
+            "name": "Alpha",
+            "live": false
+          },
+          {
+            "id": "3",
+            "login": "gamma",
+            "name": "Gamma",
+            "live": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "3",
+          "login": "gamma",
+          "name": "Gamma",
+          "live": true
+        },
+        {
+          "id": "2",
+          "login": "alpha",
+          "name": "Alpha",
+          "live": false
+        },
+        {
+          "id": "1",
+          "login": "beta",
+          "name": "Beta",
+          "live": null
+        }
+      ]
+    },
+    {
+      "name": "an empty list",
+      "input": {
+        "channels": []
+      },
+      "expected": []
+    }
+  ]
+}

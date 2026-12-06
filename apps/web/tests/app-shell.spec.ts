@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { saveStreams } from './app-saved-streams';
+import { APP_ORIGIN } from './app-origin';
 
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 async function setup(page: Page) {
   return page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
 }
@@ -228,13 +229,16 @@ test('Twitch video links are accepted up to 32 digits, as on Android', async ({ 
   })).toEqual([{ kind: 'video', identity: '9'.repeat(32), intent: 'VIDEO' }, null, { kind: 'video', identity: '9'.repeat(32) }, null]);
 });
 
+// Android's import field label, the core's route_import_label_text of all five kinds.
+const ANDROID_ROUTE_LABEL = 'WireGuard configuration or http:// proxy URL or socks5:// proxy URL or certificate-only OpenVPN configuration or ' +
+  'certificate-only OpenConnect configuration';
 test('a WireGuard import whose DNS server is not routed through the peer is refused with Android\'s text', async ({ page }) => {
   await page.getByRole('button', { name: 'Routes', exact: true }).click();
   await page.getByRole('button', { name: 'Paste / enter manually', exact: true }).click();
   const key = (byte: number) => Buffer.from(Array(32).fill(byte)).toString('base64');
   const config = (dns: string) => `[Interface]\nPrivateKey = ${key(1)}\nAddress = 10.0.0.2/32\nDNS = ${dns}\n\n[Peer]\nPublicKey = ${key(2)}\n` +
     'AllowedIPs = 10.0.0.0/8\nEndpoint = 192.0.2.1:51820\n';
-  const paste = (text: string) => page.getByLabel('Route configuration', { exact: true }).evaluate((element, text) => {
+  const paste = (text: string) => page.getByLabel(ANDROID_ROUTE_LABEL, { exact: true }).evaluate((element, text) => {
     const data = new DataTransfer(); data.setData('text', text);
     element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   }, text);
@@ -246,6 +250,14 @@ test('a WireGuard import whose DNS server is not routed through the peer is refu
   await paste(config('10.0.0.1'));
   await page.getByRole('button', { name: 'Preview import', exact: true }).click();
   await expect(page.getByText('WireGuard · Endpoint: 192.0.2.1:51820', { exact: true })).toBeVisible();
+});
+
+test('a file that cannot be read shows Android\'s unreadable configuration line', async ({ page }) => {
+  await page.getByRole('button', { name: 'Routes', exact: true }).click();
+  await expect(page.getByText('No saved routes.', { exact: true })).toBeVisible();
+  await page.evaluate(() => { Blob.prototype.arrayBuffer = () => Promise.reject(new Error('unreadable')); });
+  await page.locator('input[type=file]').setInputFiles({ name: 'route.conf', mimeType: 'text/plain', buffer: Buffer.from('socks5://proxy.example.test:1080') });
+  await expect(page.getByRole('alert')).toHaveText('Could not read the configuration. Try sharing the downloaded file again, or use Import file.');
 });
 
 test('provider pointer drag commits the preview once on release', async ({ page }) => {
@@ -344,6 +356,25 @@ test('corrupt existing storage refuses adoption without replacing the record wit
       const db = open.result, read = db.transaction('setup').objectStore('setup').get('bundle'); read.onsuccess = () => { db.close(); resolve(read.result instanceof Map); };
     };
   }))).toBe(true);
+});
+
+test('a numbered desktop build links the commit it was built from as its corresponding source', async ({ page }) => {
+  const commit = '0123456789abcdef0123456789abcdef01234567';
+  let index: object = { files: [], release: 1316, commit };
+  await page.route('**/licenses/desktop/index.json', route => route.fulfill({ json: index }));
+  const shown = () => expect(page.getByText('Source code: https://github.com/altendky/tachiai', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'More options', exact: true }).click();
+  await page.locator('#app-menu [role="menuitem"]').last().click();
+  await shown();
+  await expect(page.getByText(`Corresponding source for this build, including its native components: https://github.com/altendky/tachiai/tree/${commit}`, { exact: true })).toBeVisible();
+  // Without its commit, or without a release number, a build names none.
+  for (const other of [{ files: [], release: 1316 }, { files: [], commit }]) {
+    index = other;
+    // The reload stays on the licenses screen and reads the index again.
+    await page.reload();
+    await shown();
+    await expect(page.getByText(/^Corresponding source for this build/)).toHaveCount(0);
+  }
 });
 
 test('Open-source licenses lists the shipped notices and opens their full text', async ({ page }) => {

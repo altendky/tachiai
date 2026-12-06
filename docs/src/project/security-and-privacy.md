@@ -1435,8 +1435,9 @@ previous choice are closed. Nothing logs profiles or credentials.
 
 ### Desktop Twitch grant storage — #975
 
-The desktop app keeps each provider instance's Twitch grant record in its main
-process, encrypted with Electron `safeStorage` (`twitch-accounts/<instance>.bin`)
+The desktop app keeps each provider instance's Twitch grant record, the shared
+model's record (#991) as on Android, in its main process, encrypted with
+Electron `safeStorage` (`model-twitch-grants/<instance>.bin`)
 with the same keyring and ciphertext checks as saved routes and ABEMA grants,
 instead of in the app origin's IndexedDB. Android keeps it in Keystore-protected
 storage. Without a usable OS keyring (Linux's fixed-key `basic_text` fallback)
@@ -1451,17 +1452,19 @@ at rest, not from compromised app-origin script. ABEMA's bearer stays in main
 because main also makes ABEMA's account requests. The bridge, in the same
 preload, offers reading, compare-and-set replacement, Forget and the one-time
 move of one instance's record. Main refuses any call that is not from the app
-window's top frame, or whose instance id, revision or grant fails the shared
-record rules (`apps/web/src/twitch-app-grant.ts`), and bounds the stored record
-to 16 KiB. After a change, main sends only the instance id to other app
-windows. Nothing logs a grant.
+window's top frame, or whose instance id or revision is invalid, refuses a
+record the shared model does not read for that instance in its own form, and
+bounds the stored record to 16 KiB. After a change, main sends only the
+instance id to other app windows. Nothing logs a grant.
 
 Records an earlier desktop build saved in IndexedDB move once, at startup. Main
-saves each one only when that instance has no protected record, then reads the
-encrypted copy back and compares it. Only after that does the page delete its
-IndexedDB copy, and once every record is gone it deletes the database. A crash,
-a refused save or unavailable OS encryption leaves the IndexedDB copy for the
-next start. A record that is not a valid grant is deleted without being moved.
+migrates each one with the shared model and saves it only when that instance
+has no protected record, then reads the encrypted copy back and compares it.
+Only after that does the page delete its IndexedDB copy, and once every record
+is gone it deletes the database. A crash, a refused save or unavailable OS
+encryption leaves the IndexedDB copy for the next start. A record the model
+refuses stays in IndexedDB and is not sent (#991 Q9). Main's own former files
+(`twitch-accounts/<instance>.bin`) are migrated the same way when first read.
 Forget also deletes an instance's copy that has not moved yet (revoking it when
 it can be read), so a later move cannot bring back a forgotten grant.
 

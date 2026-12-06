@@ -1,12 +1,15 @@
 import type { TwitchPairSession, TwitchPairSelection } from './twitch-pair-session';
 import { isTwitchCase } from './twitch-proof';
 import type { Mix, Side } from './pair';
+import type { TimingCore } from './player';
 import './pair-style.css';
 import './twitch-pair-style.css';
 
 // The diagnostic never publishes raw SDK errors, provider URLs or grants.
 for (const method of ['debug', 'info', 'log', 'warn', 'error', 'assert'] as const) console[method] = () => {};
 const { gains, pairBounds } = await import('./pair');
+const core: TimingCore = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+await core.default();
 const sides = ['A', 'B'] as const;
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 type Phase = 'idle' | 'starting' | 'activation-pending' | 'authorized' | 'preparing' | 'ready' | 'refused' | 'stopping' | 'closed';
@@ -61,7 +64,7 @@ function snapshot() {
     results: {...results}, ...(cleanup ? {cleanup} : {}), sampleContext: retired ? 'cached-before-stop' : 'within-trial'};
 }
 function layout() {
-  const stage = get('stage'), rects = pairBounds(stage.clientWidth, stage.clientHeight,
+  const stage = get('stage'), rects = pairBounds(core, stage.clientWidth, stage.clientHeight,
     innerWidth > innerHeight, primary, {x: 1, y: 0});
   for (const side of sides) {
     const rect = rects[side];
@@ -115,7 +118,7 @@ function render() {
   if (ready && sides.every(side => samples[side]?.state === 'unavailable')) queueMicrotask(() => {void stop();});
 }
 function applyMix() {
-  const values = gains(mix);
+  const values = gains(core, mix);
   for (const side of sides) host?.setGain(side, values[side], side === 'A' ? mix.muteA : mix.muteB);
   render();
 }
@@ -201,7 +204,8 @@ for (const side of sides) get(`mute-${side}`).onclick = () => {
 for (const field of ['overall', 'balance'] as const) get<HTMLInputElement>(field).oninput = event => {
   if (!active() || phase !== 'ready') return;
   const value = Number((event.target as HTMLInputElement).value);
-  if (Number.isFinite(value) && value >= 0 && value <= 100) {mix = {...mix, [field]: value}; applyMix();}
+  const next = {...mix, [field]: value};
+  if (Number.isSafeInteger(value) && core.viewerMixValid(next)) {mix = next; applyMix();}
 };
 get('swap').onclick = () => {if (active() && phase === 'ready') {primary = primary === 'A' ? 'B' : 'A'; render();}};
 get('stop').onclick = () => {void stop();};

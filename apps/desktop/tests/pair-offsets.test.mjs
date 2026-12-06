@@ -3,6 +3,7 @@
 // sender and argument checks.
 import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,7 +25,8 @@ function encryption(state = { available: true, failDecrypt: false, failEncrypt: 
       return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'); } };
 }
 const key = index => index.toString(16).padStart(64, '0');
-const FILE = 'pair-offsets.bin';
+// The model's document, and the former schema-1 file it migrates from (#991).
+const FILE = 'model-pair-offsets.bin', FORMER = 'pair-offsets.bin';
 async function withDirectory(work) {
   const directory = await mkdtemp(join(tmpdir(), 'tachiai-pair-offsets-'));
   try { await work(directory); } finally { await rm(directory, { recursive: true, force: true }); }
@@ -68,30 +70,24 @@ test('64 pairs fit; a 65th is refused without evicting another, while an existin
   });
 });
 
-test('the byte bound refuses large timeline evidence before writing and keeps the saved pairs', async () => {
+// Every pair fits, with the largest timeline evidence, as on Android (Q3).
+test('64 pairs with the largest timeline evidence fit, and a 65th is refused', async () => {
   await withDirectory(async directory => {
     const samples = Array.from({ length: 8 }, (_, index) => ({ sequence: 1_000_000_000 + index,
       startTimeMs: 1_700_000_000_000 + index * 6000, durationMs: 6000, discontinuity: 0 }));
     const saved = { offsetMs: 25_000, enabled: true, correspondence: { ...correspondence(),
       aTimeline: { kind: 'hls', samples }, bTimeline: { kind: 'hls', samples } } };
     const store = new PairOffsetStore(directory, encryption());
-    let count = 0;
-    for (;;) {
-      const before = await readFile(join(directory, FILE)).catch(() => undefined);
-      const result = await store.save(key(count), saved);
-      if (!result.ok) {
-        assert.deepEqual(result, { ok: false, category: 'CAPACITY' });
-        assert.deepEqual(await readFile(join(directory, FILE)), before);
-        break;
-      }
-      count++;
-    }
-    assert.ok(count > 0 && count < 64, String(count));
-    for (let index = 0; index < count; index++) assert.deepEqual(await store.read(key(index)), { ok: true, value: saved });
+    for (let index = 0; index < 64; index++) assert.deepEqual(await store.save(key(index), saved), { ok: true, value: null });
+    const before = await readFile(join(directory, FILE));
+    assert.deepEqual(await store.save(key(64), saved), { ok: false, category: 'CAPACITY' });
+    assert.deepEqual(await readFile(join(directory, FILE)), before);
+    for (let index = 0; index < 64; index++) assert.deepEqual(await store.read(key(index)), { ok: true, value: saved });
   });
 });
 
-test('corrupt or invalid records fail closed and a save never replaces them', async () => {
+// A former record the model cannot migrate stays as it was (core-data-model.md Q9).
+test('corrupt or invalid former records fail closed and a save never replaces them', async () => {
   const valid = { offsetMs: 5000, enabled: true };
   const records = [
     'not json', JSON.stringify({ schema: 2, records: [] }), JSON.stringify({ schema: 1, records: {} }),
@@ -116,11 +112,29 @@ test('corrupt or invalid records fail closed and a save never replaces them', as
   for (const plaintext of records) await withDirectory(async directory => {
     const crypto = encryption(), store = new PairOffsetStore(directory, crypto);
     const bytes = await crypto.encrypt(plaintext);
-    await writeFile(join(directory, FILE), bytes);
+    await writeFile(join(directory, FORMER), bytes);
     assert.deepEqual(await store.read(key(1)), { ok: false, category: 'INVALID_RECORD' }, plaintext.slice(0, 80));
     assert.deepEqual(await store.save(key(2), { offsetMs: 0, enabled: true }), { ok: false, category: 'INVALID_RECORD' });
-    assert.deepEqual(await readFile(join(directory, FILE)), bytes);
+    assert.deepEqual(await readFile(join(directory, FORMER)), bytes);
+    assert.deepEqual(await readdir(directory), [FORMER]);
+  });
+});
+
+// former-pair-offsets.json is the plaintext the store of 5d32f8d wrote for
+// three pairs. It migrates once into the model's document, with no way back (Q5).
+const FORMER_PAIRS = JSON.parse(readFileSync(new URL('./former-pair-offsets.json', import.meta.url), 'utf8'));
+test('a former record migrates once into the model document, keeping every pair', async () => {
+  await withDirectory(async directory => {
+    const crypto = encryption();
+    await writeFile(join(directory, FORMER), await crypto.encrypt(JSON.stringify(FORMER_PAIRS)));
+    const store = new PairOffsetStore(directory, crypto);
+    for (const { key: pair, ...preference } of FORMER_PAIRS.records) assert.deepEqual(await store.read(pair), { ok: true, value: preference });
     assert.deepEqual(await readdir(directory), [FILE]);
+    const document = JSON.parse(await crypto.decrypt(await readFile(join(directory, FILE))));
+    assert.equal(document.format, 'tachiai-pair-offsets');
+    assert.deepEqual(document.records.map(record => record.key), FORMER_PAIRS.records.map(record => record.key));
+    const reopened = new PairOffsetStore(directory, crypto);
+    assert.deepEqual(await reopened.read(FORMER_PAIRS.records[1].key), { ok: true, value: { offsetMs: 26400, enabled: true } });
   });
 });
 

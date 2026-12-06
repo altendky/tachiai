@@ -231,7 +231,8 @@ if (!app.requestSingleInstanceLock()) {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
     }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core.abemaRenewalPolicy()) });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
-    installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption));
+    installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption,
+      () => model ??= loadModel(coreDirectory(app.isPackaged))));
     // Every saved ABEMA account's renewal is scheduled while the app runs (#969).
     const started = accounts;
     void accountStore.list().then(ids => started.start(ids)).catch(() => {});

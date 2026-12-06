@@ -1,18 +1,14 @@
-import { cpSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, relative, resolve, sep } from 'node:path';
 
-// Browser QR generation uses only the qrcode core and dijkstrajs. No remote
-// QR image service sees a provider activation code.
 const app = fileURLToPath(new URL('..', import.meta.url));
 const licenses = resolve(app, 'build/public/licenses');
-for (const [dependency, license] of [['qrcode', 'license'], ['dijkstrajs', 'LICENSE.md']]) {
-  const target = resolve(licenses, dependency); mkdirSync(target, { recursive: true });
-  cpSync(resolve(app, 'node_modules', dependency, license), resolve(target, 'LICENSE'));
-}
 
 // The Open-source licenses screen (#879) lists exactly the notice files this
-// build ships, from this index rather than a hand-kept list.
+// build ships, from this index rather than a hand-kept list. The development
+// server serves this one; a production build adds the bundled npm packages'
+// notices and writes the index again (scripts/bundle-notices.mjs).
 const INDEX = 'index.json';
 const walk = (directory) => readdirSync(directory, { withFileTypes: true })
   .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)

@@ -4,7 +4,9 @@ import android.view.KeyEvent
 import net.fstab.tachiai.core.HiddenKeyAction
 import net.fstab.tachiai.core.MediaKey
 import net.fstab.tachiai.core.RemoteKey
+import net.fstab.tachiai.core.SkipHoldRefusal
 import net.fstab.tachiai.core.TransportPosition
+import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.ViewerTapEvent
 import net.fstab.tachiai.core.ViewerTapState
 import net.fstab.tachiai.core.behindLivePosition
@@ -27,6 +29,7 @@ import net.fstab.tachiai.core.skipAmountText
 import net.fstab.tachiai.core.skipRefusalText
 import net.fstab.tachiai.core.transportPositionDescription
 import net.fstab.tachiai.core.transportPositionText
+import net.fstab.tachiai.core.viewerStatusText
 
 // Replay navigation (#655 part 1), also on live feeds (#660): on-screen skips
 // of 10 s and 1 min, remote and gesture skips of 10 s, and a scrub bar.
@@ -135,9 +138,13 @@ internal class ViewerTapGesture(windowMs: Long) {
 // Successful skips return null: the position row or a position flash shows them.
 // live: the refusal is for Live, whose last resort is each feed's own Back to
 // live in More.
+// "B is live; neither feed moved."
+internal fun skipUnmovedNotice(reason: SkipHoldRefusal): String =
+    viewerStatusText(ViewerStatus.SkipUnmoved(reason, canceledBuild = false, resumed = true)).render()
+
 internal fun viewerSkipRefusal(plan: NativePairSkipPlan, forward: Boolean, pair: Boolean, live: Boolean = false): String? {
     if (plan.outcome != NativeSeekOutcome.REQUESTED && plan.outcome != NativeSeekOutcome.CLAMPED)
-        plan.reason?.let { return "$it; neither feed moved." } // A pair's refusal after holding (#660).
+        plan.reason?.let { return skipUnmovedNotice(it) } // A pair's refusal after holding (#660).
     return skipRefusal(plan.core(), forward, pair, live)?.let { skipRefusalText(it).render() }
 }
 

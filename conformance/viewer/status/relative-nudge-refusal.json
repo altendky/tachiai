@@ -1,0 +1,75 @@
+{
+  "function": "relative_nudge_refusal",
+  "text": "viewer_status_text",
+  "description": "Why a Timing step selected no full step (Android's NativeMixedPair.shiftRelative); only a missing full step can be limited by the 6:00 delay.",
+  "cases": [
+    {
+      "name": "a selected step is not refused",
+      "input": {
+        "outcome": "selected",
+        "delayLimited": false
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "no full step within the delay limit",
+      "input": {
+        "outcome": "noFullStep",
+        "delayLimited": false
+      },
+      "expected": {
+        "kind": "timingUnselected",
+        "outcome": "noFullStep"
+      },
+      "text": "Relative shift: NO_FULL_STEP; no full step selected."
+    },
+    {
+      "name": "no full step past the delay limit",
+      "input": {
+        "outcome": "noFullStep",
+        "delayLimited": true
+      },
+      "expected": {
+        "kind": "delayLimited"
+      },
+      "text": "Delay is limited to 6:00"
+    },
+    {
+      "name": "an advertisement",
+      "input": {
+        "outcome": "adBlocked",
+        "delayLimited": true
+      },
+      "expected": {
+        "kind": "timingUnselected",
+        "outcome": "adBlocked"
+      },
+      "text": "Relative shift: AD_BLOCKED; no full step selected."
+    },
+    {
+      "name": "no change",
+      "input": {
+        "outcome": "noChange",
+        "delayLimited": false
+      },
+      "expected": {
+        "kind": "timingUnselected",
+        "outcome": "noChange"
+      },
+      "text": "Relative shift: NO_CHANGE; no full step selected."
+    },
+    {
+      "name": "unavailable",
+      "input": {
+        "outcome": "unavailable",
+        "delayLimited": false
+      },
+      "expected": {
+        "kind": "timingUnselected",
+        "outcome": "unavailable"
+      },
+      "text": "Relative shift: UNAVAILABLE; no full step selected."
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "a": 0.5,
+        "b": 0.5
+      },
+      "input": {
+        "mix": {
+          "balance": 50,
+          "muteA": false,
+          "muteB": false,
+          "overall": 50
+        },
+        "paired": true
+      },
+      "name": "the centre keeps both at half the overall"
+    },
+    {
+      "expected": {
+        "a": 1.0,
+        "b": 0.0
+      },
+      "input": {
+        "mix": {
+          "balance": 0,
+          "muteA": false,
+          "muteB": false,
+          "overall": 100
+        },
+        "paired": true
+      },
+      "name": "full A"
+    },
+    {
+      "expected": {
+        "a": 0.0,
+        "b": 1.0
+      },
+      "input": {
+        "mix": {
+          "balance": 100,
+          "muteA": false,
+          "muteB": false,
+          "overall": 100
+        },
+        "paired": true
+      },
+      "name": "full B"
+    },
+    {
+      "expected": {
+        "a": 0.5,
+        "b": 1.0
+      },
+      "input": {
+        "mix": {
+          "balance": 75,
+          "muteA": false,
+          "muteB": false,
+          "overall": 100
+        },
+        "paired": true
+      },
+      "name": "three quarters toward B"
+    },
+    {
+      "expected": {
+        "a": 0.10000000149011612,
+        "b": 0.20000000298023224
+      },
+      "input": {
+        "mix": {
+          "balance": 75,
+          "muteA": false,
+          "muteB": false,
+          "overall": 20
+        },
+        "paired": true
+      },
+      "name": "overall scales the balance"
+    },
+    {
+      "expected": {
+        "a": 0.33000001311302185,
+        "b": 0.2640000283718109
+      },
+      "input": {
+        "mix": {
+          "balance": 40,
+          "muteA": false,
+          "muteB": false,
+          "overall": 33
+        },
+        "paired": true
+      },
+      "name": "an odd overall in single precision"
+    },
+    {
+      "expected": {
+        "a": 0.0,
+        "b": 0.64000004529953
+      },
+      "input": {
+        "mix": {
+          "balance": 40,
+          "muteA": true,
+          "muteB": false,
+          "overall": 80
+        },
+        "paired": true
+      },
+      "name": "muting A leaves B unchanged"
+    },
+    {
+      "expected": {
+        "a": 0.0,
+        "b": 0.0
+      },
+      "input": {
+        "mix": {
+          "balance": 40,
+          "muteA": true,
+          "muteB": true,
+          "overall": 80
+        },
+        "paired": true
+      },
+      "name": "both muted"
+    },
+    {
+      "expected": {
+        "a": 0.0,
+        "b": 0.0
+      },
+      "input": {
+        "mix": {
+          "balance": 50,
+          "muteA": false,
+          "muteB": false,
+          "overall": 0
+        },
+        "paired": true
+      },
+      "name": "silent overall"
+    },
+    {
+      "expected": {
+        "a": 0.800000011920929,
+        "b": 0.800000011920929
+      },
+      "input": {
+        "mix": {
+          "balance": 10,
+          "muteA": false,
+          "muteB": false,
+          "overall": 80
+        },
+        "paired": false
+      },
+      "name": "a single feed plays at the overall volume"
+    },
+    {
+      "expected": {
+        "a": 0.800000011920929,
+        "b": 0.0
+      },
+      "input": {
+        "mix": {
+          "balance": 10,
+          "muteA": false,
+          "muteB": true,
+          "overall": 80
+        },
+        "paired": false
+      },
+      "name": "a muted single feed is silent"
+    }
+  ],
+  "description": "Each feed's gain (Android's TwoFeedMix gains and NativePairViewer's single feed).",
+  "function": "viewer_mix_gains"
+}

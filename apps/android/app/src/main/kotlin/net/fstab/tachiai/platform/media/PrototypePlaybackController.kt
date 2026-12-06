@@ -1,5 +1,10 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.ViewerStatus
+import net.fstab.tachiai.core.ViewerStatusScope
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.viewerStatusText
+
 // Presentation transport over independently prepared slots. Sessions and shared
 // focus are borrowed: only the Activity may end those lifetimes. Attaching a
 // member means its provider-page pause/startup checks have already succeeded.
@@ -13,7 +18,7 @@ internal class PrototypePlaybackController(
     private var a: NativePairMember? = null
     private var b: NativePairMember? = null
     private var closed = false
-    private var message = "No playable feeds."
+    private var message: ViewerStatus = ViewerStatus.NoPlayableFeeds
     private var recovery: NativeLiveRecovery? = null
     private var transportGeneration = 0L
     private data class RecoveryResume(val side: NativeMixedSide, val member: NativePairMember, val generation: Long)
@@ -21,7 +26,9 @@ internal class PrototypePlaybackController(
     private var coordinationLost = false
     var pair: NativeMixedPair? = null
         private set
-    val status: String get() = pair?.status ?: message
+    // The Status panel's line; the shared core words it (#991).
+    val statusMessage: ViewerStatus get() = pair?.statusMessage ?: message
+    val status: String get() = viewerStatusText(statusMessage).render()
     val busy: Boolean get() = pair?.busy == true || recovery?.busy == true
     val playingRequested: Boolean get() = members().any { snapshot(it)?.playWhenReady == true }
 
@@ -59,9 +66,9 @@ internal class PrototypePlaybackController(
                 { !closed && members().any { current -> current === it } && admission(it) })
         }
         message = when {
-            members().isEmpty() -> "No playable feeds."
+            members().isEmpty() -> ViewerStatus.NoPlayableFeeds
             playingRequested -> playingMessage()
-            else -> if (singleFeed) "Feed prepared paused; press Play." else "One feed prepared paused; press Play."
+            else -> ViewerStatus.FeedPrepared(singleFeed)
         }
     }
 
@@ -85,11 +92,11 @@ internal class PrototypePlaybackController(
         }
         if (busy && !pause()) return false
         val selected = members().singleOrNull()
-        if (selected == null) { message = "No playable feeds."; return false }
+        if (selected == null) { message = ViewerStatus.NoPlayableFeeds; return false }
         val side = if (a === selected) NativeMixedSide.A else NativeMixedSide.B
         val value = snapshot(selected)
         if (value == null || value.state != 3 || value.playingAd) {
-            message = "The available feed must be READY and outside an advertisement before Play."
+            message = ViewerStatus.NotReadyForPlay(FEED)
             return false
         }
         // #618: a feed paused past its oldest recorded point resumes there.
@@ -104,8 +111,7 @@ internal class PrototypePlaybackController(
                     catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
                 if (accepted.outcome != NativeSeekOutcome.REQUESTED || accepted.targetMs != target.targetMs) {
                     val held = pause()
-                    message = if (held) "Resuming from the oldest recorded point was refused; feed paused."
-                        else "Play refused and pause refused; return to sources."
+                    message = ViewerStatus.OldestResumeRefused(FEED, held)
                     return false
                 }
             }
@@ -113,27 +119,25 @@ internal class PrototypePlaybackController(
                 if (onStaleLive != null) return isolateStale(
                     setOf(side), original, onStaleLive)
                 val held = pause()
-                message = if (held) "Play refused: live point outside/unknown current window."
-                    else "Play refused: stale live point and pause refused; return to sources."
+                message = ViewerStatus.PlayStaleLive(FEED, held)
                 return false
             }
         }
         val focused = try { acquireFocus() } catch (_: Exception) { false }
         if (!focused || member(side) !== selected ||
             !allowed() || !admitted(selected)) {
-            pause(); message = "Audio focus or playback admission denied; available feed paused."; return false
+            pause(); message = ViewerStatus.PlayDenied(FEED); return false
         }
         if (!playing(selected, true)) {
             val held = pause()
-            message = if (held) "Play refused; available feed paused."
-                else "Play refused and pause refused; return to sources."
+            message = ViewerStatus.PlayRefused(FEED, held)
             return false
         }
-        message = resumed?.let { nativeOldestResumeNotice(it, pair = false) } ?: playingMessage()
+        message = resumed?.let { ViewerStatus.OldestResumed(nativeOldestResumeNotice(it, pair = false)) } ?: playingMessage()
         return true
     }
 
-    private fun playingMessage() = if (singleFeed) "Feed playing." else "One feed playing; the other feed is unavailable."
+    private fun playingMessage(): ViewerStatus = ViewerStatus.FeedPlaying(singleFeed)
 
     private fun admitted(member: NativePairMember): Boolean =
         try { !closed && admission(member) } catch (_: Exception) { false }
@@ -178,7 +182,7 @@ internal class PrototypePlaybackController(
             if (current()) playing(replacement, false)
             return false
         }
-        message = "Retried feed playback requested; existing feed left playing."
+        message = ViewerStatus.FeedRejoined
         pair?.rejoined(message)
         return true
     }
@@ -209,7 +213,7 @@ internal class PrototypePlaybackController(
         recovery?.cancel()
         var accepted = true
         members().forEach { if (!playing(it, false)) accepted = false }
-        message = if (accepted) "Paused." else "Pause refused; return to sources."
+        message = if (accepted) ViewerStatus.Paused else ViewerStatus.PauseRefused(FEED)
         return accepted
     }
 
@@ -219,8 +223,7 @@ internal class PrototypePlaybackController(
         recoveryResume = null
         pair?.let { it.focusLost(); return }
         val held = pause()
-        message = if (held) "Audio focus lost; explicit Play required."
-            else "Audio focus lost; pause refused; return to sources."
+        message = ViewerStatus.FocusLost(FEED, held)
     }
 
     fun poll() {
@@ -232,13 +235,11 @@ internal class PrototypePlaybackController(
         if (closed || recovery !== transaction) return
         when (result.state) {
             NativeLiveRecoveryPollState.SETTLED -> {
-                message = "SDK READY in current live window; available feed paused. Explicit Play required; not exact live edge."
+                message = ViewerStatus.CatchUpSettled(FEED)
                 if (restore != null) resumeRecoveredFeed(transaction, restore)
             }
-            NativeLiveRecoveryPollState.TIMED_OUT -> message = if (result.held == true) "Catch-up check timed out; available feed paused."
-                else "Catch-up check timed out; pause refused; return to sources."
-            NativeLiveRecoveryPollState.ADMISSION_LOST -> message = if (result.held == true) "Catch-up authorization lost; available feed paused."
-                else "Catch-up authorization lost; pause refused; return to sources."
+            NativeLiveRecoveryPollState.TIMED_OUT -> message = ViewerStatus.CatchUpTimedOut(FEED, result.held == true)
+            NativeLiveRecoveryPollState.ADMISSION_LOST -> message = ViewerStatus.CatchUpAuthorizationLost(FEED, result.held == true)
             else -> Unit
         }
         if (!transaction.busy && recoveryResume === restore) recoveryResume = null
@@ -258,7 +259,7 @@ internal class PrototypePlaybackController(
                 position != null && duration != null && duration > 0 && position in 0..duration
         }
         fun refuse() {
-            if (current()) { pause(); message = "Back to live cannot resume; available feed paused." }
+            if (current()) { pause(); message = ViewerStatus.BackToLiveCannotResume }
         }
         if (!ready()) { refuse(); return }
         val focused = try { acquireFocus() } catch (_: Exception) { false }
@@ -267,7 +268,7 @@ internal class PrototypePlaybackController(
         val accepted = playing(restore.member, true)
         if (!current()) return
         if (!accepted || !admitted(restore.member)) { refuse(); return }
-        if (current()) message = "Back to live playback requested; SDK live default, not exact live edge."
+        if (current()) message = ViewerStatus.BackToLiveRequested
     }
 
     fun setVolume(side: NativeMixedSide, volume: Float): Boolean {
@@ -278,13 +279,13 @@ internal class PrototypePlaybackController(
 
     fun shiftRelative(deltaMs: Long): NativeSeekPlan {
         if (!closed) pair?.let { return it.shiftRelative(deltaMs) }
-        message = "Relative timing requires two playable feeds."
+        message = ViewerStatus.TimingUnpaired
         return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
     }
 
     fun alignRelative(deltaMs: Long, requestedDeltaMs: Long = deltaMs): NativeSeekPlan {
         if (!closed) pair?.let { return it.alignRelative(deltaMs, requestedDeltaMs) }
-        message = "Marked alignment requires two playable feeds."
+        message = ViewerStatus.MarkUnpaired
         return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
     }
 
@@ -330,7 +331,7 @@ internal class PrototypePlaybackController(
             catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
         if (accepted.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
             accepted.targetMs != target.targetMs) {
-            message = "Skip refused; the feed keeps its position."
+            message = ViewerStatus.FeedSkipRefused
             return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = side)
         }
         return plan
@@ -348,13 +349,13 @@ internal class PrototypePlaybackController(
         if (closed) return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         pair?.let { return it.catchUp(side) }
         if (busy) {
-            message = "Catch-up refused: wait for the current seek check."
+            message = ViewerStatus.CatchUpBusy
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         val selected = member(side)
         val transaction = recovery
         if (selected == null || transaction == null) {
-            message = "Catch-up requires an available live feed."
+            message = ViewerStatus.CatchUpNeedsLiveFeed
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         val began = transportGeneration
@@ -369,11 +370,11 @@ internal class PrototypePlaybackController(
             RecoveryResume(side, selected, began) else null
         when (result.state) {
             NativeLiveRecoveryStartState.PREFLIGHT_REFUSED, NativeLiveRecoveryStartState.RECHECK_REFUSED ->
-                message = "Catch-up not dispatched: ${result.plan.outcome}."
-            NativeLiveRecoveryStartState.HOLD_REFUSED -> message = "Pause refused; return to sources."
-            NativeLiveRecoveryStartState.DISPATCH_REFUSED -> message = if (result.held == true) "Catch-up refused; available feed paused."
-                else "Catch-up refused; pause refused; return to sources."
-            NativeLiveRecoveryStartState.STARTED -> message = "Catch-up requested; waiting for held live window (8 s maximum)."
+                message = ViewerStatus.CatchUpNotDispatched(result.plan.outcome.core(), canceledBuild = false)
+            NativeLiveRecoveryStartState.HOLD_REFUSED -> message = ViewerStatus.CatchUpHoldRefused(FEED, canceledBuild = false)
+            NativeLiveRecoveryStartState.DISPATCH_REFUSED ->
+                message = ViewerStatus.CatchUpRefused(FEED, result.held == true, canceledBuild = false)
+            NativeLiveRecoveryStartState.STARTED -> message = ViewerStatus.CatchUpRequested(canceledBuild = false)
         }
         return result.plan
     }
@@ -388,6 +389,8 @@ internal class PrototypePlaybackController(
         a = null
         b = null
         closed = true
-        message = "Stopped."
+        message = ViewerStatus.Stopped(cleanupFailed = false)
     }
 }
+
+private val FEED = ViewerStatusScope.FEED

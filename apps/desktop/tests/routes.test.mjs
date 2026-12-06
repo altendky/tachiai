@@ -95,7 +95,7 @@ test('arguments are bounded before main parses them', () => {
   // A playback event: only a feed's own closed failure, never route names
   // or startup refusals, which are the engine's.
   const failure = { reason: 'networkFailed', httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null };
-  for (const event of [{ kind: 'feedReady', feed: 0 }, { kind: 'userRetry', feed: 1 }, { kind: 'streamRemoved', feed: 0 }, { kind: 'paused', paused: true },
+  for (const event of [{ kind: 'feedReady', feed: 0 }, { kind: 'userRetry', feed: 1 }, { kind: 'manualRetry', feed: 0 }, { kind: 'streamRemoved', feed: 0 }, { kind: 'paused', paused: true },
     { kind: 'feedHealthy', feed: 0, sustained: true }, { kind: 'feedsRetired', switch: 3, confirmed: true },
     { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true, playedAgoMs: 120 },
     { kind: 'feedFailed', feed: 1, failure: { ...failure, reason: 'httpRejected', httpStatus: 503 }, waiting: false, retryable: false, live: false, playedAgoMs: null }])
@@ -302,7 +302,7 @@ test('the route store saves canonical profiles, encrypted, and returns summaries
     assert.deepEqual(added.value.map(({ id, ...rest }) => rest), [{ name: 'Proxy', kind: 'socks5', endpoint: 'proxy.example.test:1080', publicKey: null }]);
     assert.ok(!JSON.stringify(added).includes('PRIVATE'));
     assert.equal(changes, 1);
-    const raw = await readFile(join(directory, 'route-profiles.bin'));
+    const raw = await readFile(join(directory, 'route-inventory.bin'));
     assert.ok(!raw.toString('latin1').includes('PRIVATE') && !raw.toString('latin1').includes('example'));
     // The private profile is the parser's canonical text, for main only.
     assert.deepEqual(await store.profile(added.value[0].id), { ok: true,
@@ -325,15 +325,55 @@ test('the route store saves canonical profiles, encrypted, and returns summaries
     assert.deepEqual(await store.list(), { ok: false, category: 'STORAGE' });
     assert.deepEqual(await store.add('Other', 'http://127.0.0.1:9'), { ok: false, category: 'STORAGE' });
     crypto.state.available = true;
-    // A stored profile only has to restore as its kind (Android); its
+    // A former profile only has to restore as its kind (Android); its
     // private profile is the restored canonical text.
-    const stored = configuration => crypto.encrypt(JSON.stringify({ schema: 1, entries: [
-      { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Raw', kind: 'http-connect', configuration }] }));
+    const stored = async configuration => { await rm(join(directory, 'route-inventory.bin'), { force: true });
+      return crypto.encrypt(JSON.stringify({ schema: 1, entries: [
+        { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Raw', kind: 'http-connect', configuration }] })); };
     await writeFile(join(directory, 'route-profiles.bin'), await stored('http://127.0.0.1:9 '));
     assert.deepEqual((await store.list()).value.map(({ id, ...rest }) => rest), [{ name: 'Raw', kind: 'http-connect', endpoint: '127.0.0.1:9', publicKey: null }]);
     assert.deepEqual(await store.profile('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'), { ok: true, value: { kind: 'http-connect', configuration: 'http://127.0.0.1:9' } });
     await writeFile(join(directory, 'route-profiles.bin'), await stored('socks5://127.0.0.1:9'));
     assert.deepEqual(await store.list(), { ok: false, category: 'STORAGE' });
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+// The former schema-1 file migrates once into the shared model's route
+// inventory document (#991, core-data-model.md "Migration"), with no way back
+// (Q5). former-route-profiles.json is the plaintext the store of 5d32f8d
+// wrote for three routes (the credentials and keys are synthetic).
+const FORMER_ROUTES = JSON.parse(readFileSync(new URL('./former-route-profiles.json', import.meta.url), 'utf8'));
+test('a former route file migrates once into the model document, keeping every route and its configuration', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-route-store-'));
+  try {
+    const crypto = encryption();
+    await writeFile(join(directory, 'route-profiles.bin'), await crypto.encrypt(JSON.stringify(FORMER_ROUTES)));
+    const store = new RouteStore(directory, crypto, () => {}), listed = await store.list();
+    assert.deepEqual(listed.ok && listed.value.map(({ id, name, kind, endpoint }) => [id, name, kind, endpoint]), [
+      [FORMER_ROUTES.entries[0].id, 'Japan proxy', 'socks5', 'proxy.example.test:1080'],
+      [FORMER_ROUTES.entries[1].id, 'Office HTTP', 'http-connect', '127.0.0.1:9'],
+      [FORMER_ROUTES.entries[2].id, 'Tunnel', 'wireguard', '203.0.113.1:51820']]);
+    assert.deepEqual(await store.inventory(), { ok: true, value: FORMER_ROUTES.entries });
+    // The former file is gone; the document is what remains, and reads again.
+    await assert.rejects(readFile(join(directory, 'route-profiles.bin')), { code: 'ENOENT' });
+    assert.deepEqual(await new RouteStore(directory, crypto, () => {}).list(), listed);
+    const document = JSON.parse(await crypto.decrypt(await readFile(join(directory, 'route-inventory.bin'))));
+    assert.equal(document.format, 'tachiai-route-inventory');
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('a former route file the model refuses stays as it was, and the routes are unavailable', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-route-store-'));
+  try {
+    const crypto = encryption(), refused = structuredClone(FORMER_ROUTES);
+    refused.entries[1].id = refused.entries[0].id;
+    const raw = await crypto.encrypt(JSON.stringify(refused));
+    await writeFile(join(directory, 'route-profiles.bin'), raw);
+    const store = new RouteStore(directory, crypto, () => {});
+    assert.deepEqual(await store.list(), { ok: false, category: 'STORAGE' });
+    assert.deepEqual(await store.add('Another', 'http://127.0.0.1:9'), { ok: false, category: 'STORAGE' });
+    assert.deepEqual(await readFile(join(directory, 'route-profiles.bin')), raw);
+    await assert.rejects(readFile(join(directory, 'route-inventory.bin')), { code: 'ENOENT' });
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

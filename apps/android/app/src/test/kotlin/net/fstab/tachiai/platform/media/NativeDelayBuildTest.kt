@@ -141,7 +141,7 @@ class NativeDelayBuildTest {
         assertEquals(NativeDelayBuildOutcome.BUILD, nativeDelayBuildPlan(sa, sb, LIVE_DELAY_LIMIT_MS - 2_000).outcome)
         assertEquals(NativeDelayBuildOutcome.DELAY_LIMITED, nativeDelayBuildPlan(sa, sb, LIVE_DELAY_LIMIT_MS - 1_000).outcome)
         assertEquals(NativeSeekOutcome.UNAVAILABLE, fixture.pair.shiftRelative(LIVE_DELAY_LIMIT_MS - 1_000).outcome)
-        assertEquals(LIVE_DELAY_LIMIT_MESSAGE, fixture.pair.status)
+        assertEquals("Delay is limited to 6:00", fixture.pair.status)
         assertNull(fixture.pair.delayBuild)
         assertFalse(fixture.pair.busy)
         assertTrue(fixture.a.playing && fixture.b.playing)
@@ -236,7 +236,7 @@ class NativeDelayBuildTest {
         assertFalse(fixture.a.playing || fixture.b.playing)
         assertEquals(listOf(frozen + 30_000), fixture.b.seeks)
         assertEquals(before, fixture.relation())
-        assertEquals("$DELAY_BUILD_CANCELED; paused.", fixture.pair.status)
+        assertEquals("Building delay canceled; paused.", fixture.pair.status)
         val end = checkNotNull(fixture.pair.lastDelayBuildEnd)
         assertTrue(end.canceled && end.restored && !end.completed)
         assertTrue(fixture.pair.requestedAdjustmentValid)
@@ -430,7 +430,7 @@ class NativeDelayBuildTest {
         fixture.pair.shiftRelative(300_000)
         // B is 2 s behind beyond its latency: 358 s of room in all.
         assertEquals(NativeDelayBuildAdjustment.DELAY_LIMITED, fixture.pair.adjustDelayBuild(60_000))
-        assertEquals(LIVE_DELAY_LIMIT_MESSAGE, fixture.pair.status)
+        assertEquals("Delay is limited to 6:00", fixture.pair.status)
         assertEquals(NativeDelayBuildState(B, 300_000, 300_000), fixture.pair.delayBuild)
         assertEquals(NativeDelayBuildAdjustment.ADDED, fixture.pair.adjustDelayBuild(55_000))
         assertEquals(355_000L, fixture.pair.delayBuild?.remainingMs)
@@ -524,7 +524,7 @@ class NativeDelayBuildTest {
         assertFalse(fixture.pair.busy)
         assertTrue(fixture.a.playing && fixture.b.playing)
         assertEquals(before, fixture.relation())
-        assertEquals("$DELAY_BUILD_CANCELED.", fixture.pair.status)
+        assertEquals("Building delay canceled.", fixture.pair.status)
         assertTrue(fixture.pair.requestedAdjustmentValid)
     }
 
@@ -576,7 +576,7 @@ class NativeDelayBuildTest {
         assertNull(other.pair.delayBuild)
         assertTrue(other.b.seeks.isEmpty())
         assertEquals(1, other.a.defaultSeeks)
-        assertTrue(other.pair.status.startsWith("$DELAY_BUILD_CANCELED. "))
+        assertTrue(other.pair.status.startsWith("Building delay canceled. "))
         other.pair.poll()
         assertFalse(other.pair.busy)
         assertTrue(other.a.playing && other.b.playing) // The pair was playing, so it resumes.
@@ -635,7 +635,7 @@ class NativeDelayBuildTest {
         val fixture = Fixture()
         assertTrue(fixture.pair.pause())
         assertEquals(NativeSeekOutcome.UNAVAILABLE, fixture.pair.shiftRelative(90_000).outcome)
-        assertEquals(DELAY_BUILD_NEEDS_PLAYBACK, fixture.pair.status)
+        assertEquals("That needs more recorded history; a delay builds only while both feeds play.", fixture.pair.status)
         assertNull(fixture.pair.delayBuild)
     }
 
@@ -682,11 +682,11 @@ class NativeDelayBuildTest {
         val command = checkNotNull(restored.planManual(token, 90_000, 0))
         restored.dispatched(command, NativeSeekOutcome.REQUESTED)
         assertTrue(restored.state.busy)
-        restored.delayBuildEnded(token, restored = true, reason = "$DELAY_BUILD_CANCELED; the offset is unchanged.")
+        restored.delayBuildEnded(token, restored = true, reason = "Building delay canceled; the offset is unchanged.")
         assertFalse(restored.state.busy)
         assertEquals(0L, restored.state.appliedOffsetMs)
         assertNull(restored.pendingSave)
-        assertEquals("$DELAY_BUILD_CANCELED; the offset is unchanged.", restored.state.message)
+        assertEquals("Building delay canceled; the offset is unchanged.", restored.state.message)
         // The next Timing change has a known baseline.
         assertEquals(10_000L, restored.planManual(token, 10_000, 0)?.targetOffsetMs)
 

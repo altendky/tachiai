@@ -1,5 +1,11 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.ReplayAlignmentOutcome
+import net.fstab.tachiai.core.ViewerStatus
+import net.fstab.tachiai.core.ViewerStatusScope
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.viewerStatusText
+
 internal interface NativePairMember : AutoCloseable {
     fun timingSnapshot(): NativeTimingSnapshot?
     fun diagnosticSnapshot(): NativePlaybackDiagnosticSnapshot? = null
@@ -20,8 +26,10 @@ internal class NativeReplayPair(
     private val releaseFocus: () -> Unit,
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) : AutoCloseable {
-    var status = "Prepared paused; press Play."
+    // The developer pair's status; the shared core words it (#991).
+    var statusMessage: ViewerStatus = ViewerStatus.Prepared
         private set
+    val status: String get() = viewerStatusText(statusMessage).render()
     var requestedOffsetMs = 0L
         private set
     var busy = false
@@ -45,13 +53,13 @@ internal class NativeReplayPair(
         resume = false
         val pa = playing(a, false)
         val pb = playing(b, false)
-        status = if (pa && pb) "Paused." else "Pause refused; Stop required."
+        statusMessage = if (pa && pb) ViewerStatus.Paused else ViewerStatus.PauseRefused(ViewerStatusScope.PAIR)
     }
 
     fun focusLost() {
         if (closed) return
         pause()
-        status = "Audio focus lost; explicit Play required."
+        statusMessage = ViewerStatus.FocusLost(ViewerStatusScope.PAIR, held = true)
     }
 
     fun play(): Boolean {
@@ -59,15 +67,15 @@ internal class NativeReplayPair(
         val sa = a.timingSnapshot()
         val sb = b.timingSnapshot()
         if (sa == null || sb == null || sa.state != 3 || sb.state != 3 || sa.playingAd || sb.playingAd) {
-            status = "Both players must be READY before Play."
+            statusMessage = ViewerStatus.NotReadyForPlay(ViewerStatusScope.PAIR)
             return false
         }
         val focused = try { acquireFocus() } catch (_: Exception) { false }
-        if (!focused) { pause(); status = "Audio focus denied; pause requested for both."; return false }
+        if (!focused) { pause(); statusMessage = ViewerStatus.ReplayFocusDenied; return false }
         val pa = playing(a, true)
         val pb = playing(b, true)
-        if (!pa || !pb) { pause(); status = "Play refused; both remain paused."; return false }
-        status = "Play requested; measured offset is not a synchronization lock."
+        if (!pa || !pb) { pause(); statusMessage = ViewerStatus.ReplayPlayRefused; return false }
+        statusMessage = ViewerStatus.ReplayPlayRequested
         return true
     }
 
@@ -76,16 +84,16 @@ internal class NativeReplayPair(
         val sa = a.timingSnapshot()
         val sb = b.timingSnapshot()
         val plan = nativeReplayPairPlan(sa, sb, offsetMs, anchorMs)
-        if (plan.outcome != NativePairOutcome.REQUESTED) { status = "Alignment refused: ${plan.outcome}"; return plan }
+        if (plan.outcome != NativePairOutcome.REQUESTED) { statusMessage = ViewerStatus.ReplayAlignmentRefused(ReplayAlignmentOutcome.valueOf(plan.outcome.name)); return plan }
         val wasPlaying = sa?.playWhenReady == true && sb?.playWhenReady == true
         val heldA = playing(a, false)
         val heldB = playing(b, false)
-        if (!heldA || !heldB) { pause(); status = "Hold refused; both remain paused."; return NativePairPlan(NativePairOutcome.UNAVAILABLE) }
+        if (!heldA || !heldB) { pause(); statusMessage = ViewerStatus.ReplayHoldRefused; return NativePairPlan(NativePairOutcome.UNAVAILABLE) }
         val pa = seek(a, checkNotNull(plan.aMs))
         val pb = seek(b, checkNotNull(plan.bMs))
         val accepted = setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE)
         if (pa.outcome !in accepted || pb.outcome !in accepted) {
-            pause(); status = "Partial seek refused; both remain paused."
+            pause(); statusMessage = ViewerStatus.ReplayPartialSeekRefused
             return NativePairPlan(NativePairOutcome.UNAVAILABLE)
         }
         requestedOffsetMs = offsetMs
@@ -93,7 +101,7 @@ internal class NativeReplayPair(
         busy = true
         resume = wasPlaying
         startedMs = clockMs()
-        status = "Holding both; waiting for target clocks (8 s maximum)."
+        statusMessage = ViewerStatus.ReplayHolding
         return plan
     }
 
@@ -102,13 +110,13 @@ internal class NativeReplayPair(
         val plan = pending ?: return
         val elapsed = clockMs() - startedMs
         if (elapsed < 0 || elapsed >= 8_000) {
-            pause(); status = "Seek check timed out; both remain paused."
+            pause(); statusMessage = ViewerStatus.ReplaySeekTimedOut
         } else if (nativePairSettled(plan, a.timingSnapshot(), b.timingSnapshot())) {
             val shouldResume = resume
             pending = null
             busy = false
             resume = false
-            status = "Held targets observed within 100 ms; no frame/audio precision claim."
+            statusMessage = ViewerStatus.ReplayObserved
             if (shouldResume) play()
         }
     }
@@ -121,6 +129,6 @@ internal class NativeReplayPair(
         for (cleanup in listOf<() -> Unit>({ a.close() }, { b.close() }, releaseFocus)) {
             try { cleanup() } catch (_: Exception) { cleanupFailed = true }
         }
-        status = if (cleanupFailed) "Stopped; cleanup reported failure." else "Stopped."
+        statusMessage = ViewerStatus.Stopped(cleanupFailed)
     }
 }

@@ -1,0 +1,90 @@
+{
+  "cases": [
+    {
+      "expected": true,
+      "input": {
+        "mix": {
+          "balance": 50,
+          "muteA": false,
+          "muteB": false,
+          "overall": 50
+        }
+      },
+      "name": "the default mix"
+    },
+    {
+      "expected": true,
+      "input": {
+        "mix": {
+          "balance": 100,
+          "muteA": false,
+          "muteB": false,
+          "overall": 0
+        }
+      },
+      "name": "both ends"
+    },
+    {
+      "expected": true,
+      "input": {
+        "mix": {
+          "balance": 0,
+          "muteA": false,
+          "muteB": false,
+          "overall": 100
+        }
+      },
+      "name": "the other ends"
+    },
+    {
+      "expected": false,
+      "input": {
+        "mix": {
+          "balance": 50,
+          "muteA": false,
+          "muteB": false,
+          "overall": 101
+        }
+      },
+      "name": "an overall above 100"
+    },
+    {
+      "expected": false,
+      "input": {
+        "mix": {
+          "balance": 50,
+          "muteA": false,
+          "muteB": false,
+          "overall": -1
+        }
+      },
+      "name": "a negative overall"
+    },
+    {
+      "expected": false,
+      "input": {
+        "mix": {
+          "balance": 101,
+          "muteA": false,
+          "muteB": false,
+          "overall": 50
+        }
+      },
+      "name": "a balance above 100"
+    },
+    {
+      "expected": false,
+      "input": {
+        "mix": {
+          "balance": -1,
+          "muteA": false,
+          "muteB": false,
+          "overall": 50
+        }
+      },
+      "name": "a negative balance"
+    }
+  ],
+  "description": "Whether an Audio panel mix is in range (Android's TwoFeedMix).",
+  "function": "viewer_mix_valid"
+}

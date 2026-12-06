@@ -1,0 +1,114 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "balance": 49,
+        "muteA": false,
+        "muteB": false,
+        "overall": 50
+      },
+      "input": {
+        "delta": -1,
+        "mix": {
+          "balance": 50,
+          "muteA": false,
+          "muteB": false,
+          "overall": 50
+        }
+      },
+      "name": "toward A"
+    },
+    {
+      "expected": {
+        "balance": 51,
+        "muteA": false,
+        "muteB": false,
+        "overall": 50
+      },
+      "input": {
+        "delta": 1,
+        "mix": {
+          "balance": 50,
+          "muteA": false,
+          "muteB": false,
+          "overall": 50
+        }
+      },
+      "name": "toward B"
+    },
+    {
+      "expected": {
+        "balance": 0,
+        "muteA": false,
+        "muteB": false,
+        "overall": 50
+      },
+      "input": {
+        "delta": -1,
+        "mix": {
+          "balance": 0,
+          "muteA": false,
+          "muteB": false,
+          "overall": 50
+        }
+      },
+      "name": "saturates at A"
+    },
+    {
+      "expected": {
+        "balance": 100,
+        "muteA": false,
+        "muteB": false,
+        "overall": 50
+      },
+      "input": {
+        "delta": 1,
+        "mix": {
+          "balance": 100,
+          "muteA": false,
+          "muteB": false,
+          "overall": 50
+        }
+      },
+      "name": "saturates at B"
+    },
+    {
+      "expected": {
+        "balance": 100,
+        "muteA": false,
+        "muteB": false,
+        "overall": 50
+      },
+      "input": {
+        "delta": 2147483647,
+        "mix": {
+          "balance": 50,
+          "muteA": false,
+          "muteB": false,
+          "overall": 50
+        }
+      },
+      "name": "a large delta"
+    },
+    {
+      "expected": {
+        "balance": 0,
+        "muteA": true,
+        "muteB": false,
+        "overall": 70
+      },
+      "input": {
+        "delta": -2147483648,
+        "mix": {
+          "balance": 30,
+          "muteA": true,
+          "muteB": false,
+          "overall": 70
+        }
+      },
+      "name": "a large negative delta"
+    }
+  ],
+  "description": "The balance moved by a nudge, within range.",
+  "function": "viewer_mix_nudge"
+}

@@ -1,0 +1,83 @@
+{
+  "function": "pair_adjustment",
+  "text": "pair_adjustment_text",
+  "description": "The requested adjustment line in Status and Timing (Android's NativePairViewer), in seconds as Kotlin writes a Double.",
+  "cases": [
+    {
+      "name": "two playable feeds are needed",
+      "input": {
+        "paired": false,
+        "valid": true,
+        "requestedMs": 0
+      },
+      "expected": {
+        "kind": "unpaired"
+      },
+      "text": "Relative timing requires two playable feeds."
+    },
+    {
+      "name": "an unknown total",
+      "input": {
+        "paired": true,
+        "valid": false,
+        "requestedMs": 5000
+      },
+      "expected": {
+        "kind": "unknown"
+      },
+      "text": "Earlier adjustment total is unknown. Fresh marks can still align the feeds."
+    },
+    {
+      "name": "a whole number of seconds keeps one place",
+      "input": {
+        "paired": true,
+        "valid": true,
+        "requestedMs": 2000
+      },
+      "expected": {
+        "kind": "requested",
+        "requestedMs": 2000
+      },
+      "text": "Requested A relative to B: 2.0 s (not measured)."
+    },
+    {
+      "name": "a negative fraction",
+      "input": {
+        "paired": true,
+        "valid": true,
+        "requestedMs": -1500
+      },
+      "expected": {
+        "kind": "requested",
+        "requestedMs": -1500
+      },
+      "text": "Requested A relative to B: -1.5 s (not measured)."
+    },
+    {
+      "name": "milliseconds",
+      "input": {
+        "paired": true,
+        "valid": true,
+        "requestedMs": 250
+      },
+      "expected": {
+        "kind": "requested",
+        "requestedMs": 250
+      },
+      "text": "Requested A relative to B: 0.25 s (not measured)."
+    },
+    {
+      "name": "zero",
+      "input": {
+        "paired": true,
+        "valid": true,
+        "requestedMs": 0
+      },
+      "expected": {
+        "kind": "requested",
+        "requestedMs": 0
+      },
+      "text": "Requested A relative to B: 0.0 s (not measured)."
+    }
+  ]
+}

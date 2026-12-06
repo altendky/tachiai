@@ -1,0 +1,184 @@
+{
+  "function": "quality_readback",
+  "text": "quality_request_text",
+  "textOf": "effective",
+  "description": "Which request applies to a feed (Android's ViewerQualityReadback): this session's override, else the stream default. `text` is the effective request.",
+  "cases": [
+    {
+      "name": "the stream default applies without an override",
+      "input": {
+        "feedOverride": null,
+        "kind": "video",
+        "streamDefault": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "streamDefault": {
+          "track": {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 6000000,
+            "width": 1920,
+            "height": 1080,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
+        },
+        "feedOverride": null,
+        "effective": {
+          "track": {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 6000000,
+            "width": 1920,
+            "height": 1080,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
+        },
+        "scope": "streamDefault"
+      },
+      "text": "1920×1080 AVC 6000 kb/s"
+    },
+    {
+      "name": "an override applies for this session",
+      "input": {
+        "feedOverride": {
+          "track": {
+            "bitrateBps": 3000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 720,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1280
+          }
+        },
+        "kind": "video",
+        "streamDefault": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "streamDefault": {
+          "track": {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 6000000,
+            "width": 1920,
+            "height": 1080,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
+        },
+        "feedOverride": {
+          "track": {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 3000000,
+            "width": 1280,
+            "height": 720,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
+        },
+        "effective": {
+          "track": {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 3000000,
+            "width": 1280,
+            "height": 720,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
+        },
+        "scope": "feedOverride"
+      },
+      "text": "1280×720 AVC 3000 kb/s"
+    },
+    {
+      "name": "an override of Auto still overrides",
+      "input": {
+        "feedOverride": {
+          "track": null
+        },
+        "kind": "audio",
+        "streamDefault": {
+          "track": {
+            "bitrateBps": 128000,
+            "channelCount": 2,
+            "codec": "aac",
+            "height": null,
+            "kind": "audio",
+            "sampleRateHz": 48000,
+            "width": null
+          }
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "streamDefault": {
+          "track": {
+            "kind": "audio",
+            "codec": "aac",
+            "bitrateBps": 128000,
+            "width": null,
+            "height": null,
+            "channelCount": 2,
+            "sampleRateHz": 48000
+          }
+        },
+        "feedOverride": {
+          "track": null
+        },
+        "effective": {
+          "track": null
+        },
+        "scope": "feedOverride"
+      },
+      "text": "Auto"
+    },
+    {
+      "name": "an Auto default",
+      "input": {
+        "feedOverride": null,
+        "kind": "audio",
+        "streamDefault": {
+          "track": null
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "streamDefault": {
+          "track": null
+        },
+        "feedOverride": null,
+        "effective": {
+          "track": null
+        },
+        "scope": "streamDefault"
+      },
+      "text": "Auto"
+    }
+  ]
+}

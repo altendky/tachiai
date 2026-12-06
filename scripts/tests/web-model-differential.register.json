@@ -10,22 +10,6 @@
    "reason": "Drift 12: desktop ABEMA store accepts the Twitch reserved ID; the shared rule refuses the other service's reserved ID."
   },
   {
-   "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: no grant with an invalid new generation",
-   "reason": "Model-only input: the migration's cleared_generation parameter has no web equivalent."
-  },
-  {
-   "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: duplicate key",
-   "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key; the model refuses duplicates. Not a numbered drift item."
-  },
-  {
-   "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: lifetime beyond 2^31-1 seconds (the web did not check)",
-   "reason": "Twitch grant rule: providerExpiresAtMs - savedAtMs is at most 2^31-1 s in the shared record; the web store did not bound it (drift 30 area)."
-  },
-  {
-   "case": "migrate-web-routes/migrate-from-web-route-inventory.json [desktop store] :: duplicate JSON key",
-   "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key, so desktop reads an inventory the model refuses. Not a numbered drift item."
-  },
-  {
    "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE (W/app-playback.ts:166); the shared key uses REPLAY (Android). Migration reads the legacy web key as a fallback."
   },
@@ -97,7 +81,7 @@
   },
   {
    "suites": "grant-twitch/",
-   "reason": "The canonical Twitch grant record and its transitions; the web's stored record is run through migrate-web-grants and its responses through the token and validate suites."
+   "reason": "The canonical Twitch grant record and its transitions: the web and desktop Twitch stores keep it and call these themselves (#991); its responses are run through the token and validate suites."
   },
   {
    "suites": "ids/",
@@ -120,6 +104,10 @@
    "reason": "Canonical output of the migration; no TypeScript equivalent."
   },
   {
+   "suites": "migrate-web-grants/migrate-from-web-twitch-grant",
+   "reason": "The web and desktop Twitch grant stores call migrate_from_web_twitch_grant themselves (#991); their former records are run in apps/web/tests/twitch-app-account.spec.ts and apps/desktop/tests/twitch-account.test.mjs."
+  },
+  {
    "suites": "migrate-web-grants/migrated-",
    "reason": "Canonical output of the migration; no TypeScript equivalent."
   },
@@ -128,8 +116,20 @@
    "reason": "The web calls migrate_from_web_app_config itself (#991); its former records are run in apps/web/tests/app-setup-migration.spec.ts."
   },
   {
+   "suites": "migrate-web-routes/",
+   "reason": "The web and desktop route stores call migrate_from_web_route_inventory themselves (#991); their former records are run in apps/web/tests/app-route.spec.ts and apps/desktop/tests/routes.test.mjs."
+  },
+  {
+   "suites": "migrate-web-pair-offsets/",
+   "reason": "The web and desktop pair-offset stores call migrate_from_web_pair_offsets themselves (#991); their former records are run in apps/web/tests/app-pair-offset.spec.ts and apps/desktop/tests/pair-offsets.test.mjs."
+  },
+  {
+   "suites": "migrate-web-replay-positions/",
+   "reason": "The web and desktop replay-position stores call migrate_from_web_replay_positions themselves (#991); their former records are run in apps/web/tests/app-replay-positions.spec.ts and apps/desktop/tests/replay-positions.test.mjs."
+  },
+  {
    "suites": "pair-offsets/",
-   "reason": "The canonical pair-offset document; the web's own schema-1 records are run through migrate-web-pair-offsets."
+   "reason": "The canonical pair-offset document: the web and desktop pair-offset stores call the model for it (#991)."
   },
   {
    "suites": "provider-registry/provider-registry-",
@@ -141,7 +141,7 @@
   },
   {
    "suites": "replay-position",
-   "reason": "Replay positions exist only on Android."
+   "reason": "Replay positions: the web and desktop stores call the model for the document (#991), with keys from the core's replayPositionKey."
   },
   {
    "suites": "resource/playback-kind.json",
@@ -157,7 +157,7 @@
   },
   {
    "suites": "route-inventory/",
-   "reason": "The canonical route inventory; the web's IndexedDB store needs WebCrypto origin keys, and desktop's store is run through migrate-web-routes. parsed-route-info is run through admit."
+   "reason": "The canonical route inventory: the web and desktop route stores call the model for it (#991). parsed-route-info is run through admit."
   },
   {
    "suites": "route-openconnect/openconnect-route-parts.json",
@@ -166,6 +166,10 @@
   {
    "suites": "route-openconnect/reveal-openconnect-key.json",
    "reason": "Reveal function of the opaque route for Android's native route process; no TypeScript equivalent."
+  },
+  {
+   "suites": "route-text/",
+   "reason": "Route import text: the web and desktop render the model's route_import_failure_text, label, help and titles (#991, drift 28)."
   },
   {
    "suites": "stream-list/stream-",

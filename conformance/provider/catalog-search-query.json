@@ -1,0 +1,104 @@
+{
+  "function": "catalog_search_query",
+  "description": "The search a catalog adapter sends (Android's CatalogQuery, then each adapter's trim): 1 to 160 UTF-16 units without a control or BMP format unit, trimmed as Kotlin trims.",
+  "cases": [
+    {
+      "name": "plain text is kept",
+      "input": {
+        "search": "sumo"
+      },
+      "expected": "sumo"
+    },
+    {
+      "name": "surrounding white space is trimmed",
+      "input": {
+        "search": "  grand sumo "
+      },
+      "expected": "grand sumo"
+    },
+    {
+      "name": "an ideographic space is white space",
+      "input": {
+        "search": "　大相撲　"
+      },
+      "expected": "大相撲"
+    },
+    {
+      "name": "a no-break space is trimmed, as Kotlin's isWhitespace",
+      "input": {
+        "search": " sumo "
+      },
+      "expected": "sumo"
+    },
+    {
+      "name": "only white space is refused",
+      "input": {
+        "search": "   "
+      },
+      "expected": null
+    },
+    {
+      "name": "empty is refused",
+      "input": {
+        "search": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "a tab is a control character",
+      "input": {
+        "search": "\tsumo"
+      },
+      "expected": null
+    },
+    {
+      "name": "a control character inside is refused",
+      "input": {
+        "search": "su\nmo"
+      },
+      "expected": null
+    },
+    {
+      "name": "a zero-width space is a format character",
+      "input": {
+        "search": "sumo​"
+      },
+      "expected": null
+    },
+    {
+      "name": "a byte-order mark is a format character",
+      "input": {
+        "search": "﻿sumo"
+      },
+      "expected": null
+    },
+    {
+      "name": "a supplementary format character passes, as Android checks units",
+      "input": {
+        "search": "sumo󠀁"
+      },
+      "expected": "sumo󠀁"
+    },
+    {
+      "name": "160 units are allowed",
+      "input": {
+        "search": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "161 units are refused, even with white space to trim",
+      "input": {
+        "search": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "
+      },
+      "expected": null
+    },
+    {
+      "name": "a supplementary character counts two units",
+      "input": {
+        "search": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+      },
+      "expected": null
+    }
+  ]
+}

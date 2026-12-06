@@ -1,10 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createRequire } from 'node:module';
+import type { TimingCore } from '../src/player';
 import { viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet, type ViewerPanelSpace } from '../src/viewer-layout';
+
+const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 
 test('Android overlay vectors: side and bottom sheets, the 640 threshold, Fit reserve and the floating range', () => {
   const plan = (w: number, h: number, landscape = true, controls = true, space: ViewerPanelSpace | null = 'reserve', fit = true) => {
-    const panel = space ?? undefined, side = viewerSideSheet(w, landscape, panel !== undefined);
-    return viewerOverlayPlan(w, h, landscape, controls, panel, fit, 64, 64, viewerSheetWidth(w, landscape, panel !== undefined, 16), 400, side);
+    const panel = space ?? undefined, side = viewerSideSheet(core, w, landscape, panel !== undefined);
+    return viewerOverlayPlan(core, w, h, landscape, controls, panel, fit, 64, 64, viewerSheetWidth(core, w, landscape, panel !== undefined, 16), 400, side);
   };
   expect(plan(850, 420)).toEqual({ stage: { left: 0, top: 0, width: 490, height: 420 }, topBar: { left: 0, top: 0, width: 850, height: 64 },
     bottomBar: { left: 0, top: 356, width: 850, height: 64 }, sheet: { left: 490, top: 64, width: 360, height: 292 },
@@ -27,9 +31,9 @@ test('Android overlay vectors: side and bottom sheets, the 640 threshold, Fit re
     floatingTop: 64, floatingRight: 850, floatingBottom: 356 });
   expect(plan(850, 420, true, false)).toMatchObject({ stage: { width: 850, height: 420 }, floatingTop: 0, floatingRight: 850, floatingBottom: 420 });
   expect(plan(850, 420, true, false).sheet).toBeUndefined();
-  expect([viewerSheetCap(420, 64, 64), viewerSheetCap(800, 64, 64), viewerSheetCap(100, 64, 64)]).toEqual([252, 480, 0]);
-  expect(viewerPaneInsets({ left: 0, top: 0, width: 850, height: 420 }, 64, 490, 356)).toEqual({ top: 64, right: 360, bottom: 64 });
-  expect(viewerPaneInsets({ left: 600, top: 300, width: 200, height: 100 }, 64, 850, 356)).toEqual({ top: 0, right: 0, bottom: 44 });
+  expect([viewerSheetCap(core, 420, 64, 64), viewerSheetCap(core, 800, 64, 64), viewerSheetCap(core, 100, 64, 64)]).toEqual([252, 480, 0]);
+  expect(viewerPaneInsets(core, { left: 0, top: 0, width: 850, height: 420 }, 64, 490, 356)).toEqual({ top: 64, right: 360, bottom: 64 });
+  expect(viewerPaneInsets(core, { left: 600, top: 300, width: 200, height: 100 }, 64, 850, 356)).toEqual({ top: 0, right: 0, bottom: 44 });
 });
 
 async function open(page: Page, width = 850, height = 500) {

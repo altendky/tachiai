@@ -1,4 +1,6 @@
-import { AppRouteError, parseAppRoute, validAppRouteName, appRouteTitle, APP_ROUTE_KINDS, APP_ROUTE_LIMIT, type AppRouteImport, type AppRouteKind } from './app-route-profile';
+import { AppRouteError, APP_ROUTE_UNREADABLE, appRouteHelp, appRouteLabel, appRouteRefusal, appRouteTitle, parseAppRoute, validAppRouteName, APP_ROUTE_KINDS, APP_ROUTE_LIMIT,
+  type AppRouteImport, type AppRouteKind } from './app-route-profile';
+import type { TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
 import { AppRouteStore, type AppRouteSummary } from './app-route-store';
 import { desktopAppRoutes } from './app-route-desktop';
@@ -10,14 +12,17 @@ const PROTON_SETUP = '1. Sign in on Proton’s site in your browser.\n2. Downloa
 const WINDSCRIBE_SETUP = 'Paid Windscribe account required: Pro includes all locations; Build-A-Plan includes your paid locations.\n\n1. Sign in on Windscribe’s site in your browser.\n2. My Account → Config Generator → WireGuard: choose a location, a port (443 if unsure), and a new key pair for this device.\n3. Download Config, then open or share the downloaded file with Tachiai.\n4. Preview and save here. Use Import file if Open/Share is unavailable.\n\nChoose WireGuard. Password-based OpenVPN exports and IKEv2 are unsupported. This imports one configuration; it does not control Windscribe’s app or automatic server selection.';
 const SAVING_A_ROUTE = 'Saved locally with encryption, excluded from backups. The original downloaded file remains outside Tachiai; delete it yourself after saving if no longer needed.';
 const MANUAL_IMPORT = 'Input is hidden because configurations can contain private keys or proxy credentials.';
-// Android's route protocols, in its order.
-const KINDS: readonly AppRouteKind[] = ['wireguard', 'http-connect', 'socks5', 'openvpn', 'openconnect'];
+// The kinds this app imports: the desktop offers only the kinds its build runs.
+const offered = (): readonly AppRouteKind[] => { const desktop = desktopAppRoutes(); return desktop ? APP_ROUTE_KINDS.filter(kind => desktop.offers(kind)) : APP_ROUTE_KINDS; };
 
 export class AppRouteSettings {
   // The desktop app keeps saved routes in OS-protected storage behind its
   // bridge; a browser keeps them in this origin's IndexedDB.
   private readonly store: Pick<AppRouteStore, 'summaries' | 'add' | 'remove' | 'subscribe'> = desktopAppRoutes() ?? new AppRouteStore();
   private routes?: AppRouteSummary[];
+  // The shared model, for the core's route text; saved routes show once it
+  // has loaded.
+  private model?: TachiaiModel;
   private draft?: AppRouteImport;
   private name = '';
   private manual = false;
@@ -37,16 +42,22 @@ export class AppRouteSettings {
   get pending(): boolean { return this.busy; }
   async whenIdle(): Promise<void> { await this.work?.catch(() => {}); }
   label(id: string): string { return this.routes?.find(route => route.id === id)?.name ?? 'Saved route unavailable'; }
-  // Android's Routes help, naming the kinds this app imports.
-  help(): string {
-    const desktop = desktopAppRoutes(), titles = KINDS.filter(kind => !desktop || desktop.offers(kind)).map(appRouteTitle).join(' or ');
-    return `Import and save ${titles} route configurations, then assign one in Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback.`;
-  }
+  // The core's Routes help (Android's), naming the kinds this app imports.
+  async help(): Promise<string> { return appRouteHelp(await loadAppModel(), offered()); }
   leave() { this.generation++; this.draft = undefined; this.input = this.name = ''; this.manual = false; if (this.routes) this.message = ''; }
+  // A file or paste over the limit, before the model reads it, in the core's English.
+  private tooLarge() {
+    const generation = this.generation;
+    void loadAppModel().then(model => { if (generation === this.generation) { this.error(appRouteRefusal(model, 'size', offered())); this.changed(); } },
+      () => { if (generation === this.generation) { this.message = APP_ROUTE_UNREADABLE; this.changed(); } });
+  }
   private error(error: unknown) { this.message = error instanceof AppRouteError ? error.message : 'Saved routes could not be read or saved. Nothing was replaced.'; }
   private async read() {
     const generation = ++this.readGeneration;
-    try { const routes = await this.store.summaries(); if (generation === this.readGeneration) { this.routes = routes; if (this.readFailed) this.message = ''; this.readFailed = false; } }
+    try {
+      const [routes, model] = await Promise.all([this.store.summaries(), loadAppModel()]);
+      if (generation === this.readGeneration) { this.routes = routes; this.model = model; if (this.readFailed) this.message = ''; this.readFailed = false; }
+    }
     catch (error) { if (generation === this.readGeneration) { this.routes = undefined; this.error(error); this.readFailed = true; } }
     finally { if (generation === this.readGeneration) this.changed(); }
   }
@@ -54,13 +65,15 @@ export class AppRouteSettings {
     this.input = ''; this.manual = false; this.message = '';
     const generation = this.generation;
     try {
-      // The shared model, loaded on first use. The desktop offers only the
-      // kinds its build runs.
-      const model = await loadAppModel(), desktop = desktopAppRoutes();
+      // The shared model, loaded on first use.
+      const model = this.model = await loadAppModel();
       if (generation !== this.generation) return;
-      const draft = parseAppRoute(model, input, desktop ? APP_ROUTE_KINDS.filter(kind => desktop.offers(kind)) : APP_ROUTE_KINDS);
+      const draft = parseAppRoute(model, input, offered());
       this.draft = draft; this.name = ''; this.message = 'Review before saving. No connection was started.';
-    } catch (error) { if (generation !== this.generation) return; this.draft = undefined; this.error(error); }
+    } catch (error) {
+      // An unexpected failure reads as Android's unreadable configuration.
+      if (generation !== this.generation) return; this.draft = undefined; this.message = error instanceof AppRouteError ? error.message : APP_ROUTE_UNREADABLE;
+    }
     this.changed();
   }
   render(container: HTMLElement) {
@@ -86,10 +99,10 @@ export class AppRouteSettings {
       file.onchange = () => {
         const selected = file.files?.[0], generation = this.generation; file.value = '';
         if (!selected || this.busy) return;
-        if (selected.size > APP_ROUTE_LIMIT) { this.error(new AppRouteError('SIZE')); this.changed(); return; }
+        if (selected.size > APP_ROUTE_LIMIT) { this.tooLarge(); return; }
         this.busy = true; this.changed();
         this.work = selected.arrayBuffer().then(bytes => { if (generation === this.generation) return this.preview(new Uint8Array(bytes)); })
-          .catch(() => { if (generation === this.generation) { this.error(new AppRouteError('TEXT')); this.changed(); } })
+          .catch(() => { if (generation === this.generation) { this.message = APP_ROUTE_UNREADABLE; this.changed(); } })
           .finally(() => { this.busy = false; this.changed(); });
       };
       // As on Android, the route limit is reported when saving.
@@ -102,12 +115,13 @@ export class AppRouteSettings {
         const field = node('label'); field.className = 'name-field';
         const input = node('input'); input.type = 'password'; input.autocomplete = 'off'; input.spellcheck = false; input.maxLength = APP_ROUTE_LIMIT;
         input.value = this.input ? '•'.repeat(Math.min(this.input.length, 64)) : ''; let pasted = !!this.input;
-        field.append(node('span', 'Route configuration'), input);
+        // Android's label: the offered kinds' formats.
+        field.append(node('span', this.model ? appRouteLabel(this.model, offered()) : ''), input);
         // Password inputs strip line breaks. Capture a multiline paste in the
         // private draft and show only an opaque placeholder until Preview.
         input.onpaste = event => {
           event.preventDefault(); const text = event.clipboardData?.getData('text') ?? '';
-          if (new TextEncoder().encode(text).length > APP_ROUTE_LIMIT) { this.input = ''; input.value = ''; this.error(new AppRouteError('SIZE')); this.changed(); return; }
+          if (new TextEncoder().encode(text).length > APP_ROUTE_LIMIT) { this.input = ''; input.value = ''; this.tooLarge(); return; }
           this.input = text; pasted = true; input.value = '•'.repeat(Math.min(text.length, 64)); input.select(); preview.disabled = !text;
         };
         input.onfocus = () => { if (pasted) input.select(); };
@@ -118,7 +132,7 @@ export class AppRouteSettings {
     } else {
       const heading = add.querySelector('h2')!, row = node('div'); row.className = 'section-heading';
       heading.replaceWith(row); row.append(heading, help('Saving a route', SAVING_A_ROUTE));
-      add.append(node('p', `${appRouteTitle(this.draft.kind)} · Endpoint: ${this.draft.endpoint}`),
+      add.append(node('p', `${this.model ? appRouteTitle(this.model, this.draft.kind) : ''} · Endpoint: ${this.draft.endpoint}`),
         ...this.draft.publicKey ? [node('p', `Public key: ${this.draft.publicKey}`)] : [],
         node('p', 'Private keys and credentials: hidden'), node('p', 'Not connected or tested.'));
       const field = node('label'); field.className = 'name-field'; const input = node('input'); input.maxLength = 48; input.value = this.name;
@@ -143,7 +157,7 @@ export class AppRouteSettings {
     else if (!this.routes.length) saved.append(node('p', 'No saved routes.'));
     for (const route of this.routes ?? []) {
       const row = node('div'); row.className = 'settings-row'; const copy = node('div'); copy.className = 'row-copy';
-      copy.append(node('strong', `${route.name} · ${appRouteTitle(route.kind)}`), node('small', `${route.endpoint}${route.publicKey ? ` · Public key: ${route.publicKey}` : ''} · Saved only · not connected`));
+      copy.append(node('strong', `${route.name} · ${this.model ? appRouteTitle(this.model, route.kind) : ''}`), node('small', `${route.endpoint}${route.publicKey ? ` · Public key: ${route.publicKey}` : ''} · Saved only · not connected`));
       const remove = button('Delete ' + route.name, () => {
         if (this.busy) return;
         const dialog = document.getElementById('app-dialog') as HTMLDialogElement, content = document.getElementById('app-dialog-content')!;

@@ -169,8 +169,14 @@ differ:
 - **Storage.** The desktop app keeps remembered positions in the main process,
   encrypted with Electron `safeStorage` behind a bridge that reads only the
   asked items, as pair offsets are kept; the browser app in its own IndexedDB
-  database, encrypted with AES-GCM and an origin-local nonextractable key. As
-  on Android, an unreadable record reads as empty and the next save replaces it.
+  database, encrypted with AES-GCM and an origin-local nonextractable key. Both
+  keep the shared model's replay-position document
+  ([#991](https://github.com/altendky/tachiai/issues/991)), as Android does,
+  and record and forget through its functions. The former schema-1 record
+  migrates once: the document is written (checked to read back on desktop),
+  and the former record is deleted with it. As on Android, an unreadable record
+  reads as empty and the next save replaces it, and so does a former record
+  the model cannot migrate.
 - **Input.** Desktop keys play the TV remote's part: Left/Right while the
   overlay is hidden skip and flash the position, Enter reveals on Play/Pause,
   and the scrub bar takes Left/Right with the core's steps, Enter, Escape (as
@@ -210,8 +216,10 @@ converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web
 and desktop keep their setup the same way; see
 [Normal browser application storage and ownership](#normal-browser-application-storage-and-ownership).
-Their routes, pair offsets, replay positions and grants still use their own
-storage formats.
+Their saved routes are the model's route inventory document too
+([routes](#normal-browser-application-storage-and-ownership)), and so are
+their pair offsets and replay positions; their ABEMA grants still use their
+own storage formats.
 
 Android's pair offsets and remembered replay positions are model documents too
 (`model-pair-offsets`, `model-replay-positions`), migrated the same way from
@@ -228,10 +236,28 @@ ABEMA account's in `model-abema-grant-<instance>`, migrated the same way from
 with their generations kept exactly. Every change to a Twitch grant is one of
 the model's transitions; the pair Android has already checked enters the model
 through `twitch_token_grant`, and no login is stored. A record bound to another
-Twitch client still migrates as such and still needs reconnecting. Android
-revokes nothing yet, so its records never hold a token awaiting revocation
-([Q4](core-data-model.md#decisions-2026-12-03) is Phase 3). Encryption, keys
-and the pending-Forget markers stay native.
+Twitch client still migrates as such and still needs reconnecting. As
+[Q4](core-data-model.md#decisions-2026-12-03) requires, Reconnect and Forget
+leave the replaced access token in the record as its retiring token; Android
+then asks Twitch to revoke it and clears it whether or not Twitch confirmed. A
+refresh that is lost or rejected, or a pair Twitch rejects, keeps the old token
+until the next Reconnect or Forget; a successful refresh drops it without a
+revocation. A record that
+cannot be read or that the model refuses is replaced without a revocation.
+Local clearing without a route, such as removing the provider instance, drops
+the token without a request. Encryption, keys and the pending-Forget markers
+stay native.
+
+The web and desktop keep each Twitch grant as the model's record too, with
+their store's own write revision for compare-and-set: the browser under
+`model-<instance>` in its IndexedDB store, desktop in its main process
+(`model-twitch-grants/<instance>.bin`), migrated from their former records.
+Their transitions are the model's, so Check saves only an earlier
+Twitch-stated expiry, a pair Twitch rejects becomes a record that needs
+reconnecting, and Reconnect and Forget revoke as on Android, clearing the
+retiring token whether or not Twitch confirmed. As on Android, Connect
+replaces a record the model cannot read; reads keep it. Unlike Android, they
+keep the validated login for display.
 
 ## Other implementations
 
@@ -408,7 +434,10 @@ The controlled pair now uses the common More → Quality labels, defaults and
 override/save/reset behavior. Its browser policy delegates to Shaka's configured
 ABR manager after SDK content/support filtering, retaining exact comparable audio
 while video adapts. Android uses Media3 track-selection overrides and bandwidth
-meters. Both distinguish numeric requests from observed formats; browser format
+meters. The shared core resolves the request on both (#991): Android
+passes the selected group's supported tracks within its track-selection
+limits; the browser passes the SDK's tracks that fit its limits, marking those
+outside its audio-first eligible variants as not selectable. Both distinguish numeric requests from observed formats; browser format
 events retain the buffered-playhead qualification above.
 
 Browser fixture defaults use a separate bounded/versioned IndexedDB record with
@@ -555,14 +584,25 @@ Android uses its encrypted no-backup stores and Keystore. Browser origin storage
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.
 
-Imported route configuration is separately encrypted with AES-GCM and an
-origin-local nonextractable IndexedDB key. The shared model's import checks
-(Android's rules, including WireGuard's admit rules), explicit preview/Save,
-bounded inventory and revision comparison precede publication of
-credential-free route summaries. A saved profile only has to restore as its
-kind by the model's parse rules, as on Android; it is no longer required to
-equal the parser's canonical text. The key remains usable by trusted same-origin
-code. This implements configuration storage, not a tunnel or browser route
+Saved routes are the shared model's route inventory document
+([#991](https://github.com/altendky/tachiai/issues/991)), as on Android
+(`model-route-inventory`): its canonical storage bytes, encrypted with AES-GCM
+and an origin-local nonextractable IndexedDB key (`tachiai-route-profiles` /
+`profiles` / `model-inventory`). Adding and removing a route are the model's
+functions, with Android's bounds: eight routes of up to 8 KiB each, with no
+smaller total (the former web store also refused an inventory over 8192
+bytes in all). The shared model's import checks (Android's rules, including
+WireGuard's admit rules), explicit preview/Save and revision comparison
+precede publication of credential-free route summaries. A route of a kind
+this version does not run stays in the document and is not listed, as on
+Android. The former schema-1 `inventory` record migrates once, as the setup
+does: the document is checked to read back as itself and is written, under the
+same key, in the transaction that deletes the former record; a former record
+the model cannot migrate stays untouched and saved routes are unavailable.
+Desktop keeps the same document in the main process (`route-inventory.bin`,
+encrypted with `safeStorage`); its former `route-profiles.bin` is deleted only
+after the new file is written and read back. The key remains usable by trusted
+same-origin code. This implements configuration storage, not a tunnel or browser route
 transport. The [route transport requirement](web-accounts-and-routes.md#browser-route-transport-remains-a-requirement)
 remains unresolved; the native raw-socket backends are not inherited by a page.
 
@@ -687,14 +727,17 @@ mechanisms are each platform's own.
 - **Playback.** The viewer reports each feed's ready, failure, a minute of
   sustained playback, pause and stream removal, and carries out the
   engine's effects: a switch's retired feeds stop their requests and show
-  the switch's pane with Retry disabled, its retry plays them again, "Now
+  the switch's pane with a disabled "Retrying…", its retry plays them again, "Now
   using …" is the viewer's brief notice (an owner announcement, as Android's
   `announce`), and Status's per-feed `A route: …` line (#732) is the engine's
   route line. Each feed's automatic retry burst
   runs on the feed engine's rules (`feed_auto_recovery_apply`) beside the
   route engine, in desktop main or on the page; the viewer's own record of
   the feed playing in the last five seconds stands in for Android's player
-  samples, and sustained playback resets the burst.
+  samples, and sustained playback resets the burst. The run reports each
+  feed's move and burst with its route line, for the pane's automatic attempt
+  and what recovery does next; the user's Retry or a waiting check cancels
+  the burst (a `manualRetry` run event), as Android's `requestFeedRetry`.
 - **Transport evidence (D6).** Desktop's evidence for a feed failure is the
   provider's latest Chromium network error, mapped by
   `chromium_transport_evidence`: the dispatcher's refusal of a route that is
@@ -744,7 +787,9 @@ code built from `apps/web` and serves it from a secure `tachiai://app`
 scheme, so origin-local storage stays stable across restarts without a local
 server. For an exact list of provider requests (Twitch media, and ABEMA
 setup and metadata) its main process removes the request Origin, including on
-the CORS preflight, and grants the app origin on the response. A browser page
+the CORS preflight, and grants the app origin on the response. For ABEMA's
+channel list it also exposes `Content-Encoding`, so the catalog skips its
+`Content-Length` check for the gzip body ABEMA sends. A browser page
 can only get that from an extension or DevTools interception, and the ABEMA
 setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The
@@ -765,7 +810,9 @@ get neither. Android copies through its `ClipboardManager`.
 The Open-source licenses screen reads the web build's notices from
 `licenses/index.json`, which the web build generates. Desktop adds the
 package's own notices, which live outside the web root, at
-`licenses/desktop/`: the main process lists `native-licenses` and Electron's
+`licenses/desktop/`: the main process lists `native-licenses`,
+`desktop-licenses` (the npm packages in `app.asar` and the packaging
+components, which the packaging writes after packing each app) and Electron's
 license files from disk on each request and serves only listed files, as
 plain text, at the app origin. Android enumerates its license asset
 directories instead.
@@ -855,8 +902,13 @@ UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
 therefore now follows the decided rules
 ([core data model](core-data-model.md#decisions-2026-12-03), Q2): surrounding
 Unicode white space, a trailing tab or line feed included, is trimmed, and
-both parsers accept an upper-case scheme. The model's import errors map to the
-existing messages; WireGuard's DNS admit refusal uses Android's text.
+both parsers accept an upper-case scheme. A refused route import shows the
+model's `route_import_failure_text`, Android's wording, on every platform, and
+the kinds' titles, the import field's label and the Routes help are the
+model's too (drift 28), naming the kinds the host offers. The desktop's message
+for a kind its build does not run (UX-016) stays its own. A file that cannot
+be read, or a preview that fails unexpectedly, shows Android's "Could not read
+the configuration…" (`route_import_unreadable_text`).
 
 Guest ABEMA live channels and broadcast slots
 ([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's
@@ -981,9 +1033,14 @@ rather than a captured job `Network`, so the timer and the job wait, 30
 seconds at a time, while a sign-in holds the browser, the page has not
 reported its routes or ABEMA instances ask for different ones; Android's job
 waits for its network constraint instead. Closing an Electron window is synchronous in main, so
-Android's unconfirmed-cleanup result, its clock-regression refusals and its
-closed-constant diagnostics are not ported; desktop logs nothing about a
-renewal. A renewed grant keeps the account connected and My List's access
+Android's unconfirmed-cleanup result, its readiness coordinator's memo
+(including its refusal of a monotonic clock that went backwards) and its
+closed-constant diagnostics are not ported; desktop logs nothing
+about a renewal. Desktop replays a remembered renewal result for the
+coordinator's cooldown from the shared core, and, as Android's session does
+(also from the core), stops using a saved grant whose wall clock reads
+before the latest time it was validated or accepted: a connected account
+then needs reconnection until the clock passes that time again. A renewed grant keeps the account connected and My List's access
 follows it, as Android's leases follow a direct same-account successor.
 
 Android shows **Checking account connection…** and then **Renewing the
@@ -1055,14 +1112,21 @@ The desktop and browser apps remember each pair's Timing offset
 A/B orientation and SHA-256) and its 64-pair limit, offset bound, enabled
 state and correspondence. As on Android, a 65th pair, an out-of-range offset
 or an unreadable record is refused, and nothing is reset or evicted. The store
-differs by platform. Android keeps the record in its Keystore-encrypted
-private store as a compact binary record of at most 8192 bytes. Desktop keeps
-one JSON record of at most 64 KiB in the main process, encrypted with
-`safeStorage` with the same keyring checks as saved routes, and the page
-reads or saves one pair's record at a time through the preload. The browser
-app, without that bridge, keeps the same JSON record in its own IndexedDB
-database, encrypted with AES-GCM and an origin-local nonextractable key as
-saved routes are. That is origin storage, not an OS keystore: trusted
+differs by platform; each keeps the shared model's pair-offset document
+([#991](https://github.com/altendky/tachiai/issues/991)) and saves through
+its functions, so a full store holds 64 pairs with their largest evidence
+([Q3](core-data-model.md#decisions-2026-12-03)). Android keeps it in its
+Keystore-encrypted private store. Desktop keeps it in the main process
+(`model-pair-offsets.bin`), encrypted with `safeStorage` with the same keyring
+checks as saved routes, and the page reads or saves one pair's record at a
+time through the preload. The browser app, without that bridge, keeps it in
+its own IndexedDB database (`model-pairs`), encrypted with AES-GCM and an
+origin-local nonextractable key as saved routes are. Their former schema-1
+records migrate once, as saved routes do: the document is checked to read
+back as itself and is written before the former record is deleted, and a
+former record the model cannot migrate stays untouched and is refused. The
+former web and desktop records refused a new pair once their JSON passed 64
+KiB. That is origin storage, not an OS keystore: trusted
 same-origin code can still use the key. A browser write replaces the record
 only if no other tab changed it since it was read. A Twitch stream the web
 app stores by login (`channel`) rather than Android's `broadcaster` id has a

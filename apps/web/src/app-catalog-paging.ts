@@ -1,16 +1,19 @@
 import type { CatalogEntrySource, CatalogListingKind, CatalogNavigationEvent, CatalogNavigationOutcome, CatalogPageEvent, CatalogPageFailure,
-  CatalogPageOutcome, CatalogPageState, CatalogShownListing } from '../../../build/core/web/tachiai_core_web.js';
+  CatalogPageOutcome, CatalogPageState, CatalogPageTail, CatalogShownListing } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppProvider, AppStream } from './app-config';
 import type { AppCatalogFailure, AppCatalogQuery } from './app-services';
+import { renderText } from './core-text';
 
 // Find streams' paging and navigation rules come from the shared core
 // (#991), as on Android (CatalogPaging.kt): the 500-result rule,
 // deduplication by full resource identity, the continuation guards, which
-// failures clear discovery, the child-list depth and the kept tab listings.
-// Discovery keeps the entries and frames.
+// failures clear discovery, the child-list depth, the kept tab listings and
+// when the next page is read as the user nears the end (#1179). Discovery
+// keeps the entries and frames.
 export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
-  'catalogLimits' | 'catalogPageApply' | 'catalogNavigationApply' | 'catalogDuration' | 'catalogDurationText'>;
-export type { CatalogPageState };
+  'catalogLimits' | 'catalogPageApply' | 'catalogPageTail' | 'catalogPageEndText' | 'catalogNavigationApply' | 'catalogDuration' |
+  'catalogDurationText' | 'catalogFailureNotice' | 'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText'>;
+export type { CatalogPageFailure, CatalogPageState, CatalogPageTail };
 
 let loading: Promise<CatalogCore> | undefined;
 export function loadCatalogCore(): Promise<CatalogCore> {
@@ -26,8 +29,9 @@ type Entry = Omit<AppStream, 'id'>;
 const pageKeys = (provider: AppProvider, entries: readonly Entry[]) =>
   entries.map(({ resource }) => ({ provider: provider.service, kind: resource.kind, identity: resource.identity, intent: resource.intent }));
 
-export const catalogPageState = (provider: AppProvider, entries: readonly Entry[], nextCursor: string | undefined, truncated: boolean): CatalogPageState =>
-  ({ keys: pageKeys(provider, entries), nextCursor: nextCursor ?? null, truncated, rebuild: null });
+export const catalogPageState = (provider: AppProvider, entries: readonly Entry[], nextCursor: string | undefined, truncated: boolean,
+  requested?: string, failed?: CatalogPageFailure): CatalogPageState =>
+  ({ keys: pageKeys(provider, entries), nextCursor: nextCursor ?? null, truncated, rebuild: null, requested: requested ?? null, failed: failed ?? null });
 
 export function catalogPage(core: CatalogCore, state: CatalogPageState | null, event: CatalogPageEvent): [CatalogPageState, CatalogPageOutcome] {
   const applied = core.catalogPageApply(state, [event]); return [applied.state, applied.outcomes[0]];
@@ -40,7 +44,7 @@ export const catalogPageEvent = (provider: AppProvider, cursor: string | undefin
 export const resolveEntries = (sources: readonly CatalogEntrySource[], previous: readonly Entry[], page: readonly Entry[]) =>
   sources.map(source => source.kind === 'previous' ? previous[source.index] : page[source.index]);
 
-const pageFailure = (failure: AppCatalogFailure) => failure.toLowerCase().replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase()) as CatalogPageFailure;
+export const pageFailure = (failure: AppCatalogFailure) => failure.toLowerCase().replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase()) as CatalogPageFailure;
 // Whether a failed request clears discovery: lost access, or a refused
 // continuation of the shown listing (`cursor`). During a rebuild (`paging`
 // holds it) only lost access does.
@@ -54,3 +58,13 @@ export const catalogShownListing = (tab: string | undefined, query: AppCatalogQu
 
 export const catalogNavigation = (core: CatalogCore, childLists: number, tabs: Iterable<string>, event: CatalogNavigationEvent): CatalogNavigationOutcome =>
   core.catalogNavigationApply({ childLists, tabs: [...tabs] }, [event]).outcomes[0];
+
+// A failed request in Find streams and a collection's episode listing
+// failure, in the shared core's English (#991) as on Android; a retry time
+// in the device's medium date and time.
+export const catalogFailureExplanation = (core: CatalogCore, failure: AppCatalogFailure, retryAtMs?: number): string =>
+  pageFailureExplanation(core, pageFailure(failure), retryAtMs);
+export const pageFailureExplanation = (core: CatalogCore, failure: CatalogPageFailure, retryAtMs?: number): string =>
+  renderText(core.catalogFailureText(core.catalogFailureNotice(failure, retryAtMs ?? null)));
+export const collectionEpisodesFailureMessage = (core: CatalogCore, failure: AppCatalogFailure): string =>
+  renderText(core.collectionEpisodesFailureText(core.collectionEpisodesFailure(pageFailure(failure))));

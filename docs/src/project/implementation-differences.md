@@ -543,6 +543,14 @@ state, the live-window check and detection of a removed provider or stream
 during playback. These are
 open parity work, not exceptions.
 
+Provider redirects (#1237) fail the same way on both, by different
+mechanisms. The web's provider fetches use `redirect: 'error'`, so the
+browser fails a redirect before the page sees it or its status. Android's
+native transports read the status and the shared core's
+`provider_http_redirect` (the Fetch standard's redirect statuses with a
+`Location`) fails the request there as one without an answer. Neither
+follows a redirect or shows its status.
+
 ### Controlled browser session history
 
 The fixture projects the common Back layers into owned browser history entries;

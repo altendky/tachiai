@@ -29,6 +29,7 @@ class AbemaMyListHttpTransportTest {
         val length: Long = -1,
         val mime: String? = "application/json; charset=utf-8",
         val retry: String? = null,
+        val location: String? = null,
         val beforeStatus: () -> Unit = {},
         val beforeRead: () -> Unit = {},
         val beforeStream: () -> Unit = {},
@@ -52,6 +53,7 @@ class AbemaMyListHttpTransportTest {
         override fun getContentType() = mime
         override fun getHeaderField(name: String?): String? {
             if (name == "Retry-After") { retryReads.incrementAndGet(); return retry }
+            if (name == "Location" && status in listOf(301, 302, 303, 307, 308)) return location
             throw AssertionError("Unexpected response header")
         }
         override fun getErrorStream(): InputStream { errors.incrementAndGet(); throw Hostile() }
@@ -126,6 +128,13 @@ class AbemaMyListHttpTransportTest {
             val connection = Connection(url, bytes, status = status)
             failure(AbemaCollectionFailure.INVALID_RESPONSE) { AbemaMyListHttpTransport({ connection }, { "fixture" }).fetchMyList(null) }
             assertEquals(0, connection.streams.get())
+        }
+        // #1237: a redirect naming a Location fails as a request without an
+        // answer, as on the web; its target and body are never read.
+        for (status in listOf(301, 302, 303, 307, 308)) {
+            val connection = Connection(url, bytes, status = status, location = "https://elsewhere.example.test/")
+            failure(AbemaCollectionFailure.NETWORK_FAILED) { AbemaMyListHttpTransport({ connection }, { "fixture" }).fetchMyList(null) }
+            assertEquals(0, connection.streams.get()); assertEquals(0, connection.errors.get())
         }
     }
 

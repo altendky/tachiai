@@ -227,7 +227,7 @@ class TvNavigationTest {
         val text = (1..400).joinToString("\n") { "Line $it" }.toByteArray()
         var backs = 0
         compose.setContent { Television {
-            OpenSourceLicensesScreen(0, listAssets = { path ->
+            OpenSourceLicensesScreen(null, listAssets = { path ->
                 when (path) {
                     "licenses" -> arrayOf("zxing")
                     "licenses/zxing" -> arrayOf("LICENSE")

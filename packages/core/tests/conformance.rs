@@ -410,6 +410,11 @@ functions! {
     quality_choices(readback, control);
     quality_field(input);
     quality_details(input);
+    skip_hold_refusal(plan);
+    marked_alignment_refusal(plan, delta_ms);
+    relative_nudge_refusal(outcome, delay_limited);
+    pair_adjustment(paired, valid, requested_ms);
+    viewer_status_text(status);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -497,6 +502,9 @@ texts! {
     quality_field_capability_text(QualityField);
     quality_message_text(QualityMessage);
     quality_details_text(QualityDetails);
+    skip_hold_refusal_text(SkipHoldRefusal);
+    viewer_status_text(ViewerStatus);
+    pair_adjustment_text(PairAdjustment);
 }
 
 const DAY_MS: i64 = 86_400_000;

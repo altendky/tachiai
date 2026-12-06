@@ -99,7 +99,7 @@ class NativeLiveRewindPairTest {
         // 10 s (past its live end). Neither is allowed.
         assertEquals(NativeSeekOutcome.UNAVAILABLE, pair.shiftRelative(-10_000).outcome)
         assertEquals(NativeRelativeNudgeOutcome.NO_FULL_STEP, pair.lastRelativePlan?.outcome)
-        assertEquals(LIVE_DELAY_LIMIT_MESSAGE, pair.status)
+        assertEquals("Delay is limited to 6:00", pair.status)
         assertTrue(a.seeks.isEmpty() && b.seeks.isEmpty())
         // Up to the limit is still allowed.
         assertEquals(NativeSeekOutcome.REQUESTED, pair.shiftRelative(-5_000).outcome)
@@ -111,11 +111,11 @@ class NativeLiveRewindPairTest {
         val b = Member(live.copy(positionMs = 385_000))
         val pair = pair(a, b)
         assertEquals(NativeSeekOutcome.OUTSIDE_WINDOW, pair.shift(NativeMixedSide.A, -10_000).outcome)
-        assertEquals(LIVE_DELAY_LIMIT_MESSAGE, pair.status)
+        assertEquals("Delay is limited to 6:00", pair.status)
         // 5 s back on A and 5 s forward on B are all the room there is.
         assertEquals(NativeSeekOutcome.UNAVAILABLE, pair.alignRelative(-20_000).outcome)
         assertTrue(checkNotNull(pair.lastAlignmentPlan).delayLimited)
-        assertEquals(LIVE_DELAY_LIMIT_MESSAGE, pair.status)
+        assertEquals("Delay is limited to 6:00", pair.status)
         assertTrue(a.seeks.isEmpty() && b.seeks.isEmpty())
         assertNull(pair.lastOldestResume)
     }

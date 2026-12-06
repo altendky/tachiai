@@ -20,6 +20,7 @@ mod feed;
 mod picker;
 mod quality;
 mod routes;
+mod status;
 mod timing;
 mod viewer;
 
@@ -29,6 +30,7 @@ pub use feed::*;
 pub use picker::*;
 pub use quality::*;
 pub use routes::*;
+pub use status::*;
 pub use timing::*;
 pub use viewer::*;
 

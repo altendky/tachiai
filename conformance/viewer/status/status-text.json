@@ -1,0 +1,2954 @@
+{
+  "function": "viewer_status_text",
+  "description": "The Status panel's playback line in Android's words (NativeMixedPair, PrototypePlaybackController, NativeReplayPair and PrototypeActivity's waits). The statuses carry no decision of their own, so this suite pins each one's English directly.",
+  "cases": [
+    {
+      "name": "nothing prepared",
+      "input": {
+        "status": {
+          "kind": "noPlayback"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Use setup to prepare playback."
+          }
+        ]
+      }
+    },
+    {
+      "name": "no playable feeds",
+      "input": {
+        "status": {
+          "kind": "noPlayableFeeds"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No playable feeds."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair prepared paused",
+      "input": {
+        "status": {
+          "kind": "prepared"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Prepared paused; press Play."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a single-feed viewer prepared",
+      "input": {
+        "status": {
+          "kind": "feedPrepared",
+          "single": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Feed prepared paused; press Play."
+          }
+        ]
+      }
+    },
+    {
+      "name": "one feed of a pair prepared",
+      "input": {
+        "status": {
+          "kind": "feedPrepared",
+          "single": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "One feed prepared paused; press Play."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a single-feed viewer playing",
+      "input": {
+        "status": {
+          "kind": "feedPlaying",
+          "single": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Feed playing."
+          }
+        ]
+      }
+    },
+    {
+      "name": "one feed of a pair playing",
+      "input": {
+        "status": {
+          "kind": "feedPlaying",
+          "single": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "One feed playing; the other feed is unavailable."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a retried feed rejoined",
+      "input": {
+        "status": {
+          "kind": "feedRejoined"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Retried feed playback requested; existing feed left playing."
+          }
+        ]
+      }
+    },
+    {
+      "name": "waiting to rejoin",
+      "input": {
+        "status": {
+          "kind": "waitingToRejoin"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Waiting for the existing feed to resume before rejoining."
+          }
+        ]
+      }
+    },
+    {
+      "name": "waiting to pause the provider player",
+      "input": {
+        "status": {
+          "kind": "waitingToPausePlayer"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Waiting to safely pause the original provider player."
+          }
+        ]
+      }
+    },
+    {
+      "name": "paused",
+      "input": {
+        "status": {
+          "kind": "paused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair's pause refused",
+      "input": {
+        "status": {
+          "kind": "pauseRefused",
+          "scope": "pair"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Pause refused; Stop required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's pause refused",
+      "input": {
+        "status": {
+          "kind": "pauseRefused",
+          "scope": "feed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Pause refused; return to sources."
+          }
+        ]
+      }
+    },
+    {
+      "name": "audio focus lost, held (pair)",
+      "input": {
+        "status": {
+          "kind": "focusLost",
+          "scope": "pair",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Audio focus lost; explicit Play required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "audio focus lost, held (feed)",
+      "input": {
+        "status": {
+          "kind": "focusLost",
+          "scope": "feed",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Audio focus lost; explicit Play required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "audio focus lost, a pair's pause refused",
+      "input": {
+        "status": {
+          "kind": "focusLost",
+          "scope": "pair",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Audio focus lost; pause refused; Stop required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "audio focus lost, a feed's pause refused",
+      "input": {
+        "status": {
+          "kind": "focusLost",
+          "scope": "feed",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Audio focus lost; pause refused; return to sources."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair not ready for Play",
+      "input": {
+        "status": {
+          "kind": "notReadyForPlay",
+          "scope": "pair"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Both players must be READY before Play."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed not ready for Play",
+      "input": {
+        "status": {
+          "kind": "notReadyForPlay",
+          "scope": "feed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The available feed must be READY and outside an advertisement before Play."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair's stale live point, held",
+      "input": {
+        "status": {
+          "kind": "playStaleLive",
+          "scope": "pair",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused: live point outside/unknown current window; explicit catch-up required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair's stale live point, pause refused",
+      "input": {
+        "status": {
+          "kind": "playStaleLive",
+          "scope": "pair",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused: stale live point and pause refused; Stop required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's stale live point, held",
+      "input": {
+        "status": {
+          "kind": "playStaleLive",
+          "scope": "feed",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused: live point outside/unknown current window."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's stale live point, pause refused",
+      "input": {
+        "status": {
+          "kind": "playStaleLive",
+          "scope": "feed",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused: stale live point and pause refused; return to sources."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair's Play denied",
+      "input": {
+        "status": {
+          "kind": "playDenied",
+          "scope": "pair"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Audio focus or playback admission denied; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's Play denied",
+      "input": {
+        "status": {
+          "kind": "playDenied",
+          "scope": "feed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Audio focus or playback admission denied; available feed paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair's Play refused",
+      "input": {
+        "status": {
+          "kind": "playRefused",
+          "scope": "pair",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair's Play refused, whatever its pause did",
+      "input": {
+        "status": {
+          "kind": "playRefused",
+          "scope": "pair",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's Play refused, held",
+      "input": {
+        "status": {
+          "kind": "playRefused",
+          "scope": "feed",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused; available feed paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's Play refused, pause refused",
+      "input": {
+        "status": {
+          "kind": "playRefused",
+          "scope": "feed",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused and pause refused; return to sources."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Play requested",
+      "input": {
+        "status": {
+          "kind": "playRequested"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play requested; no synchronization lock."
+          }
+        ]
+      }
+    },
+    {
+      "name": "both feeds resumed at their oldest point",
+      "input": {
+        "status": {
+          "kind": "oldestResumed",
+          "notice": {
+            "subject": {
+              "kind": "bothFeeds"
+            },
+            "offsetNotKept": true
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Both feeds passed the oldest recorded point while paused, so playback resumed there; the offset was not kept."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair's oldest resume refused",
+      "input": {
+        "status": {
+          "kind": "oldestResumeRefused",
+          "scope": "pair",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Resuming from the oldest recorded point was refused; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's oldest resume refused, held",
+      "input": {
+        "status": {
+          "kind": "oldestResumeRefused",
+          "scope": "feed",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Resuming from the oldest recorded point was refused; feed paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's oldest resume refused, pause refused",
+      "input": {
+        "status": {
+          "kind": "oldestResumeRefused",
+          "scope": "feed",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused and pause refused; return to sources."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Timing without a pair",
+      "input": {
+        "status": {
+          "kind": "timingUnpaired"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Relative timing requires two playable feeds."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mark without a pair",
+      "input": {
+        "status": {
+          "kind": "markUnpaired"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment requires two playable feeds."
+          }
+        ]
+      }
+    },
+    {
+      "name": "pair coordination ended",
+      "input": {
+        "status": {
+          "kind": "coordinationEnded"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Pair coordination ended."
+          }
+        ]
+      }
+    },
+    {
+      "name": "stopped",
+      "input": {
+        "status": {
+          "kind": "stopped",
+          "cleanupFailed": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stopped."
+          }
+        ]
+      }
+    },
+    {
+      "name": "stopped with a cleanup failure",
+      "input": {
+        "status": {
+          "kind": "stopped",
+          "cleanupFailed": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stopped; cleanup reported failure."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a shift refused names the outcome",
+      "input": {
+        "status": {
+          "kind": "shiftRefused",
+          "outcome": "outsideWindow"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Shift refused: OUTSIDE_WINDOW"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a shift refused for an advertisement",
+      "input": {
+        "status": {
+          "kind": "shiftRefused",
+          "outcome": "adBlocked"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Shift refused: AD_BLOCKED"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a shift without a live clock",
+      "input": {
+        "status": {
+          "kind": "shiftClockUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Shift refused: stable live content clock unavailable."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the delay limit",
+      "input": {
+        "status": {
+          "kind": "delayLimited"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Delay is limited to 6:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the full step is gone",
+      "input": {
+        "status": {
+          "kind": "fullStepUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Relative shift refused: selected full step no longer available."
+          }
+        ]
+      }
+    },
+    {
+      "name": "no shift",
+      "input": {
+        "status": {
+          "kind": "noShift"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No shift within the current window."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a seek refused",
+      "input": {
+        "status": {
+          "kind": "seekRefused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Seek refused or changed; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Timing holding",
+      "input": {
+        "status": {
+          "kind": "timingHolding"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Holding both; waiting for selected target clock (8 s maximum)."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Timing while a seek check runs",
+      "input": {
+        "status": {
+          "kind": "timingBusy"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Relative shift refused: wait for the current seek check."
+          }
+        ]
+      }
+    },
+    {
+      "name": "no full step selected: NO_FULL_STEP",
+      "input": {
+        "status": {
+          "kind": "timingUnselected",
+          "outcome": "noFullStep"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Relative shift: NO_FULL_STEP; no full step selected."
+          }
+        ]
+      }
+    },
+    {
+      "name": "no full step selected: AD_BLOCKED",
+      "input": {
+        "status": {
+          "kind": "timingUnselected",
+          "outcome": "adBlocked"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Relative shift: AD_BLOCKED; no full step selected."
+          }
+        ]
+      }
+    },
+    {
+      "name": "no full step selected: NO_CHANGE",
+      "input": {
+        "status": {
+          "kind": "timingUnselected",
+          "outcome": "noChange"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Relative shift: NO_CHANGE; no full step selected."
+          }
+        ]
+      }
+    },
+    {
+      "name": "no full step selected: UNAVAILABLE",
+      "input": {
+        "status": {
+          "kind": "timingUnselected",
+          "outcome": "unavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Relative shift: UNAVAILABLE; no full step selected."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Timing observed within its tolerance",
+      "input": {
+        "status": {
+          "kind": "timingObserved",
+          "toleranceMs": 100
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Selected held target observed within 100 ms; no frame/audio precision claim."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Timing observed within a small step's tolerance",
+      "input": {
+        "status": {
+          "kind": "timingObserved",
+          "toleranceMs": 50
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Selected held target observed within 50 ms; no frame/audio precision claim."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the seek check failed",
+      "input": {
+        "status": {
+          "kind": "seekCheckFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Seek check timed out or authorization lost; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the seek check timed out",
+      "input": {
+        "status": {
+          "kind": "seekCheckTimedOut"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Seek check timed out; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a delay needs playback",
+      "input": {
+        "status": {
+          "kind": "delayBuildNeedsPlayback"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "That needs more recorded history; a delay builds only while both feeds play."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay refused",
+      "input": {
+        "status": {
+          "kind": "delayBuildRefused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay refused; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay without a clock",
+      "input": {
+        "status": {
+          "kind": "delayBuildClockUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay refused: a playback clock is unavailable."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay with a changed window",
+      "input": {
+        "status": {
+          "kind": "delayBuildWindowChanged",
+          "side": "b"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay refused: B's window changed."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay refused after a seek",
+      "input": {
+        "status": {
+          "kind": "delayBuildSeekRefused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay refused after a seek; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay for A",
+      "input": {
+        "status": {
+          "kind": "delayBuilding",
+          "side": "a"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay for A; B keeps playing."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay for B",
+      "input": {
+        "status": {
+          "kind": "delayBuilding",
+          "side": "b"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay for B; A keeps playing."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the held feed can't move that far forward",
+      "input": {
+        "status": {
+          "kind": "delayBuildCannotResume",
+          "side": "a"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A can't move that far forward; the delay is still building."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the delay's countdown rounds up",
+      "input": {
+        "status": {
+          "kind": "delayBuildRemaining",
+          "side": "a",
+          "remainingMs": 29001
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay for A: 0:30 to go."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the delay's countdown in minutes",
+      "input": {
+        "status": {
+          "kind": "delayBuildRemaining",
+          "side": "b",
+          "remainingMs": 125000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay for B: 2:05 to go."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the delay resuming",
+      "input": {
+        "status": {
+          "kind": "delayBuildResuming",
+          "side": "b"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay for B: resuming."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the delay built",
+      "input": {
+        "status": {
+          "kind": "delayBuilt",
+          "side": "a"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Delay built; A resumed."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: authorization lost",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "authorizationLost"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: authorization lost; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: its clock moved backward",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "clockMovedBackward"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: its clock moved backward; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: A didn't resume",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "notResumed",
+            "side": "a"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: A didn't resume; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: B didn't play on long enough",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "peerShort",
+            "side": "b"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: B didn't play on long enough; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: A changed while held",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "heldChanged",
+            "side": "a"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: A changed while held; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: B stopped playing",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "peerStopped",
+            "side": "b"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: B stopped playing; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: a playback clock is unavailable",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "clockUnavailable"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: a playback clock is unavailable; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: A's target left its window",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "targetLeftWindow",
+            "side": "a"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: A's target left its window; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: B's resume was refused",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "resumeRefused",
+            "side": "b"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: B's resume was refused; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped: A's recorded history ran out",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "historyRanOut",
+            "side": "a"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: A's recorded history ran out; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay stopped, pause refused",
+      "input": {
+        "status": {
+          "kind": "delayBuildStopped",
+          "reason": {
+            "kind": "peerStopped",
+            "side": "a"
+          },
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay stopped: A stopped playing; pause refused; Stop required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay canceled: paused",
+      "input": {
+        "status": {
+          "kind": "delayBuildCanceled",
+          "cancel": "paused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled; paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay canceled: offsetUnchanged",
+      "input": {
+        "status": {
+          "kind": "delayBuildCanceled",
+          "cancel": "offsetUnchanged"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled; the offset is unchanged."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay canceled: offsetUnknown",
+      "input": {
+        "status": {
+          "kind": "delayBuildCanceled",
+          "cancel": "offsetUnknown"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled; the offset is unknown."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay canceled: moved",
+      "input": {
+        "status": {
+          "kind": "delayBuildCanceled",
+          "cancel": "moved"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "building delay canceled: coordinationEnded",
+      "input": {
+        "status": {
+          "kind": "delayBuildCanceled",
+          "cancel": "coordinationEnded"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled; pair coordination ended."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the held feed's history moved on",
+      "input": {
+        "status": {
+          "kind": "delayBuildHistoryMoved",
+          "side": "b"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "B's oldest history moved on; the delay takes a little longer."
+          }
+        ]
+      }
+    },
+    {
+      "name": "no marked adjustment needed",
+      "input": {
+        "status": {
+          "kind": "markNoChange"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No adjustment needed for the marked event."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a marked step larger than the windows",
+      "input": {
+        "status": {
+          "kind": "markUnavailable",
+          "requestedMs": -90000,
+          "availableMs": 42500
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment unavailable: requested 90.0 s; combined current windows allow 42.5 s."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a marked step's seconds are Kotlin's",
+      "input": {
+        "status": {
+          "kind": "markUnavailable",
+          "requestedMs": 1,
+          "availableMs": 0
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment unavailable: requested 0.001 s; combined current windows allow 0.0 s."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mark refused names the outcome",
+      "input": {
+        "status": {
+          "kind": "markRefused",
+          "outcome": "unavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment refused: UNAVAILABLE."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mark refused after holding",
+      "input": {
+        "status": {
+          "kind": "markRefusedAfterHold"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment refused after holding both feeds."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a marked target changed after a seek",
+      "input": {
+        "status": {
+          "kind": "markTargetChanged",
+          "dispatched": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment target changed after a seek; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a marked target changed before dispatch",
+      "input": {
+        "status": {
+          "kind": "markTargetChanged",
+          "dispatched": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment target changed before dispatch; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a marked dispatch uncertain",
+      "input": {
+        "status": {
+          "kind": "markDispatchUncertain"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment dispatch uncertain; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mark holding",
+      "input": {
+        "status": {
+          "kind": "markHolding"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Holding both; waiting for all marked targets (8 s maximum)."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mark's authorization lost",
+      "input": {
+        "status": {
+          "kind": "markAuthorizationLost"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment authorization lost; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mark timed out",
+      "input": {
+        "status": {
+          "kind": "markTimedOut"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment timed out or its clock moved backward; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mark observed",
+      "input": {
+        "status": {
+          "kind": "markObserved"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "All marked target clocks observed held; no frame/audio precision claim."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a skip that moved neither feed resumes",
+      "input": {
+        "status": {
+          "kind": "skipUnmoved",
+          "reason": {
+            "kind": "live",
+            "side": "b"
+          },
+          "canceledBuild": false,
+          "resumed": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "B is live; neither feed moved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a skip that moved neither feed stays paused",
+      "input": {
+        "status": {
+          "kind": "skipUnmoved",
+          "reason": {
+            "kind": "notReady",
+            "side": "a"
+          },
+          "canceledBuild": false,
+          "resumed": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A wasn't ready once held; neither feed moved; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a skip that canceled a building delay",
+      "input": {
+        "status": {
+          "kind": "skipUnmoved",
+          "reason": {
+            "kind": "changed",
+            "side": "b"
+          },
+          "canceledBuild": true,
+          "resumed": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled. B changed while holding both feeds; neither feed moved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a skip's authorization lost",
+      "input": {
+        "status": {
+          "kind": "skipAuthorizationLost"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip authorization lost; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a skip refused by a feed",
+      "input": {
+        "status": {
+          "kind": "skipRefusedBy",
+          "side": "b"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip refused by B; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a skip check failed",
+      "input": {
+        "status": {
+          "kind": "skipCheckFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip check timed out or authorization lost; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a skip check timed out",
+      "input": {
+        "status": {
+          "kind": "skipCheckTimedOut"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip check timed out; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a single feed's skip refused",
+      "input": {
+        "status": {
+          "kind": "feedSkipRefused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip refused; the feed keeps its position."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Timing cannot resume in the current live window; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "timing",
+          "failure": {
+            "kind": "liveWindow"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing cannot resume in the current live window; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Catch-up cannot resume in the current live window; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "catchUp",
+          "failure": {
+            "kind": "liveWindow"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up cannot resume in the current live window; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Marked alignment resume denied; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "markedAlignment",
+          "failure": {
+            "kind": "denied"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment resume denied; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Skip resume denied; pause refused; Stop required.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "skip",
+          "failure": {
+            "kind": "denied"
+          },
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip resume denied; pause refused; Stop required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Timing authorization changed; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "timing",
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing authorization changed; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Skip resume timed out; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "skip",
+          "failure": {
+            "kind": "timedOut"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip resume timed out; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Marked target session changed; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "markedAlignment",
+          "failure": {
+            "kind": "targetSessionChanged"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked target session changed; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Timing target is no longer held READY outside advertisements; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "timing",
+          "failure": {
+            "kind": "target",
+            "problem": "notHeld"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing target is no longer held READY outside advertisements; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Skip target clock kind changed; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "skip",
+          "failure": {
+            "kind": "target",
+            "problem": "clockKindChanged"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip target clock kind changed; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Marked target clock moved after confirmation; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "markedAlignment",
+          "failure": {
+            "kind": "target",
+            "problem": "clockMoved"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked target clock moved after confirmation; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Timing target position is unavailable; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "timing",
+          "failure": {
+            "kind": "target",
+            "problem": "positionUnavailable"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing target position is unavailable; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Timing target playback window is unavailable; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "timing",
+          "failure": {
+            "kind": "target",
+            "problem": "windowUnavailable"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing target playback window is unavailable; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Marked target expired while playback was paused; pause refused; Stop required.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "markedAlignment",
+          "failure": {
+            "kind": "target",
+            "problem": "expiredWhilePaused"
+          },
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked target expired while playback was paused; pause refused; Stop required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Skip target expired and its buffered continuation is unavailable; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "skip",
+          "failure": {
+            "kind": "target",
+            "problem": "continuationUnavailable"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip target expired and its buffered continuation is unavailable; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Timing target is beyond its playback window; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "timing",
+          "failure": {
+            "kind": "target",
+            "problem": "beyondWindow"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing target is beyond its playback window; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Timing untouched feed is no longer held READY; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "timing",
+          "failure": {
+            "kind": "untouchedNotHeld"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing untouched feed is no longer held READY; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Marked alignment untouched feed clock kind changed; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "markedAlignment",
+          "failure": {
+            "kind": "untouchedClockKindChanged"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment untouched feed clock kind changed; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Timing untouched feed cannot continue its buffered point; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "timing",
+          "failure": {
+            "kind": "untouchedCannotContinue"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing untouched feed cannot continue its buffered point; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Skip audio focus denied; both paused.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "skip",
+          "failure": {
+            "kind": "focusDenied"
+          },
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip audio focus denied; both paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resume failed: Catch-up playback request was refused; pause refused; Stop required.",
+      "input": {
+        "status": {
+          "kind": "resumeFailed",
+          "transaction": "catchUp",
+          "failure": {
+            "kind": "playRefused"
+          },
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up playback request was refused; pause refused; Stop required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Timing resumed both feeds",
+      "input": {
+        "status": {
+          "kind": "resumeRequested",
+          "transaction": "timing"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing playback requested; no synchronization lock."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Marked alignment resumed both feeds",
+      "input": {
+        "status": {
+          "kind": "resumeRequested",
+          "transaction": "markedAlignment"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Marked alignment playback requested; no synchronization lock."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Catch-up resumed both feeds",
+      "input": {
+        "status": {
+          "kind": "resumeRequested",
+          "transaction": "catchUp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up playback requested; no synchronization lock."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Skip resumed both feeds",
+      "input": {
+        "status": {
+          "kind": "resumeRequested",
+          "transaction": "skip"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Skip playback requested; no synchronization lock."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live while a seek check runs",
+      "input": {
+        "status": {
+          "kind": "catchUpBusy"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up refused: wait for the current seek check."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live without a live feed",
+      "input": {
+        "status": {
+          "kind": "catchUpNeedsLiveFeed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up requires an available live feed."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live not admitted",
+      "input": {
+        "status": {
+          "kind": "catchUpNotAdmitted"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up not dispatched: authorization lost."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live not dispatched",
+      "input": {
+        "status": {
+          "kind": "catchUpNotDispatched",
+          "outcome": "noChange",
+          "canceledBuild": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up not dispatched: NO_CHANGE."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live not dispatched after canceling a delay",
+      "input": {
+        "status": {
+          "kind": "catchUpNotDispatched",
+          "outcome": "unsupported",
+          "canceledBuild": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled. Catch-up not dispatched: UNSUPPORTED."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live's hold refused for a pair",
+      "input": {
+        "status": {
+          "kind": "catchUpHoldRefused",
+          "scope": "pair",
+          "canceledBuild": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Pause refused; Stop required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live's hold refused for a feed",
+      "input": {
+        "status": {
+          "kind": "catchUpHoldRefused",
+          "scope": "feed",
+          "canceledBuild": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Pause refused; return to sources."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live's hold refused after canceling a delay",
+      "input": {
+        "status": {
+          "kind": "catchUpHoldRefused",
+          "scope": "pair",
+          "canceledBuild": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled. Pause refused; Stop required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live refused (pair, held True)",
+      "input": {
+        "status": {
+          "kind": "catchUpRefused",
+          "scope": "pair",
+          "held": true,
+          "canceledBuild": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up refused; both paused; timing anchor invalid."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live timed out (pair, held True)",
+      "input": {
+        "status": {
+          "kind": "catchUpTimedOut",
+          "scope": "pair",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up check timed out; both paused; timing anchor invalid."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live's authorization lost (pair, held True)",
+      "input": {
+        "status": {
+          "kind": "catchUpAuthorizationLost",
+          "scope": "pair",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up authorization lost; both paused; timing anchor invalid."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live refused (pair, held False)",
+      "input": {
+        "status": {
+          "kind": "catchUpRefused",
+          "scope": "pair",
+          "held": false,
+          "canceledBuild": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up refused; pause refused; Stop required; timing anchor invalid."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live timed out (pair, held False)",
+      "input": {
+        "status": {
+          "kind": "catchUpTimedOut",
+          "scope": "pair",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up check timed out; pause refused; Stop required; timing anchor invalid."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live's authorization lost (pair, held False)",
+      "input": {
+        "status": {
+          "kind": "catchUpAuthorizationLost",
+          "scope": "pair",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up authorization lost; pause refused; Stop required; timing anchor invalid."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live refused (feed, held True)",
+      "input": {
+        "status": {
+          "kind": "catchUpRefused",
+          "scope": "feed",
+          "held": true,
+          "canceledBuild": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up refused; available feed paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live timed out (feed, held True)",
+      "input": {
+        "status": {
+          "kind": "catchUpTimedOut",
+          "scope": "feed",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up check timed out; available feed paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live's authorization lost (feed, held True)",
+      "input": {
+        "status": {
+          "kind": "catchUpAuthorizationLost",
+          "scope": "feed",
+          "held": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up authorization lost; available feed paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live refused (feed, held False)",
+      "input": {
+        "status": {
+          "kind": "catchUpRefused",
+          "scope": "feed",
+          "held": false,
+          "canceledBuild": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up refused; pause refused; return to sources."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live timed out (feed, held False)",
+      "input": {
+        "status": {
+          "kind": "catchUpTimedOut",
+          "scope": "feed",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up check timed out; pause refused; return to sources."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live's authorization lost (feed, held False)",
+      "input": {
+        "status": {
+          "kind": "catchUpAuthorizationLost",
+          "scope": "feed",
+          "held": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up authorization lost; pause refused; return to sources."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live refused after canceling a delay",
+      "input": {
+        "status": {
+          "kind": "catchUpRefused",
+          "scope": "pair",
+          "held": true,
+          "canceledBuild": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled. Catch-up refused; both paused; timing anchor invalid."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live requested",
+      "input": {
+        "status": {
+          "kind": "catchUpRequested",
+          "canceledBuild": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catch-up requested; waiting for held live window (8 s maximum)."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Back to live requested after canceling a delay",
+      "input": {
+        "status": {
+          "kind": "catchUpRequested",
+          "canceledBuild": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Building delay canceled. Catch-up requested; waiting for held live window (8 s maximum)."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a pair's Back to live settled paused",
+      "input": {
+        "status": {
+          "kind": "catchUpSettled",
+          "scope": "pair"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "SDK READY in current live window; both paused. Explicit Play required; not exact live edge."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's Back to live settled paused",
+      "input": {
+        "status": {
+          "kind": "catchUpSettled",
+          "scope": "feed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "SDK READY in current live window; available feed paused. Explicit Play required; not exact live edge."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's Back to live cannot resume",
+      "input": {
+        "status": {
+          "kind": "backToLiveCannotResume"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to live cannot resume; available feed paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a feed's Back to live requested",
+      "input": {
+        "status": {
+          "kind": "backToLiveRequested"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to live playback requested; SDK live default, not exact live edge."
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay pair: focus denied",
+      "input": {
+        "status": {
+          "kind": "replayFocusDenied"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Audio focus denied; pause requested for both."
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay pair: Play refused",
+      "input": {
+        "status": {
+          "kind": "replayPlayRefused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play refused; both remain paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay pair: Play requested",
+      "input": {
+        "status": {
+          "kind": "replayPlayRequested"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Play requested; measured offset is not a synchronization lock."
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay pair: alignment refused",
+      "input": {
+        "status": {
+          "kind": "replayAlignmentRefused",
+          "outcome": "outOfRange"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Alignment refused: OUT_OF_RANGE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay pair: hold refused",
+      "input": {
+        "status": {
+          "kind": "replayHoldRefused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Hold refused; both remain paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay pair: partial seek refused",
+      "input": {
+        "status": {
+          "kind": "replayPartialSeekRefused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Partial seek refused; both remain paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay pair: holding",
+      "input": {
+        "status": {
+          "kind": "replayHolding"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Holding both; waiting for target clocks (8 s maximum)."
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay pair: seek check timed out",
+      "input": {
+        "status": {
+          "kind": "replaySeekTimedOut"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Seek check timed out; both remain paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay pair: observed",
+      "input": {
+        "status": {
+          "kind": "replayObserved"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Held targets observed within 100 ms; no frame/audio precision claim."
+          }
+        ]
+      }
+    }
+  ]
+}

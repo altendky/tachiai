@@ -1,70 +1,67 @@
 import type { CommandResult, Observation, TimingCore } from './player';
 import type { TimingAttempt } from './pair';
-import type { SeekOutcome, ViewerNoticeTiming, ViewerNoticesEvent, ViewerNoticesState } from '../../../build/core/web/tachiai_core_web.js';
+import type { ViewerNoticeTiming, ViewerNoticesEvent, ViewerNoticesState, ViewerStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { coreControl, coreTrack, sdkDefaultLine, type QualityKind } from './quality';
 import { renderText } from './core-text';
 
-// Android's viewer status text: the pair's play and timing status, the
-// Status panel (#732) and its brief notices (NativePairViewer, NativeMixedPair).
+// The viewer's status (#732): the pair's play and timing status, the Status
+// panel and its brief notices. The statuses and their words are the shared
+// core's (#991), from Android's NativeMixedPair and PrototypePlaybackController.
 
 export const STATUS_NOTE = 'Requested offsets are not measured synchronization. Live movement is limited to the available window.';
-export const PLAY_REQUESTED = 'Play requested; no synchronization lock.';
-export const PAUSED = 'Paused.';
-export const TIMING_HOLDING = 'Holding both; waiting for selected target clock (8 s maximum).';
-export const MARK_HOLDING = 'Holding both; waiting for all marked targets (8 s maximum).';
-// A live feed is never held further behind live than 6:00 (#618).
-export const LIVE_DELAY_LIMIT = 'Delay is limited to 6:00';
+export const PLAY_REQUESTED: ViewerStatus = { kind: 'playRequested' };
+export const TIMING_HOLDING: ViewerStatus = { kind: 'timingHolding' };
+export const MARK_HOLDING: ViewerStatus = { kind: 'markHolding' };
 
-// Kotlin's Double text: whole numbers keep one decimal place.
-const seconds = (ms: number) => { const value = ms / 1000; return Number.isInteger(value) ? value.toFixed(1) : String(value); };
+export type ViewerStatusCore = Pick<TimingCore, 'viewerStatusText' | 'pairAdjustment' | 'pairAdjustmentText' |
+  'relativeNudgeRefusal' | 'markedAlignmentRefusal' | 'settleToleranceMs'>;
+export const statusText = (core: Pick<TimingCore, 'viewerStatusText'>, status: ViewerStatus) =>
+  renderText(core.viewerStatusText(status));
 
 // The requested adjustment line in Status and Timing.
-export function adjustmentText(timed: boolean, valid: boolean, requestedMs: number): string {
-  if (!timed) return 'Relative timing requires two playable feeds.';
-  if (!valid) return 'Earlier adjustment total is unknown. Fresh marks can still align the feeds.';
-  return `Requested A relative to B: ${seconds(requestedMs)} s (not measured).`;
+export function adjustmentText(core: ViewerStatusCore, timed: boolean, valid: boolean, requestedMs: number): string {
+  return renderText(core.pairAdjustmentText(core.pairAdjustment(timed, valid, requestedMs)));
 }
 
-export function playStatus(result: CommandResult): string | undefined {
-  if (result === 'completed') return PLAY_REQUESTED;
+// Play's result. A viewer of one feed words it as Android's single-feed viewer.
+export function playStatus(result: CommandResult, paired = true): ViewerStatus | undefined {
+  const scope = paired ? 'pair' : 'feed';
+  if (result === 'completed') return paired ? PLAY_REQUESTED : { kind: 'feedPlaying', single: true };
   if (result === 'cancelled') return undefined;
-  if (result === 'unavailable') return 'Both players must be READY before Play.';
-  return 'Play refused; pause requested for both.';
+  if (result === 'unavailable') return { kind: 'notReadyForPlay', scope };
+  return { kind: 'playRefused', scope, held: true };
 }
-export const pauseStatus = (held: boolean) => held ? PAUSED : 'Pause refused; Stop required.';
+export const pauseStatus = (held: boolean, paired = true): ViewerStatus =>
+  held ? { kind: 'paused' } : { kind: 'pauseRefused', scope: paired ? 'pair' : 'feed' };
 
-// A relative step's result, in NativeMixedPair's words: no full step (the
-// web's outside-window), an advertisement, no change, or no plan at all; a
+// A relative step's result, as NativeMixedPair's: no full step (the web's
+// outside-window), an advertisement, no change, or no plan at all; a
 // dispatched seek that did not settle; or a held target observed within the
 // step's tolerance.
-export function timingStatus(result: CommandResult, stepMs: number, attempt?: TimingAttempt): string | undefined {
+export function timingStatus(core: ViewerStatusCore, result: CommandResult, stepMs: number,
+  attempt?: TimingAttempt): ViewerStatus | undefined {
   // Without the live rewind buffer the web cannot build a delay (#973), so
   // a step refused by recorded history is refused as Android's would be.
-  if (result === 'outside-window' && attempt?.delayLimited) return LIVE_DELAY_LIMIT;
+  const refused = (outcome: 'noFullStep' | 'adBlocked' | 'noChange' | 'unavailable') =>
+    core.relativeNudgeRefusal(outcome, attempt?.delayLimited === true) ?? undefined;
   switch (result) {
-    case 'completed': return `Selected held target observed within ${Math.min(100, Math.floor(stepMs / 2))} ms; no frame/audio precision claim.`;
+    case 'completed': return { kind: 'timingObserved', toleranceMs: core.settleToleranceMs(stepMs) };
     case 'cancelled': return undefined;
-    case 'outside-window': return 'Relative shift: NO_FULL_STEP; no full step selected.';
-    case 'ad-blocked': return 'Relative shift: AD_BLOCKED; no full step selected.';
-    case 'unchanged': return 'Relative shift: NO_CHANGE; no full step selected.';
-    case 'failed': return 'Seek refused or changed; pause requested for both.';
-    default: return 'Relative shift: UNAVAILABLE; no full step selected.';
+    case 'outside-window': return refused('noFullStep');
+    case 'ad-blocked': return refused('adBlocked');
+    case 'unchanged': return refused('noChange');
+    case 'failed': return { kind: 'seekRefused' };
+    default: return refused('unavailable');
   }
 }
 
-const outcomeName = (outcome: SeekOutcome) => outcome.replace(/[A-Z]/g, letter => `_${letter}`).toUpperCase();
-
-// Mark's alignment result, in NativeMixedPair.alignRelative's words.
-export function markStatus(result: CommandResult, attempt: TimingAttempt | undefined): string | undefined {
+// Mark's alignment result, as NativeMixedPair.alignRelative's.
+export function markStatus(core: ViewerStatusCore, result: CommandResult, attempt: TimingAttempt | undefined): ViewerStatus | undefined {
   if (result === 'cancelled' || !attempt) return undefined;
-  if (result === 'completed') return 'All marked target clocks observed held; no frame/audio precision claim.';
-  if (attempt.held) return result === 'unavailable' ? 'Marked alignment refused after holding both feeds.' :
-    'Marked alignment timed out or its clock moved backward; both paused.';
-  if (attempt.planned === 'noChange') return 'No adjustment needed for the marked event.';
-  if (attempt.delayLimited) return LIVE_DELAY_LIMIT;
-  if (attempt.availableMs !== null) return `Marked alignment unavailable: requested ${seconds(Math.abs(attempt.deltaMs))} s; ` +
-    `combined current windows allow ${seconds(attempt.availableMs)} s.`;
-  return `Marked alignment refused: ${outcomeName(attempt.planned)}.`;
+  if (result === 'completed') return { kind: 'markObserved' };
+  if (attempt.held) return result === 'unavailable' ? { kind: 'markRefusedAfterHold' } : { kind: 'markTimedOut' };
+  return core.markedAlignmentRefusal({ outcome: attempt.planned, targets: [], availableMagnitudeMs: attempt.availableMs,
+    delayLimited: attempt.delayLimited }, attempt.deltaMs) ?? { kind: 'markRefused', outcome: attempt.planned };
 }
 
 // One feed's quality lines, as NativeQualitySnapshot.details, in the shared

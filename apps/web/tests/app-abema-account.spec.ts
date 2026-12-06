@@ -8,7 +8,7 @@ const origin = APP_ORIGIN;
 const ABEMA = '00000000-0000-0000-0000-000000000001';
 type State = Record<string, unknown>;
 const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
-  myList: 'AUTHORIZATION_REQUIRED', returns: 0 };
+  myList: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 };
 
 async function open(page: Page, desktop = true, initial: State = idle, hold = false) {
   await page.addInitScript(({ desktop, initial, hold }) => {
@@ -26,7 +26,7 @@ async function open(page: Page, desktop = true, initial: State = idle, hold = fa
     (globalThis as { abema?: unknown }).abema = { calls, lists, set: (next: Record<string, unknown>) => { state = next; listener?.(); },
       hold: () => { held ??= []; }, release: () => { const waiting = held ?? []; held = undefined; for (const resolve of waiting) resolve(); } };
     if (desktop) (globalThis as { tachiaiDesktop?: unknown }).tachiaiDesktop = { abemaAccount: {
-      status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'),
+      status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'), finish: call('finish'),
       check: call('check'), forget: call('forget'), remove: call('remove'), foreground: call('foreground'),
       subscribe: (next: () => void) => { listener = next; return () => {}; },
       myList: async (id: unknown, cursor: unknown) => { calls.push(`myList ${id} ${cursor}`); return lists[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null }; },
@@ -179,6 +179,44 @@ test('desktop pauses the account while the page is hidden or a sign-in window co
   await set(page, { ...idle, status: 'PAUSED', saved: true, canCancel: true, returns: 2 });
   await set(page, { ...idle, status: 'UNVERIFIED', saved: true, returns: 3 });
   await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false', 'foreground true', `load ${ABEMA}`, `load ${ABEMA}`]);
+});
+
+test('when main offers it, desktop shows Android\'s Finish connection dialog with its text, buttons and outcomes (#1249)', async ({ page }) => {
+  await open(page);
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`]);
+  const dialog = page.getByRole('dialog');
+  // A sign-in whose verification the background interrupted.
+  const offered = { ...idle, status: 'UNVERIFIED', saved: true, canCancel: true, canContinue: true, returns: 1 };
+  await set(page, offered);
+  await expect(dialog.getByRole('heading', { name: 'ABEMA sign-in', exact: true })).toBeVisible();
+  await expect(dialog.locator('p')).toHaveCount(2);
+  await expect(dialog.locator('p').last()).toHaveText('Enter your email address and code only on ABEMA’s page. Tachiai checks the account when you return.');
+  await expect(dialog.locator('.dialog-actions button')).toHaveText(['Cancel', 'Finish connection']);
+  // An offer does not start the section's own check.
+  expect(await calls(page)).toEqual([`load ${ABEMA}`]);
+  // Finish connection verifies the grant in main.
+  await dialog.getByRole('button', { name: 'Finish connection', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await calls(page)).at(-1)).toBe(`finish ${ABEMA}`);
+  await set(page, { ...offered, canContinue: false, progress: 'CHECKING', busy: true });
+  await set(page, { ...idle, status: 'CONNECTED', connected: true, saved: true, returns: 1 });
+  await expect(dialog).toBeHidden();
+  // Cancel, or Back, ends the sign-in.
+  await set(page, { ...offered, returns: 2 });
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect.poll(async () => (await calls(page)).at(-1)).toBe(`cancel ${ABEMA}`);
+  await set(page, { ...idle, status: 'UNVERIFIED', saved: true, returns: 2 });
+  await set(page, { ...offered, returns: 2 });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await calls(page)).filter(call => call.startsWith('cancel')).length).toBe(2);
+  // An offer that ends (its deadline) closes the dialog.
+  await set(page, { ...idle, status: 'UNVERIFIED', saved: true, returns: 2 });
+  await set(page, { ...offered, returns: 2 });
+  await expect(dialog).toBeVisible();
+  await set(page, { ...offered, canContinue: false, canCancel: false, returns: 2 });
+  await expect(dialog).toBeHidden();
 });
 
 test('a browser without the desktop app keeps the unavailable placeholder', async ({ page }) => {

@@ -11,6 +11,7 @@ import net.fstab.tachiai.core.AbemaAccountForegroundAction
 import net.fstab.tachiai.core.AbemaSignInReturn
 import net.fstab.tachiai.core.abemaAccountExpiryWaitMs
 import net.fstab.tachiai.core.abemaAccountForegroundAction
+import net.fstab.tachiai.core.abemaSignInOffersFinish
 import net.fstab.tachiai.core.abemaSignInReturn
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.diagnostics.*
@@ -119,8 +120,10 @@ internal class AbemaAccountConnectionController(
         watchExpiry(status)
         mutable.value = AbemaAccountConnectionState(status, progress, busy || forgetting.get(),
             !busy && foreground && link?.let { !it.handedOff && elapsedMs() < it.challenge.deadlineElapsedMs } == true,
-            !busy && foreground && (emailLink?.let { it.handedOff && it.candidate != null && elapsedMs() < it.deadline } == true ||
-                link?.let { it.handedOff && elapsedMs() >= it.nextPollAt && elapsedMs() < pollDeadline(it) } == true))
+            // Finish connection for an email sign-in: the core's rule (#1249).
+            emailLink?.let { it.handedOff && abemaSignInOffersFinish(it.candidate != null, busy, foreground,
+                elapsedMs() < it.deadline) } == true ||
+                !busy && foreground && link?.let { it.handedOff && elapsedMs() >= it.nextPollAt && elapsedMs() < pollDeadline(it) } == true)
     }
     private fun current(run: Long) = synchronized(lock) { !closed && foreground && revision == run }
     private fun same(run: Long, owner: AbemaCatalogRouteOwner) = current(run) && binding.sameOwner(owner) && current(run)

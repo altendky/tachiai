@@ -70,6 +70,7 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       connect: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:connect', instanceId),
       signInAgain: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:sign-in-again', instanceId),
       cancel: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:cancel', instanceId),
+      finish: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:finish', instanceId),
       check: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:check', instanceId),
       forget: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:forget', instanceId),
       remove: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:remove', instanceId),

@@ -50,6 +50,8 @@ export interface AbemaAccountView {
   // A sign-in is in progress, from Connect until it ends.
   canCancel: boolean;
   myList: AbemaMyListAccess;
+  // Finish connection is offered (Android's canContinue, #1249).
+  canContinue: boolean;
   // How many times the accounts have returned to the foreground (#1249):
   // the shown account section decides on each whether to check again.
   returns: number;
@@ -139,7 +141,7 @@ export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | '
 // readiness memo's replay (its AbemaRenewalReadinessCoordinator).
 type AbemaSessionCoreFunction = 'abemaAccountBaseStatus' | 'abemaAccountExpiryWaitMs' | 'abemaAccountFailureStatus' | 'abemaAccountObservedStatus' |
   'abemaAccountWallUsable' | 'abemaReadinessConfig' | 'abemaReadinessCooldownMs' | 'abemaAccountForegroundAction' | 'abemaAccountInForeground' |
-  'abemaSignInReturn';
+  'abemaSignInReturn' | 'abemaSignInOffersFinish';
 // The core (renewal's rules and My List's page), and where renewal plans are
 // kept between runs of the app.
 // `diagnostic` writes the account's steps to the diagnostics file
@@ -207,8 +209,8 @@ interface Pending {
   candidate?: AbemaAccountGrant;
   // The window returned with the grant, which is verified in the foreground.
   returned?: boolean;
-  // The grant being verified, kept to verify again at the next foreground
-  // if the app leaves it first.
+  // The grant being verified, kept for Finish connection if leaving the
+  // foreground interrupts its verification.
   verifying?: AbemaAccountGrant;
   ended: boolean;
   // ABEMA's route when the sign-in began.
@@ -389,7 +391,7 @@ export class AbemaAccounts {
     return {
       status, progress: entry.progress, busy: entry.busy || entry.forgetting, connected: status === 'CONNECTED', saved: entry.record !== null,
       expired: entry.record !== null && this.clock.now() >= entry.record.expiresAtMs, canForget: !entry.forgetting, canCancel: entry.flow,
-      myList: this.myListAccess(entry), returns: this.returns,
+      myList: this.myListAccess(entry), canContinue: this.offersFinish(entry), returns: this.returns,
     };
   }
 
@@ -1089,11 +1091,12 @@ export class AbemaAccounts {
     for (const entry of this.entries.values()) {
       if (!entry.loaded) continue;
       if (!value && entry.busy && !entry.pending) { entry.run++; entry.abort?.abort(); entry.busy = false; }
-      // A verification ends too; its grant is verified again on returning.
+      // A verification ends too, as Android's revokes it; its grant waits
+      // for Finish connection.
       const pending = entry.pending;
       if (!value && entry.busy && pending?.verifying) {
         entry.run++; entry.abort?.abort(); entry.busy = false;
-        pending.candidate = pending.verifying; pending.verifying = undefined; pending.returned = true;
+        pending.candidate = pending.verifying; pending.verifying = undefined; pending.returned = false;
       }
       if (!entry.busy && !entry.forgetting) entry.progress = 'IDLE';
       entry.validated = false; this.dropList(entry);
@@ -1105,6 +1108,21 @@ export class AbemaAccounts {
         void this.verify(instanceId, entry, pending);
     }
     this.publish();
+  }
+
+  // Finish connection (#1249; Android's finishEmailConnection from its
+  // dialog): offered by the core's rule for a captured grant not being
+  // verified, which it then verifies.
+  private offersFinish(entry: Entry): boolean {
+    const pending = entry.pending;
+    return !!pending && !pending.ended && this.core.abemaSignInOffersFinish(!!pending.candidate, entry.busy || entry.forgetting,
+      this.foreground, this.clock.now() < pending.deadline);
+  }
+  finish(instanceId: string): boolean {
+    const entry = this.entry(instanceId), pending = entry.pending;
+    if (!pending || !this.offersFinish(entry)) return false;
+    void this.verify(instanceId, entry, pending);
+    return true;
   }
 
   // Cancel: ends the sign-in, drops any captured grant and any check in

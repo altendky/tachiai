@@ -436,12 +436,12 @@ async function accounts(replies, store = memoryStore(), ledger = memoryLedger(),
 test('connecting verifies the captured grant over the route on return, then saves it', async () => {
   const { value, window, store, view } = await accounts();
   assert.deepEqual(view(), { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
-    myList: 'AUTHORIZATION_REQUIRED', returns: 0 });
+    myList: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 });
   assert.equal(await value.connect(INSTANCE), true);
   // The sign-in window covers the app, which goes to the background as
   // Android's sign-in browser takes it there (#1249).
   assert.deepEqual(view(), { status: 'PAUSED', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: true,
-    myList: 'AUTHORIZATION_REQUIRED', returns: 0 });
+    myList: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 });
   assert.equal(window.resets, 0);
   assert.equal(await value.connect(INSTANCE), false);
   assert.equal(await value.check(INSTANCE), false);
@@ -455,7 +455,7 @@ test('connecting verifies the captured grant over the route on return, then save
   // A verified account then proves My List with its first page.
   assert.deepEqual(window.requests, [{ path: `/v1/users/${USER}`, bearer }, { path: `/v1/users/${USER}/email`, bearer }, { path: '/v1/mylist', bearer }]);
   assert.deepEqual(view(), { status: 'CONNECTED', progress: 'IDLE', busy: false, connected: true, saved: true, expired: false, canForget: true, canCancel: false,
-    myList: 'AVAILABLE', returns: 1 });
+    myList: 'AVAILABLE', canContinue: false, returns: 1 });
   assert.equal(store.records.get(INSTANCE).generation, 1);
   assert.equal(window.attempt.current(), false);
   // Open account then Sign in again: the browser is cleared first; the account is kept until a new one is verified.
@@ -668,20 +668,38 @@ test('a hidden page pauses the account as Android\'s background does: a check en
   value.setForeground(true);
   await settle(); await settle(); await settle();
   assert.deepEqual([view().status, view().progress, view().canCancel, view().returns], ['CONNECTED', 'IDLE', false, returns + 1]);
-  // Hidden during its verification, the grant is verified again when shown.
+  // Hidden during its verification, the grant waits for Finish connection,
+  // as Android's dialog offers it (the core's abema_sign_in_offers_finish).
   assert.equal(await value.connect(INSTANCE), true);
   replies.email = 'hang';
   window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
   window.attempt.closed();
   await settle(); await settle();
-  assert.deepEqual([view().progress, view().busy], ['CHECKING', true]);
+  assert.deepEqual([view().progress, view().busy, view().canContinue], ['CHECKING', true, false]);
   value.setForeground(false);
   await settle();
-  assert.deepEqual([view().status, view().progress, view().busy, view().canCancel], ['PAUSED', 'IDLE', false, true]);
+  assert.deepEqual([view().status, view().progress, view().busy, view().canCancel, view().canContinue], ['PAUSED', 'IDLE', false, true, false]);
   delete replies.email;
+  window.requests.length = 0;
   value.setForeground(true);
+  await settle(); await settle();
+  assert.deepEqual([view().status, view().progress, view().canCancel, view().canContinue, window.requests.length], ['UNVERIFIED', 'IDLE', true, true, 0]);
+  assert.equal(value.finish(INSTANCE), true);
+  assert.equal(view().canContinue, false);
   await settle(); await settle(); await settle(); await settle();
-  assert.deepEqual([view().status, view().progress, view().canCancel], ['CONNECTED', 'IDLE', false]);
+  assert.deepEqual([view().status, view().progress, view().canCancel, view().canContinue], ['CONNECTED', 'IDLE', false, false]);
+  assert.equal(value.finish(INSTANCE), false);
+  // Its Cancel ends the sign-in and drops the grant.
+  assert.equal(await value.connect(INSTANCE), true);
+  replies.email = 'hang';
+  window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
+  window.attempt.closed();
+  await settle(); await settle();
+  value.setForeground(false); value.setForeground(true);
+  assert.equal(view().canContinue, true);
+  assert.equal(value.cancel(INSTANCE), true);
+  assert.deepEqual([view().canContinue, view().canCancel, value.finish(INSTANCE)], [false, false, false]);
+  delete replies.email;
 });
 
 test('an action publishes its progress before it returns to the page; Connect while a check runs is refused without a window', async () => {
@@ -772,7 +790,7 @@ test('the account bridge answers only the app window top frame, with one instanc
   assert.deepEqual([...handlers.keys()].sort(), Object.values(ABEMA_ACCOUNT_CHANNELS).filter(name => name !== ABEMA_ACCOUNT_CHANNELS.changed).sort());
   const app = { sender, senderFrame: { url: APP_ENTRY, origin: 'tachiai://app', parent: null, processId: 1, routingId: 1 } };
   const state = await handlers.get(ABEMA_ACCOUNT_CHANNELS.status)(app, INSTANCE);
-  assert.deepEqual(Object.keys(state).sort(), ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'myList', 'progress', 'returns', 'saved', 'status']);
+  assert.deepEqual(Object.keys(state).sort(), ['busy', 'canCancel', 'canContinue', 'canForget', 'connected', 'expired', 'myList', 'progress', 'returns', 'saved', 'status']);
   assert.deepEqual(handlers.get(ABEMA_ACCOUNT_CHANNELS.connect)(app, INSTANCE), { ok: true });
   for (const [event, ...args] of [[app], [app, INSTANCE, 'x'], [app, 'x'], [app, INSTANCE.toUpperCase()], [app, 7],
     [{ sender, senderFrame: { ...app.senderFrame, url: 'https://abema.tv/', origin: 'https://abema.tv' } }, INSTANCE],

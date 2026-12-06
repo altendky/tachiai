@@ -735,6 +735,17 @@ test.describe('desktop routes', () => {
       await expect(page.locator('#retry-A')).toBeHidden();
       expect(await page.evaluate(() => (window as any).statusLines)).toEqual(['Checking provider connections…', 'Trying 1 of 2 · Tokyo 1',
         'Trying 2 of 2 · Tokyo 2', 'All configured routes failed']);
+      // The diagnostics file (#1206) follows the walks by ordinal and the
+      // feed's failure by its closed values: never a route's name, address or port.
+      const lines = await readFile(join(userData, 'logs', 'diagnostics.log'), 'utf8');
+      expect(lines).toMatch(/ TachiaiRouteEngine provider=TWITCH phase=TRYING route=2 count=2$/m);
+      expect(lines).toMatch(/ TachiaiRouteEngine provider=TWITCH phase=SELECTED route=2 count=2$/m);
+      expect(lines).toMatch(/ TachiaiRouteEngine provider=TWITCH phase=FAILED route=2 count=2 failure=TRANSPORT exhausted=true$/m);
+      expect(lines).toMatch(/ TachiaiRouteEngine provider=TWITCH event=ATTEMPT attempt=\d+ outcome=REJECTED reason=TRANSPORT failure=\w+ phase=\w+$/m);
+      expect(lines).toMatch(/ TachiaiRouteEngine process=SIDECAR kind=HTTP_CONNECT event=STARTED$/m);
+      expect(lines).toMatch(/ TachiaiPrototypeTwitch kind=LIVE helper=FAILED stage=ACCOUNT phase=SOURCE http=0 failure=LOGIN_EXPIRED reason=INVALIDATED$/m);
+      for (const secret of ['Tokyo', '127.0.0.1', 'localhost', first, second, `${(dead.server.address() as any).port}`, `${(live.server.address() as any).port}`])
+        expect(lines).not.toContain(secret);
     } finally {
       await app.close().catch(() => {});
       dead.close(); live.close();

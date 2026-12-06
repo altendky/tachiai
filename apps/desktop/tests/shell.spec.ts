@@ -1,5 +1,5 @@
 import { createServer, type IncomingHttpHeaders } from 'node:http';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -180,6 +180,25 @@ test.describe('product shell', () => {
         window.close();
       }))).toEqual([1, 0]);
     } finally { await app.close().catch(() => {}); }
+  });
+
+  test('the page\'s structured diagnostics reach the profile\'s diagnostics file, redacted; free text is refused', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      const record = (...args: unknown[]) => page.evaluate(args => (window as any).tachiaiDesktop.diagnostics.record(...args)
+        .then(() => 'ok', (error: Error) => /Refused/.test(error.message) ? 'refused' : error.message), args);
+      const name = (key: string, value: string) => ({ key, value: { kind: 'name', value } });
+      expect(await record('TachiaiPrototype state=CANARY')).toBe('refused');
+      expect(await record('viewer', 'state=CANARY')).toBe('refused');
+      expect(await record('viewer', [name('state', 'https://example.test/live.m3u8?token=CANARY')])).toBe('ok');
+      expect(await record('viewer', [name('slot', 'A'), name('event', 'READY')])).toBe('ok');
+      const text = await readFile(join(userData, 'logs', 'diagnostics.log'), 'utf8');
+      expect(text).toMatch(/^\S+Z TachiaiPrototype state=REDACTED\n\S+Z TachiaiPrototype slot=A event=READY$/m);
+      expect(text).not.toMatch(/CANARY|https?:/);
+      for (const line of text.trimEnd().split('\n')) expect(line).toMatch(/^\S+Z Tachiai\w+( [a-zA-Z]+=[A-Za-z0-9_]+)*$/);
+    } finally { await app.close(); }
   });
 
   test('runs provider frames at their own origin, served only their frame files', async () => {

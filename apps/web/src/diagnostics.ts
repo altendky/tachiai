@@ -1,0 +1,40 @@
+// The page's diagnostic lines (#1206), Android's logcat lines for the same
+// events (diagnostic-fields.ts). The desktop app's page sends each event's
+// structured fields to its main process (apps/desktop/src/preload.cts), which
+// formats it with the shared core and appends it to the diagnostics file in
+// its profile directory; a browser writes the core's line to the console.
+// Nothing is uploaded or sent anywhere. A diagnostic never fails its caller.
+import { diagnosticFields, type DiagnosticEntries, type DiagnosticField, type DiagnosticTag } from './diagnostic-fields';
+import type { PlaybackFailure } from './playback-failure';
+
+interface DesktopDiagnosticsBridge { record(tag: DiagnosticTag, fields: DiagnosticField[]): Promise<unknown> }
+type Core = { default(): Promise<unknown>; diagnosticLine(tag: DiagnosticTag, fields: DiagnosticField[]): string };
+
+let corePromise: Promise<Core> | undefined;
+const loadCore = () => corePromise ??= (async () => {
+  const core: Core = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+  await core.default();
+  return core;
+})();
+
+export function diagnostic(tag: DiagnosticTag, entries: DiagnosticEntries): void {
+  recordDiagnostic(tag, (() => { try { return diagnosticFields(entries); } catch { return []; } })());
+}
+
+export function recordDiagnostic(tag: DiagnosticTag, fields: DiagnosticField[]): void {
+  try {
+    const bridge = (globalThis as { tachiaiDesktop?: { diagnostics?: DesktopDiagnosticsBridge } }).tachiaiDesktop?.diagnostics;
+    if (bridge && typeof bridge.record === 'function') { void bridge.record(tag, fields).catch(() => {}); return; }
+    // Lines keep their order: each waits on the same loaded core.
+    void loadCore().then(core => { console.info(core.diagnosticLine(tag, fields)); }, () => {});
+  } catch {}
+}
+
+// A feed's failed preparation or playback, as Android's helper=FAILED line:
+// the stage, phase, HTTP status and reason, the player's category, the media
+// request's kind and refusal, and the account's reason; never its routes.
+export function playbackFailureDiagnostic(tag: 'abemaPlayback' | 'twitchPlayback', kind: 'live' | 'replay' | undefined, failure: PlaybackFailure): void {
+  diagnostic(tag, [['kind', kind], ['helper', 'FAILED'], ['stage', failure.stage], ['phase', failure.phase], ['http', failure.httpStatus ?? 0],
+    ['failure', failure.reason ?? 'UNKNOWN'], ['category', failure.playerCategory], ['manifest', failure.media?.requestKind],
+    ['media', failure.media?.refusal], ['reason', failure.accountReason], ['startup', failure.startup]]);
+}

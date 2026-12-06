@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import type { ProxyConfig, Session } from 'electron';
 import type { AppRouteKind } from '#shared/app-route-profile';
+import { diagnosticFields, routeDiagnosticFields, routeProgressFields, type DiagnosticField, type DiagnosticTag } from '#shared/diagnostic-fields';
 import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
 import type {
   ConfiguredRoute, FailureRoute, InstanceRoutes, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
@@ -155,9 +156,13 @@ export class RouteManager {
   private native: readonly AppRouteKind[] = [];
   constructor(private readonly target: ProxySession, private readonly paths: RoutePaths,
     private readonly inventory: () => Promise<RouteResult<SavedRoute[]>>, private readonly core: RouteManagerCore,
-    private readonly hosts: RouteHosts = ROUTE_PROVIDER_HOSTS, private readonly bypass = '') {
+    private readonly hosts: RouteHosts = ROUTE_PROVIDER_HOSTS, private readonly bypass = '',
+    // The diagnostics file (diagnostic-log.ts): route walks, attempts,
+    // switches and route processes, by ordinal and kind, never by name.
+    private readonly diagnostic: (tag: DiagnosticTag, fields: DiagnosticField[]) => void = () => {}) {
     this.host = new RouteEngineHost(core, PER_SERVICE, effect => this.effect(effect), () => this.drained());
-    this.runs = new RouteRuns(() => this.host, core, service => this.latestEvidence(service));
+    this.runs = new RouteRuns(() => this.host, core, service => this.latestEvidence(service),
+      diagnostic => this.log(routeDiagnosticFields(diagnostic)));
   }
 
   // The shared module's declarations name the core's types by a path that
@@ -248,6 +253,8 @@ export class RouteManager {
     this.ensureAll();
   }
 
+  private log(fields: DiagnosticField[]): void { try { this.diagnostic('routeEngine', fields); } catch {} }
+
   // ---- Engine effects
 
   private effect(effect: RouteEffect): void {
@@ -257,6 +264,7 @@ export class RouteManager {
         const walk = this.walkOf(effect.scope), instanceId = walk?.scopes.find(entry => entry.scope === effect.scope)?.instanceId;
         if (!walk || walk.cancelled || !instanceId) return;
         const status = this.core.routeStartupStatus(effect.progress);
+        this.log(routeProgressFields(walk.service, effect.progress));
         walk.progress?.(status, TERMINAL.has(status.kind));
         this.walked[walk.service] = { instanceId, status, progress: ++this.walkProgress };
         this.changed();
@@ -301,10 +309,13 @@ export class RouteManager {
   // route is started and asked for a tunnel to one of the provider's hosts
   // (route-probe.ts).
   private attempt(scope: number, attempt: number, instanceId: string, configuration: string, deadlineMs: number | null): void {
-    const reply = (evidence: RouteTransportEvidence | undefined, reason: 'transport' | 'configurationUnavailable' = 'transport') =>
+    const reply = (evidence: RouteTransportEvidence | undefined, reason: 'transport' | 'configurationUnavailable' = 'transport') => {
+      const admitted = evidence === undefined && reason === 'transport';
+      this.log(diagnosticFields([['provider', this.serviceOf(instanceId)], ['event', 'ATTEMPT'], ['attempt', attempt],
+        ['outcome', admitted ? 'ADMITTED' : 'REJECTED'], ['reason', admitted ? undefined : reason], ['failure', evidence?.failure], ['phase', evidence?.phase]]));
       this.post({ kind: 'attemptResult', scope, attempt, read: { kind: 'unchanged' },
-        outcome: evidence === undefined && reason === 'transport' ? { kind: 'admitted' }
-          : { kind: 'rejected', rejection: { reason, transport: evidence ?? null } } });
+        outcome: admitted ? { kind: 'admitted' } : { kind: 'rejected', rejection: { reason, transport: evidence ?? null } } });
+    };
     if (configuration === SYSTEM) { queueMicrotask(() => reply(undefined)); return; }
     const service = this.serviceOf(instanceId), transport = this.transport(configuration);
     if (!service) { queueMicrotask(() => reply(undefined, 'configurationUnavailable')); return; }
@@ -356,8 +367,10 @@ export class RouteManager {
     process = await RouteProcess.start(path, { kind: transport.kind, profile: transport.configuration, ...credentials,
       allowedHosts: ROUTE_PROVIDERS.map(provider => routeAllowedHosts(provider, this.hosts)).join(',') }, () => this.sidecarEnded(transport, process));
     if (!process || process.exited || this.closing || this.transports.get(transport.key) !== transport) {
+      this.log(diagnosticFields([['process', 'SIDECAR'], ['kind', transport.kind], ['event', process ? 'STOPPED' : 'START_FAILED']]));
       await process?.stop(); transport.state = 'failed'; this.queueTable(); return false;
     }
+    this.log(diagnosticFields([['process', 'SIDECAR'], ['kind', transport.kind], ['event', 'STARTED']]));
     transport.process = process; transport.credentials = credentials; transport.state = 'ready';
     this.queueTable();
     return true;
@@ -367,6 +380,7 @@ export class RouteManager {
   // refused, and playback on it recovers through the engine.
   private sidecarEnded(transport: Transport, process: RouteProcess | undefined) {
     if (!process || transport.process !== process || transport.state !== 'ready') return;
+    this.log(diagnosticFields([['process', 'SIDECAR'], ['kind', transport.kind], ['event', 'EXITED']]));
     transport.state = 'failed'; transport.credentials = undefined;
     this.queueTable(); this.changed();
   }
@@ -496,15 +510,19 @@ export class RouteManager {
     const credentials = freshCredentials();
     let started: RouteProcess | undefined;
     started = await RouteProcess.start(this.paths.dispatcher(), credentials, () => this.dispatcherEnded(started));
-    if (!started || this.closing || !await this.pushTable(started)) { await started?.stop(); await this.unproxied(); return false; }
+    const dispatcherEvent = (event: string) => this.log(diagnosticFields([['process', 'DISPATCHER'], ['event', event]]));
+    if (!started || this.closing || !await this.pushTable(started)) {
+      dispatcherEvent(started ? 'TABLE_FAILED' : 'START_FAILED'); await started?.stop(); await this.unproxied(); return false;
+    }
     try {
       await this.target.setProxy({ mode: 'fixed_servers', proxyRules: `127.0.0.1:${started.port}`, proxyBypassRules: this.bypass });
       await this.target.closeAllConnections();
-    } catch { await started.stop(); await this.unproxied(); return false; }
+    } catch { dispatcherEvent('PROXY_FAILED'); await started.stop(); await this.unproxied(); return false; }
     this.proxy = { mode: 'fixed_servers', proxyRules: `127.0.0.1:${started.port}`, proxyBypassRules: this.bypass };
     await this.followProxy();
     if (started.exited) return false;
     this.dispatcher = started; this.dispatcherCredentials = credentials; this.proxied = true;
+    dispatcherEvent('STARTED');
     this.changed();
     return true;
   }
@@ -549,6 +567,7 @@ export class RouteManager {
   // at its closed port, so nothing goes anywhere.
   private dispatcherEnded(process: RouteProcess | undefined) {
     if (!process || this.dispatcher !== process) return;
+    this.log(diagnosticFields([['process', 'DISPATCHER'], ['event', 'EXITED'], ['count', this.restarts]]));
     this.dispatcher = undefined; this.dispatcherCredentials = undefined;
     this.changed();
     void this.serial(async () => {

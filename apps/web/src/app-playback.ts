@@ -15,6 +15,7 @@ import { failureObservation, PlaybackFailureError, type PlaybackFailure } from '
 import { coreFailure, engineFailure, type AppRouteRun, type AppRoutes } from './app-route-run';
 import { PageAppRoutes } from './app-route-page';
 import { renderText } from './core-text';
+import { diagnostic } from './diagnostics';
 import type { PlayerSession, TimingCore } from './player';
 import type { Side } from './pair';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
@@ -305,7 +306,7 @@ export class BrowserAppPlayback implements AppPlayback {
         case 'retryFeeds': for (const feed of effect.feeds) { const entry = byFeed(feed); if (entry) viewer.retry(entry.side); } break;
         // "Now using Tokyo 2" once a moved feed plays again, as Android's announce.
         case 'notice': if (effect.notice.kind === 'nowUsing') viewer.announce(renderText(core.routeNoticeText(effect.notice))); break;
-        case 'stopViewer': void viewer.stop().catch(() => {}); break;
+        case 'stopViewer': diagnostic('viewer', [['event', 'STOPPED'], ['reason', effect.reason]]); void viewer.stop().catch(() => {}); break;
       }
       viewer.refresh();
     }));
@@ -323,16 +324,26 @@ export class BrowserAppPlayback implements AppPlayback {
         const feed = state.feeds[entry.side], failure = state.feedFailures[entry.side];
         if (state.selected[entry.side] !== entry.feedId || entry.attempt === 0 || state.retrying[entry.side]) continue;
         if (feed?.state === 'ready') {
-          if (entry.reported?.attempt !== entry.attempt) { entry.reported = { attempt: entry.attempt, state: 'ready' }; run.event({ kind: 'feedReady', feed: entry.feed }); }
+          if (entry.reported?.attempt !== entry.attempt) {
+            entry.reported = { attempt: entry.attempt, state: 'ready' }; run.event({ kind: 'feedReady', feed: entry.feed });
+            diagnostic('viewer', [['slot', entry.side], ['provider', entry.source.service], ['event', 'READY'], ['attempt', entry.attempt]]);
+          }
           if (feed.paused) entry.playingSince = undefined;
           else {
             entry.lastPlaying = now; entry.playingSince ??= now;
-            if (!entry.sustained && now - entry.playingSince >= SUSTAINED_MS) { entry.sustained = true; run.event({ kind: 'feedHealthy', feed: entry.feed, sustained: true }); }
+            if (!entry.sustained && now - entry.playingSince >= SUSTAINED_MS) {
+              entry.sustained = true; run.event({ kind: 'feedHealthy', feed: entry.feed, sustained: true });
+              diagnostic('viewer', [['slot', entry.side], ['provider', entry.source.service], ['event', 'SUSTAINED'], ['attempt', entry.attempt]]);
+            }
           }
         } else if ((feed?.state === 'failed' || !feed && failure) && failure && entry.imposed !== entry.attempt &&
             !(entry.reported?.attempt === entry.attempt && entry.reported.state === 'failed')) {
           entry.reported = { attempt: entry.attempt, state: 'failed' };
-          run.event({ kind: 'feedFailed', feed: entry.feed, failure: coreFailure(failure),
+          const reported = coreFailure(failure);
+          // Android's slot=A failure=… http=… line.
+          diagnostic('viewer', [['slot', entry.side], ['provider', entry.source.service], ['failure', reported.reason],
+            ['http', reported.httpStatus ?? 0], ['attempt', entry.attempt]]);
+          run.event({ kind: 'feedFailed', feed: entry.feed, failure: reported,
             waiting: timing?.feedWaitingSignal(failure, entry.source.resource.intent === 'CHANNEL') != null,
             retryable: current(), live: entry.source.resource.intent !== 'VIDEO', playedAgoMs: entry.lastPlaying === undefined ? null : Math.round(now - entry.lastPlaying) });
           entry.lastPlaying = undefined; entry.playingSince = undefined;

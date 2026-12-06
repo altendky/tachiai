@@ -6,6 +6,9 @@ import { withSavedStreams } from './app-saved-streams';
 
 test('normal app prepares duplicate configured Twitch feeds, plays owned bytes and keeps the account on Sources', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  // The page's diagnostic lines (#1206), Android's logcat lines on the console.
+  const lines: string[] = [];
+  page.on('console', message => { if (message.type() === 'info' && message.text().startsWith('Tachiai')) lines.push(message.text()); });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route('https://usher.ttvnw.net/**', async route => {
     const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
@@ -72,6 +75,16 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(position + .1);
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
+  // Preparation steps, each feed's state and the retired account's failure,
+  // by closed values only: no channel, identity, signature or address.
+  expect(lines).toContain('TachiaiPrototypeTwitch kind=LIVE phase=ACCESS http=200');
+  expect(lines).toContain('TachiaiPrototypeTwitch kind=LIVE phase=STREAM http=200');
+  expect(lines).toContain('TachiaiPrototype slot=A provider=TWITCH event=READY attempt=1');
+  expect(lines).toContain('TachiaiPrototype slot=B provider=TWITCH event=READY attempt=1');
+  expect(lines.join('\n')).toMatch(/^TachiaiPrototypeTwitch kind=LIVE helper=FAILED stage=ACCOUNT phase=\w+ http=0 failure=LOGIN_EXPIRED reason=INVALIDATED$/m);
+  expect(lines.join('\n')).toMatch(/^TachiaiPrototype slot=A provider=TWITCH failure=LOGIN_EXPIRED http=0 attempt=\d+$/m);
+  for (const line of lines) expect(line).toMatch(/^Tachiai\w+( [a-zA-Z]+=[A-Z0-9_a-z]+)*$/);
+  expect(lines.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|virtualjapan|Virtual Japan|usher|https?:|9123|REDACTED/i);
 });
 
 test('normal app prepares only the one selected Twitch feed and plays it alone', async ({ page, baseURL }) => {

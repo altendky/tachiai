@@ -791,6 +791,25 @@ mechanisms are each platform's own.
   see the provider's route identity change instead, also when only another
   ABEMA instance's routes change.
 
+### Diagnostic lines
+
+Android writes its diagnostic lines to logcat. Desktop and the web app write
+lines for the same events in Android's wording (#1206, user decision,
+2026-12-06), formatted by the shared core's `diagnostic_line` from a closed
+tag, closed keys and closed values, with anything else written `REDACTED`.
+Desktop appends them, with a UTC time, to `logs/diagnostics.log` in its profile
+directory, keeping at most three files of under 1 MiB each
+(`diagnostics.1.log`, `diagnostics.2.log`); the app page sends only structured
+events to main through its preload bridge. The web app writes them to the
+browser console with `console.info`. Neither uploads or sends them. Neither
+writes hosts or paths, which Android writes only for a refused route
+connection. The events, fields and redaction are listed in the
+[desktop README](../../../apps/desktop/README.md).
+ABEMA's license exchange runs inside its provider frame on desktop and web,
+so their lines carry the key session's state, not the license request's HTTP
+status. Android's lines are not yet formatted by the core. There is no
+user-visible difference.
+
 ### Desktop application
 
 `apps/desktop` is the Electron desktop application. It reuses the interface

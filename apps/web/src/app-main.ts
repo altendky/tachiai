@@ -16,7 +16,7 @@ import { BEFORE_CORE, renderText } from './core-text';
 import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
-import { abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaOpeningLines, abemaUnopenedStatus,
+import { abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
   desktopAbemaAccounts, type AbemaAccountView, type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
 // One status line of Watch's startup walk (the route engine's
@@ -142,6 +142,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Android's labels, states and help. A browser keeps the placeholder.
   const abemaAccounts = desktopAbemaAccounts();
   let abemaVisit: string | undefined;
+  // The provider whose Finish connection dialog is open (#1249).
+  let abemaFinishFor: string | undefined;
   // Set by a Twitch Connect press until its activation is shown. Only that
   // press reveals the activation; later renders keep the user's scroll.
   let twitchReveal: { id: string; focus: boolean } | undefined;
@@ -614,7 +616,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const observed = bridge.observe(provider.id);
     const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? abemaUnopenedStatus(core, provider.id) : 'MISSING',
       progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false,
-      myList: observed ? 'NOT_VERIFIED' : 'CHECKING', returns: 0 };
+      myList: observed ? 'NOT_VERIFIED' : 'CHECKING', canContinue: false, returns: 0 };
     // The account uses this instance's route, so it needs one.
     const ready = observed !== undefined && observed !== 'failed' && provider.routes.length > 0, enabled = !busy();
     // Android validates the saved account each time this section opens and
@@ -625,6 +627,22 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (ready && abemaVisit !== visit && (!state.busy && state.progress === 'IDLE' || state.canCancel)) {
       abemaVisit = visit; if (abemaChecksOnForeground(core, state)) void bridge.load(provider.id);
     }
+    // Android's Finish connection dialog, while main offers it for this
+    // sign-in (#1249); it closes once the offer ends.
+    const offered = ready && state.canCancel && state.canContinue;
+    if (offered && abemaFinishFor !== provider.id && !dialog.open) {
+      const text = abemaFinishDialog(core, state), id = provider.id;
+      openDialog(text.title, text.detail); content.append(node('p', text.instructions));
+      abemaFinishFor = id;
+      const lifetime = new AbortController();
+      dialog.addEventListener('close', () => { lifetime.abort(); if (abemaFinishFor === id) abemaFinishFor = undefined; }, { once: true });
+      // Back (Escape) cancels, as Android's dialog dismissal does; outside clicks do nothing.
+      dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); void bridge.cancel(id); }, { signal: lifetime.signal });
+      const actions = node('div', undefined, 'dialog-actions');
+      actions.append(button(text.cancel, () => { dialog.close(); void bridge.cancel(id); }),
+        button(text.finish, () => { dialog.close(); void bridge.finish(id); }));
+      content.append(actions);
+    } else if (!offered && abemaFinishFor === provider.id && dialog.open) dialog.close();
     if (ready && abemaAccountOpening(state)) {
       const [pending] = abemaOpeningLines(core);
       container.replaceChildren(node('p', pending)); return true;

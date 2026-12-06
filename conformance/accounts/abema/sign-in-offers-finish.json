@@ -1,0 +1,72 @@
+{
+  "function": "abema_sign_in_offers_finish",
+  "description": "Whether the ABEMA account section offers Finish connection (#1249; Android's canContinue): a captured grant that nothing verifies automatically, in the foreground, idle and before the sign-in's deadline.",
+  "cases": [
+    {
+      "name": "a captured grant waiting in the foreground",
+      "input": {
+        "grantCaptured": true,
+        "returned": false,
+        "busy": false,
+        "foreground": true,
+        "beforeDeadline": true
+      },
+      "expected": true
+    },
+    {
+      "name": "no grant captured",
+      "input": {
+        "grantCaptured": false,
+        "returned": false,
+        "busy": false,
+        "foreground": true,
+        "beforeDeadline": true
+      },
+      "expected": false
+    },
+    {
+      "name": "the page returned with it: verified automatically",
+      "input": {
+        "grantCaptured": true,
+        "returned": true,
+        "busy": false,
+        "foreground": true,
+        "beforeDeadline": true
+      },
+      "expected": false
+    },
+    {
+      "name": "being verified",
+      "input": {
+        "grantCaptured": true,
+        "returned": false,
+        "busy": true,
+        "foreground": true,
+        "beforeDeadline": true
+      },
+      "expected": false
+    },
+    {
+      "name": "in the background",
+      "input": {
+        "grantCaptured": true,
+        "returned": false,
+        "busy": false,
+        "foreground": false,
+        "beforeDeadline": true
+      },
+      "expected": false
+    },
+    {
+      "name": "past the sign-in's deadline",
+      "input": {
+        "grantCaptured": true,
+        "returned": false,
+        "busy": false,
+        "foreground": true,
+        "beforeDeadline": false
+      },
+      "expected": false
+    }
+  ]
+}

@@ -93,6 +93,31 @@ pub fn abema_account_help_text(status: AbemaAccountStatus, progress: AbemaAccoun
     .append(abema_account_progress_text(progress))
 }
 
+/// The lines of the dialog that finishes an ABEMA sign-in by hand (#1249;
+/// Android's `AbemaAccountConnectionFlow`), around its detail line.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaSignInFinishLine {
+    Title,
+    Instructions,
+    Finish,
+    Cancel,
+}
+
+/// The Finish connection dialog's title, instructions and buttons.
+#[export]
+pub fn abema_sign_in_finish_text(line: AbemaSignInFinishLine) -> Text {
+    use AbemaSignInFinishLine as L;
+    Text::from(match line {
+        L::Title => "ABEMA sign-in",
+        L::Instructions => {
+            "Enter your email address and code only on ABEMA’s page. Tachiai checks the account when you return."
+        }
+        L::Finish => "Finish connection",
+        L::Cancel => "Cancel",
+    })
+}
+
 /// The sign-in dialog's line: the progress, or the status when idle.
 #[export]
 pub fn abema_account_detail_text(

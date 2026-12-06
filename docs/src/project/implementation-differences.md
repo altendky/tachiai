@@ -1006,11 +1006,14 @@ account reports a storage failure. Forget deletes the files where Android
 writes the record with no account; both read as no account. Desktop renews the saved grant as
 Android does ([#969](https://github.com/altendky/tachiai/issues/969)); its
 differences are recorded below. Android's **Finish
-connection** dialog is a fallback for a grant that reached the app process
-without the app finishing it, such as a return while the app was in the
-background; on desktop the main process both observes the grant and sees the
-window close, and verifies it at the next foreground, so that state cannot
-occur and the dialog is not ported. Deleting an ABEMA instance on either platform ends its
+connection** dialog is offered for a captured grant that nothing verifies
+automatically (the core's `abema_sign_in_offers_finish`, its text from
+`abema_sign_in_finish_text`). On Android that includes a grant that reaches
+the app process without the browser returning with it; on desktop the main
+process both observes the grant and sees the window close, so that case
+cannot occur there, and desktop offers the dialog when leaving the
+foreground interrupts a returned grant's verification, as Android does
+([#1249](https://github.com/altendky/tachiai/issues/1249)). Deleting an ABEMA instance on either platform ends its
 sign-ins and deletes its saved grant
 ([#893](https://github.com/altendky/tachiai/issues/893)). Android uses its
 Forget path: the grant's leases and in-flight saves or renewals lose their
@@ -1134,9 +1137,8 @@ while a sign-in window is open (the core's `abema_account_in_foreground`),
 whether or not the page is shown. Main counts each return to the foreground
 in the account's state; the shown provider page asks for the check on each
 return, as Android's section checks on resume. A grant verification that the
-background interrupts is verified again at the next foreground; Android
-offers its **Finish connection** dialog for it instead, which desktop does
-not port (above).
+background interrupts ends, and its grant waits for **Finish connection**, as
+on Android (above).
 
 Both re-read the account's status when its saved grant
 expires (the core's `abema_account_expiry_wait_ms`); Android rechecks at

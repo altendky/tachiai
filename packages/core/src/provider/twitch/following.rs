@@ -1,6 +1,7 @@
 //! The Twitch Following listing: which Helix pages it reads and the order it
 //! shows (user decision, 2026-12-05: live channels first, then offline ones,
-//! each group by name).
+//! each group by name). Live followed channels beyond the 500 most recent
+//! follows are listed too (user decision, 2026-12-05, #1190).
 //!
 //! Following is read whole and then sorted, so it shows no continuation.
 //! The plan is sans-IO: [`twitch_following_start`] gives the first request
@@ -22,7 +23,8 @@ const MAX_CHANNELS: usize = 500;
 /// Followed-channel pages one listing reads: 500 channels at 20 rows a page,
 /// with room for empty pages.
 const MAX_FOLLOWED_PAGES: i32 = 32;
-/// Live-stream pages one listing reads.
+/// Live-stream pages one listing reads: 501 live channels at 100 rows a
+/// page, with room for empty pages.
 const MAX_LIVE_PAGES: i32 = 16;
 
 /// A Following listing being read. Start with [`twitch_following_start`].
@@ -34,8 +36,9 @@ pub struct TwitchFollowingState {
     pub request: TwitchHelixQuery,
     /// The followed channels read so far, each ID once, in Twitch's order.
     pub channels: Vec<TwitchHelixBroadcaster>,
-    /// The IDs of those channels found live so far.
-    pub live: Vec<String>,
+    /// The followed channels found live so far, each ID once, in Twitch's
+    /// order, as the live streams give them: read or not.
+    pub live: Vec<TwitchHelixBroadcaster>,
     /// SHA-256 keys of the cursors this request's endpoint has given.
     pub visited: Vec<String>,
     /// Pages this request's endpoint has answered.
@@ -58,10 +61,15 @@ pub enum TwitchFollowingAnswer {
 pub enum TwitchFollowingStep {
     /// Send `state.request`, then pass its answer with `state`.
     Request { state: TwitchFollowingState },
-    /// The listing, each channel saying whether it is live: the first 500
-    /// followed channels in [`twitch_following_order`], then, when the user
-    /// follows more, the next followed channel. The catalog listing withholds
+    /// The listing, each channel saying whether it is live: at most 500
+    /// followed channels in [`twitch_following_order`], then, when more are
+    /// known, one withheld channel. The catalog listing withholds
     /// that one and shows the listing as truncated (`catalog_page_apply`).
+    ///
+    /// The 500 are the live followed channels first, read or not, in the
+    /// live streams' order, and then the read offline ones, newest follow
+    /// first. So a live channel beyond the 500 most recent follows takes the
+    /// place of the oldest offline one among them, which is then withheld.
     Done {
         channels: Vec<TwitchHelixBroadcaster>,
     },
@@ -91,8 +99,9 @@ pub fn twitch_following_start(user_id: String) -> TwitchFollowingState {
 /// Followed channels are read in Twitch's order until more than 500 are
 /// known or no page follows; a channel listed again keeps its first place.
 /// Then, unless none is followed, the followed live streams are read until
-/// every read channel is found live or no page follows. A live stream of a
-/// channel not read (followed meanwhile, or past the first 501) is ignored.
+/// more than 500 are known or no page follows. A live channel not read
+/// (past the first 501 follows, or followed meanwhile) is listed from its
+/// stream's broadcaster; a channel listed again keeps its first place.
 /// A cursor an endpoint gave before, more than 32 followed-channel pages or
 /// more than 16 live-stream pages refuse the listing.
 #[export]
@@ -143,15 +152,19 @@ pub fn twitch_following_step(
         ) => {
             state.pages = state.pages.saturating_add(1);
             for stream in page.items {
-                let id = stream.broadcaster.id;
-                if state.channels.iter().any(|channel| channel.id == id)
-                    && !state.live.contains(&id)
+                if state.live.len() > MAX_CHANNELS {
+                    break;
+                }
+                if !state
+                    .live
+                    .iter()
+                    .any(|known| known.id == stream.broadcaster.id)
                 {
-                    state.live.push(id);
+                    state.live.push(stream.broadcaster);
                 }
             }
             match page.next_cursor {
-                Some(after) if state.live.len() < state.channels.len() => {
+                Some(after) if state.live.len() <= MAX_CHANNELS => {
                     next(state, after, MAX_LIVE_PAGES, |after| {
                         TwitchHelixQuery::FollowedStreams { user_id, after }
                     })
@@ -181,18 +194,33 @@ fn next(
 }
 
 fn done(state: TwitchFollowingState) -> TwitchFollowingStep {
-    let live = state.live;
-    let mut channels: Vec<TwitchHelixBroadcaster> = state
-        .channels
-        .into_iter()
-        .map(|channel| TwitchHelixBroadcaster {
-            live: Some(live.contains(&channel.id)),
-            ..channel
+    let TwitchFollowingState {
+        channels: read,
+        live,
+        ..
+    } = state;
+    let live_channel = |channel: TwitchHelixBroadcaster| TwitchHelixBroadcaster {
+        live: Some(true),
+        ..channel
+    };
+    let mut channels: Vec<TwitchHelixBroadcaster> = live
+        .iter()
+        .map(|stream| {
+            let channel = read.iter().find(|channel| channel.id == stream.id);
+            live_channel(channel.unwrap_or(stream).clone())
         })
         .collect();
-    let more = (channels.len() > MAX_CHANNELS).then(|| channels.split_off(MAX_CHANNELS));
+    channels.extend(
+        read.into_iter()
+            .filter(|channel| !live.iter().any(|stream| stream.id == channel.id))
+            .map(|channel| TwitchHelixBroadcaster {
+                live: Some(false),
+                ..channel
+            }),
+    );
+    let withheld = (channels.len() > MAX_CHANNELS).then(|| channels.split_off(MAX_CHANNELS));
     let mut channels = order(channels);
-    channels.extend(more.into_iter().flatten().take(1));
+    channels.extend(withheld.into_iter().flatten().take(1));
     TwitchFollowingStep::Done { channels }
 }
 
@@ -237,6 +265,7 @@ pub fn twitch_following_order(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::provider::twitch::helix::TwitchHelixStream;
 
     #[test]
     fn folding_matches_unicode_full_case_folding_for_common_letters() {
@@ -267,13 +296,43 @@ mod tests {
         }
     }
 
-    fn no_live() -> TwitchFollowingAnswer {
+    fn streaming(
+        channels: &[TwitchHelixBroadcaster],
+        cursor: Option<&str>,
+    ) -> TwitchFollowingAnswer {
         TwitchFollowingAnswer::LiveFollowed {
             page: TwitchHelixStreamPage {
-                items: Vec::new(),
-                next_cursor: None,
+                items: channels
+                    .iter()
+                    .map(|channel| TwitchHelixStream {
+                        id: format!("stream{}", channel.id),
+                        broadcaster: TwitchHelixBroadcaster {
+                            live: Some(true),
+                            ..channel.clone()
+                        },
+                    })
+                    .collect(),
+                next_cursor: cursor.map(str::to_owned),
             },
         }
+    }
+
+    fn no_live() -> TwitchFollowingAnswer {
+        streaming(&[], None)
+    }
+
+    fn paged(
+        channels: &[TwitchHelixBroadcaster],
+    ) -> Vec<(Vec<TwitchHelixBroadcaster>, Option<String>)> {
+        let mut pages: Vec<_> = pages_of(channels)
+            .into_iter()
+            .enumerate()
+            .map(|(index, page)| (page, Some(format!("c{index}"))))
+            .collect();
+        if let Some(last) = pages.last_mut() {
+            last.1 = None;
+        }
+        pages
     }
 
     /// Reads `pages` of followed channels, each a page answer, then an empty
@@ -281,6 +340,18 @@ mod tests {
     fn read(
         pages: Vec<(Vec<TwitchHelixBroadcaster>, Option<&str>)>,
     ) -> Vec<TwitchHelixBroadcaster> {
+        let state = followed_whole(pages);
+        match twitch_following_step(state, no_live()) {
+            TwitchFollowingStep::Done { channels } => channels,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    /// Reads `pages` of followed channels and returns the state asking for
+    /// the live streams.
+    fn followed_whole(
+        pages: Vec<(Vec<TwitchHelixBroadcaster>, Option<&str>)>,
+    ) -> TwitchFollowingState {
         let mut state = twitch_following_start("9000".to_owned());
         for (items, cursor) in pages {
             match twitch_following_step(state, followed(items, cursor)) {
@@ -295,9 +366,32 @@ mod tests {
                 after: None
             }
         );
-        match twitch_following_step(state, no_live()) {
-            TwitchFollowingStep::Done { channels } => channels,
-            other => panic!("unexpected {other:?}"),
+        state
+    }
+
+    /// Reads the live streams from `state`, each a page answer, and returns
+    /// the listing.
+    fn live_read(
+        mut state: TwitchFollowingState,
+        pages: Vec<(Vec<TwitchHelixBroadcaster>, Option<String>)>,
+    ) -> Vec<TwitchHelixBroadcaster> {
+        let count = pages.len();
+        for (index, (items, cursor)) in pages.into_iter().enumerate() {
+            match twitch_following_step(state, streaming(&items, cursor.as_deref())) {
+                TwitchFollowingStep::Request { state: next } if index + 1 < count => state = next,
+                TwitchFollowingStep::Done { channels } if index + 1 == count => {
+                    return channels;
+                }
+                other => panic!("unexpected {other:?} at live page {index}"),
+            }
+        }
+        panic!("no live page")
+    }
+
+    fn as_live(channel: &TwitchHelixBroadcaster, live: bool) -> TwitchHelixBroadcaster {
+        TwitchHelixBroadcaster {
+            live: Some(live),
+            ..channel.clone()
         }
     }
 
@@ -358,5 +452,82 @@ mod tests {
             })
             .collect();
         assert_eq!(listed, expected);
+    }
+
+    #[test]
+    fn a_live_channel_not_read_is_listed_in_the_live_group() {
+        let all: Vec<_> = (0..3).map(channel).collect();
+        let state = followed_whole(vec![(all.clone(), None)]);
+        let unread = TwitchHelixBroadcaster {
+            id: "77".to_owned(),
+            login: "unread".to_owned(),
+            name: "Channel 0999".to_owned(),
+            live: None,
+        };
+        // Channel 2's stream twice: listed once.
+        let streams = vec![all[2].clone(), unread.clone(), all[2].clone()];
+        let listed = live_read(state, vec![(streams, None)]);
+        assert_eq!(
+            listed,
+            vec![
+                as_live(&all[2], true),
+                as_live(&unread, true),
+                as_live(&all[1], false),
+                as_live(&all[0], false),
+            ]
+        );
+    }
+
+    #[test]
+    fn live_channels_beyond_500_follows_replace_the_oldest_offline_ones() {
+        let all: Vec<_> = (0..550).map(channel).collect();
+        let pages: Vec<_> = pages_of(&all)
+            .into_iter()
+            .zip(["c1", "c2", "c3", "c4", "c5", "c6"])
+            .map(|(page, cursor)| (page, Some(cursor)))
+            .collect();
+        let state = followed_whole(pages);
+        assert_eq!(state.channels.len(), 501);
+        // Followed channels 0 and 530 to 539 are live: ten not read.
+        let live: Vec<_> = [&all[..1], &all[530..540]].concat();
+        let listed = live_read(state, vec![(live.clone(), None)]);
+        assert_eq!(listed.len(), 501);
+        let mut expected: Vec<_> = live.iter().map(|channel| as_live(channel, true)).collect();
+        expected.extend(all[1..490].iter().map(|channel| as_live(channel, false)));
+        let expected = twitch_following_order(expected);
+        assert_eq!(listed[..500], expected[..]);
+        // The oldest offline follow shown is 489; 490 is withheld first.
+        assert_eq!(listed[500], as_live(&all[490], false));
+    }
+
+    #[test]
+    fn live_streams_are_read_until_more_than_500_are_known() {
+        let followed = vec![channel(0)];
+        let live: Vec<_> = (1..700).map(channel).collect();
+        let state = followed_whole(vec![(followed.clone(), None)]);
+        let mut pages = paged(&live);
+        // The sixth page reaches 501; its cursor is not followed.
+        assert!(pages[5].1.is_some());
+        pages.truncate(6);
+        let listed = live_read(state, pages);
+        assert_eq!(listed.len(), 501);
+        assert!(listed.iter().all(|channel| channel.live == Some(true)));
+        let expected =
+            twitch_following_order(live[..500].iter().map(|c| as_live(c, true)).collect());
+        assert_eq!(listed[..500], expected[..]);
+        assert_eq!(listed[500], as_live(&live[500], true));
+    }
+
+    #[test]
+    fn a_live_read_stops_at_the_last_page_with_everything_listed() {
+        let followed: Vec<_> = (0..10).map(channel).collect();
+        let others: Vec<_> = (10..160).map(channel).collect();
+        let state = followed_whole(vec![(followed.clone(), None)]);
+        // Every read channel is live on the first page; the second still
+        // lists channels not read.
+        let live = [&followed[..], &others[..]].concat();
+        let listed = live_read(state, paged(&live));
+        assert_eq!(listed.len(), 160);
+        assert!(listed.iter().all(|channel| channel.live == Some(true)));
     }
 }

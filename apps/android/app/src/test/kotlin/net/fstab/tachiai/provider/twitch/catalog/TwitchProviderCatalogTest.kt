@@ -632,13 +632,15 @@ class TwitchProviderCatalogTest {
         assertEquals(listOf(broadcaster("456"), broadcaster("123")), result.entries.map { it.resource })
         assertEquals(listOf(CatalogAvailability.LIVE, CatalogAvailability.OFFLINE), result.entries.map { it.availability })
         assertEquals(2, status)
-        // A live followed channel not in the listing read (followed since) is
-        // not another channel's live state.
+        // A live followed channel not among the follows read (past the 500
+        // most recent, or followed since) is listed live from its stream, and
+        // is not another channel's live state.
         val unrelated = Fixture(); unrelated.execute = { request -> if (request.operation == TwitchHelixOperation.FOLLOWED)
-            page(listOf(followed("123"))) else page(listOf(stream("456"))) }
+            page(listOf(followed("123", name = "Alpha"))) else page(listOf(stream("456"))) }
         val listed = value(unrelated.catalog.browse(CatalogQuery(collectionId = "following"))).entries
-        assertEquals(listOf(broadcaster("123")), listed.map { it.resource })
-        assertEquals(listOf(CatalogAvailability.OFFLINE), listed.map { it.availability })
+        assertEquals(listOf(broadcaster("456"), broadcaster("123")), listed.map { it.resource })
+        assertEquals(listOf("Channel 456", "Alpha"), listed.map { it.title })
+        assertEquals(listOf(CatalogAvailability.LIVE, CatalogAvailability.OFFLINE), listed.map { it.availability })
     }
 
     @Test fun selectedOwnerOrGrantChangeAfterResponseRejectsPublicationAndPreservesStoredPublicSelection() {

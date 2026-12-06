@@ -176,3 +176,107 @@ fn ready_feeds_index_their_own_streams() {
         }
     }
 }
+
+fn twitch_channel(id: &str, instance: &str, broadcaster: &str) -> PickerStream {
+    stream(
+        id,
+        instance,
+        resource("twitch", "broadcaster", broadcaster, "CHANNEL"),
+    )
+}
+
+fn live_opened(streams: Vec<PickerStream>, now_ms: i64) -> PickerLiveEvent {
+    PickerLiveEvent::Opened { streams, now_ms }
+}
+
+#[test]
+fn live_results_at_the_clock_limits_are_never_current() {
+    // A wall clock at either end of i64 never makes a result current, and
+    // never overflows the age.
+    for (set, now) in [
+        (i64::MIN, i64::MAX),
+        (i64::MAX, i64::MIN),
+        (i64::MIN, 0),
+        (0, i64::MIN),
+    ] {
+        let channel = twitch_channel("s1", "i1", "101");
+        let applied = picker_live_apply(
+            None,
+            vec![
+                live_opened(vec![channel.clone()], set),
+                PickerLiveEvent::Batch {
+                    instance: "i1".into(),
+                    check: 1,
+                    ids: vec!["101".into()],
+                    live: Some(vec!["101".into()]),
+                    now_ms: set,
+                },
+                live_opened(vec![channel], now),
+            ],
+        );
+        assert_eq!(applied.state.entries[0].status, PickerLiveStatus::Checking);
+        assert_eq!(applied.requests.len(), 2);
+    }
+}
+
+#[test]
+fn live_results_answer_only_their_own_check() {
+    // Every answer of an older check is ignored once a newer check owns
+    // the stream, whatever it says.
+    let channels: Vec<_> = (1..=40)
+        .map(|n| twitch_channel(&format!("s{n}"), "i1", &format!("{}", 100 + n)))
+        .collect();
+    let ids: Vec<String> = channels
+        .iter()
+        .map(|channel| channel.resource.identity.clone())
+        .collect();
+    let first = picker_live_apply(None, vec![live_opened(channels.clone(), 0)]);
+    let second = picker_live_apply(Some(first.state), vec![live_opened(channels, 60_000)]);
+    let late = picker_live_apply(
+        Some(second.state.clone()),
+        vec![
+            PickerLiveEvent::Batch {
+                instance: "i1".into(),
+                check: 1,
+                ids: ids.clone(),
+                live: Some(ids.clone()),
+                now_ms: 60_001,
+            },
+            PickerLiveEvent::Batch {
+                instance: "i1".into(),
+                check: 1,
+                ids,
+                live: None,
+                now_ms: 60_002,
+            },
+            PickerLiveEvent::Ended {
+                instance: "i1".into(),
+                check: 1,
+            },
+        ],
+    );
+    assert_eq!(late.state, second.state);
+    assert!(
+        late.state
+            .entries
+            .iter()
+            .all(|entry| entry.status == PickerLiveStatus::Checking && entry.sequence == 2)
+    );
+}
+
+#[test]
+fn live_requests_fit_helix_reads() {
+    // An instance with every stream it may hold is read in reads of at most
+    // 100 broadcasters.
+    let channels: Vec<_> = (1..=250)
+        .map(|n| twitch_channel(&format!("s{n}"), "i1", &format!("{}", 1000 + n % 210)))
+        .collect();
+    let applied = picker_live_apply(None, vec![live_opened(channels, 0)]);
+    assert_eq!(applied.requests.len(), 1);
+    let batches = twitch_live_batches(applied.requests[0].ids.clone());
+    assert_eq!(
+        batches.iter().map(Vec::len).collect::<Vec<_>>(),
+        [100, 100, 10]
+    );
+    assert_eq!(batches.concat(), applied.requests[0].ids);
+}

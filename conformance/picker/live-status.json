@@ -1,0 +1,2950 @@
+{
+  "function": "picker_live_apply",
+  "description": "A Twitch channel's live status in the picker (#1223): checking on open, live or offline from a fresh result, unknown when its check fails; results count only for their own check, stay current for a minute, and a viewer result updates the stream.",
+  "cases": [
+    {
+      "name": "a new state has no statuses",
+      "input": {
+        "state": null,
+        "events": []
+      },
+      "expected": {
+        "state": {
+          "entries": [],
+          "sequence": 0
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "opening checks every Twitch channel, never showing its saved availability",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "a1",
+                "instance": "33333333-3333-4333-8333-333333333333",
+                "resource": {
+                  "provider": "abema",
+                  "kind": "channel",
+                  "identity": "abema-news",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "v1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "video",
+                  "identity": "2080217716",
+                  "intent": "VIDEO"
+                },
+                "availability": "available"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              },
+              {
+                "id": "s3",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "103",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unknown"
+              },
+              {
+                "id": "s6",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "106",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unavailable"
+              }
+            ],
+            "nowMs": 1800000000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000000000
+            },
+            {
+              "stream": "s3",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "103",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "103",
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102",
+              "103"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "other streams, an unavailable broadcaster and a malformed ID keep their saved labels",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "a1",
+                "instance": "33333333-3333-4333-8333-333333333333",
+                "resource": {
+                  "provider": "abema",
+                  "kind": "channel",
+                  "identity": "abema-news",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "v1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "video",
+                  "identity": "2080217716",
+                  "intent": "VIDEO"
+                },
+                "availability": "available"
+              },
+              {
+                "id": "s6",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "106",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unavailable"
+              },
+              {
+                "id": "s7",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "0107",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [],
+          "sequence": 1
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "each instance is checked with its own request",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s5",
+                "instance": "22222222-2222-4222-8222-222222222222",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            },
+            {
+              "stream": "s5",
+              "instance": "22222222-2222-4222-8222-222222222222",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "22222222-2222-4222-8222-222222222222",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a stream listed twice is checked once",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a broadcaster listed by two streams is asked once",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s8",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unknown"
+              }
+            ],
+            "nowMs": 1800000000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            },
+            {
+              "stream": "s8",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a batch result shows live and offline",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              },
+              {
+                "id": "s3",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "103",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unknown"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102",
+              "103"
+            ],
+            "live": [
+              "102"
+            ],
+            "nowMs": 1800000000900
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000900
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000000900
+            },
+            {
+              "stream": "s3",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "103",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "103",
+              "sequence": 1,
+              "atMs": 1800000000900
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102",
+              "103"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a batch answers only its own IDs; the rest keep checking",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              },
+              {
+                "id": "s3",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "103",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unknown"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "live": [
+              "101",
+              "103"
+            ],
+            "nowMs": 1800000000900
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000900
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000000900
+            },
+            {
+              "stream": "s3",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "103",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "103",
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102",
+              "103"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a failed batch is unknown, never the saved label",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "live": null,
+            "nowMs": 1800000000900
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "unknown",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000900
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "unknown",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000000900
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "an ended check leaves nothing checking",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              },
+              {
+                "id": "s5",
+                "instance": "22222222-2222-4222-8222-222222222222",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "live": [
+              "101"
+            ],
+            "nowMs": 1800000000900
+          },
+          {
+            "kind": "ended",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000900
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "unknown",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000000000
+            },
+            {
+              "stream": "s5",
+              "instance": "22222222-2222-4222-8222-222222222222",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "22222222-2222-4222-8222-222222222222",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a batch for another instance changes nothing",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s5",
+                "instance": "22222222-2222-4222-8222-222222222222",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "22222222-2222-4222-8222-222222222222",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "live": [
+              "101"
+            ],
+            "nowMs": 1800000000900
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            },
+            {
+              "stream": "s5",
+              "instance": "22222222-2222-4222-8222-222222222222",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000900
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "22222222-2222-4222-8222-222222222222",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a login alias is resolved first, then checked by its ID",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s4",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "channel",
+                  "identity": "izgonnabemei",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unknown"
+              },
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "resolved",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "login": "izgonnabemei",
+            "id": "104"
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "104"
+            ],
+            "live": [
+              "104"
+            ],
+            "nowMs": 1800000000900
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s4",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "channel",
+                "identity": "izgonnabemei",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "104",
+              "sequence": 1,
+              "atMs": 1800000000900
+            },
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000900
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": [
+              "izgonnabemei"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a login alias that cannot be resolved is unknown",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s4",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "channel",
+                  "identity": "izgonnabemei",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unknown"
+              },
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "resolved",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "login": "izgonnabemei",
+            "id": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s4",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "channel",
+                "identity": "izgonnabemei",
+                "intent": "CHANNEL"
+              },
+              "status": "unknown",
+              "broadcaster": null,
+              "sequence": 1,
+              "atMs": 1800000000000
+            },
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": [
+              "izgonnabemei"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a resolved ID that is not a broadcaster ID is unknown",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s4",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "channel",
+                  "identity": "izgonnabemei",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unknown"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "resolved",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "login": "izgonnabemei",
+            "id": "0104"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s4",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "channel",
+                "identity": "izgonnabemei",
+                "intent": "CHANNEL"
+              },
+              "status": "unknown",
+              "broadcaster": null,
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [],
+            "logins": [
+              "izgonnabemei"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "results less than a minute old stay current when the picker opens again",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "live": [
+              "101"
+            ],
+            "nowMs": 1800000001000
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000060999
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000001000
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000001000
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a result a minute old is checked again, with the placeholder",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "live": [
+              "101"
+            ],
+            "nowMs": 1800000001000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "102"
+            ],
+            "live": [],
+            "nowMs": 1800000002000
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000061000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000061000
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000002000
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 2,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a result from the future is not current",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "live": [
+              "101"
+            ],
+            "nowMs": 1800000001000
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000999
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000000999
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 2,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unknown status is checked again at once",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "ended",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000010
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000000010
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 2,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a check still running is not asked again within a minute, and its answer still counts",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000005000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "live": [
+              "101"
+            ],
+            "nowMs": 1800000006000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000006000
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "102",
+              "sequence": 2,
+              "atMs": 1800000005000
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 2,
+            "ids": [
+              "102"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a check that never answered is asked again after a minute; its late answer is ignored",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000060000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "live": [
+              "101"
+            ],
+            "nowMs": 1800000060500
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000060000
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 2,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a late end of an older check leaves a newer check running",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000060000
+          },
+          {
+            "kind": "ended",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000060000
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 2,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a removed stream is forgotten",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "live": [],
+            "nowMs": 1800000000010
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000000020
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000000010
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a stream whose identity changed is checked again",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "live": [],
+            "nowMs": 1800000000010
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "109",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unknown"
+              }
+            ],
+            "nowMs": 1800000000020
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "109",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "109",
+              "sequence": 2,
+              "atMs": 1800000000020
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          },
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 2,
+            "ids": [
+              "109"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a stream marked unavailable by Refresh loses its live status",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unavailable"
+              }
+            ],
+            "nowMs": 1800000000020
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the viewer finding a channel not live shows it offline",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              },
+              {
+                "id": "s2",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "102",
+                  "intent": "CHANNEL"
+                },
+                "availability": "offline"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "live": [
+              "101"
+            ],
+            "nowMs": 1800000000010
+          },
+          {
+            "kind": "viewer",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "resource": {
+              "provider": "twitch",
+              "kind": "broadcaster",
+              "identity": "101",
+              "intent": "CHANNEL"
+            },
+            "live": false,
+            "nowMs": 1800000005000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000005000
+            },
+            {
+              "stream": "s2",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "102",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "102",
+              "sequence": 1,
+              "atMs": 1800000000010
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101",
+              "102"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the viewer finding a channel live shows it live",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "ended",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1
+          },
+          {
+            "kind": "viewer",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "resource": {
+              "provider": "twitch",
+              "kind": "broadcaster",
+              "identity": "101",
+              "intent": "CHANNEL"
+            },
+            "live": true,
+            "nowMs": 1800000005000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000005000
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the viewer's result outranks a check still running",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "viewer",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "resource": {
+              "provider": "twitch",
+              "kind": "broadcaster",
+              "identity": "101",
+              "intent": "CHANNEL"
+            },
+            "live": true,
+            "nowMs": 1800000000100
+          },
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "live": [],
+            "nowMs": 1800000000200
+          },
+          {
+            "kind": "ended",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000000100
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a viewer result updates a resolved login alias of the same broadcaster",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s4",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "channel",
+                  "identity": "izgonnabemei",
+                  "intent": "CHANNEL"
+                },
+                "availability": "unknown"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "resolved",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "login": "izgonnabemei",
+            "id": "101"
+          },
+          {
+            "kind": "viewer",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "resource": {
+              "provider": "twitch",
+              "kind": "broadcaster",
+              "identity": "101",
+              "intent": "CHANNEL"
+            },
+            "live": false,
+            "nowMs": 1800000000100
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s4",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "channel",
+                "identity": "izgonnabemei",
+                "intent": "CHANNEL"
+              },
+              "status": "offline",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000000100
+            }
+          ],
+          "sequence": 2
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [],
+            "logins": [
+              "izgonnabemei"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a viewer result for another instance changes nothing",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "viewer",
+            "instance": "22222222-2222-4222-8222-222222222222",
+            "resource": {
+              "provider": "twitch",
+              "kind": "broadcaster",
+              "identity": "101",
+              "intent": "CHANNEL"
+            },
+            "live": true,
+            "nowMs": 1800000000100
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a viewer result for a stream not shown changes nothing",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "viewer",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "resource": {
+              "provider": "twitch",
+              "kind": "broadcaster",
+              "identity": "101",
+              "intent": "CHANNEL"
+            },
+            "live": true,
+            "nowMs": 1800000000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [],
+          "sequence": 0
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "a viewer result for a video changes nothing",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "viewer",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "resource": {
+              "provider": "twitch",
+              "kind": "video",
+              "identity": "101",
+              "intent": "VIDEO"
+            },
+            "live": true,
+            "nowMs": 1800000000100
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 1,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 1
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a viewer result stays current when the picker opens again within a minute",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000000000
+          },
+          {
+            "kind": "ended",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1
+          },
+          {
+            "kind": "viewer",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "resource": {
+              "provider": "twitch",
+              "kind": "broadcaster",
+              "identity": "101",
+              "intent": "CHANNEL"
+            },
+            "live": true,
+            "nowMs": 1800000000100
+          },
+          {
+            "kind": "opened",
+            "streams": [
+              {
+                "id": "s1",
+                "instance": "11111111-1111-4111-8111-111111111111",
+                "resource": {
+                  "provider": "twitch",
+                  "kind": "broadcaster",
+                  "identity": "101",
+                  "intent": "CHANNEL"
+                },
+                "availability": "live"
+              }
+            ],
+            "nowMs": 1800000030000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "101",
+              "sequence": 2,
+              "atMs": 1800000000100
+            }
+          ],
+          "sequence": 3
+        },
+        "requests": [
+          {
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 1,
+            "ids": [
+              "101"
+            ],
+            "logins": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a state passed back in continues",
+      "input": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "checking",
+              "broadcaster": "101",
+              "sequence": 4,
+              "atMs": 1800000000000
+            }
+          ],
+          "sequence": 4
+        },
+        "events": [
+          {
+            "kind": "batch",
+            "instance": "11111111-1111-4111-8111-111111111111",
+            "check": 4,
+            "ids": [
+              "101"
+            ],
+            "live": [
+              "101"
+            ],
+            "nowMs": 1800000000001
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "entries": [
+            {
+              "stream": "s1",
+              "instance": "11111111-1111-4111-8111-111111111111",
+              "resource": {
+                "provider": "twitch",
+                "kind": "broadcaster",
+                "identity": "101",
+                "intent": "CHANNEL"
+              },
+              "status": "live",
+              "broadcaster": "101",
+              "sequence": 4,
+              "atMs": 1800000000001
+            }
+          ],
+          "sequence": 4
+        },
+        "requests": []
+      }
+    }
+  ]
+}

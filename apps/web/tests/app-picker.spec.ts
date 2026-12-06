@@ -146,20 +146,22 @@ test('known availability shows on rows, and an unavailable item blocks Watch wit
 
 // A picker whose Twitch account the test drives: its live reads wait for
 // the test to answer them (#1223).
-async function bootLive(page: Page, change = '') {
+async function bootLive(page: Page, change = '', desktopWindow = false) {
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
     const fake = window.liveFake = { reads: [], logins: [], pending: [], hidden: false };
     // The tab's visibility, which the test switches.
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => fake.hidden ? 'hidden' : 'visible' });
+    // Desktop main's report of the app window's shown state (window-lifecycle.ts).
+    ${desktopWindow ? 'window.tachiaiDesktop = { window: { shown: async () => true, subscribe: listener => { fake.shown = listener; return () => {}; } } };' : ''}
     const store = new AppConfigStore();
     if (!(await store.read()).providers[1].streams.length) await store.changeConfig(config => { ${withSavedStreams('config')} ${change} return config; });
     const accounts = { sync() {}, observe() { return undefined; }, connect: async () => {}, validate: async () => {}, cancel() {},
       forget: async () => {}, subscribe: () => () => {},
       liveIds: (provider, ids) => new Promise((resolve, reject) => { fake.reads.push(ids); fake.pending.push({ resolve, reject }); }),
       liveLogin: async (provider, login) => { fake.logins.push(login); return login === 'alias' ? '104' : undefined; } };
-    void bootApp({ recovery: () => undefined, subscribe: () => () => {},
+    void bootApp({ recovery: () => undefined, subscribe: () => () => {}, background: () => { fake.backgrounds = (fake.backgrounds ?? 0) + 1; },
       watch: (selection, sources, startup) => new Promise(resolve => { fake.startup = startup; fake.resolve = resolve; }) }, accounts);
   ` }));
   await page.goto('app.html');
@@ -236,6 +238,37 @@ test('the picker checks again whenever it becomes visible, never while Watch is 
   await expect.poll(reads).toBe(3);
   await drive(page, "window.liveFake.pending[2].resolve([])");
   await expect(small('Chillhop Radio · Live')).toHaveText('offline');
+});
+
+// Android's pause and resume (#1249): desktop's hidden or minimized window
+// is the background, so the viewer stops; showing the window again is the
+// resume that checks the picker's live status again.
+test('a hidden desktop window stops the viewer and showing it checks live status again, as Android\'s resume does (#1223, #1249)', async ({ page }) => {
+  await page.clock.install();
+  await bootLive(page, '', true);
+  const small = (title: string) => page.locator('.source-row').filter({ hasText: title }).locator('small');
+  const reads = () => drive(page, 'window.liveFake.reads.length');
+  await expect.poll(reads).toBe(1);
+  await drive(page, "window.liveFake.pending[0].resolve(['100000002'])");
+  await expect(small('Chillhop Radio · Live')).toHaveText('live');
+  // A minute later, hiding and showing the window checks again.
+  await page.clock.fastForward(61_000);
+  await drive(page, 'window.liveFake.shown(false)'); await drive(page, 'window.liveFake.shown(true)');
+  await expect.poll(reads).toBe(2);
+  await drive(page, "window.liveFake.pending[1].resolve(['100000002'])");
+  await expect(small('Chillhop Radio · Live')).toHaveText('live');
+  await watch(page).click(); await drive(page, 'window.liveFake.startup.entered()');
+  await page.clock.fastForward(61_000);
+  // Hidden with the viewer open: it stops, and nothing is checked while hidden.
+  await drive(page, 'window.liveFake.shown(false)');
+  expect(await drive(page, 'window.liveFake.backgrounds')).toBe(1);
+  await drive(page, 'window.liveFake.startup.exited(); window.liveFake.resolve()');
+  await expect(status(page)).toHaveText('Playback stopped while the app was in the background.');
+  expect(await reads()).toBe(2);
+  // Shown again: the picker is visible and checks.
+  await drive(page, 'window.liveFake.shown(true)');
+  await expect.poll(reads).toBe(3);
+  await expect(small('Chillhop Radio · Live')).toHaveText('checking…');
 });
 
 test('Watch needs only a resolved selection; an unsupported item says Android\'s text', async ({ page }) => {

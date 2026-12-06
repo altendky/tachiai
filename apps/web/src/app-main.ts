@@ -174,10 +174,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     liveIds: async (instanceId, ids, signal) => accounts.liveIds!(liveProvider(instanceId), ids, signal),
     liveLogin: async (instanceId, login, signal) => accounts.liveLogin!(liveProvider(instanceId), login, signal),
   } : undefined, () => render());
-  // The picker's screen is in front, with the tab visible, and whether Watch
-  // is active; the shared core checks when the picker becomes visible, as
-  // Android reports its resume, pause and viewer.
-  const syncLive = () => { if (picker) live.visible(picker, picking(screen) && document.visibilityState === 'visible', watching); };
+  // The picker's screen is in front, with the app in the foreground (#1249:
+  // the tab visible, and desktop's window neither hidden nor minimized), and
+  // whether Watch is active; the shared core checks when the picker becomes
+  // visible, as Android reports its resume, pause and viewer.
+  const syncLive = () => { if (picker) live.visible(picker, picking(screen) && appForeground(), watching); };
   // What this app can play (Android's API 28 and episode lister for episode
   // choice); the shared core refuses the rest.
   const capabilities = (): PickerCapabilities => ({ collectionEpisodes: !!episodes, abemaEpisodes: true, abemaChannels: true, abemaSlots: true });
@@ -1084,18 +1085,21 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Android's onPause (#1249): the app leaving the foreground (a hidden tab,
   // or desktop's hidden or minimized window) ends Watch by the core's rule.
   // A start is abandoned with the picker's line left as it was; an open
-  // viewer stops, and the picker says why. Nothing starts again on return.
-  onAppForeground(foreground => {
-    if (foreground || !picker || !watching) return;
-    const background = picker.watchBackground(starting ? 'starting' : viewing ? 'viewing' : 'idle');
+  // viewer stops, and the picker says why. Nothing starts again on return;
+  // the picker's live status checks again once Watch has ended, as on resume.
+  const backgroundWatch = (core: PickerCore) => {
+    const background = core.watchBackground(starting ? 'starting' : viewing ? 'viewing' : 'idle');
     if (background.action === 'abandonStart' && starting) {
       backgroundLine = playMessage; starting.abort(); starting = undefined;
       if (stopDialog && dialog.open) dialog.close();
-      render();
     } else if (background.action === 'stopViewer') {
       backgroundLine = background.notice ? playbackLine(background.notice) : undefined;
       playback?.background?.();
     }
+  };
+  onAppForeground(foreground => {
+    if (!foreground && picker && watching) backgroundWatch(picker);
+    syncLive(); render();
   });
   document.addEventListener('click', event => { if (!(event.target as Element).closest('.menu-anchor')) closeMenus(); });
   // A dialog opened again before this close event arrives keeps its content.
@@ -1113,8 +1117,6 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     void routes.whenIdle().then(() => { if (version === navigationVersion) { routes.leave(); screen = decodeScreen(); void read(); } }); });
   window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery?.leave(); dragCancel?.(); });
   window.addEventListener('blur', () => dragCancel?.());
-  // The tab leaving or returning to the front, as Android's pause and resume.
-  document.addEventListener('visibilitychange', () => { syncLive(); render(); });
   store.subscribe(() => { dragCancel?.(); void read(); });
   accounts?.subscribe(render); abemaAccounts?.subscribe(render); playback?.subscribe?.(render);
   void pickerLoad.then(core => { picker = core; syncLive(); render(); }, () => {});

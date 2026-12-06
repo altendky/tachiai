@@ -899,7 +899,10 @@ open viewer, including one still preparing its feeds, stops as Stop stops it:
 its replay positions are saved, and its players, DRM sessions, routes, media
 session and keep-awake (main's `powerSaveBlocker`, or a browser's Screen Wake
 Lock) are released. The picker then shows “Playback stopped while the app was
-in the background.” Returning starts nothing again. Desktop's background is its
+in the background.” Returning starts nothing again; the picker's live status
+([#1223](https://github.com/altendky/tachiai/issues/1223)) counts the picker
+visible only while the app is in the foreground, so the return checks it
+again as Android's resume does. Desktop's background is its
 window hidden or minimized, or its page hidden, through the same
 `app-lifecycle.ts` signal as the ABEMA accounts (below); the web app's is a
 hidden tab. The mechanisms differ: Android disposes the viewer synchronously

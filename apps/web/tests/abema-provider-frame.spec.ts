@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 
 const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
 async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number;
-  app?: { episodeId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number; ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean } = {}) {
+  app?: { episodeId: string; sourceId: string }; live?: { channelId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number;
+  ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean; watch?: boolean } = {}) {
   if (options.navigate !== false) await page.goto('./');
   await page.evaluate(async options => {
     const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
@@ -15,6 +16,18 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
       (window as any).freshCalls++; signal?.addEventListener('abort', () => { (window as any).freshAborted = true; });
       const started = performance.now(), start = BigInt(Math.floor(started * 1000000)), wall = Date.now(), budget = options.hostBudgetMs ?? 120000;
       if (options.delayMs) await new Promise(resolve => setTimeout(resolve, options.delayMs));
+      // A live channel's selected clear MPD and its ct=channel license (#885).
+      if (options.live) {
+        const channel = options.live.channelId, token = 'PUBLIC_SYNTHETIC_TOKEN';
+        const live = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
+          licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=' + token + '&cid=' + channel + '&ct=channel',
+          request: { contentType: 'channel', contentId: channel, nonce: crypto.randomUUID().replaceAll('-', ''),
+            uri: 'https://ds-linear-abematv.akamaized.net/channel/' + channel + '/1080/playlist.mpd?t=' + token + '&enc=clear&dt=pc_chrome&ut=1',
+            mediaToken: token, clockSampleNs: (start + BigInt(Math.floor((performance.now() - started) * 1000000))).toString(),
+            deadlineNs: (start + BigInt(budget) * 1000000n).toString(), expiresAtMs: null } };
+        (window as any).lastSyntheticFresh = live;
+        return live;
+      }
       const id = options.packetEpisode ?? options.app?.episodeId ?? '394-72_s10_p8529';
       const packet = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
         licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_SYNTHETIC_TOKEN&ct=program&cid=' + id,
@@ -33,10 +46,23 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
       }, 0);
       return packet;
     };
-    const own = (window as any).providerFrame = new AbemaProviderFrame(options.app ? { id: options.app.sourceId, kind: 'provider' } : { id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
+    const selected = options.live ?? options.app;
+    const own = (window as any).providerFrame = new AbemaProviderFrame(selected ? { id: selected.sourceId, kind: 'provider' } : { id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
       core, () => { (window as any).providerChanges++; }, fresh, { lifetimeMs: options.lifetimeMs ?? 15000,
         ...(options.owned === false ? {} : { ownedFixture: true }), ...(options.app ? { scope: { mode: 'app', ...options.app } } : {}),
+        ...(options.live ? { scope: { mode: 'live', ...options.live } } : {}),
         ...(options.ownership ? { signal: owner.signal.signal, current: () => owner.current } : {}) });
+    if (options.watch) {
+      // Every source ID the frame reports, and the app's own observation as
+      // often as timers allow while the feed loads, as the viewer polls it.
+      const ids: string[] = (window as any).reportedIds = [], states: string[] = (window as any).observedStates = [];
+      const snapshot = own.snapshot;
+      own.snapshot = (name: string, value: any) => {
+        if (name === 'snapshot') ids.push(JSON.parse(value.observation).id);
+        snapshot(name, value);
+      };
+      const poll = setInterval(() => { const state = own.observe().state; states.push(state); if (state !== 'loading') clearInterval(poll); }, 0);
+    }
     host.append(own.surface); (window as any).providerLoading = own.load();
   }, options);
 }
@@ -181,6 +207,26 @@ test('normal selected frame keeps its actual temporary CDM after the setup limit
   expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
     updateAccepted: true, sessionClosed: true, mediaKeysDetached: true });
   await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// #1227: the app checks every observation against its own source. The frame
+// learns that source only from initialize, so it reports nothing before then
+// and the app may observe a starting feed at any moment.
+for (const mode of ['live', 'replay'] as const) test(`a ${mode} frame observed throughout its start reports only the app's source`, async ({ page }) => {
+  const app = configured('394-72_s10_p8530', 3);
+  await create(page, mode === 'live' ? { live: { channelId: 'abema-news', sourceId: app.sourceId }, watch: true } :
+    { app, expiryMs: 600000, watch: true });
+  expect(await ready(page)).toBe('completed');
+  const value = await observation(page);
+  expect(value.id).toBe(app.sourceId); expect(value.state).toBe('ready');
+  const watched = await page.evaluate(() => {
+    const ids: string[] = (window as any).reportedIds, states: string[] = (window as any).observedStates;
+    return { ids: [...new Set(ids)], reports: ids.length > 0, polled: states.filter(state => state === 'loading').length > 1,
+      failed: states.includes('failed') };
+  });
+  expect(watched).toEqual({ ids: [app.sourceId], reports: true, polled: true, failed: false });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
 });
 
 test('normal expected episode rejects a substituted or late fresh source before a child/CDM can exist', async ({ page }) => {

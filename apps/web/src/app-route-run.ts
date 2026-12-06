@@ -2,7 +2,7 @@ import type { AppProvider, AppService } from './app-config';
 import { webFeedReason } from './feed-failure';
 import type { PlaybackFailure } from './playback-failure';
 import type { RunEffect, RunEvent, RunFeedView } from './route-engine-host';
-import type { FailureRoute, FeedFailure, RouteStartupStatus, RouteTransportEvidence } from '../../../build/core/web/tachiai_core_web.js';
+import type { FailureRoute, FeedFailure, RouteStartupStatus, RouteTransportEvidence, ViewerStop } from '../../../build/core/web/tachiai_core_web.js';
 
 // What the app's playback and accounts need from the shared route engine
 // (core-route-ownership.md), wherever it runs: in the desktop app's main
@@ -65,8 +65,10 @@ export class AppRouteRun {
   private readonly listeners = new Set<(effects: RunEffect[]) => void>();
   private readonly viewListeners = new Set<() => void>();
   private stopped = false;
-  // A stopViewer effect, latched for a viewer that is not open yet.
+  // A stopViewer effect, latched for a viewer that is not open yet, and the
+  // engine's first reason.
   stopRequested = false;
+  stopReason?: ViewerStop;
   get ended(): boolean { return this.stopped; }
   constructor(readonly id: number, private readonly send: (event: RunEvent) => void, private readonly end: () => void) {}
 
@@ -76,7 +78,7 @@ export class AppRouteRun {
     for (const effect of effects) {
       if (effect.kind === 'failFeeds') for (const feed of effect.feeds) this.imposed.set(feed, effect.failure);
       if (effect.kind === 'retryFeeds') for (const feed of effect.feeds) this.imposed.delete(feed);
-      if (effect.kind === 'stopViewer') this.stopRequested = true;
+      if (effect.kind === 'stopViewer') { this.stopRequested = true; this.stopReason ??= effect.reason; }
     }
     for (const view of views) this.views.set(view.feed, view);
     if (effects.length) for (const listener of [...this.listeners]) { try { listener([...effects]); } catch {} }

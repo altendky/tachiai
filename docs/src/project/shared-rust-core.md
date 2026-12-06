@@ -315,8 +315,11 @@ startup, Status and pane notices, the viewer's transport and timing notices
 and the Status panel's transport status,
 Mark, the pair offset session's status line, the picker's selection and
 status lines, a catalog item's listed length (`catalog_duration_text`), the
-catalog and episode listing failures and the [viewer](#viewer)'s feed panes
-and pair offset controls. Each structured message has a text function
+catalog and episode listing failures, the [viewer](#viewer)'s feed panes and
+pair offset controls, Find streams' and Episodes' other lines
+(`catalog_notices.rs`), and the picker's lines about starting, stopping and
+recovering playback and reading the saved setup (`playback_notices.rs`,
+including why the route engine stopped the viewer). Each structured message has a text function
 (`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
 English literals in order, with typed holes for what follows the device's
 locale:
@@ -336,20 +339,24 @@ of the message; a pair offset message the host words itself has no core text.
 Each platform has one generic renderer: Android's is `Text.render` in `:core`
 (`TextRendering.kt`), with `LocalTextFormats` for the device's zone and
 locale, and the web's (also the desktop app's) is `renderText` in
-`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. Four
-web lines can show before the core module has loaded or when it could not
-load (`BEFORE_CORE`: the waiting route status, the unreadable-setup line and
-the catalog and episode lines that could not be loaded); a test checks they
-equal the core's. The structured messages stay, so hosts still decide on them and the
+`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. A few
+web lines can show before the core module has loaded, or when it could not
+load (`BEFORE_CORE`: the waiting route status, the two unreadable-setup lines,
+the stopping route, the unsaved streams and the catalog and episode lines that
+could not be loaded); a test checks they equal the core's. The structured messages stay, so hosts still decide on them and the
 vectors still pin them.
 
-The text functions have no vectors of their own: each text-bearing suite
+Most text functions have no vectors of their own: each text-bearing suite
 names its text function, and the Rust runner
 (`packages/core/tests/conformance.rs`), Android's `TextConformanceTest`
 (`:core`) and the Node binding test (`packages/core-web/tests`, through the
 browser and Node modules and the web's renderer) render every case's
 `expected` through it and compare it with `text`. The vectors keep the
-English, so a wording change shows in the cases where it appears. The mixed
+English, so a wording change shows in the cases where it appears. The Find
+streams, Episodes and playback notice functions take a plain enum, so their
+suites (`conformance/catalog/*-text.json`,
+`conformance/picker/playback-*-text.json`) call them directly, with the
+`Text` as the expected value. The mixed
 straight and typographic apostrophes are kept as they were.
 
 The model words route import the same way (`packages/model/src/route/messages.rs`,
@@ -651,6 +658,7 @@ turned into vectors under `conformance/catalog`:
 | The listing's end | `catalog_page_tail`, `catalog_page_end_text` | `StreamManagementScreen` end of the listing |
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
+| Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -890,13 +898,22 @@ ported from Android's selection with its tests turned into vectors under
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
+| Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
   restarts. `cleanup_recovery` raises a route's category before playback's;
   the host keeps the first category raised. A cleanup still running
   `cleanup_recovery_policy().timeout_ms` (20 s) after it began is
   unconfirmed. Android's other recovery category, a picker restore failure,
-  stays Kotlin, as does "Playback recovery required"'s surrounding text.
+  stays Kotlin. The dialog's title stays in each platform; its explanation and
+category line are `playback_notice_text`'s `RecoveryDetails`.
+- **Playback notices.** The picker's lines about Watch, stops, recovery, the
+  saved setup and the A/B choices are `PlaybackNotice`s. A stop the route
+  engine imposes (`ViewerStop`) maps through `viewer_stop_notice`: an
+  unconfirmed cleanup names playback while a playing viewer retires feeds,
+  otherwise the route. The web confirms retirement as it happens, so it
+  always names the route. `playback_stopped_text` adds "Playback cleanup
+  reported a failure." after a stop whose cleanup failed.
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
   episode; checking the same stream keeps it. Unchecking the feed's stream,

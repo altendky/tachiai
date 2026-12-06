@@ -69,6 +69,10 @@ import kotlinx.coroutines.flow.collect
 import net.fstab.tachiai.R
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
+import net.fstab.tachiai.core.CatalogNotice
+import net.fstab.tachiai.core.catalogAccessText
+import net.fstab.tachiai.core.catalogMetadataRefreshText
+import net.fstab.tachiai.core.catalogNoticeText
 
 private const val DISCOVERY_CONTROLS_KEY = "discovery-controls"
 private const val DISCOVERY_CONTEXT_KEY = "discovery-context"
@@ -102,14 +106,8 @@ private class DiscoveryTabTransition(val tab: String, val epoch: Long, val ancho
     }
 }
 
-internal fun catalogAccessExplanation(access: CatalogAccess): String = when (access) {
-    CatalogAccess.AVAILABLE -> "Available"
-    CatalogAccess.AUTHORIZATION_REQUIRED -> "Connect a catalog account to access this list."
-    CatalogAccess.RECONNECT_REQUIRED -> "Reconnect the catalog account to access this list."
-    CatalogAccess.SCOPE_REQUIRED -> "Additional catalog permission is required for this list."
-    CatalogAccess.UNSUPPORTED -> "This list is not supported."
-    CatalogAccess.NOT_VERIFIED -> "Access to this list has not been verified."
-}
+// The core's English (#991).
+internal fun catalogAccessExplanation(access: CatalogAccess): String = catalogAccessText(access.core()).render()
 // The shared core's English (#991), with the retry time in the device's zone and locale.
 internal fun catalogFailureExplanation(failure: CatalogResult.Failure): String =
     catalogFailureText(catalogFailureNotice(failure.reason.page(), failure.retryAtEpochMs)).render()
@@ -119,15 +117,7 @@ private fun StreamManagementState.shownPageFailure(): CatalogResult.Failure? = p
 }
 private fun pageFailureExplanation(page: CatalogPageFailure, failure: CatalogResult.Failure?): String =
     catalogFailureText(catalogFailureNotice(page, failure?.retryAtEpochMs)).render()
-private fun metadataRefreshExplanation(access: CatalogAccess?): String? = when (access) {
-    CatalogAccess.AVAILABLE -> null
-    CatalogAccess.AUTHORIZATION_REQUIRED -> "Refresh metadata: Connect a catalog account."
-    CatalogAccess.RECONNECT_REQUIRED -> "Refresh metadata: Reconnect the catalog account."
-    CatalogAccess.SCOPE_REQUIRED -> "Refresh metadata: Additional catalog permission is required."
-    CatalogAccess.UNSUPPORTED -> "Refresh metadata is not supported by this provider."
-    CatalogAccess.NOT_VERIFIED -> "Refresh metadata access is not verified."
-    null -> "Refresh metadata is unavailable until provider access is checked."
-}
+private fun metadataRefreshExplanation(access: CatalogAccess?): String? = catalogMetadataRefreshText(access?.core())?.render()
 private fun entryDetails(entry: CatalogEntry, actionLabel: String? = null): String {
     val intent = actionLabel?.let { "$it ›" } ?: when (entry.resource.intent) {
         CatalogIntent.CHANNEL -> "Ongoing channel"
@@ -281,8 +271,8 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     TextButton(onClick = onEditLink, enabled = !busy) { Text("Edit link") }
                 }
                 val error = link.message ?: link.failure?.let(::catalogFailureExplanation)
-                    ?: if (duplicate) "This stream is already configured." else if (sources.size >= MAX_CONFIGURED_SOURCES)
-                        "Remove a configured stream before adding another." else null
+                    ?: if (duplicate) catalogNoticeText(CatalogNotice.ALREADY_CONFIGURED).render() else if (sources.size >= MAX_CONFIGURED_SOURCES)
+                        catalogNoticeText(CatalogNotice.STREAM_LIMIT).render() else null
                 error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             } },
             confirmButton = { TextButton(onClick = submit, enabled = canSubmit) { Text("Add") } },
@@ -312,7 +302,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
         state.pageTail()
     }
     val listingFailure = state.failure?.takeIf { state.shownPageFailure() == null }
-    val feedback = state.message ?: if (state.storageFailed) "Configured streams could not be read. Retry to continue."
+    val feedback = state.message ?: if (state.storageFailed) catalogNoticeText(CatalogNotice.STREAMS_UNREADABLE_RETRY).render()
         else listingFailure?.let(::catalogFailureExplanation)
     val retryLabel = when {
         state.storageFailed -> "Retry"
@@ -533,7 +523,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     }
                 }
             }
-            if (!state.loading && state.failure == null && state.configured != null && state.entries.isEmpty()) Text("No catalog items found.")
+            if (!state.loading && state.failure == null && state.configured != null && state.entries.isEmpty()) Text(catalogNoticeText(CatalogNotice.NO_ITEMS).render())
         } }
         items(state.entries, key = { "catalog:${it.resource.providerId.value}:${it.resource.kind}:${it.resource.identity}:${it.resource.intent}" }) { entry ->
             Column(Modifier.testTag("Discovery row ${entry.resource.kind}:${entry.resource.identity}")) {

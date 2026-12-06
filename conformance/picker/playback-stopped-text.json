@@ -1,0 +1,57 @@
+{
+  "function": "playback_stopped_text",
+  "description": "A stop's line, noting a cleanup that reported a failure (Android's stopToPicker).",
+  "cases": [
+    {
+      "name": "plain stop",
+      "input": {
+        "notice": {
+          "kind": "stopped"
+        },
+        "cleanupFailed": false
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback stopped."
+          }
+        ]
+      }
+    },
+    {
+      "name": "cleanup reported a failure",
+      "input": {
+        "notice": {
+          "kind": "stopped"
+        },
+        "cleanupFailed": true
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback stopped. Playback cleanup reported a failure."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a route cleanup with a failed playback cleanup",
+      "input": {
+        "notice": {
+          "kind": "routeCleanupUnconfirmed"
+        },
+        "cleanupFailed": true
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Route cleanup could not be confirmed. Use Recovery options to restart. Playback cleanup reported a failure."
+          }
+        ]
+      }
+    }
+  ]
+}

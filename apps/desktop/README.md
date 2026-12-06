@@ -312,9 +312,10 @@ run against real providers yet.
     slot reads and Twitch's identity, stream, playback access (`ACCESS`) and
     confirmation requests (`kind`, `phase`, `http`); ABEMA's license exchange
     (`license`: `SESSION_CREATED`, `ACCEPTED`, `CLOSED`, `VIOLATION`); and a
-    failed feed (`helper=FAILED`, `stage`, `phase`, `http`, `failure`, the
-    player's `category`, the media request's kind as `manifest` and its
-    refusal as `media`, the account's `reason`).
+    failed feed (`helper=FAILED`, `stage`, `phase`, the step ABEMA's provider
+    worker refused in as `worker`, `http`, `failure`, the player's
+    `category`, the media request's kind as `manifest` and its refusal as
+    `media`, the account's `reason`).
   - `TachiaiRouteEngine`: each walk step (`provider`, `phase`, the route's
     1-based ordinal as `route`, `count`, `failure`, `exhausted`), each
     attempt on desktop (`attempt`, `outcome`, `reason`, transport `failure`

@@ -261,7 +261,7 @@ export class BrowserAppPlayback implements AppPlayback {
         if (source.service === 'abema') {
           const scope = abemaAppResourceScope(publicSource.id, source.resource);
           return routedSession(new AbemaProviderFrame(publicSource, core, changed, requestSignal => {
-            const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]) };
+            const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), outcomes: core };
             return scope.mode === 'live' ? prepareAbemaAppLive(scope, options) : prepareAbemaAppReplay(scope, options);
           }, { scope, signal, current: owned }));
         }

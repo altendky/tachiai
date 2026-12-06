@@ -2,6 +2,7 @@ import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { MediaCheckpoint, MediaRefusal, TwitchMediaDiagnostic } from './twitch-media-diagnostic';
 import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
 import type { FailureRoute, PlayerFailureCategory, ProviderStartupFailure } from '../../../build/core/web/tachiai_core_web.js';
+import type { TimingCore } from './player';
 import { coreFeedReason, feedFailure, feedFailureReason, PLAYER_FAILURE_CATEGORIES, scheduledStart, type FeedFailure,
   type FeedFailureReason, type FeedObservation } from './feed-failure';
 
@@ -144,16 +145,22 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
   } catch { return { stage: 'unknown' }; }
 }
 
-// The feed's failure as the core sees it: the adapter's reason, else
-// Android's fallback for the step that failed. A session that failed with no
-// classification (a controlled fixture's player) failed in its player.
-export function feedFailureOf(failure: PlaybackFailure | undefined): FeedFailure {
+// The adapter's reason, else Android's fallback for the step that failed. A
+// session that failed with no classification (a controlled fixture's player)
+// failed in its player.
+const failureReason = (failure: PlaybackFailure): FeedFailureReason => failure.reason ?? (failure.stage === 'timeout' ? 'preparation-timeout' :
+  failure.stage === 'cleanup' ? 'cleanup-failed' : failure.stage === 'cancelled' ? 'stopped' : failure.stage === 'media' ? 'player-failed' :
+    'preparation-failed');
+
+// The shared core's rule for the HTTP status a failure carries (#1185).
+export type FailureStatusCore = Pick<TimingCore, 'feedFailureHttpStatus'>;
+
+// The feed's failure as the core sees it. Its HTTP status is the core's
+// choice from the failed request's status, as Android's.
+export function feedFailureOf(core: FailureStatusCore, failure: PlaybackFailure | undefined): FeedFailure {
   if (!failure) return feedFailure('playerFailed');
-  const reason = failure.reason ?? (failure.stage === 'timeout' ? 'preparation-timeout' : failure.stage === 'cleanup' ? 'cleanup-failed' :
-    failure.stage === 'cancelled' ? 'stopped' : failure.stage === 'media' ? 'player-failed' : 'preparation-failed');
-  // Android shows a refusal's status (300 to 599) only with the reasons that name one.
-  const status = (reason === 'http-rejected' || reason === 'media-not-found') && failure.httpStatus !== undefined &&
-    failure.httpStatus >= 300 ? failure.httpStatus : null;
+  const reason = failureReason(failure);
+  const status = core.feedFailureHttpStatus(coreFeedReason(reason), failure.httpStatus ?? null) ?? null;
   // Routes only as route-failed's one route or routes-exhausted's distinct
   // list, as the core's record allows.
   const routes = failure.routes ?? [], distinct = routes.every((route, index) =>
@@ -169,6 +176,6 @@ export function feedFailureOf(failure: PlaybackFailure | undefined): FeedFailure
 // observation, a failure without a classification a fallback, and anything
 // else an explicit terminal failure.
 export function failureObservation(failure: PlaybackFailure): FeedObservation<PlaybackFailure> {
-  const reason = feedFailureOf(failure).reason;
+  const reason = failureReason(failure);
   return { kind: reason === 'stopped' ? 'remember' : failure.reason === undefined && failure.stage === 'unknown' ? 'fallback' : 'terminal', failure };
 }

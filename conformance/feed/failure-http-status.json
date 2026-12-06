@@ -1,0 +1,150 @@
+{
+  "function": "feed_failure_http_status",
+  "description": "The HTTP status a feed failure carries (#1185): only an HTTP refusal or a missing stream names one, and only a refusal's status, 100 to 599 but not 200 (Android CachedPrototypeAbemaSession, TwitchNativeEventDispatcher and PrototypeTwitchSession; the web's feedFailureOf).",
+  "cases": [
+    {
+      "name": "a refusal names its status",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 403
+      },
+      "expected": 403
+    },
+    {
+      "name": "a missing stream names its 404",
+      "input": {
+        "reason": "mediaNotFound",
+        "httpStatus": 404
+      },
+      "expected": 404
+    },
+    {
+      "name": "a rate limit",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 429
+      },
+      "expected": 429
+    },
+    {
+      "name": "a server error",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 503
+      },
+      "expected": 503
+    },
+    {
+      "name": "the last status in range",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 599
+      },
+      "expected": 599
+    },
+    {
+      "name": "a redirect refusal",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 302
+      },
+      "expected": 302
+    },
+    {
+      "name": "a success other than 200 refused",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 204
+      },
+      "expected": 204
+    },
+    {
+      "name": "the first status in range",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 100
+      },
+      "expected": 100
+    },
+    {
+      "name": "a 200 is never a refusal's status",
+      "input": {
+        "reason": "mediaNotFound",
+        "httpStatus": 200
+      },
+      "expected": null
+    },
+    {
+      "name": "a refusal's 200 is not shown",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 200
+      },
+      "expected": null
+    },
+    {
+      "name": "no status",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a status below range",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 99
+      },
+      "expected": null
+    },
+    {
+      "name": "a status above range",
+      "input": {
+        "reason": "httpRejected",
+        "httpStatus": 600
+      },
+      "expected": null
+    },
+    {
+      "name": "a catalog failure does not carry its status",
+      "input": {
+        "reason": "catalogUnavailable",
+        "httpStatus": 500
+      },
+      "expected": null
+    },
+    {
+      "name": "a network failure does not carry a status",
+      "input": {
+        "reason": "networkFailed",
+        "httpStatus": 503
+      },
+      "expected": null
+    },
+    {
+      "name": "a rejected login does not carry its status",
+      "input": {
+        "reason": "loginRejected",
+        "httpStatus": 401
+      },
+      "expected": null
+    },
+    {
+      "name": "a player failure does not carry its media status",
+      "input": {
+        "reason": "playerFailed",
+        "httpStatus": 403
+      },
+      "expected": null
+    },
+    {
+      "name": "a preparation failure does not carry its status",
+      "input": {
+        "reason": "preparationFailed",
+        "httpStatus": 200
+      },
+      "expected": null
+    }
+  ]
+}

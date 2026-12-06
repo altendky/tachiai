@@ -1,12 +1,13 @@
 import './app-style.css';
 import { AppConfigStore, appLimits, configuredSources, defaultAppConfig, isDefaultProvider, providerName,
   providerNames, sameEpisode, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource, type AppSetupEdit,
-  type AppEpisodeChoice, type AppProvider, type AppService, type AppSide, type AppStream } from './app-config';
+  type AppEpisodeChoice, type AppProvider, type AppResource, type AppService, type AppSide, type AppStream } from './app-config';
 import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
   type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection, type PlaybackNotice } from './app-picker';
 import { localPublicLink, samePublicResource } from './app-public-links';
 import { AppCatalogError, AppEpisodesError, type AppAccounts } from './app-services';
 import { formatCatalogDuration, PickerCollectionEpisodes } from './app-collection-episodes';
+import { PickerLiveStatuses } from './app-live-status';
 import { toCanvas } from 'qrcode';
 import { AppStreamDiscovery, CLOSE, entryDetails, icon, REFRESH } from './app-discovery';
 import { catalogFailureExplanation, metadataRefreshExplanation } from './app-catalog-paging';
@@ -31,6 +32,9 @@ export interface AppWatchStartup {
   progress(step: AppWatchProgress): void;
   entered(): void;
   exited(): void;
+  // The viewer found a configured Twitch broadcaster live or not live: the
+  // picker shows it (#1223).
+  liveChecked?(instanceId: string, resource: AppResource, live: boolean): void;
 }
 // Supplied by a trusted entry module once normal playback is implemented.
 // Public setup is never interpreted as account, routing or playback authority.
@@ -153,6 +157,19 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
     return accounts.episodes!(provider, source.resource, group, cursor, signal);
   }, () => render()) : undefined;
+  // Each Twitch channel's live status (#1223), checked when the picker opens
+  // through its instance's account; without one it is unknown.
+  const liveProvider = (instanceId: string) => {
+    const provider = config?.providers.find(item => item.id === instanceId);
+    if (!provider) throw Error('Provider unavailable.');
+    return provider;
+  };
+  const live = new PickerLiveStatuses(accounts?.liveIds && accounts.liveLogin ? {
+    liveIds: async (instanceId, ids, signal) => accounts.liveIds!(liveProvider(instanceId), ids, signal),
+    liveLogin: async (instanceId, login, signal) => accounts.liveLogin!(liveProvider(instanceId), login, signal),
+  } : undefined, () => render());
+  // The picker is shown: as Android's on resume, setup read or the viewer's end.
+  const openLive = () => { if (picker && config && picking(screen) && !watching) live.open(picker, config); };
   // What this app can play (Android's API 28 and episode lister for episode
   // choice); the shared core refuses the rest.
   const capabilities = (): PickerCapabilities => ({ collectionEpisodes: !!episodes, abemaEpisodes: true, abemaChannels: true, abemaSlots: true });
@@ -247,7 +264,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     try { const value = await store.read(); if (version === readVersion) await appRoutes?.settings(value.providers, id => routes.label(id));
       const core = picker = await pickerLoad;
       if (version === readVersion) { config = lastConfig = value; setupFailed = false; accounts?.sync(value.providers);
-        playback?.configChanged?.(configuredSources(value), value.providers.map(provider => provider.id)); render();
+        playback?.configChanged?.(configuredSources(value), value.providers.map(provider => provider.id)); openLive(); render();
         // A removed choice leaves its slot empty, saved, so Watch never stays blocked (the core's SetupRead).
         if (!draft && pickerApply(core, value, pickerSetupRead(value)).changed) chooseAssignments(); } }
     catch { if (version === readVersion) { config = undefined; setupFailed = true; playback?.configChanged?.(undefined); accounts?.suspend?.(); render(); } }
@@ -270,7 +287,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const state = { ...(history.state && typeof history.state === 'object' ? history.state : {}),
       tachiaiApp: { owner, screen: next, parent: replace ? null : screen } };
     if (replace) history.replaceState(state, '', '#' + next); else history.pushState(state, '', '#' + next);
-    screen = next; render(); window.scrollTo(0, 0);
+    screen = next; openLive(); render(); window.scrollTo(0, 0);
   };
   const back = () => {
     if (routes.pending) return;
@@ -559,8 +576,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
           });
           for (const line of chosen.length ? chosen : ['Collection · choose an episode']) title.append(node('small', line, 'single-line'));
         } else if (stream.resource.intent === 'COLLECTION') title.append(node('small', 'Collection · choose a stream in Providers'));
-        // Known availability, as Android names it.
-        else if (stream.availability !== 'UNKNOWN') title.append(node('small', stream.availability.toLowerCase().replace('_', ' ')));
+        else {
+          // A Twitch channel's live status, checked now (#1223); otherwise
+          // known availability, as Android names it.
+          const status = live.status(provider.id, stream.id);
+          if (status) title.append(node('small', renderText(picker!.pickerLiveStatusText(status))));
+          else if (stream.availability !== 'UNKNOWN') title.append(node('small', stream.availability.toLowerCase().replace('_', ' ')));
+        }
         row.append(title);
         if (choosable) {
           row.classList.add('with-episodes');
@@ -1011,11 +1033,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         viewing = true; playMessage = ''; render();
       },
       exited: () => { if (viewing) { viewing = false; stopping = true; render(); } },
+      liveChecked: (instanceId, resource, value) => { if (picker) live.viewer(picker, instanceId, resource, value); },
     };
     const ended = (message: string) => {
       if (starting === controller) starting = undefined;
       if (stopDialog && dialog.open) dialog.close();
-      watching = viewing = stopping = false; playMessage = message; render();
+      watching = viewing = stopping = false; playMessage = message; openLive(); render();
     };
     const failed = () => ended(controller.signal.aborted ? '' : final ?? 'Playback could not start. Review the selected provider connection.');
     // A route engine stop names its reason, as Android's viewerStopMessage.
@@ -1038,6 +1061,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     void routes.whenIdle().then(() => { if (version === navigationVersion) { routes.leave(); screen = decodeScreen(); void read(); } }); });
   window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery?.leave(); dragCancel?.(); });
   window.addEventListener('blur', () => dragCancel?.());
+  // Returning to the app opens the picker again, as Android's resume does.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { openLive(); render(); } });
   store.subscribe(() => { dragCancel?.(); void read(); });
   accounts?.subscribe(render); abemaAccounts?.subscribe(render); playback?.subscribe?.(render);
   void pickerLoad.then(core => { picker = core; render(); }, () => {});

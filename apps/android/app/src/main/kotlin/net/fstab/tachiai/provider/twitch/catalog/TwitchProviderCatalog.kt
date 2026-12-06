@@ -385,6 +385,16 @@ internal class TwitchProviderCatalog(
             else -> throw Abort(CatalogFailure.UNSUPPORTED)
         }
     }
+    // The picker's live status (#1223): one live read of up to 100
+    // broadcasters, following its pages as Refresh's check does.
+    override fun liveIds(ids: List<String>): CatalogResult<Set<String>> {
+        if (ids.isEmpty() || ids.size > 100 || ids.any { !publicId.matches(it) }) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
+        return operation { context -> liveIds(context, ids.distinct()) }
+    }
+    override fun liveLogin(login: String): CatalogResult<String?> {
+        if (!validTwitchCatalogLogin(login)) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
+        return operation { context -> exactUser(context, TwitchCatalogPublicInput.Login(login))?.id }
+    }
     override fun resolve(resource: CatalogResource): CatalogResult<CatalogPlaybackResource> =
         CatalogResult.Failure(if (resource.providerId != providerId) CatalogFailure.INVALID_INPUT else CatalogFailure.NOT_VERIFIED)
 

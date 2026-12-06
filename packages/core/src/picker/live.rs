@@ -1,13 +1,20 @@
 //! The picker's live status for live channels (#1223): a Twitch channel
-//! shows whether it is live now, checked when the picker opens, never its
-//! saved availability.
+//! shows whether it is live now, never its saved availability.
 //!
-//! Each shown live channel starts as `Checking` and becomes `Live` or
-//! `Offline` from a fresh result, or `Unknown` when its check fails. A
-//! result counts only for the check that asked for it, so a late answer of
-//! an older check never replaces a newer one or the viewer's. Results are
-//! current for a minute: opening the picker again within that time keeps
-//! them, and later checks them again. The state is held for the app
+//! One rule decides when to check, the same on every platform (user
+//! decision, 2026-12-06): hosts report what happened (the setup was read,
+//! the picker came to the front or left it, Watch started or ended) and
+//! the picker checks whenever it becomes visible: shown while Watch is
+//! neither starting nor playing (paused included). It then checks every
+//! channel without a current result. A setup read while it is visible
+//! checks only channels it has not shown yet (its first read, or one just
+//! added). Leaving the picker abandons the checks still running.
+//!
+//! Each live channel starts as `Checking` and becomes `Live` or `Offline`
+//! from a fresh result, or `Unknown` when its check fails. A result counts
+//! only for a running check that asked for it, so a late answer of an older
+//! or abandoned check never replaces a newer one or the viewer's. Live and
+//! offline results are current for a minute. The state is held for the app
 //! session only and is never saved.
 //!
 //! Hosts read each instance's broadcasters with
@@ -53,13 +60,43 @@ pub struct PickerLiveEntry {
     pub at_ms: i64,
 }
 
-/// The picker's live statuses. A new state has none.
+/// A check still running: its answers count.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PickerLiveCheck {
+    pub instance: String,
+    pub check: i64,
+}
+
+/// The picker's live statuses. A new state has none, no setup, and a picker
+/// not shown and not watching.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct PickerLiveState {
     pub entries: Vec<PickerLiveEntry>,
     /// The last check or viewer result's number.
     pub sequence: i64,
+    /// The configured streams last read.
+    pub streams: Vec<PickerStream>,
+    /// The picker is in front: its screen is current and the app or tab is
+    /// in the foreground.
+    pub shown: bool,
+    /// Watch is starting or playing, paused included.
+    pub watching: bool,
+    pub running: Vec<PickerLiveCheck>,
+}
+
+impl PickerLiveState {
+    fn visible(&self) -> bool {
+        self.shown && !self.watching
+    }
+}
+
+/// The picker is visible, so its checks may read: shown, and Watch neither
+/// starting nor playing.
+#[export]
+pub fn picker_live_visible(state: PickerLiveState) -> bool {
+    state.visible()
 }
 
 /// One instance's check: read whether `ids` are live, after resolving
@@ -77,16 +114,21 @@ pub struct PickerLiveRequest {
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PickerLiveEvent {
-    /// The picker is shown with these configured streams at `now_ms`. Each
-    /// Twitch channel (a broadcaster, or a login alias) that is not known to
-    /// be unavailable takes a live status; other streams keep their saved
-    /// label. A live or offline result less than a minute old, or a check
-    /// started less than a minute ago, is kept; every other is checked
-    /// again. Streams no longer listed are forgotten.
-    Opened {
+    /// The configured streams were read. Each Twitch channel (a
+    /// broadcaster, or a login alias) that is not known to be unavailable
+    /// takes a live status; other streams keep their saved label. Streams
+    /// no longer listed are forgotten. While the picker is visible, a
+    /// channel it has not shown yet is checked now; otherwise it waits,
+    /// checking, until the picker becomes visible.
+    Setup {
         streams: Vec<PickerStream>,
         now_ms: i64,
     },
+    /// The picker came to the front (its screen, with the app or tab in the
+    /// foreground), or left it.
+    Shown { shown: bool, now_ms: i64 },
+    /// Watch started (starting or playing, paused included) or ended.
+    Watch { active: bool, now_ms: i64 },
     /// A login alias of `check` resolved to the broadcaster `id`, or could
     /// not be resolved (`None`: no such user, or the lookup failed), which
     /// is unknown.
@@ -167,11 +209,34 @@ fn target(stream: &PickerStream) -> Option<Target> {
     }
 }
 
-fn current(entry: &PickerLiveEntry, now_ms: i64) -> bool {
-    entry.status != PickerLiveStatus::Unknown
-        && now_ms
+/// A check of its own is running, or a live or offline result is less than
+/// a minute old.
+fn current(state: &PickerLiveState, entry: &PickerLiveEntry, now_ms: i64) -> bool {
+    match entry.status {
+        PickerLiveStatus::Checking => running(state, &entry.instance, entry.sequence),
+        PickerLiveStatus::Unknown => false,
+        PickerLiveStatus::Live | PickerLiveStatus::Offline => now_ms
             .checked_sub(entry.at_ms)
-            .is_some_and(|age| (0..CURRENT_MS).contains(&age))
+            .is_some_and(|age| (0..CURRENT_MS).contains(&age)),
+    }
+}
+
+fn running(state: &PickerLiveState, instance: &str, check: i64) -> bool {
+    state
+        .running
+        .iter()
+        .any(|held| held.instance == instance && held.check == check)
+}
+
+/// Which channels a pass over the streams checks again.
+#[derive(PartialEq)]
+enum Pass {
+    /// The picker became visible: every one without a current result.
+    Visible,
+    /// The setup was read while visible: only ones not shown yet.
+    Setup,
+    /// The setup was read while not visible: none.
+    Waiting,
 }
 
 fn push_once(values: &mut Vec<String>, value: &str) {
@@ -180,17 +245,16 @@ fn push_once(values: &mut Vec<String>, value: &str) {
     }
 }
 
-fn opened(
+fn pass(
     state: &mut PickerLiveState,
-    streams: Vec<PickerStream>,
+    pass: Pass,
     now_ms: i64,
     requests: &mut Vec<PickerLiveRequest>,
 ) {
-    state.sequence += 1;
-    let check = state.sequence;
+    let check = state.sequence + 1;
     let mut entries = Vec::new();
     let mut asked: Vec<PickerLiveRequest> = Vec::new();
-    for stream in streams {
+    for stream in state.streams.clone() {
         let Some(target) = target(&stream) else {
             continue;
         };
@@ -206,9 +270,26 @@ fn opened(
             .entries
             .iter()
             .find(same)
-            .filter(|entry| current(entry, now_ms))
+            .filter(|entry| pass != Pass::Visible || current(state, entry, now_ms))
         {
             entries.push(kept.clone());
+            continue;
+        }
+        if pass == Pass::Waiting {
+            // Shown as checking until the picker is visible; no check owns it.
+            let broadcaster = match target {
+                Target::Broadcaster(id) => Some(id),
+                Target::Login(_) => None,
+            };
+            entries.push(PickerLiveEntry {
+                stream: stream.id,
+                instance: stream.instance,
+                resource: stream.resource,
+                status: PickerLiveStatus::Checking,
+                broadcaster,
+                sequence: 0,
+                at_ms: now_ms,
+            });
             continue;
         }
         let index = match asked
@@ -247,17 +328,45 @@ fn opened(
         });
     }
     state.entries = entries;
+    if !asked.is_empty() {
+        state.sequence = check;
+        state
+            .running
+            .extend(asked.iter().map(|request| PickerLiveCheck {
+                instance: request.instance.clone(),
+                check,
+            }));
+    }
     requests.extend(asked);
 }
 
-/// The entries `check` of `instance` left checking.
+/// Sets whether the picker is shown or watching: becoming visible checks;
+/// leaving it abandons the checks still running.
+fn visibility(
+    state: &mut PickerLiveState,
+    change: impl FnOnce(&mut PickerLiveState),
+    now_ms: i64,
+    requests: &mut Vec<PickerLiveRequest>,
+) {
+    let before = state.visible();
+    change(state);
+    match (before, state.visible()) {
+        (false, true) => pass(state, Pass::Visible, now_ms, requests),
+        (true, false) => state.running.clear(),
+        _ => {}
+    }
+}
+
+/// The entries `check` of `instance` left checking; none once it is no
+/// longer running.
 fn checking<'a>(
     state: &'a mut PickerLiveState,
     instance: &'a str,
     check: i64,
 ) -> impl Iterator<Item = &'a mut PickerLiveEntry> + 'a {
+    let live = running(state, instance, check);
     state.entries.iter_mut().filter(move |entry| {
-        entry.instance == instance
+        live && entry.instance == instance
             && entry.sequence == check
             && entry.status == PickerLiveStatus::Checking
     })
@@ -274,8 +383,30 @@ pub fn picker_live_apply(
     let mut requests = Vec::new();
     for event in events {
         match event {
-            PickerLiveEvent::Opened { streams, now_ms } => {
-                opened(&mut state, streams, now_ms, &mut requests);
+            PickerLiveEvent::Setup { streams, now_ms } => {
+                state.streams = streams;
+                let kind = if state.visible() {
+                    Pass::Setup
+                } else {
+                    Pass::Waiting
+                };
+                pass(&mut state, kind, now_ms, &mut requests);
+            }
+            PickerLiveEvent::Shown { shown, now_ms } => {
+                visibility(
+                    &mut state,
+                    |state| state.shown = shown,
+                    now_ms,
+                    &mut requests,
+                );
+            }
+            PickerLiveEvent::Watch { active, now_ms } => {
+                visibility(
+                    &mut state,
+                    |state| state.watching = active,
+                    now_ms,
+                    &mut requests,
+                );
             }
             PickerLiveEvent::Resolved {
                 instance,
@@ -319,6 +450,9 @@ pub fn picker_live_apply(
                 for entry in checking(&mut state, &instance, check) {
                     entry.status = PickerLiveStatus::Unknown;
                 }
+                state
+                    .running
+                    .retain(|held| held.instance != instance || held.check != check);
             }
             PickerLiveEvent::Viewer {
                 instance,

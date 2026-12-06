@@ -2262,19 +2262,26 @@ availability saved when it was added or refreshed
 2026-12-06: "it should show a placeholder until it has accurate live or
 offline status"). On Android and on the web and desktop app:
 
-- When the picker is shown (the setup is read, the app resumes or becomes
-  visible again, the viewer closes, or the web navigates back to it), each
-  Twitch channel under its title reads **checking…** until a fresh result
-  arrives, then **live** or **offline**. A check that fails, or a channel that
-  cannot be checked (no connected account), reads **status unknown**. The
-  saved availability is never shown for these channels.
+- One rule decides when to check, in the shared core and the same on every
+  platform (user decision, 2026-12-06): the picker checks whenever it becomes
+  visible — when it opens, when the viewer closes back to it, and when the app
+  or tab comes back to the front — and never while Watch is starting or
+  playing, paused included. Leaving the picker abandons a check still
+  running. A setup read while the picker is visible checks only channels it
+  has not shown yet (its first read, or one just added).
+- Each Twitch channel under its title reads **checking…** until a fresh
+  result arrives, then **live** or **offline**. A check that fails, or a
+  channel that cannot be checked (no connected account), reads **status
+  unknown** (user decision, 2026-12-06). The saved availability is never
+  shown for these channels.
 - Each instance reads all of its channels together, one Helix streams request
   for up to 100 broadcasters, through its own Twitch account. A saved login
   alias is first resolved to its broadcaster with the exact user lookup; one
-  that cannot be resolved is unknown.
-- A result stays current for a minute: showing the picker again within that
-  time does not read again. When the viewer's own check finds a channel live
-  or not live, the picker shows that.
+  that cannot be resolved is unknown (user decision, 2026-12-06: keep labels
+  for login-name streams).
+- A live or offline result stays current for a minute: the picker becoming
+  visible again within that time does not read it again. When the viewer's
+  own check finds a channel live or not live, the picker shows that.
 - Fresh results are kept for the app session only; Refresh remains the only
   way the saved availability changes. Other streams keep their saved labels,
   and a channel Refresh found unavailable keeps "unavailable".

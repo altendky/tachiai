@@ -148,7 +148,9 @@ async function bootLive(page: Page, change = '') {
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
-    const fake = window.liveFake = { reads: [], logins: [], pending: [] };
+    const fake = window.liveFake = { reads: [], logins: [], pending: [], hidden: false };
+    // The tab's visibility, which the test switches.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => fake.hidden ? 'hidden' : 'visible' });
     const store = new AppConfigStore();
     if (!(await store.read()).providers[1].streams.length) await store.changeConfig(config => { ${withSavedStreams('config')} ${change} return config; });
     const accounts = { sync() {}, observe() { return undefined; }, connect: async () => {}, validate: async () => {}, cancel() {},
@@ -198,6 +200,40 @@ test('a failed live check shows the unknown state, never the saved status (#1223
   await expect.poll(() => drive(page, 'window.liveFake.pending.length')).toBe(1);
   await drive(page, "window.liveFake.pending[0].reject(Error('Rate limited'))");
   for (const title of ['Izgonnabemei · Live', 'Chillhop Radio · Live', 'Virtual Japan · Live']) await expect(small(title)).toHaveText('status unknown');
+});
+
+test('the picker checks again whenever it becomes visible, never while Watch is active (#1223)', async ({ page }) => {
+  // The shared core's rule: the tab returning to the front, or Watch ending,
+  // checks what is not current; results stay current for a minute.
+  await page.clock.install();
+  await bootLive(page);
+  const small = (title: string) => page.locator('.source-row').filter({ hasText: title }).locator('small');
+  const reads = () => drive(page, 'window.liveFake.reads.length');
+  const tab = (hidden: boolean) => drive(page, `window.liveFake.hidden = ${hidden}; document.dispatchEvent(new Event('visibilitychange'))`);
+  await expect.poll(reads).toBe(1);
+  await drive(page, "window.liveFake.pending[0].resolve(['100000002'])");
+  await expect(small('Chillhop Radio · Live')).toHaveText('live');
+  // Back to the front within a minute: still current.
+  await tab(true); await tab(false);
+  expect(await reads()).toBe(1);
+  // A minute later the tab's return checks again, with the placeholder.
+  await page.clock.fastForward(61_000);
+  await tab(true); await tab(false);
+  await expect.poll(reads).toBe(2);
+  await expect(small('Chillhop Radio · Live')).toHaveText('checking…');
+  // Watch starting abandons that check: its late answer is ignored, and
+  // nothing is checked while Watch is active, even when the tab returns.
+  await watch(page).click();
+  await drive(page, "window.liveFake.pending[1].resolve(['100000002'])");
+  await page.clock.fastForward(61_000);
+  await tab(true); await tab(false);
+  expect(await reads()).toBe(2);
+  await expect(small('Chillhop Radio · Live')).toHaveText('checking…');
+  // Returning from the viewer checks again.
+  await drive(page, 'window.liveFake.resolve()');
+  await expect.poll(reads).toBe(3);
+  await drive(page, "window.liveFake.pending[2].resolve([])");
+  await expect(small('Chillhop Radio · Live')).toHaveText('offline');
 });
 
 test('Watch needs only a resolved selection; an unsupported item says Android\'s text', async ({ page }) => {

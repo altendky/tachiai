@@ -55,9 +55,13 @@ class PickerLiveStatusesTest {
     private fun deliver() { while (queued.isNotEmpty()) { val due = queued.toList(); queued.clear(); due.forEach { it() } } }
     private val sources = listOf(abema, live, video, offline, alias)
     private fun shown() = sources.map(statuses::status)
+    // The setup is read and the picker comes to the front.
+    private fun open(list: List<ConfiguredSource> = sources) { statuses.setup(list); statuses.visible(shown = true, watching = false) }
+    // The picker leaves the front and comes back.
+    private fun reshow() { statuses.visible(shown = false, watching = false); statuses.visible(shown = true, watching = false) }
 
     @Test fun openingShowsThePlaceholderThenFreshStatusNeverTheSavedOne() {
-        statuses.opened(sources)
+        open()
         val checking = PickerLiveStatus.CHECKING
         assertEquals(listOf(null, checking, null, checking, checking), shown())
         deliver()
@@ -75,22 +79,22 @@ class PickerLiveStatusesTest {
     @Test fun aFailedCheckIsUnknown() {
         liveReply = { CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED) }
         loginReply = { CatalogResult.Value(null) }
-        statuses.opened(sources); deliver()
+        open(); deliver()
         val unknown = PickerLiveStatus.UNKNOWN
         assertEquals(listOf(null, unknown, null, unknown, unknown), shown())
         // A catalog that cannot be opened leaves every channel unknown too.
         now += 60_000; openFailure = IllegalStateException("No route")
-        statuses.opened(sources); deliver()
+        reshow(); deliver()
         assertEquals(listOf(null, unknown, null, unknown, unknown), shown())
     }
 
     @Test fun freshResultsStayForAMinuteThenAreCheckedAgain() {
-        statuses.opened(sources); deliver()
+        open(); deliver()
         now += 59_999
-        statuses.opened(sources); deliver()
+        reshow(); deliver()
         assertEquals(1, opened.size)
         now += 1
-        statuses.opened(sources)
+        reshow()
         assertEquals(PickerLiveStatus.CHECKING, statuses.status(live))
         deliver()
         assertEquals(2, opened.size)
@@ -99,12 +103,12 @@ class PickerLiveStatusesTest {
 
     @Test fun broadcastersAreReadAtMostOneHundredAtATime() {
         val many = (1..150).map { source(100 + it, broadcaster("${1000 + it}")) }
-        statuses.opened(many); deliver()
+        open(many); deliver()
         assertEquals(listOf(100, 50), opened.single().reads.map { it.size })
     }
 
     @Test fun theViewersLiveCheckUpdatesThePicker() {
-        statuses.opened(sources); deliver()
+        open(); deliver()
         var answer: CatalogResult<TwitchLiveIdentity> = CatalogResult.Failure(CatalogFailure.NOT_FOUND)
         val resolver = statuses.reporting(instance, object : TwitchLiveIdentityResolver {
             override fun begin(resource: CatalogResource) = answer
@@ -121,8 +125,33 @@ class PickerLiveStatusesTest {
         answer = CatalogResult.Failure(CatalogFailure.TEMPORARY)
         resolver.begin(offline.entry.resource); deliver()
         assertEquals(PickerLiveStatus.LIVE, statuses.status(offline))
-        // A viewer result is current: opening again does not check it.
-        statuses.opened(sources); deliver()
+        // A viewer result is current: returning to the picker does not check it.
+        reshow(); deliver()
         assertEquals(1, opened.size)
+    }
+
+    // The shared core's trigger rule, as on the web: the picker checks when
+    // it becomes visible, never while Watch starts or plays.
+    @Test fun watchAbandonsTheCheckAndItsEndChecksAgain() {
+        statuses.setup(sources)
+        assertEquals(PickerLiveStatus.CHECKING, statuses.status(live)); assertFalse(statuses.canRead)
+        assertTrue(opened.isEmpty())
+        statuses.visible(shown = true, watching = false)
+        assertTrue(statuses.canRead); assertEquals(1, opened.size)
+        // Showing the picker again while it is visible does not check.
+        statuses.visible(shown = true, watching = false); assertEquals(1, opened.size)
+        // Watch starting abandons the check: its answers are ignored.
+        statuses.visible(shown = true, watching = true)
+        assertFalse(statuses.canRead)
+        deliver()
+        assertEquals(PickerLiveStatus.CHECKING, statuses.status(live))
+        // Nothing is checked while Watch is active, even after a pause.
+        now += 120_000
+        statuses.visible(shown = false, watching = true); statuses.visible(shown = true, watching = true)
+        assertEquals(1, opened.size)
+        // Watch ending with the picker in front checks again.
+        statuses.visible(shown = true, watching = false); deliver()
+        assertEquals(2, opened.size)
+        assertEquals(PickerLiveStatus.LIVE, statuses.status(live))
     }
 }

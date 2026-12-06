@@ -185,8 +185,29 @@ fn twitch_channel(id: &str, instance: &str, broadcaster: &str) -> PickerStream {
     )
 }
 
-fn live_opened(streams: Vec<PickerStream>, now_ms: i64) -> PickerLiveEvent {
-    PickerLiveEvent::Opened { streams, now_ms }
+/// The setup is read and the picker comes to the front: a check.
+fn live_shown(streams: Vec<PickerStream>, now_ms: i64) -> Vec<PickerLiveEvent> {
+    vec![
+        PickerLiveEvent::Setup { streams, now_ms },
+        PickerLiveEvent::Shown {
+            shown: true,
+            now_ms,
+        },
+    ]
+}
+
+/// The picker leaves the front and comes back.
+fn live_reshown(now_ms: i64) -> Vec<PickerLiveEvent> {
+    vec![
+        PickerLiveEvent::Shown {
+            shown: false,
+            now_ms,
+        },
+        PickerLiveEvent::Shown {
+            shown: true,
+            now_ms,
+        },
+    ]
 }
 
 #[test]
@@ -200,20 +221,16 @@ fn live_results_at_the_clock_limits_are_never_current() {
         (0, i64::MIN),
     ] {
         let channel = twitch_channel("s1", "i1", "101");
-        let applied = picker_live_apply(
-            None,
-            vec![
-                live_opened(vec![channel.clone()], set),
-                PickerLiveEvent::Batch {
-                    instance: "i1".into(),
-                    check: 1,
-                    ids: vec!["101".into()],
-                    live: Some(vec!["101".into()]),
-                    now_ms: set,
-                },
-                live_opened(vec![channel], now),
-            ],
-        );
+        let mut events = live_shown(vec![channel], set);
+        events.push(PickerLiveEvent::Batch {
+            instance: "i1".into(),
+            check: 1,
+            ids: vec!["101".into()],
+            live: Some(vec!["101".into()]),
+            now_ms: set,
+        });
+        events.extend(live_reshown(now));
+        let applied = picker_live_apply(None, events);
         assert_eq!(applied.state.entries[0].status, PickerLiveStatus::Checking);
         assert_eq!(applied.requests.len(), 2);
     }
@@ -221,7 +238,7 @@ fn live_results_at_the_clock_limits_are_never_current() {
 
 #[test]
 fn live_results_answer_only_their_own_check() {
-    // Every answer of an older check is ignored once a newer check owns
+    // Every answer of an abandoned check is ignored once a newer check owns
     // the stream, whatever it says.
     let channels: Vec<_> = (1..=40)
         .map(|n| twitch_channel(&format!("s{n}"), "i1", &format!("{}", 100 + n)))
@@ -230,8 +247,9 @@ fn live_results_answer_only_their_own_check() {
         .iter()
         .map(|channel| channel.resource.identity.clone())
         .collect();
-    let first = picker_live_apply(None, vec![live_opened(channels.clone(), 0)]);
-    let second = picker_live_apply(Some(first.state), vec![live_opened(channels, 60_000)]);
+    let first = picker_live_apply(None, live_shown(channels, 0));
+    let second = picker_live_apply(Some(first.state), live_reshown(5_000));
+    assert_eq!(second.requests.len(), 1);
     let late = picker_live_apply(
         Some(second.state.clone()),
         vec![
@@ -240,14 +258,14 @@ fn live_results_answer_only_their_own_check() {
                 check: 1,
                 ids: ids.clone(),
                 live: Some(ids.clone()),
-                now_ms: 60_001,
+                now_ms: 5_001,
             },
             PickerLiveEvent::Batch {
                 instance: "i1".into(),
                 check: 1,
                 ids,
                 live: None,
-                now_ms: 60_002,
+                now_ms: 5_002,
             },
             PickerLiveEvent::Ended {
                 instance: "i1".into(),
@@ -271,7 +289,7 @@ fn live_requests_fit_helix_reads() {
     let channels: Vec<_> = (1..=250)
         .map(|n| twitch_channel(&format!("s{n}"), "i1", &format!("{}", 1000 + n % 210)))
         .collect();
-    let applied = picker_live_apply(None, vec![live_opened(channels, 0)]);
+    let applied = picker_live_apply(None, live_shown(channels, 0));
     assert_eq!(applied.requests.len(), 1);
     let batches = twitch_live_batches(applied.requests[0].ids.clone());
     assert_eq!(

@@ -913,7 +913,7 @@ ported from Android's selection with its tests turned into vectors under
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
-| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_status_text` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
+| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
   restarts. `cleanup_recovery` raises a route's category before playback's;
@@ -933,13 +933,19 @@ category line are `playback_notice_text`'s `RecoveryDetails`.
   alias, not one Refresh found unavailable) shows its live status instead of
   its saved availability: `Checking` from when the picker is shown until its
   check answers, then `Live` or `Offline`, or `Unknown` when the check or the
-  alias's lookup fails. `Opened` returns one request per instance, which the
-  host reads with `twitch_live_batches` and `twitch_live_ids_step`, resolving
-  aliases first, and answers with `Resolved`, `Batch` and `Ended`. A result
-  counts only for the check that asked for it, so a late answer never replaces
-  a newer check or the viewer's result (`Viewer`). A live or offline result,
-  or a check started, less than a minute before stays current when the picker
-  is shown again. The state is never saved. Its labels are
+  alias's lookup fails. One trigger rule serves every platform (user
+  decision, 2026-12-06): hosts report facts (`Setup` for a setup read,
+  `Shown` for the picker coming to or leaving the front, `Watch` for Watch
+  starting or ending, paused included), and the core checks when the picker
+  becomes visible (`picker_live_visible`: shown, Watch inactive), every
+  channel without a current result. A setup read while visible checks only
+  channels not shown yet; leaving the picker abandons the running checks.
+  Each check is one request per instance, which the host reads with
+  `twitch_live_batches` and `twitch_live_ids_step`, resolving aliases first,
+  and answers with `Resolved`, `Batch` and `Ended`. A result counts only for a
+  running check that asked for it, so a late answer never replaces a newer
+  check or the viewer's result (`Viewer`). A live or offline result less than
+  a minute old stays current. The state is never saved. Its labels are
   `picker_live_status_text`: "checking…", "live", "offline" and "status
   unknown".
 - **Transitions.** The A and B feeds are independent and may name the same

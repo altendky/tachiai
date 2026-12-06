@@ -164,6 +164,7 @@ functions! {
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
     picker_live_apply(state, events);
+    picker_live_visible(state);
     picker_live_status_text(status);
     playback_notice_text(notice);
     playback_stopped_text(notice, cleanup_failed);

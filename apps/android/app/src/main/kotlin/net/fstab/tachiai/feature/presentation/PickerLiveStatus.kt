@@ -9,6 +9,7 @@ import net.fstab.tachiai.core.PickerLiveRequest
 import net.fstab.tachiai.core.PickerLiveState
 import net.fstab.tachiai.core.PickerLiveStatus
 import net.fstab.tachiai.core.pickerLiveApply
+import net.fstab.tachiai.core.pickerLiveVisible
 import net.fstab.tachiai.core.pickerLiveStatusText
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.twitchLiveBatches
@@ -25,12 +26,15 @@ import net.fstab.tachiai.provider.twitch.catalog.TwitchLiveIdentityResolver
 // A live channel's label in the picker, in the shared core's English (#1223).
 internal fun pickerLiveStatusLabel(status: PickerLiveStatus): String = pickerLiveStatusText(status).render()
 
-// The picker's live status for Twitch channels (#1223): each is checked when
-// the picker opens and shows a placeholder until a fresh result arrives,
-// never its saved availability; a failed check shows the unknown state. The
-// rules are the shared core's (picker_live_apply). Main-thread state; each
-// instance's check runs on the worker through its own catalog, which is
-// closed afterwards. The state is kept for this app session and never saved.
+// The picker's live status for Twitch channels (#1223): a placeholder until
+// a fresh result arrives, never the saved availability; a failed check shows
+// the unknown state. The shared core's picker_live_apply decides when to
+// check, the same on every platform: this reports the setup reads, whether
+// the picker is in front and whether Watch is active, and runs the checks the
+// core asks for. Main-thread state; each instance's check runs on the worker
+// through its own catalog, which is closed afterwards and reads only while
+// the picker is visible (canRead). The state is kept for this app session
+// and never saved.
 internal class PickerLiveStatuses(
     private val worker: Executor,
     private val post: (() -> Unit) -> Unit,
@@ -38,13 +42,23 @@ internal class PickerLiveStatuses(
     private val open: (instanceId: String) -> ProviderCatalog,
 ) {
     private var state by mutableStateOf<PickerLiveState?>(null) // Main-owned.
+    // The picker is visible (the core's picker_live_visible): its checks may read.
+    @Volatile var canRead = false
+        private set
 
     // The stream's live status, or null when it shows its saved label.
     fun status(source: ConfiguredSource): PickerLiveStatus? =
         state?.entries?.firstOrNull { it.instance == source.instanceId && it.stream == source.id }?.status
 
-    // The picker is shown with these streams: checks what is not current.
-    fun opened(sources: List<ConfiguredSource>) = apply(PickerLiveEvent.Opened(pickerStreams(sources), wallMs()))
+    // The setup was read.
+    fun setup(sources: List<ConfiguredSource>) = apply(PickerLiveEvent.Setup(pickerStreams(sources), wallMs()))
+
+    // Whether the picker is in front and whether Watch is starting or
+    // playing; the core checks when the picker becomes visible.
+    fun visible(shown: Boolean, watching: Boolean) {
+        val now = wallMs()
+        apply(PickerLiveEvent.Watch(watching, now), PickerLiveEvent.Shown(shown, now))
+    }
 
     // The viewer found a configured broadcaster live or not live.
     fun viewer(instanceId: String, resource: CatalogResource, live: Boolean) =
@@ -66,9 +80,10 @@ internal class PickerLiveStatuses(
             override fun toString() = "PickerLiveReportingResolver(redacted)"
         }
 
-    private fun apply(event: PickerLiveEvent) {
-        val applied = pickerLiveApply(state, listOf(event))
+    private fun apply(vararg events: PickerLiveEvent) {
+        val applied = pickerLiveApply(state, events.toList())
         if (applied.state != state) state = applied.state
+        canRead = pickerLiveVisible(applied.state)
         applied.requests.forEach(::start)
     }
 

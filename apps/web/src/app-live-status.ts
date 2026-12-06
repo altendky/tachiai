@@ -3,11 +3,13 @@ import { pickerStreams } from './app-picker';
 import type { PickerLiveEvent, PickerLiveRequest, PickerLiveState, PickerLiveStatus } from '../../../build/core/web/tachiai_core_web.js';
 
 // The picker's live status for Twitch channels (#1223), as Android's
-// PickerLiveStatuses: each is checked when the picker opens and shows a
-// placeholder until a fresh result arrives, never its saved availability. A
-// failed check shows the unknown state. The rules are the shared core's
-// (picker_live_apply); this reads Helix through the instance's account and
-// keeps the state for this session only. Nothing is written to the setup.
+// PickerLiveStatuses: a placeholder until a fresh result arrives, never the
+// saved availability; a failed check shows the unknown state. The shared
+// core's picker_live_apply decides when to check, the same on every
+// platform: this reports the setup reads, whether the picker is in front and
+// whether Watch is active, and runs the checks the core asks for. It reads
+// Helix through the instance's account and keeps the state for this session
+// only. Nothing is written to the setup.
 export type LiveStatusCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
   'pickerLiveApply' | 'pickerLiveStatusText' | 'twitchLiveBatches'>;
 export interface LiveStatusReads {
@@ -26,9 +28,15 @@ export class PickerLiveStatuses {
   status(instanceId: string, streamId: string): PickerLiveStatus | undefined {
     return this.state?.entries.find(entry => entry.instance === instanceId && entry.stream === streamId)?.status;
   }
-  // The picker is shown with this setup: checks what is not current.
-  open(core: LiveStatusCore, config: AppConfig) {
-    this.apply(core, [{ kind: 'opened', streams: pickerStreams(config), nowMs: this.now() }]);
+  // The setup was read.
+  setup(core: LiveStatusCore, config: AppConfig) {
+    this.apply(core, [{ kind: 'setup', streams: pickerStreams(config), nowMs: this.now() }]);
+  }
+  // Whether the picker is in front and whether Watch is starting or
+  // playing; the core checks when the picker becomes visible.
+  visible(core: LiveStatusCore, shown: boolean, watching: boolean) {
+    const nowMs = this.now();
+    this.apply(core, [{ kind: 'watch', active: watching, nowMs }, { kind: 'shown', shown, nowMs }]);
   }
   // The viewer found a configured broadcaster live or not live.
   viewer(core: LiveStatusCore, instanceId: string, resource: AppResource, live: boolean) {

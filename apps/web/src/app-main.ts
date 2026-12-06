@@ -168,8 +168,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     liveIds: async (instanceId, ids, signal) => accounts.liveIds!(liveProvider(instanceId), ids, signal),
     liveLogin: async (instanceId, login, signal) => accounts.liveLogin!(liveProvider(instanceId), login, signal),
   } : undefined, () => render());
-  // The picker is shown: as Android's on resume, setup read or the viewer's end.
-  const openLive = () => { if (picker && config && picking(screen) && !watching) live.open(picker, config); };
+  // The picker's screen is in front, with the tab visible, and whether Watch
+  // is active; the shared core checks when the picker becomes visible, as
+  // Android reports its resume, pause and viewer.
+  const syncLive = () => { if (picker) live.visible(picker, picking(screen) && document.visibilityState === 'visible', watching); };
   // What this app can play (Android's API 28 and episode lister for episode
   // choice); the shared core refuses the rest.
   const capabilities = (): PickerCapabilities => ({ collectionEpisodes: !!episodes, abemaEpisodes: true, abemaChannels: true, abemaSlots: true });
@@ -264,7 +266,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     try { const value = await store.read(); if (version === readVersion) await appRoutes?.settings(value.providers, id => routes.label(id));
       const core = picker = await pickerLoad;
       if (version === readVersion) { config = lastConfig = value; setupFailed = false; accounts?.sync(value.providers);
-        playback?.configChanged?.(configuredSources(value), value.providers.map(provider => provider.id)); openLive(); render();
+        playback?.configChanged?.(configuredSources(value), value.providers.map(provider => provider.id));
+        syncLive(); live.setup(core, value); render();
         // A removed choice leaves its slot empty, saved, so Watch never stays blocked (the core's SetupRead).
         if (!draft && pickerApply(core, value, pickerSetupRead(value)).changed) chooseAssignments(); } }
     catch { if (version === readVersion) { config = undefined; setupFailed = true; playback?.configChanged?.(undefined); accounts?.suspend?.(); render(); } }
@@ -287,7 +290,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const state = { ...(history.state && typeof history.state === 'object' ? history.state : {}),
       tachiaiApp: { owner, screen: next, parent: replace ? null : screen } };
     if (replace) history.replaceState(state, '', '#' + next); else history.pushState(state, '', '#' + next);
-    screen = next; openLive(); render(); window.scrollTo(0, 0);
+    screen = next; syncLive(); render(); window.scrollTo(0, 0);
   };
   const back = () => {
     if (routes.pending) return;
@@ -1018,7 +1021,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // The picker stays while provider connections are checked (Android's
     // showPicker("Checking provider connections…")); the viewer then covers it.
     const controller = new AbortController(); let final: string | undefined;
-    starting = controller; watching = true; error = ''; playMessage = playbackLine({ kind: 'checkingConnections' }); render();
+    starting = controller; watching = true; error = ''; playMessage = playbackLine({ kind: 'checkingConnections' }); syncLive(); render();
     const startup: AppWatchStartup = {
       signal: controller.signal,
       progress: step => {
@@ -1038,7 +1041,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const ended = (message: string) => {
       if (starting === controller) starting = undefined;
       if (stopDialog && dialog.open) dialog.close();
-      watching = viewing = stopping = false; playMessage = message; openLive(); render();
+      watching = viewing = stopping = false; playMessage = message; syncLive(); render();
     };
     const failed = () => ended(controller.signal.aborted ? '' : final ?? 'Playback could not start. Review the selected provider connection.');
     // A route engine stop names its reason, as Android's viewerStopMessage.
@@ -1061,10 +1064,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     void routes.whenIdle().then(() => { if (version === navigationVersion) { routes.leave(); screen = decodeScreen(); void read(); } }); });
   window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery?.leave(); dragCancel?.(); });
   window.addEventListener('blur', () => dragCancel?.());
-  // Returning to the app opens the picker again, as Android's resume does.
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { openLive(); render(); } });
+  // The tab leaving or returning to the front, as Android's pause and resume.
+  document.addEventListener('visibilitychange', () => { syncLive(); render(); });
   store.subscribe(() => { dragCancel?.(); void read(); });
   accounts?.subscribe(render); abemaAccounts?.subscribe(render); playback?.subscribe?.(render);
-  void pickerLoad.then(core => { picker = core; render(); }, () => {});
+  void pickerLoad.then(core => { picker = core; syncLive(); render(); }, () => {});
   render(); await read();
 }

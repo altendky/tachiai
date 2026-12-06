@@ -83,6 +83,8 @@ import net.fstab.tachiai.presentation.ViewerTimingStep
 import net.fstab.tachiai.presentation.ViewerOverlayPlan
 import net.fstab.tachiai.presentation.ViewerPanelSpace
 import net.fstab.tachiai.presentation.ViewerStatusNotices
+import net.fstab.tachiai.core.ViewerPanel
+import net.fstab.tachiai.core.viewerPanelSpace
 import net.fstab.tachiai.presentation.ViewerHiddenKey
 import net.fstab.tachiai.presentation.ViewerTap
 import net.fstab.tachiai.presentation.ViewerTapGesture
@@ -729,12 +731,12 @@ internal class NativePairViewer(
     // video in both themes. Buttons keep their own surfaces and focus outlines.
     private fun overlayScrim() = ColorDrawable(OVERLAY_SCRIM)
     private fun panelSpace(value: String?) = when (value) {
-        // Marking matching events needs both feeds in view; quality choices are
-        // long and judged against the picture. Both keep their own space.
-        "Timing", "Quality" -> ViewerPanelSpace.RESERVE
+        // The shared core decides which panels keep their own space (#991).
+        "Timing" -> viewerPanelSpace(ViewerPanel.TIMING)
+        "Quality" -> viewerPanelSpace(ViewerPanel.QUALITY)
         null -> null
-        // Audio is short and adjusted by ear; Status is read-only text.
-        else -> ViewerPanelSpace.OVERLAY
+        "Audio" -> viewerPanelSpace(ViewerPanel.AUDIO)
+        else -> viewerPanelSpace(ViewerPanel.STATUS)
     }
     private fun text(value: String) = TextView(context).apply {
         text = value; setTextColor(context.getColor(R.color.prototype_text)); textSize = 14f
@@ -1222,10 +1224,10 @@ internal class NativePairViewer(
     private fun applyVolume() {
         if (selectedMembers().all { it == null }) return
         // Evaluate both: a refusal must not short-circuit the second mute/gain.
-        val appliedA = NativeMixedSide.A !in selectedSides || volumeRequest(NativeMixedSide.A,
-            if (hasPairSlots) mix.gainA else if (mix.muteA) 0f else mix.overall / 100f)
-        val appliedB = NativeMixedSide.B !in selectedSides || volumeRequest(NativeMixedSide.B,
-            if (hasPairSlots) mix.gainB else if (mix.muteB) 0f else mix.overall / 100f)
+        // A single feed plays at the overall volume (the shared core's mix).
+        val gains = mix.gains(hasPairSlots)
+        val appliedA = NativeMixedSide.A !in selectedSides || volumeRequest(NativeMixedSide.A, gains.a.toFloat())
+        val appliedB = NativeMixedSide.B !in selectedSides || volumeRequest(NativeMixedSide.B, gains.b.toFloat())
         volumeApplied = appliedA && appliedB; volumeFailed = !volumeApplied
     }
     private fun updateLabels() {

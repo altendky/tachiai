@@ -1,0 +1,732 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "a": {
+          "height": 200,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        },
+        "b": {
+          "height": 400,
+          "left": 0,
+          "top": 200,
+          "width": 400
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 2.0,
+          "aspectB": 1.0,
+          "floatingBottom": 1000,
+          "floatingRight": 400,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 1000,
+          "landscape": false,
+          "primaryA": true,
+          "width": 400
+        }
+      },
+      "name": "portrait stacks A over B at natural heights"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 200,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        },
+        "b": {
+          "height": 400,
+          "left": 0,
+          "top": 200,
+          "width": 400
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 2.0,
+          "aspectB": 1.0,
+          "floatingBottom": 1000,
+          "floatingRight": 400,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 1000,
+          "landscape": false,
+          "primaryA": false,
+          "width": 400
+        }
+      },
+      "name": "portrait keeps its order when B is primary"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        },
+        "b": {
+          "height": 200,
+          "left": 0,
+          "top": 100,
+          "width": 400
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 2.0,
+          "aspectB": 1.0,
+          "floatingBottom": 300,
+          "floatingRight": 400,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 300,
+          "landscape": false,
+          "primaryA": true,
+          "width": 400
+        }
+      },
+      "name": "a short portrait scales both to fit"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 225,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        },
+        "b": {
+          "height": 225,
+          "left": 0,
+          "top": 225,
+          "width": 400
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 1000,
+          "floatingRight": 400,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 1000,
+          "landscape": false,
+          "primaryA": true,
+          "width": 400
+        }
+      },
+      "name": "portrait at 16:9"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 225,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        },
+        "b": {
+          "height": 225,
+          "left": 0,
+          "top": 225,
+          "width": 400
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": -1.0,
+          "aspectB": 0.0,
+          "floatingBottom": 1000,
+          "floatingRight": 400,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 1000,
+          "landscape": false,
+          "primaryA": true,
+          "width": 400
+        }
+      },
+      "name": "portrait with an invalid aspect uses 16:9"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 180,
+          "left": 680,
+          "top": 0,
+          "width": 320
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 600,
+          "floatingRight": 1000,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "landscape floats B at the top right by default"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 180,
+          "left": 680,
+          "top": 0,
+          "width": 320
+        },
+        "b": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 600,
+          "floatingRight": 1000,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": false,
+          "width": 1000
+        }
+      },
+      "name": "landscape with B primary floats A"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 180,
+          "left": 680,
+          "top": 170,
+          "width": 320
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 350,
+          "floatingRight": 1000,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 5.0,
+          "floatingY": 5.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "a drag beyond the range is clamped"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 180,
+          "left": 680,
+          "top": 80,
+          "width": 320
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 520,
+          "floatingRight": 1000,
+          "floatingSize": "medium",
+          "floatingTop": 80,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "the floating feed stays below the top bar"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 180,
+          "left": 0,
+          "top": 340,
+          "width": 320
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 520,
+          "floatingRight": 1000,
+          "floatingSize": "medium",
+          "floatingTop": 80,
+          "floatingX": 0.0,
+          "floatingY": 1.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "the floating feed stays above the bottom bar"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 0,
+          "left": 1000,
+          "top": 100,
+          "width": 0
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 100,
+          "floatingRight": 1000,
+          "floatingSize": "medium",
+          "floatingTop": 200,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "a top beyond the bottom leaves no range"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 54,
+          "left": 51,
+          "top": 35,
+          "width": 96
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 300
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 100,
+          "floatingRight": 300,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 0.25,
+          "floatingY": 0.75,
+          "height": 100,
+          "landscape": true,
+          "primaryA": false,
+          "width": 300
+        }
+      },
+      "name": "a normalized position after rotation"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 115,
+          "left": 435,
+          "top": 485,
+          "width": 205
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 600,
+          "floatingRight": 640,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 1.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "a side panel bounds the floating feed"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 0,
+          "floatingRight": 0,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "no space leaves an empty floating feed"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": -1,
+          "floatingRight": -1,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "negative limits clamp to no space"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 0,
+          "floatingRight": 0,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 0.0,
+          "height": 0,
+          "landscape": true,
+          "primaryA": true,
+          "width": 0
+        }
+      },
+      "name": "an empty viewer"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 108,
+          "left": 608,
+          "top": 392,
+          "width": 192
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 500,
+          "floatingRight": 800,
+          "floatingSize": "small",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 1.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "a small floating feed"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 144,
+          "left": 544,
+          "top": 356,
+          "width": 256
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 500,
+          "floatingRight": 800,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 1.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "a medium floating feed"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        },
+        "b": {
+          "height": 198,
+          "left": 0,
+          "top": 302,
+          "width": 352
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 500,
+          "floatingRight": 800,
+          "floatingSize": "large",
+          "floatingTop": 0,
+          "floatingX": 0.0,
+          "floatingY": 1.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1000
+        }
+      },
+      "name": "a large floating feed"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 132,
+          "left": 967,
+          "top": 68,
+          "width": 33
+        },
+        "b": {
+          "height": 600,
+          "left": 0,
+          "top": 0,
+          "width": 1000
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 0.25,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 200,
+          "floatingRight": 1000,
+          "floatingSize": "large",
+          "floatingTop": 0,
+          "floatingX": 1.0,
+          "floatingY": 1.0,
+          "height": 600,
+          "landscape": true,
+          "primaryA": false,
+          "width": 1000
+        }
+      },
+      "name": "a tall source is limited by the height"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 720,
+          "left": 0,
+          "top": 0,
+          "width": 1280
+        },
+        "b": {
+          "height": 308,
+          "left": 435,
+          "top": 194,
+          "width": 410
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.3333333333333333,
+          "floatingBottom": 640,
+          "floatingRight": 1280,
+          "floatingSize": "medium",
+          "floatingTop": 56,
+          "floatingX": 0.5,
+          "floatingY": 0.5,
+          "height": 720,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1280
+        }
+      },
+      "name": "a 4:3 floating feed in a CSS viewer"
+    },
+    {
+      "expected": {
+        "a": {
+          "height": 601,
+          "left": 0,
+          "top": 0,
+          "width": 1001
+        },
+        "b": {
+          "height": 180,
+          "left": 341,
+          "top": 211,
+          "width": 320
+        }
+      },
+      "input": {
+        "input": {
+          "aspectA": 1.7777777777777777,
+          "aspectB": 1.7777777777777777,
+          "floatingBottom": 601,
+          "floatingRight": 1001,
+          "floatingSize": "medium",
+          "floatingTop": 0,
+          "floatingX": 0.5,
+          "floatingY": 0.5,
+          "height": 601,
+          "landscape": true,
+          "primaryA": true,
+          "width": 1001
+        }
+      },
+      "name": "a fractional position rounds half up"
+    }
+  ],
+  "description": "Where the two feeds are drawn (Android's twoFeedBounds); rectangles in pixels.",
+  "function": "two_feed_bounds"
+}

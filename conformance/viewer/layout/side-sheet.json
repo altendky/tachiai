@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "expected": true,
+      "input": {
+        "density": 1.0,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 850
+      },
+      "name": "wide landscape"
+    },
+    {
+      "expected": true,
+      "input": {
+        "density": 1.0,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 640
+      },
+      "name": "exactly 640"
+    },
+    {
+      "expected": false,
+      "input": {
+        "density": 1.0,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 639
+      },
+      "name": "just under 640"
+    },
+    {
+      "expected": false,
+      "input": {
+        "density": 1.0,
+        "landscape": false,
+        "panelOpen": true,
+        "width": 850
+      },
+      "name": "portrait"
+    },
+    {
+      "expected": false,
+      "input": {
+        "density": 1.0,
+        "landscape": true,
+        "panelOpen": false,
+        "width": 850
+      },
+      "name": "no panel open"
+    },
+    {
+      "expected": true,
+      "input": {
+        "density": 2.75,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 1760
+      },
+      "name": "at 2.75 dp density"
+    },
+    {
+      "expected": false,
+      "input": {
+        "density": 2.75,
+        "landscape": true,
+        "panelOpen": true,
+        "width": 1759
+      },
+      "name": "under the threshold at 2.75 dp density"
+    }
+  ],
+  "description": "Whether a panel is a right side sheet (640 dp and wider, landscape).",
+  "function": "viewer_side_sheet"
+}

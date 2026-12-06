@@ -392,6 +392,18 @@ functions! {
     // The viewer's panes and controls (#991).
     feed_pane(input);
     pair_offset_readback_view(readback);
+    viewer_mix_valid(mix);
+    viewer_mix_gains(mix, paired);
+    viewer_mix_nudge(mix, delta);
+    two_feed_bounds(input);
+    viewer_panel_space(panel);
+    viewer_side_sheet(width, landscape, panel_open, density);
+    viewer_sheet_width(width, landscape, panel_open, density, horizontal_padding);
+    viewer_sheet_cap(height, top_bar_height, bottom_bar_height);
+    viewer_overlay_plan(input);
+    viewer_pane_insets(pane, clear_top, clear_right, clear_bottom);
+    viewer_notice_timing();
+    viewer_notices_next(state, event);
     quality_request_valid(kind, request);
     quality_resolve(input);
     quality_readback(kind, stream_default, feed_override);
@@ -472,6 +484,7 @@ texts! {
     transport_position_text(TransportPosition);
     feed_pane_text(FeedPaneMessage, title, account);
     feed_pane_action_text(FeedPaneAction);
+    viewer_notice_text(ViewerNotice);
     pair_offset_readback_text(Vec<PairOffsetReadbackLine>, host);
     pair_offset_toggle_state_text(PairOffsetToggleState);
     pair_offset_toggle_text(PairOffsetToggle);

@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "fadeMs": 300,
+        "shownMs": 3000
+      },
+      "input": {},
+      "name": "the timing"
+    }
+  ],
+  "description": "How long a brief notice shows and fades.",
+  "function": "viewer_notice_timing"
+}

@@ -97,11 +97,16 @@ export interface FeedWaitingView { kind: FeedWaitingKind; startEpochMs?: number;
 // replay's beginning, Android's Go live and Play again).
 export type FeedReopen = 'restore' | 'fresh';
 
-export function gains(mix: Mix): Record<Side, number> {
-  return {
-    A: mix.muteA ? 0 : mix.overall / 100 * Math.min(1, (100 - mix.balance) / 50),
-    B: mix.muteB ? 0 : mix.overall / 100 * Math.min(1, mix.balance / 50),
-  };
+// Each feed's gain from the shared core's mix (#991): a pair's centre-unity
+// profile, or a single feed at the overall volume. The core computes in
+// single precision, as Android's Float player volume does; a media element's
+// volume is a double, so the gain is rounded back to the decimal the mix
+// means (0.8, not 0.800000011920929). Every mix gain has at most four
+// decimals, well within six.
+const gainDecimal = (gain: number) => Math.round(gain * 1e6) / 1e6;
+export function gains(core: TimingCore, mix: Mix, paired = true): Record<Side, number> {
+  const { a, b } = core.viewerMixGains(mix, paired);
+  return { A: gainDecimal(a), B: gainDecimal(b) };
 }
 
 // As Android's READY: the feed's media can play and is not seeking. A
@@ -136,27 +141,18 @@ function untilMediaReady(player: PlayerSession, current: () => boolean): Promise
   });
 }
 
-// Same bounds/defaults as TwoFeedViewerState; geometry never changes ownership.
-export function pairBounds(width: number, height: number, landscape: boolean, primary: Side,
+// The shared core's bounds (#991), with TwoFeedViewerState's defaults;
+// geometry never changes ownership. The web has no floating-size menu
+// (UX-009), so the floating feed keeps the default Medium size.
+export function pairBounds(core: TimingCore, width: number, height: number, landscape: boolean, primary: Side,
   floating: Position, aspectA = 16 / 9, aspectB = 16 / 9,
   floatingRight = width, floatingBottom = height, floatingTop = 0): Record<Side, Rect> {
-  const ratio = (value: number) => Number.isFinite(value) && value > 0 ? value : 16 / 9;
-  const a = ratio(aspectA), b = ratio(aspectB);
-  if (!landscape) {
-    const scale = Math.min(1, width > 0 ? height / (width / a + width / b) : 1);
-    const ha = Math.min(height, Math.round(width / a * scale));
-    const hb = Math.min(height - ha, Math.round(width / b * scale));
-    return { A: { left: 0, top: 0, width, height: ha }, B: { left: 0, top: ha, width, height: hb } };
-  }
-  const secondaryRatio = primary === 'A' ? b : a;
-  const right = Math.max(0, Math.min(width, floatingRight)), bottom = Math.max(0, Math.min(height, floatingBottom));
-  // Visible overlay bars and panels bound the floating feed's range (#656).
-  const top = Math.max(0, Math.min(bottom, floatingTop)), range = bottom - top;
-  const sw = Math.min(right, Math.round(Math.min(right * 0.32, range * secondaryRatio * 0.65)));
-  const sh = Math.min(range, Math.round(sw / secondaryRatio));
-  const secondary = { left: Math.round((right - sw) * floating.x), top: top + Math.round((range - sh) * floating.y), width: sw, height: sh };
-  const full = { left: 0, top: 0, width, height };
-  return primary === 'A' ? { A: full, B: secondary } : { A: secondary, B: full };
+  // As Android, the core takes whole pixels.
+  const px = (value: number) => Math.max(0, Math.round(value));
+  const { a, b } = core.twoFeedBounds({ width: px(width), height: px(height), landscape, primaryA: primary === 'A',
+    aspectA, aspectB, floatingX: floating.x, floatingY: floating.y, floatingTop: px(floatingTop),
+    floatingRight: px(floatingRight), floatingBottom: px(floatingBottom), floatingSize: 'medium' });
+  return { A: a, B: b };
 }
 
 // Provider-free controller milestone. Sources come from a closed fixture catalogue,
@@ -685,9 +681,11 @@ export class PairFixture {
   }
 
   setMix(update: Partial<Mix>): CommandResult {
-    const mix = { ...this.mix, ...update };
-    if (![mix.overall, mix.balance].every((value) => Number.isFinite(value) && value >= 0 && value <= 100) ||
-        typeof mix.muteA !== 'boolean' || typeof mix.muteB !== 'boolean') return 'invalid';
+    const next = { ...this.mix, ...update };
+    const mix: Mix = { overall: next.overall, balance: next.balance, muteA: next.muteA, muteB: next.muteB };
+    // As Android's, a mix is whole percentages in range.
+    if (![mix.overall, mix.balance].every(Number.isSafeInteger) || typeof mix.muteA !== 'boolean' ||
+        typeof mix.muteB !== 'boolean' || !this.core.viewerMixValid(mix)) return 'invalid';
     this.mix = mix;
     this.applyMix();
     this.publish();
@@ -697,7 +695,7 @@ export class PairFixture {
   // A single feed uses overall volume directly; a missing partner does not
   // halve it (NativePairViewer).
   private applyMix(): void {
-    const gain = this.paired ? gains(this.mix) : { A: this.mix.muteA ? 0 : this.mix.overall / 100, B: this.mix.muteB ? 0 : this.mix.overall / 100 };
+    const gain = gains(this.core, this.mix, this.paired);
     this.slots.A.current?.setGain(gain.A, this.mix.muteA);
     this.slots.B.current?.setGain(gain.B, this.mix.muteB);
   }

@@ -50,7 +50,7 @@ test('an error status exposes only the rule\'s headers', async () => {
   const { received } = await fake.request(CHANNELS, { headers: { Origin: APP_ORIGIN }, statusCode: 429,
     responseHeaders: { 'Content-Encoding': ['gzip'], 'Retry-After': ['120'] } });
   assert.deepEqual(received, { responseHeaders: { 'Content-Encoding': ['gzip'], 'Retry-After': ['120'],
-    'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Expose-Headers': ['content-encoding'] } });
+    'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Expose-Headers': ['content-encoding, retry-after'] } });
 });
 
 test('a request outside the rules gets no grant at any status', async () => {

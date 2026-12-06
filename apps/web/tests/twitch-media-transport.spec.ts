@@ -453,3 +453,46 @@ test('through a route a steady manifest ends at the call limit and a steady segm
     }
   } finally { await close(server); }
 });
+
+// Shaka gives the scheme plugin only the basic SEGMENT type, but its request
+// filter the advanced one. Through a route an initialization segment then
+// has the whole-call limit, as Android's MEDIA_INITIALIZATION, while a media
+// segment's answer may take until its setup limit (#1263).
+test('through a route an initialization segment has the call limit and a media segment does not', async ({ page }) => {
+  await page.route('https://video-edge-owned.ttvnw.net/**', async route => {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'owned segment' }).catch(() => {});
+  });
+  const results = await page.evaluate(async () => {
+    const { TwitchMediaRoute, installTwitchMediaRouter } = await import('/harness/src/twitch-media-router.ts');
+    const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
+    const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
+    installTwitchMediaRouter();
+    // Short owned limits keep the test quick: the answer takes 1 s, past the
+    // call limit but within the headers and setup limits.
+    const route = new TwitchMediaRoute(() => true, { headersMs: 5000, stallMs: 5000, callMs: 300, setupMs: 5000 });
+    // The player's own configured networking engine, as the provider player's.
+    const player = new shaka.Player(), engine = player.getNetworkingEngine()!, seen: unknown[] = [];
+    let evidence = new TwitchMediaDiagnostics();
+    engine.registerRequestFilter((_type, request, context) => {
+      seen.push(context?.type); route.bind(request, ownedMediaObserver(() => true, evidence, () => {}, () => {}), context?.type);
+    });
+    const advanced = shaka.net.NetworkingEngine.AdvancedRequestType, results = [];
+    for (const kind of ['INIT_SEGMENT', 'MEDIA_SEGMENT'] as const) {
+      evidence = new TwitchMediaDiagnostics();
+      const request = shaka.net.NetworkingEngine.makeRequest(['https://video-edge-owned.ttvnw.net/v1/segment/' + kind + '.mp4'],
+        { ...shaka.net.NetworkingEngine.defaultRetryParameters(), maxAttempts: 1, connectionTimeout: 0, stallTimeout: 0, timeout: 0 });
+      const started = performance.now();
+      let outcome = 'completed';
+      try { await engine.request(shaka.net.NetworkingEngine.RequestType.SEGMENT, request, { type: advanced[kind] }).promise; } catch { outcome = 'failed'; }
+      results.push({ kind, outcome, refusal: evidence.snapshot().refusal ?? null, waited: performance.now() - started });
+    }
+    await player.destroy(); route.retire();
+    return { results, seen: seen.map(type => type === advanced.INIT_SEGMENT ? 'INIT_SEGMENT' : type === advanced.MEDIA_SEGMENT ? 'MEDIA_SEGMENT' : String(type)) };
+  });
+  expect(results.seen).toEqual(['INIT_SEGMENT', 'MEDIA_SEGMENT']);
+  const [init, media] = results.results;
+  expect(init).toMatchObject({ outcome: 'failed', refusal: 'fetch-timeout' });
+  expect(init.waited).toBeGreaterThanOrEqual(290); expect(init.waited).toBeLessThan(900);
+  expect(media).toMatchObject({ outcome: 'completed', refusal: null }); expect(media.waited).toBeGreaterThanOrEqual(900);
+});

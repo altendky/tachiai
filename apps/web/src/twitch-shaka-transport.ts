@@ -14,8 +14,13 @@ export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType,
 // Each request has the shared core's media limits (#1263): its headers, then
 // each part of its body. Shaka's own timers are turned off where it is
 // configured, so running out is this plugin's fetch-timeout.
+// Shaka gives a scheme plugin only the basic request type; its request
+// filters also receive the advanced one. initSegment says whether a filter saw
+// the request as an initialization segment, which (as Android's
+// MEDIA_INITIALIZATION) is no media segment whose body may keep arriving.
 export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
-  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming): shaka.extern.SchemePlugin {
+  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming,
+  initSegment: (request: shaka.extern.Request) => boolean = () => false): shaka.extern.SchemePlugin {
   const timing = mediaRequestTiming(limits);
   const plugin: shaka.extern.SchemePlugin = (uri, request, _type, progress, received) => {
     const controller = new AbortController();
@@ -45,8 +50,8 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
         }
         report('fetch');
         // A media segment's body may keep arriving; any other request through a
-        // route has an overall limit, as on Android.
-        timeout = new MediaRequestTimer(timing, _type === shaka.net.NetworkingEngine.RequestType.SEGMENT);
+        // route, an initialization segment included, has an overall limit, as on Android.
+        timeout = new MediaRequestTimer(timing, _type === shaka.net.NetworkingEngine.RequestType.SEGMENT && !initSegment(request));
         const response = await fetcher(uri, { method: request.method, headers,
           signal: AbortSignal.any([controller.signal, timeout.signal]) });
         timeout.progressed();

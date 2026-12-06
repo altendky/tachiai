@@ -150,11 +150,11 @@ export class TwitchProviderPlayer implements PlayerSession {
             preferNativeDash: false, useNativeHlsForFairPlay: false, fallbackToNativeHlsOnMseError: false } }) === false) throw refused();
         await this.wait(player.attach(this.surface));
         if (!current()) throw refused();
-        player.getNetworkingEngine()!.registerRequestFilter((type, request) => {
+        player.getNetworkingEngine()!.registerRequestFilter((type, request, context) => {
           const identity = twitchMediaRequest(type, request.method);
           const observe = ownedMediaObserver(current, this.evidence, () => {},
             http => { this.mediaHttp ??= httpStatus(http); this.requestRefused(http); });
-          route.bind(request, observe); observe({ checkpoint: 'request-filter', ...identity });
+          route.bind(request, observe, context?.type); observe({ checkpoint: 'request-filter', ...identity });
           if (!current() || !request.uris.length || request.uris.some(value => !allowedTwitchMedia(value, replay))) throw refused();
           request.allowCrossSiteCredentials = false;
           request.headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => name.toLowerCase() === 'range'));

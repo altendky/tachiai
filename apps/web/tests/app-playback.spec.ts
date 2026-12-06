@@ -172,6 +172,97 @@ test('unknown public setup suspends background account validation and new admiss
   expect(result).toEqual({ checks: 0, forgot: 0, disposed: 1, refused: true, admitted: false });
 });
 
+// A feed's media requests have the core's routed limits exactly while its
+// provider's current route is not the System network (#1263), as Android's
+// routed connection: each retried feed reads the route again once main
+// carries it, and its players' request timers follow.
+test('the desktop app gives media requests the routed limits only while the provider uses a route, not the System network', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { DesktopAppRoutes } from '/harness/src/app-route-desktop.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    import { MediaRequestTimer } from '/harness/src/media-request-timer.ts';
+    const route = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b', japan = { kind: 'imported', title: 'Japan' };
+    const calls = window.ownedRouteLimits = { route, listeners: new Set(), seen: new Set(), limits: [],
+      current: { abema: null, twitch: { route, name: japan } } };
+    calls.emit = (kind, value) => { for (const listener of calls.listeners) listener(kind, value); };
+    // Each player's media request limits, in the order its requests first
+    // used them (one per feed load): their routed call limit or none.
+    const progressed = MediaRequestTimer.prototype.progressed;
+    MediaRequestTimer.prototype.progressed = function() {
+      if (!calls.seen.has(this.limits)) { calls.seen.add(this.limits); calls.limits.push(this.limits.callMs ?? null); }
+      return progressed.call(this);
+    };
+    const bridge = { list: async () => ({ ok: true, value: [{ id: route, name: 'Japan', kind: 'wireguard', endpoint: '192.0.2.1:51820', publicKey: null }] }),
+      add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }), kinds: async () => ['wireguard'],
+      settings: async () => ({ ok: true }), ready: async () => ({ ok: true }), current: async () => calls.current,
+      bind: async () => ({ ok: true, binding: 1 }), check: async () => ({ ok: true }), unbind: async () => ({ ok: true }),
+      startup: async (token, instances) => {
+        calls.emit('progress', { startup: token, instanceId: instances[0].instanceId, status: { kind: 'using', route: japan }, final: true });
+        return { ok: true, progress: [] };
+      },
+      cancel: async () => ({ ok: true }),
+      play: async (token, feeds) => {
+        calls.emit('run', { run: 5, feeds: feeds.map(({ feed }) => ({ feed, status: { kind: 'route', route: japan }, pane: null, moving: false, recovery: { attempt: null, pending: false, exhausted: false } })) });
+        return { ok: true, run: 5 };
+      },
+      event: async () => ({ ok: true }), stop: async () => ({ ok: true }),
+      listen: listener => { calls.listeners.add(listener); return () => calls.listeners.delete(listener); },
+      subscribe: () => () => {} };
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw);
+        if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
+          signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    const store = new AppConfigStore();
+    await store.changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
+      provider.routes = [route]; config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
+    const routes = new DesktopAppRoutes(bridge);
+    void bootApp(new BrowserAppPlayback(accounts, routes), undefined, routes);
+  ` }));
+  await page.goto('app.html');
+  const playing = () => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); });
+  const limits = (): Promise<(number | null)[]> => page.evaluate(() => (window as any).ownedRouteLimits.limits);
+  // A route switch to Twitch's new current route: the run retires both
+  // feeds, main carries the new route, and the run retries them.
+  const use = async (current: unknown) => {
+    await page.evaluate(() => (window as any).ownedRouteLimits.emit('run', { run: 5, effects: [{ kind: 'retireFeeds', switch: 7, feeds: [0, 1] }] }));
+    await expect.poll(playing).toBe(false);
+    await page.evaluate(current => {
+      const calls = (window as any).ownedRouteLimits; calls.current = { abema: null, twitch: current };
+      calls.emit('run', { run: 5, effects: [{ kind: 'retryFeeds', feeds: [0, 1], retry: 'routeSwitched' }] });
+    }, current);
+  };
+  await expect(page.locator('#watch')).toBeEnabled();
+  await page.locator('#watch').click();
+  await expect.poll(playing, { timeout: 15000 }).toBe(true);
+  // Through the route: both feeds' requests have the core's routed call limit.
+  await expect.poll(limits).toEqual([30000, 30000]);
+  const route = await page.evaluate(() => (window as any).ownedRouteLimits.route), japan = { kind: 'imported', title: 'Japan' };
+  // On the System network the retried feeds' requests have none.
+  await use({ route: 'system', name: { kind: 'systemNetwork' } });
+  await expect.poll(limits, { timeout: 15000 }).toEqual([30000, 30000, null, null]);
+  await expect.poll(playing, { timeout: 15000 }).toBe(true);
+  // Back on the route, they have it again.
+  await use({ route, name: japan });
+  await expect.poll(limits, { timeout: 15000 }).toEqual([30000, 30000, null, null, 30000, 30000]);
+  await expect.poll(playing, { timeout: 15000 }).toBe(true);
+  expect(await limits()).toEqual([30000, 30000, null, null, 30000, 30000]);
+});
+
 // The desktop app's route engine runs in main (route-manager.ts); this page
 // reports its instances' routes, shows the startup walk's status lines, opens
 // the viewer, and carries out the run's effects: route lines in Status, the

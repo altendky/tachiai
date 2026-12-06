@@ -556,13 +556,12 @@ differ:
   requests: it bounds the CONNECT exchange (15 s), the dial (30 s) and an idle
   tunnel (5 min). The desktop page therefore applies the routed limits itself
   while its provider's current route is not the System network. A manifest,
-  playlist or ABEMA initialization segment ends 30 s after it starts, and a
-  media segment's headers wait at most 30 s, within the 15 s header limit
-  every request already has. The Twitch player cannot tell an HLS
-  initialization segment from a media segment, so on desktop a routed Twitch
-  initialization segment has no overall limit; Android gives it the 30 s call
-  timeout. The plain web build has no routes and so neither limit, as Android
-  on the System network.
+  playlist or initialization segment ends 30 s after it starts, and a media
+  segment's headers wait at most 30 s, within the 15 s header limit every
+  request already has. Shaka gives its scheme plugin only the basic request
+  type, so the Twitch player takes the advanced type (initialization or media
+  segment) from its request filter. The plain web build has no routes and so
+  neither limit, as Android on the System network.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

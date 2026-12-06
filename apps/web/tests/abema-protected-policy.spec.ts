@@ -386,33 +386,37 @@ test('the policy refuses missing or unbounded media request limits', async ({ pa
 // The shared core's media limits (#1263): no headers in time, or a stalled
 // body, is a request without a usable answer (Android's REQUEST_FAILED); a
 // body that keeps arriving has no overall limit, and a cancelled request is
-// no failure of the media.
+// no failure of the media. A refused status is Android's HTTP_REJECTED with it.
+// Through a route an initialization segment's whole request ends at callMs, as
+// Android's routed call timeout, while a media segment's body keeps arriving.
 test('a media request without headers in time or with a stalled body ends without an answer; a slow steady body completes', async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { make, shaka } = (window as any).protectedPolicyTest;
     const results = [], size = 48;
-    for (const kind of ['silent', 'stall', 'steady', 'cancelled']) {
+    for (const kind of ['silent', 'stall', 'steady', 'cancelled', 'refused', 'routed-segment', 'routed-init']) {
+      const routed = kind.startsWith('routed-'), init = kind === 'routed-init';
       const scope = { mode: 'app', episodeId: '394-72_s10_p8529', sourceId: '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000001' };
       const fetch = async (_uri: string, init: RequestInit) => {
         const signal = init.signal!;
+        if (kind === 'refused') return new Response('PUBLIC_SYNTHETIC_REFUSAL', { status: 403 });
         if (kind === 'silent' || kind === 'cancelled') return new Promise<Response>((_resolve, reject) =>
           signal.addEventListener('abort', () => reject(new DOMException('Owned abort', 'AbortError')), { once: true }));
         let parts = 0, timer: ReturnType<typeof setInterval>;
         const body = new ReadableStream<Uint8Array>({ start(controller) {
           signal.addEventListener('abort', () => { clearInterval(timer); controller.error(new DOMException('Owned abort', 'AbortError')); }, { once: true });
           controller.enqueue(new Uint8Array(4)); parts++;
-          if (kind === 'steady') timer = setInterval(() => {
+          if (kind === 'steady' || routed) timer = setInterval(() => {
             controller.enqueue(new Uint8Array(4)); if (++parts === size / 4) { clearInterval(timer); controller.close(); }
           }, 100);
         } });
         return new Response(body, { status: 206, headers: { 'Content-Range': 'bytes 0-' + (size - 1) + '/' + size, 'Content-Length': String(size) } });
       };
       const f = make({ scope, segmentBytes: size, binding: { scope, deadlineMs: performance.now() + 60000, expiresAtMs: Date.now() + 60000 },
-        media: { headersMs: 400, stallMs: 300 }, fetch });
+        media: routed ? { headersMs: 400, stallMs: 300, callMs: 500, setupMs: 400 } : { headersMs: 400, stallMs: 300 }, fetch });
       f.audit(); await f.policy.publish(f.model); const plugin = f.plugin();
-      const request = { uris: [f.media('one')], method: 'GET', body: null, headers: { Range: 'bytes=0-' + (size - 1) } };
+      const request = { uris: [f.media(init ? 'init' : 'one')], method: 'GET', body: null, headers: { Range: 'bytes=0-' + (init ? '' : size - 1) } };
       await f.policy.admitPlayback(shaka.net.NetworkingEngine.RequestType.SEGMENT, request,
-        { stream: f.stream, type: shaka.net.NetworkingEngine.AdvancedRequestType.MEDIA_SEGMENT });
+        { stream: f.stream, type: init ? shaka.net.NetworkingEngine.AdvancedRequestType.INIT_SEGMENT : shaka.net.NetworkingEngine.AdvancedRequestType.MEDIA_SEGMENT });
       const started = performance.now();
       const operation = plugin(request.uris[0], request, shaka.net.NetworkingEngine.RequestType.SEGMENT, () => {}, () => {});
       if (kind === 'cancelled') setTimeout(() => operation.abort(), 100);
@@ -422,13 +426,18 @@ test('a media request without headers in time or with a stalled body ends withou
     }
     return results;
   });
-  const [silent, stall, steady, cancelled] = results;
-  expect(silent).toMatchObject({ bytes: 0, media: 'NO_ANSWER', boundary: 'NETWORK' });
+  const [silent, stall, steady, cancelled, refused, routedSegment, routedInit] = results;
+  const none = { failure: 'NONE', http: 0 }, unanswered = { failure: 'NO_ANSWER', http: 0 };
+  expect(silent).toMatchObject({ bytes: 0, media: unanswered, boundary: 'NETWORK' });
   expect(silent.waited).toBeGreaterThanOrEqual(390); expect(silent.waited).toBeLessThan(2000);
-  expect(stall).toMatchObject({ bytes: 0, media: 'NO_ANSWER', boundary: 'NETWORK' });
+  expect(stall).toMatchObject({ bytes: 0, media: unanswered, boundary: 'NETWORK' });
   expect(stall.waited).toBeGreaterThanOrEqual(290); expect(stall.waited).toBeLessThan(2000);
-  expect(steady).toMatchObject({ bytes: 48, media: 'NONE', boundary: 'NONE' }); expect(steady.waited).toBeGreaterThan(1000);
-  expect(cancelled).toMatchObject({ bytes: 0, media: 'NONE' });
+  expect(steady).toMatchObject({ bytes: 48, media: none, boundary: 'NONE' }); expect(steady.waited).toBeGreaterThan(1000);
+  expect(cancelled).toMatchObject({ bytes: 0, media: none });
+  expect(refused).toMatchObject({ bytes: 0, media: { failure: 'REFUSED', http: 403 }, boundary: 'HTTP' });
+  expect(routedSegment).toMatchObject({ bytes: 48, media: none, boundary: 'NONE' }); expect(routedSegment.waited).toBeGreaterThan(1000);
+  expect(routedInit).toMatchObject({ bytes: 0, media: unanswered, boundary: 'NETWORK' });
+  expect(routedInit.waited).toBeGreaterThanOrEqual(490); expect(routedInit.waited).toBeLessThan(900);
 });
 
 test('forged or replaced response data cannot reach the transform callback', async ({ page }) => {

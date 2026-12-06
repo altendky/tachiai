@@ -1,6 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { SHAKA_MEDIA_RETRY, type MediaRequestTiming } from './media-request-timer';
-import { guardedDashFactory, type AbemaBoundary } from './abema-dash-policy';
+import { guardedDashFactory, type AbemaBoundary, type AbemaMediaOutcome } from './abema-dash-policy';
 import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaLicenseOutcome, type AbemaProtectedBinding } from './abema-protected-dash-policy';
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
@@ -323,7 +323,7 @@ export class AbemaProtectedPlayback {
 
   // How the license request ended, for the app's failure reason (#1258).
   // How the first failing media request ended (#1263).
-  mediaOutcome(): 'NONE' | 'NO_ANSWER' { return this.policy?.mediaOutcome() ?? 'NONE'; }
+  mediaOutcome(): AbemaMediaOutcome { return this.policy?.mediaOutcome() ?? { failure: 'NONE', http: 0 }; }
 
   licenseOutcome(): AbemaLicenseOutcome { return this.policy?.licenseOutcome() ?? { failure: 'NONE', http: 0 }; }
 

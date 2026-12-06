@@ -7,6 +7,10 @@ export type AbemaBoundary = 'NONE' | 'EXPIRED' | 'CANCELLED' | 'MANIFEST' | 'PRO
 export type AbemaAuxiliaryReason = 'UTC_TIMING' | 'SEGMENT_BASE' | 'CONTENT_STEERING' | 'PATCH_LOCATION' |
   'XLINK' | 'XINCLUDE' | 'CHANGED_LOCATION' | 'TEMPLATE_INDEX' | 'REQUEST_TYPE' | 'DISPATCH_TYPE';
 export type AbemaUtcScheme = 'DIRECT' | 'HTTP_HEAD' | 'HTTP_XSDATE' | 'OTHER';
+// How a media request that ended playback ended (#1263); http is its refused
+// status (100 to 599, not 200 or 206) for REFUSED, else 0.
+export type AbemaMediaFailure = 'NONE' | 'NO_ANSWER' | 'REFUSED';
+export type AbemaMediaOutcome = { failure: AbemaMediaFailure; http: number };
 type Entry = { stream: shaka.extern.Stream; kind: 'init' | 'media'; uri: string; start: number; end: number | null };
 type Snapshot = { entries: Entry[]; streams: Set<shaka.extern.Stream> };
 type Receipt = { kind: 'manifest' | 'init' | 'media'; uris: string; headers: string;
@@ -64,9 +68,11 @@ export class AbemaDashPolicy {
   private readonly admitted = new WeakSet<shaka.extern.Request>();
   private readonly inflight = new Set<Receipt>();
   readonly counts = { manifest: 0, initialization: 0, segment: 0, deniedDrm: 0 };
-  // Whether the first failure was a media request (manifest or segment) that
-  // failed or ran out of time without a usable answer: Android's REQUEST_FAILED (#1263).
-  private mediaEnd: 'NONE' | 'NO_ANSWER' = 'NONE';
+  // How the first failure's media request (manifest or segment) ended, if it
+  // was one: without a usable answer or out of time (Android's
+  // REQUEST_FAILED), or refused with an HTTP status other than 200 or 206
+  // (Android's HTTP_REJECTED with that status) (#1263).
+  private mediaEnd: AbemaMediaOutcome = { failure: 'NONE', http: 0 };
   private readonly mediaTiming?: MediaRequestTiming;
 
   // mediaLimits: the shared core's media request limits (#1263); a policy
@@ -81,7 +87,7 @@ export class AbemaDashPolicy {
     if (mediaLimits !== undefined) this.mediaTiming = mediaRequestTiming(mediaLimits);
   }
 
-  mediaOutcome(): 'NONE' | 'NO_ANSWER' { return this.mediaEnd; }
+  mediaOutcome(): AbemaMediaOutcome { return { ...this.mediaEnd }; }
 
   fail(boundary: AbemaBoundary): never {
     if (this.boundary === 'NONE') this.boundary = boundary;
@@ -347,7 +353,9 @@ export class AbemaDashPolicy {
           if (++this.activeRequests > 4) this.fail('LIMIT');
           this.inflight.add(receipt);
           // The core's limits: the headers, then each part of the body.
-          timer = new MediaRequestTimer(this.mediaTiming);
+          // Only a media segment's body may keep arriving past a route's
+          // overall limit; a manifest or initialization segment's may not, as on Android.
+          timer = new MediaRequestTimer(this.mediaTiming, receipt.kind === 'media');
           let response: Response;
           try {
             response = await fetcher(uri, { method: 'GET', headers: receipt.wireHeaders,
@@ -356,7 +364,11 @@ export class AbemaDashPolicy {
           timer.progressed();
           this.unchanged(request, receipt, uri);
           if (Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599) this.http = response.status;
-          if (![200, 206].includes(response.status)) { await response.body?.cancel(); this.fail('HTTP'); }
+          if (![200, 206].includes(response.status)) {
+            if (this.boundary === 'NONE' && Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599)
+              this.mediaEnd = { failure: 'REFUSED', http: response.status };
+            await response.body?.cancel(); this.fail('HTTP');
+          }
           const ranged = receipt.range;
           let rangedLength: number | undefined;
           if (ranged) {
@@ -409,7 +421,7 @@ export class AbemaDashPolicy {
         } catch {
           // A request that failed, or ran out of time, without a usable answer;
           // not one this page cancelled or a policy refusal.
-          if (this.boundary === 'NONE' && unanswered && !cancel.signal.aborted) this.mediaEnd = 'NO_ANSWER';
+          if (this.boundary === 'NONE' && unanswered && !cancel.signal.aborted) this.mediaEnd = { failure: 'NO_ANSWER', http: 0 };
           if (this.boundary === 'NONE') { try { this.fail('NETWORK'); } catch {} }
           throw new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK, shaka.util.Error.Code.HTTP_ERROR);
         } finally { timer?.stop(); if (receipt) this.inflight.delete(receipt); if (owned) this.activeRequests--; }

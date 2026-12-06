@@ -1,5 +1,6 @@
 import { webFeedReason, type FeedFailureReason } from './feed-failure';
 import type { TimingCore } from './player';
+import type { AbemaMediaOutcome } from './abema-dash-policy';
 
 // The shared core's rules for an ABEMA guest request's failure (#991).
 export type AbemaAppOutcomeCore = Pick<TimingCore, 'abemaSetupRequestEvent' | 'providerMediaFailureReason'>;
@@ -15,9 +16,13 @@ export function abemaAppRequestReason(core: AbemaAppOutcomeCore, networkFailed: 
   return event ? webFeedReason(core.providerMediaFailureReason(event, status ?? null)) : undefined;
 }
 
-// Android's reason for a media request (manifest or segment) that failed or
-// ran out of time without a usable answer (REQUEST_FAILED, #1263), by the
-// core's rule.
-export function abemaMediaRequestReason(core: AbemaAppOutcomeCore): FeedFailureReason {
-  return webFeedReason(core.providerMediaFailureReason('requestFailed', null));
+// Android's reason for the media request (manifest or segment) a feed failed
+// on (#1263), by the core's rule as Android's providerMedia: one that failed
+// or ran out of time without a usable answer is REQUEST_FAILED, one refused
+// with an HTTP status is HTTP_REJECTED with that status (404 is a missing
+// stream). Undefined when the failure was not a media request's.
+export function abemaMediaRequestReason(core: AbemaAppOutcomeCore, outcome: AbemaMediaOutcome): FeedFailureReason | undefined {
+  if (outcome.failure === 'NO_ANSWER') return webFeedReason(core.providerMediaFailureReason('requestFailed', null));
+  if (outcome.failure === 'REFUSED') return webFeedReason(core.providerMediaFailureReason('httpRejected', outcome.http));
+  return undefined;
 }

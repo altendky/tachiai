@@ -45,7 +45,7 @@ internal class MediaResponseSetupDeadline(
     val expired: Boolean get() = synchronized(lock) { state == State.EXPIRED }
 
     init {
-        val scheduled = schedule(30_000, ::expire)
+        val scheduled = schedule(ROUTED_REQUEST_LIMITS.mediaSetupMs.toLong(), ::expire)
         val retained = synchronized(lock) {
             if (state == State.SETUP) { alarm = scheduled; true } else false
         }
@@ -70,7 +70,7 @@ internal class MediaResponseSetupDeadline(
                 State.EXPIRED, State.CLOSED -> return false
                 State.SETUP -> {
                     val now = clockMs()
-                    if (now < began || now - began >= 30_000) {
+                    if (now < began || now - began >= ROUTED_REQUEST_LIMITS.mediaSetupMs) {
                         state = State.EXPIRED; cancel = true
                         false to alarm.also { alarm = null }
                     } else {

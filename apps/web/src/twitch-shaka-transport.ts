@@ -44,7 +44,9 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
           headers.Range = value;
         }
         report('fetch');
-        timeout = new MediaRequestTimer(timing);
+        // A media segment's body may keep arriving; any other request through a
+        // route has an overall limit, as on Android.
+        timeout = new MediaRequestTimer(timing, _type === shaka.net.NetworkingEngine.RequestType.SEGMENT);
         const response = await fetcher(uri, { method: request.method, headers,
           signal: AbortSignal.any([controller.signal, timeout.signal]) });
         timeout.progressed();

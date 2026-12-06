@@ -156,6 +156,7 @@ functions! {
     route_transport_feed_failure(failure, transport);
     route_transport_retryable(evidence);
     route_walk_order(configured, skip);
+    routed_request_limits();
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).

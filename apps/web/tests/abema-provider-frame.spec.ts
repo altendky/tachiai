@@ -7,7 +7,7 @@ import type { TimingCore } from '../src/player';
 
 const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
 async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number;
-  app?: { episodeId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number; ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean } = {}) {
+  app?: { episodeId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number; ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean; routed?: boolean } = {}) {
   if (options.navigate !== false) await page.goto('./');
   await page.evaluate(async options => {
     const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
@@ -40,7 +40,8 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
     const own = (window as any).providerFrame = new AbemaProviderFrame(options.app ? { id: options.app.sourceId, kind: 'provider' } : { id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
       core, () => { (window as any).providerChanges++; }, fresh, { lifetimeMs: options.lifetimeMs ?? 15000,
         ...(options.owned === false ? {} : { ownedFixture: true }), ...(options.app ? { scope: { mode: 'app', ...options.app } } : {}),
-        ...(options.ownership ? { signal: owner.signal.signal, current: () => owner.current } : {}) });
+        ...(options.ownership ? { signal: owner.signal.signal, current: () => owner.current } : {}),
+        ...(options.routed ? { routed: () => true } : {}) });
     host.append(own.surface); (window as any).providerLoading = own.load();
   }, options);
 }
@@ -460,8 +461,46 @@ test('a media request without headers within the core limit fails the feed as An
   expect(viewerText(failure)).toBe('Playback connection interrupted.');
 });
 
-test('a frame failure outside its license request stays the player\'s failure', async ({ page }) => {
-  await page.route('**/harness/media/encrypted/manifest.mpd', route => route.fulfill({ status: 500, body: '' }));
+// A media request (manifest or segment) refused with an HTTP status fails the
+// feed as Android's HTTP_REJECTED with that status does (#1263): the frame's
+// diagnostic carries the status and the host asks the shared core.
+for (const [name, path, status, failure, text] of [
+  ['manifest HTTP 403', 'manifest.mpd', 403, { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403 },
+    'The provider rejected a playback request. HTTP 403.'],
+  ['manifest HTTP 404', 'manifest.mpd', 404, { stage: 'media', phase: 'media', reason: 'media-not-found', httpStatus: 404 },
+    'The stream could not be found. A live channel may be offline. HTTP 404.'],
+  ['manifest HTTP 503', 'manifest.mpd', 503, { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 503 },
+    'The provider rejected a playback request. HTTP 503.'],
+  ['segment HTTP 403', 'chunk-stream0-00002.m4s', 403, { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403 },
+    'The provider rejected a playback request. HTTP 403.'],
+] as const) test(`a ${name} fails the feed with Android's reason and status`, async ({ page }) => {
+  let refusals = 0;
+  await page.route('**/harness/media/encrypted/' + path, route => {
+    refusals++; return route.fulfill({ status, contentType: 'text/plain', body: 'PUBLIC_SYNTHETIC_REFUSAL' });
+  });
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const result = await page.evaluate(() => ({ failure: (window as any).providerFrame.failure(),
+    diagnostic: Object.keys((window as any).providerFrame.diagnostic()).sort() }));
+  expect(refusals).toBe(1);
+  expect(result.failure).toEqual(failure);
+  expect(nodeCore.providerMediaFailureReason('httpRejected', status)).toBe(status === 404 ? 'mediaNotFound' : 'httpRejected');
+  // The host's own diagnostic keeps its shape; the outcome never leaves it.
+  expect(result.diagnostic).toEqual(['cleanup', 'decodedFrames', 'mediaAdvanceMs', 'mediaKeysDetached', 'sessionClosed', 'sessionCreated', 'updateAccepted', 'violation']);
+  expect(viewerText(result.failure)).toBe(text);
+  expect(JSON.stringify(result)).not.toContain('PUBLIC_SYNTHETIC');
+});
+
+// Through a configured route the frame receives the core's routed limits too
+// (#1263) and plays as without one.
+test('a feed through a route sends the frame the routed media limits and plays', async ({ page }) => {
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000, routed: true });
+  expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).providerFrame.failure())).toBeUndefined();
+});
+
+test('a frame failure outside its license and media requests stays the player\'s failure', async ({ page }) => {
+  // An answered manifest the policy refuses (its type) is no request's failure.
+  await page.route('**/harness/media/encrypted/manifest.mpd', route => route.fulfill({ status: 200, contentType: 'text/plain', body: '' }));
   await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
   const failure = await page.evaluate(() => (window as any).providerFrame.failure());
   expect(failure).toEqual({ stage: 'media', phase: 'media' });

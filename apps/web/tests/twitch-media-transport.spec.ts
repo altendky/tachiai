@@ -405,3 +405,51 @@ test('a media request without headers in time or with a stalled body times out; 
     expect(steady.refusal).toBeUndefined(); expect(steady.waited).toBeGreaterThan(700);
   } finally { await close(server); }
 });
+
+// Through a configured route a request has the core's routed limits, as
+// Android's routed connection (#1263): a manifest's whole request ends at
+// callMs, while a media segment's body may keep arriving. Without a route
+// neither has an overall limit.
+test('through a route a steady manifest ends at the call limit and a steady segment completes', async ({ page }) => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'Access-Control-Allow-Origin': '*' });
+    let parts = 0;
+    const timer = setInterval(() => { response.write('part'); if (++parts === 8) { clearInterval(timer); response.end(); } }, 100);
+  });
+  const origin = await listen(server);
+  try {
+    const result = await page.evaluate(async origin => {
+      const { createTwitchMediaPlugin } = await import('/harness/src/twitch-shaka-transport.ts');
+      const { coreMediaTiming } = await import('/harness/src/media-request-timer.ts');
+      const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
+      const { twitchRequestReason } = await import('/harness/src/twitch-feed-failure.ts');
+      const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+      const types = shaka.net.NetworkingEngine.RequestType, results = [];
+      // Short owned limits keep the test quick; the app passes the core's.
+      const plain = { headersMs: 400, stallMs: 300 }, routed = { ...plain, callMs: 500, setupMs: 400 };
+      for (const [name, limits, type] of [['routed manifest', routed, types.MANIFEST], ['routed segment', routed, types.SEGMENT],
+        ['manifest', plain, types.MANIFEST]] as const) {
+        const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
+        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits);
+        const uri = origin + '/steady', started = performance.now();
+        const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
+        let bytes = 0;
+        try { bytes = (await plugin(uri, request, type, () => {}, () => {}).promise).data.byteLength; } catch (error) { evidence.sdk(error); }
+        const snapshot = evidence.snapshot();
+        results.push({ name, http, bytes, checkpoint: snapshot.checkpoint, refusal: snapshot.refusal, waited: performance.now() - started,
+          reason: twitchRequestReason(core, http, snapshot.refusal) ?? null });
+      }
+      return { results, core: core.routedRequestLimits(), timing: [coreMediaTiming(core, false), coreMediaTiming(core, true)] };
+    }, origin);
+    expect(result.core).toEqual({ callMs: 30000, mediaSetupMs: 30000 });
+    expect(result.timing).toEqual([{ headersMs: 15000, stallMs: 10000 }, { headersMs: 15000, stallMs: 10000, callMs: 30000, setupMs: 30000 }]);
+    const [manifest, segment, plain] = result.results;
+    expect(manifest).toMatchObject({ http: 200, bytes: 0, checkpoint: 'body', refusal: 'fetch-timeout', reason: 'network-failed' });
+    expect(manifest.waited).toBeGreaterThanOrEqual(490); expect(manifest.waited).toBeLessThan(750);
+    for (const steady of [segment, plain]) {
+      expect(steady).toMatchObject({ http: 200, bytes: 32, checkpoint: 'complete', reason: null });
+      expect(steady.refusal).toBeUndefined(); expect(steady.waited).toBeGreaterThan(700);
+    }
+  } finally { await close(server); }
+});

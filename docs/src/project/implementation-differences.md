@@ -817,7 +817,9 @@ code built from `apps/web` and serves it from a secure `tachiai://app`
 scheme, so origin-local storage stays stable across restarts without a local
 server. For an exact list of provider requests (Twitch media, and ABEMA
 setup and metadata) its main process removes the request Origin, including on
-the CORS preflight, and grants the app origin on the response. For ABEMA's
+the CORS preflight, and grants the app origin on the response, at any
+status, so a provider's 403, 404 or 429 reaches the app with its status and
+gets Android's outcome rather than a network failure (#1185). For ABEMA's
 channel list it also exposes `Content-Encoding`, so the catalog skips its
 `Content-Length` check for the gzip body ABEMA sends. A browser page
 can only get that from an extension or DevTools interception, and the ABEMA

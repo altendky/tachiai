@@ -148,8 +148,9 @@ export const ABEMA_API_RULES: readonly CorsRule[] = [
   { name: 'abema-playback-resources', patterns: [`https://${ABEMA_PLAYBACK_HOST}/v1/playbackResources/*`], methods: ['GET'], headers: [],
     matches: url => host(url, ABEMA_PLAYBACK_HOST) && path(url, /^\/v1\/playbackResources\/[A-Za-z0-9_:.~-]{1,256}$/) },
   // The catalog compares Content-Length with the body only for an unencoded
-  // response, so it must see Content-Encoding (#1180): ABEMA sends gzip.
-  { name: 'abema-channels', patterns: ['https://api.abema.io/v1/channels'], methods: ['GET'], headers: [], exposed: ['content-encoding'],
+  // response, so it must see Content-Encoding (#1180): ABEMA sends gzip. A 429
+  // carries Retry-After, which the core's rule reads, as on Android (#1185).
+  { name: 'abema-channels', patterns: ['https://api.abema.io/v1/channels'], methods: ['GET'], headers: [], exposed: ['content-encoding', 'retry-after'],
     matches: url => host(url, 'api.abema.io') && path(url, /^\/v1\/channels$/) },
   // A broadcast slot (#885), as Android's guest slot preparation: the fixed
   // public region page, the region CDN check it names, then the slot itself.

@@ -12,6 +12,7 @@ import { failureObservation, feedFailureOf, playbackFailureView, type PlaybackFa
 import { shakaPlayerCategory, twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerReason,
   twitchRequestReason } from '../src/twitch-feed-failure';
 import { AppCatalogError } from '../src/app-services';
+import { abemaAppRequestReason } from '../src/abema-feed-failure';
 import type { TimingCore } from '../src/player';
 
 // Feed failure messages and waiting for live shows (#971, #587). The shared
@@ -117,6 +118,27 @@ test('Twitch refusals map to Android\'s reasons', () => {
   expect(shakaPlayerCategory(3, 3016, false)).toBe('unspecified');
   expect(shakaPlayerCategory(undefined, undefined, false)).toBeUndefined();
   expect(shakaPlayerCategory(1, 1001, true)).toBe('behindLiveWindow');
+});
+
+// A guest request's failure, as Android's CachedPrototypeAbemaSession takes
+// its helper's: the desktop app now sees ABEMA's error statuses (#1185), so a
+// removed program's 404 is a missing stream, not an interrupted connection.
+test('ABEMA guest request failures map to Android\'s reasons and text', () => {
+  // The core's rule, as Android's helper takes it: any status but 200 is a refusal.
+  expect([404, 403, 429, 500, 204].map(status => abemaAppRequestReason(core, false, status)))
+    .toEqual(['media-not-found', 'http-rejected', 'http-rejected', 'http-rejected', 'http-rejected']);
+  expect(abemaAppRequestReason(core, true, undefined)).toBe('network-failed');
+  expect(abemaAppRequestReason(core, false, 200)).toBeUndefined();
+  expect(abemaAppRequestReason(core, false, undefined)).toBeUndefined();
+  const viewer = (status: number | undefined, networkFailed = false) => {
+    const reason = abemaAppRequestReason(core, networkFailed, status);
+    return renderText(core.feedFailureText(core.feedFailureMessage(feedFailureOf({ stage: 'stream', phase: 'program',
+      ...(status === undefined ? {} : { httpStatus: status }), ...(reason ? { reason } : {}) }), true, null)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' }));
+  };
+  expect(viewer(404)).toBe('The stream could not be found. A live channel may be offline. HTTP 404.');
+  expect(viewer(403)).toBe('The provider rejected a playback request. HTTP 403.');
+  expect(viewer(429)).toBe('The provider rejected a playback request. HTTP 429.');
+  expect(viewer(undefined, true)).toBe('Playback connection interrupted.');
 });
 
 // FeedWaitingMessageTest.kt: America/New_York, US English; 2026-11-20 21:00 local.

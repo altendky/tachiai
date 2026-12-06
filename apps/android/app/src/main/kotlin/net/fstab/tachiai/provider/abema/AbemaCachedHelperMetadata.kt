@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.AbemaSetupRequest
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 
 internal enum class AbemaCachedHelperFailure {
@@ -23,6 +24,15 @@ internal data class AbemaCachedHelperMetadata(val phase: String, val modules: In
     // of the closed summary: it is schedule data, not a diagnostic category.
     val startAtEpochSeconds: Long? = null) {
     fun closedSummary() = "phase=$phase modules=$modules lastModule=$lastModule http=$http failure=${failure.name}"
+
+    // How the helper's last request ended, for the core's rule: rejected
+    // before any HTTP answer, or answered with `http` (0 when no request has
+    // answered). Null when neither.
+    fun setupRequest(): AbemaSetupRequest? = when {
+        failure == AbemaCachedHelperFailure.FETCH_REJECTED_BEFORE_HTTP -> AbemaSetupRequest.NoAnswer
+        http != 0 -> AbemaSetupRequest.Answered(http)
+        else -> null
+    }
 }
 
 private val helperPhases = setOf("MODULES", "GUEST", "ACCOUNT", "MEDIA_TOKEN", "DEVICE", "CONTENT",

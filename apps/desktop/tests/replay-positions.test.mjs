@@ -3,6 +3,7 @@
 // key check against the core, and the bridge's sender and argument checks.
 import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -31,7 +32,8 @@ function encryption(state = { available: true, failDecrypt: false, failEncrypt: 
 }
 const key = index => index.toString(16).padStart(64, '0');
 const at = (item, positionMs) => ({ item, positionMs });
-const FILE = 'replay-positions.bin';
+// The model's document, and the former schema-1 file it migrates from (#991).
+const FILE = 'model-replay-positions.bin', FORMER = 'replay-positions.bin';
 async function withDirectory(work) {
   const directory = await mkdtemp(join(tmpdir(), 'tachiai-replay-positions-'));
   try { await work(directory); } finally { await rm(directory, { recursive: true, force: true }); }
@@ -121,6 +123,8 @@ test('forget removes only the given items and skips needless writes', async () =
   });
 });
 
+// A former record the model cannot migrate reads as empty, as before, and the
+// next save replaces it.
 test('corrupt, invalid or undecryptable records read empty and the next save replaces them', async () => {
   const valid = { item: key(1), positionMs: 5000 };
   const records = [
@@ -138,7 +142,7 @@ test('corrupt, invalid or undecryptable records read empty and the next save rep
   ];
   for (const plaintext of records) await withDirectory(async directory => {
     const crypto = encryption(), store = new ReplayPositionStore(directory, crypto);
-    await writeFile(join(directory, FILE), await crypto.encrypt(plaintext));
+    await writeFile(join(directory, FORMER), await crypto.encrypt(plaintext));
     assert.deepEqual(await store.read([key(1), key(2)]), { ok: true, value: [] }, plaintext.slice(0, 80));
     assert.deepEqual(await store.forget([key(1)]), { ok: true, value: null });
     assert.deepEqual(await store.record([at(key(2), 9000)]), { ok: true, value: null });
@@ -157,6 +161,24 @@ test('corrupt, invalid or undecryptable records read empty and the next save rep
     assert.deepEqual(await store.record([at(key(2), 2000)]), { ok: true, value: null });
     crypto.state.failDecrypt = false;
     assert.deepEqual(await store.read([key(1), key(2)]), { ok: true, value: [at(key(2), 2000)] });
+  });
+});
+
+// former-replay-positions.json is the plaintext the store of 5d32f8d wrote
+// for three items. It migrates once into the model's document, most recently
+// saved first, with no way back (Q5).
+const FORMER_POSITIONS = JSON.parse(readFileSync(new URL('./former-replay-positions.json', import.meta.url), 'utf8'));
+test('a former record migrates once into the model document, keeping the order', async () => {
+  await withDirectory(async directory => {
+    const crypto = encryption();
+    await writeFile(join(directory, FORMER), await crypto.encrypt(JSON.stringify(FORMER_POSITIONS)));
+    const store = new ReplayPositionStore(directory, crypto), items = FORMER_POSITIONS.records.map(record => record.item);
+    assert.deepEqual(await store.read([...items].reverse()), { ok: true, value: FORMER_POSITIONS.records });
+    assert.deepEqual(await readdir(directory), [FILE]);
+    const document = JSON.parse(await crypto.decrypt(await readFile(join(directory, FILE))));
+    assert.equal(document.format, 'tachiai-replay-positions');
+    assert.deepEqual(document.entries.map(entry => entry.key), items);
+    assert.deepEqual(await new ReplayPositionStore(directory, crypto).read(items), { ok: true, value: FORMER_POSITIONS.records });
   });
 });
 

@@ -8,9 +8,6 @@
 // The shared core's MAX_REPLAY_POSITION_RECORDS and MAX_REPLAY_POSITION_MS.
 export const MAX_REPLAY_POSITION_RECORDS = 200;
 export const MAX_REPLAY_POSITION_MS = 7 * 24 * 60 * 60 * 1000;
-// The encrypted record's plaintext bound. A full record of the longest
-// positions serializes to under 20 KB.
-export const REPLAY_POSITION_PLAINTEXT_LIMIT = 32768;
 
 // Remembered positions are conveniences: unreadable data reads as empty, so
 // only storage itself can fail.
@@ -58,34 +55,4 @@ export function parseReplayPositions(value: unknown): StoredReplayPosition[] {
     seen.add(raw.item);
     return { item: raw.item, positionMs: raw.positionMs };
   });
-}
-
-// The whole saved record, as stored: version 1, most recently saved first.
-export function parseReplayPositionRecords(value: unknown): StoredReplayPosition[] {
-  if (!exact(value, ['schema', 'records']) || value.schema !== 1) return invalid();
-  return parseReplayPositions(value.records);
-}
-
-export function serializeReplayPositionRecords(records: readonly StoredReplayPosition[]): string {
-  return JSON.stringify({ schema: 1, records: records.map(({ item, positionMs }) => ({ item, positionMs })) });
-}
-
-// The record after saving these positions: they become the most recent, in
-// the given order, the others follow and the least recent beyond 200 are
-// dropped. Null when there is nothing to write.
-export function recordReplayPositions(previous: readonly StoredReplayPosition[],
-  positions: readonly StoredReplayPosition[]): StoredReplayPosition[] | null {
-  const updated = parseReplayPositions(positions);
-  if (!updated.length) return null;
-  const saved = new Set(updated.map(position => position.item));
-  for (const position of previous)
-    if (!saved.has(position.item) && updated.length < MAX_REPLAY_POSITION_RECORDS) updated.push({ ...position });
-  return updated;
-}
-
-// The record without these items. Null when none of them was saved.
-export function forgetReplayPositions(previous: readonly StoredReplayPosition[], items: readonly string[]): StoredReplayPosition[] | null {
-  const forgotten = new Set(parseReplayPositionItems(items));
-  if (!previous.some(position => forgotten.has(position.item))) return null;
-  return previous.filter(position => !forgotten.has(position.item)).map(position => ({ ...position }));
 }

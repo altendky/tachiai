@@ -120,8 +120,16 @@
    "reason": "The web and desktop route stores call migrate_from_web_route_inventory themselves (#991); their former records are run in apps/web/tests/app-route.spec.ts and apps/desktop/tests/routes.test.mjs."
   },
   {
+   "suites": "migrate-web-pair-offsets/",
+   "reason": "The web and desktop pair-offset stores call migrate_from_web_pair_offsets themselves (#991); their former records are run in apps/web/tests/app-pair-offset.spec.ts and apps/desktop/tests/pair-offsets.test.mjs."
+  },
+  {
+   "suites": "migrate-web-replay-positions/",
+   "reason": "The web and desktop replay-position stores call migrate_from_web_replay_positions themselves (#991); their former records are run in apps/web/tests/app-replay-positions.spec.ts and apps/desktop/tests/replay-positions.test.mjs."
+  },
+  {
    "suites": "pair-offsets/",
-   "reason": "The canonical pair-offset document; the web's own schema-1 records are run through migrate-web-pair-offsets."
+   "reason": "The canonical pair-offset document: the web and desktop pair-offset stores call the model for it (#991)."
   },
   {
    "suites": "provider-registry/provider-registry-",
@@ -133,7 +141,7 @@
   },
   {
    "suites": "replay-position",
-   "reason": "Replay positions exist only on Android."
+   "reason": "Replay positions: the web and desktop stores call the model for the document (#991), with keys from the core's replayPositionKey."
   },
   {
    "suites": "resource/playback-kind.json",

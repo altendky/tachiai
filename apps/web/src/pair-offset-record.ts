@@ -7,12 +7,7 @@
 // A bounded user preference, not a measured synchronization result. One day
 // covers live latency/replay alignment without admitting arbitrary values.
 export const MAX_PAIR_OFFSET_MS = 24 * 60 * 60 * 1000;
-export const MAX_PAIR_OFFSET_RECORDS = 64;
 export const MAX_PAIR_OFFSET_TIMELINE_SAMPLES = 8;
-// The encrypted record's plaintext bound. Android's private store holds 8192
-// bytes of a compact binary encoding; this JSON encoding is larger, so the bound
-// is too. Records with timeline evidence can reach it before 64 records.
-export const PAIR_OFFSET_PLAINTEXT_LIMIT = 65536;
 
 export type PairOffsetStoreFailure = 'STORAGE' | 'INVALID_RECORD' | 'CAPACITY';
 export const PAIR_OFFSET_STORE_FAILURES: readonly PairOffsetStoreFailure[] = ['STORAGE', 'INVALID_RECORD', 'CAPACITY'];
@@ -76,23 +71,4 @@ export function parsePairOffsetPreference(value: unknown): PairOffsetPreference 
   if (!validPairOffsetMs(record.offsetMs) || typeof record.enabled !== 'boolean') return invalid();
   return { offsetMs: record.offsetMs, enabled: record.enabled,
     ...(withCorrespondence ? { correspondence: parsePairOffsetCorrespondence(record.correspondence) } : {}) };
-}
-
-// The whole saved record, as stored: version 1, at most 64 pairs, unique keys.
-export function parsePairOffsetRecords(value: unknown): Map<string, PairOffsetPreference> {
-  if (!exact(value, ['schema', 'records']) || value.schema !== 1 || !Array.isArray(value.records) ||
-    value.records.length > MAX_PAIR_OFFSET_RECORDS) return invalid();
-  const result = new Map<string, PairOffsetPreference>();
-  for (const raw of value.records as unknown[]) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid();
-    const { key, ...preference } = raw as Record<string, unknown>;
-    if (!validPairOffsetKey(key) || result.has(key)) invalid();
-    result.set(key as string, parsePairOffsetPreference(preference));
-  }
-  return result;
-}
-
-// Keys in sorted order, as Android writes them.
-export function serializePairOffsetRecords(records: ReadonlyMap<string, PairOffsetPreference>): string {
-  return JSON.stringify({ schema: 1, records: [...records.keys()].sort().map(key => ({ key, ...records.get(key)! })) });
 }

@@ -6,6 +6,7 @@ import { protectedAppBinding } from './abema-protected-binding';
 import { ABEMA_UNBOUNDED_MS, abemaAppScope, abemaAppTimer, type AbemaAppScope } from './abema-app-scope';
 import { awaitProviderFrame, providerFrameOrigin, type ProviderFramePort } from './provider-frame-channel';
 import { playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
+import { diagnostic, playbackFailureDiagnostic } from './diagnostics';
 
 export interface AbemaProviderDiagnostic {
   cleanup: 'pending' | 'confirmed' | 'unconfirmed';
@@ -74,6 +75,7 @@ export class AbemaProviderFrame implements PlayerSession {
   private last: Observation;
   private receipt: AbemaProviderDiagnostic = { cleanup: 'pending', sessionCreated: false, updateAccepted: false,
     sessionClosed: false, mediaKeysDetached: false, violation: false, decodedFrames: 0, mediaAdvanceMs: 0 };
+  private license = 'NONE';
 
   constructor(source: DiagnosticProviderSource | ConfiguredProviderSource, _core: TimingCore, private readonly changed: () => void,
     private readonly fresh: (signal?: AbortSignal) => Promise<unknown>, options: { lifetimeMs?: number; ownedFixture?: true; scope?: AbemaAppScope;
@@ -141,6 +143,7 @@ export class AbemaProviderFrame implements PlayerSession {
   private mediaFailure(): PlaybackFailure { return { stage: 'media', phase: 'media' }; }
   private fail(cause: PlaybackFailure = { stage: 'unknown', phase: this.phase }) {
     if (this.state === 'failed' || this.state === 'disposed') return;
+    playbackFailureDiagnostic('abemaPlayback', this.scope ? this.scope.mode === 'live' ? 'live' : 'replay' : undefined, cause);
     this.failed = cause; this.state = 'failed'; this.lifetime.abort(); clearTimeout(this.timer); this.quality.close();
     if (this.initialized && this.port?.open && !this.lost) { try { void this.closeChild().catch(() => {}); } catch {} }
     this.changed();
@@ -247,6 +250,14 @@ export class AbemaProviderFrame implements PlayerSession {
       !Number.isSafeInteger(value.decodedFrames) || (value.decodedFrames as number) < 0 || (value.decodedFrames as number) > 1000000 ||
       !Number.isSafeInteger(value.mediaAdvanceMs) || (value.mediaAdvanceMs as number) < 0 || !this.scope && (value.mediaAdvanceMs as number) > 120000) throw refused();
     this.receipt = { cleanup: this.receipt.cleanup, ...value } as AbemaProviderDiagnostic;
+    // The frame's license exchange as it changes (#1206): its key session and
+    // whether the license was accepted; the license itself never leaves the frame.
+    const license = value.violation ? 'VIOLATION' : value.sessionClosed ? 'CLOSED' : value.updateAccepted ? 'ACCEPTED'
+      : value.sessionCreated ? 'SESSION_CREATED' : 'NONE';
+    if (license !== this.license) {
+      this.license = license;
+      diagnostic('abemaPlayback', [['kind', this.scope ? this.scope.mode === 'live' ? 'live' : 'replay' : undefined], ['license', license]]);
+    }
   }
   diagnostic(): AbemaProviderDiagnostic { return { ...this.receipt }; }
   play(): Promise<CommandResult> {

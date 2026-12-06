@@ -81,9 +81,10 @@ const until = async (check, ms = 10000) => { const end = Date.now() + ms; while 
 
 // A manager over a mutable saved-route inventory.
 function managed(session, saved, options = {}) {
-  const state = { saved };
+  // `lines`: its diagnostic lines (#1206), as the diagnostics file gets them.
+  const state = { saved, lines: [] };
   const manager = new RouteManager(session, options.paths ?? paths, async () => ({ ok: true, value: state.saved.map(entry => ({ ...entry })) }),
-    options.core ?? core, ROUTE_FIXTURE_HOSTS, '<-loopback>');
+    options.core ?? core, ROUTE_FIXTURE_HOSTS, '<-loopback>', (tag, fields) => state.lines.push(core.diagnosticLine(tag, fields)));
   return { manager, state };
 }
 const saved = (id, name, port, kind = 'http-connect') => ({ id, name, kind, configuration: kind === 'http-connect' ? `http://route_user:PRIVATE_route_pass@127.0.0.1:${port}` : 'x' });
@@ -173,6 +174,15 @@ test('providers go only through the route the engine chose, fail closed otherwis
     assert.deepEqual(route.seen, ['CONNECT owned-abema.localhost:443 HTTP/1.1']);
     assert.equal(await status('owned-abema.localhost:443'), 200);
     assert.equal(route.seen.length, 2);
+    // The walk, its attempt and both route processes reach the diagnostic
+    // lines by kind and ordinal only: never the route's name, address or login.
+    const lines = state.lines.join('\n');
+    assert.match(lines, /^TachiaiRouteEngine process=DISPATCHER event=STARTED$/m);
+    assert.match(lines, /^TachiaiRouteEngine process=SIDECAR kind=HTTP_CONNECT event=STARTED$/m);
+    assert.match(lines, /^TachiaiRouteEngine provider=ABEMA event=ATTEMPT attempt=\d+ outcome=ADMITTED$/m);
+    assert.match(lines, /^TachiaiRouteEngine provider=ABEMA phase=SELECTED route=1 count=1$/m);
+    for (const secret of ['Tokyo', 'PRIVATE_route_pass', 'route_user', ROUTE, ABEMA, '127.0.0.1', 'localhost', `${route.port}`])
+      assert.ok(!lines.includes(secret), `no ${secret}`);
     assert.equal(await status(`127.0.0.1:${echoPort}`), 200);
     assert.equal(route.seen.length, 2);
     assert.equal(manager.blocks('https://owned-abema.localhost/'), false);

@@ -7,6 +7,7 @@ import { ProviderDefaultQuality } from './provider-quality';
 import { copyRequest, type QualityPreferences } from './quality';
 import { allowedTwitchMedia, TWITCH_CASES, type TwitchCase } from './twitch-proof';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
+import { playbackFailureDiagnostic } from './diagnostics';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
@@ -280,6 +281,7 @@ export class TwitchProviderPlayer implements PlayerSession {
   }
   private fail(cause: PlaybackFailure = { stage: 'unknown', phase: this.phase }): void {
     if (this.state === 'disposed' || this.state === 'failed') return;
+    playbackFailureDiagnostic('twitchPlayback', 'resource' in this.options ? this.options.resource.kind : undefined, cause);
     this.failed = cause; this.observations.push(failureObservation(cause));
     try { this.frozen = this.sample(); } catch {}
     this.state = 'failed'; this.wantsPlaying = false; ++this.playIntent;

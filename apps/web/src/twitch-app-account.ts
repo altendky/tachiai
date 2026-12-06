@@ -6,6 +6,7 @@ import { TwitchAppAccountStore, validTwitchAppAccess, validTwitchAppRefresh,
 import { clearedTwitchAppDocument, twitchAppDocumentText, TwitchAppRecordUnreadable } from './twitch-app-grant';
 import { withHandle, type TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
+import { diagnostic } from './diagnostics';
 import type { TwitchCodeField, TwitchFieldMatch, TwitchNumberField, TwitchOauthEndpoint } from '../../../build/core/web/tachiai_core_web.js';
 
 // Twitch's account rules come from the shared core (#991), as on Android
@@ -353,12 +354,20 @@ export class TwitchAppAccount {
   // The authorization endpoints take Android's request limits from the core:
   // a fetch cannot tell connecting from waiting, so the response must begin
   // within the connect and read timeouts together.
+  // Each request's diagnostic line (#1206) names its endpoint and status only.
   private async oauth(endpoint: TwitchOauthEndpoint, form?: string, authorization?: string, signal?: AbortSignal) {
     const core = await this.loadCore(), policy = core.twitchAccountPolicy();
-    return this.http(core.twitchOauthUrl(endpoint), { method: endpoint === 'validate' ? 'GET' : 'POST',
-      headers: form !== undefined ? { 'Content-Type': 'application/x-www-form-urlencoded' } : authorization ? { Authorization: authorization } : {},
-      body: form }, signal, policy.responseLimitBytes,
-      { budgetMs: policy.responseBudgetMs, headersMs: policy.connectTimeoutMs + policy.readTimeoutMs, readMs: policy.readTimeoutMs });
+    try {
+      const response = await this.http(core.twitchOauthUrl(endpoint), { method: endpoint === 'validate' ? 'GET' : 'POST',
+        headers: form !== undefined ? { 'Content-Type': 'application/x-www-form-urlencoded' } : authorization ? { Authorization: authorization } : {},
+        body: form }, signal, policy.responseLimitBytes,
+        { budgetMs: policy.responseBudgetMs, headersMs: policy.connectTimeoutMs + policy.readTimeoutMs, readMs: policy.readTimeoutMs });
+      diagnostic('twitchAccount', [['phase', endpoint], ['http', response.status]]);
+      return response;
+    } catch (error) {
+      diagnostic('twitchAccount', [['phase', endpoint], ['http', 0], ['failure', error instanceof AccountFailure ? error.reason : 'network']]);
+      throw error;
+    }
   }
   // The shared core's client and scope for every Twitch connection.
   private policy() { return this.loaded().twitchAccountPolicy(); }
@@ -404,6 +413,7 @@ export class TwitchAppAccount {
     this.operation = attempt; this.state = state; this.reason = undefined; this.publish();
     const task = Promise.resolve().then(() => Promise.all([this.loadCore(), this.loadModel()])).then(() => work(attempt)).catch(async error => {
       const cleaned = await this.cleanup(attempt), reason = !cleaned ? 'cleanup-unconfirmed' : error instanceof AccountFailure ? error.reason : 'storage-failed';
+      diagnostic('twitchAccount', [['state', state], ['outcome', 'FAILED'], ['failure', reason]]);
       if (this.operation === attempt && attempt.generation === this.generation) { this.invalidate(reason); this.state = 'failed'; this.publish(); }
       throw new AccountFailure(reason);
     }).finally(() => { if (this.operation === attempt) this.operation = undefined; });

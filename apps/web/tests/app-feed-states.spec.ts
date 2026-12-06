@@ -84,9 +84,9 @@ test('the core\'s latch decides which observed failure a feed reports', () => {
 });
 
 test('Twitch refusals map to Android\'s reasons', () => {
-  expect(['network', 'expired', 'stale', 'invalidated', 'storage-failed', 'validation-failed', 'denied', 'cancelled',
+  expect(['missing', 'network', 'expired', 'stale', 'invalidated', 'storage-failed', 'validation-failed', 'denied', 'cancelled',
     'cleanup-unconfirmed', 'invalid-response', 'busy', undefined].map(reason => twitchAccountFeedReason(core, reason as never)))
-    .toEqual(['network-failed', 'login-expired', 'login-expired', 'login-expired', 'login-unavailable', 'login-rejected', 'login-rejected',
+    .toEqual(['login-missing', 'network-failed', 'login-expired', 'login-expired', 'login-expired', 'login-unavailable', 'login-rejected', 'login-rejected',
       'stopped', 'cleanup-failed', 'preparation-failed', 'preparation-failed', 'preparation-failed']);
   // A Helix request's catalog failure, as Android's catalogValue.
   expect([new AppCatalogError('ACCESS_REQUIRED'), new AppCatalogError('NOT_VERIFIED'), new AppCatalogError('RATE_LIMITED'),

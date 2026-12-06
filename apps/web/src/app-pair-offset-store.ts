@@ -1,4 +1,4 @@
-import { parsePairOffsetPreference, validPairOffsetKey, type PairOffsetPreference } from './pair-offset-record';
+import { parsePairOffsetPreference, validPairOffsetKey, validPairOffsetLegacyKey, type PairOffsetLegacyKey, type PairOffsetPreference } from './pair-offset-record';
 import type { PairOffsetStore } from './pair-offset';
 import type { TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
@@ -168,12 +168,42 @@ export class BrowserPairOffsets implements PairOffsetStore {
     } catch { return unavailable(); }
   }
 
-  // One pair's saved preference, or null when it has none.
-  read(key: string): Promise<PairOffsetPreference | null> {
+  // Writes `updated` in place of the document `previous` was read from;
+  // refused if another tab has written since.
+  private async commit(model: TachiaiModel, previous: Snapshot, updated: Offsets): Promise<void> {
+    const owner = previous.key ?? await this.ensureKey(), sealed = await seal(owner, documentText(model, updated));
+    try {
+      const db = await this.open();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(['records', 'keys'], 'readwrite'), records = tx.objectStore('records');
+        const actual = records.get(RECORD), actualKey = tx.objectStore('keys').get('origin-key');
+        const ready = () => { if (actual.readyState !== 'done' || actualKey.readyState !== 'done') return;
+          try {
+            const actualRevision = actual.result === undefined ? null : envelope(actual.result, DOCUMENT_LIMIT).revision;
+            if (actualRevision !== previous.revision || keyEntry(actualKey.result).id !== owner.id) { tx.abort(); return; }
+            records.put(sealed, RECORD);
+          } catch { tx.abort(); }
+        };
+        actual.onsuccess = actualKey.onsuccess = ready;
+        tx.oncomplete = () => resolve(); tx.onabort = tx.onerror = () => reject(new Error('Pair offsets unavailable.'));
+      });
+    } catch { unavailable(); }
+  }
+
+  // One pair's saved preference, or null when it has none. A record saved
+  // only under the pair's former key (drift 18) is moved to `key` first.
+  read(key: string, legacy?: PairOffsetLegacyKey): Promise<PairOffsetPreference | null> {
     return this.run(async () => {
-      if (!validPairOffsetKey(key)) unavailable();
-      const model = await loadAppModel();
-      return preference(model.pairOffsetsLookup((await this.snapshot(model)).offsets, canonical(key)));
+      if (!validPairOffsetKey(key) || (legacy !== undefined && !validPairOffsetLegacyKey(legacy))) unavailable();
+      const model = await loadAppModel(), snapshot = await this.snapshot(model);
+      const found = model.pairOffsetsLookup(snapshot.offsets, canonical(key));
+      if (found !== null || legacy === undefined) return preference(found);
+      let adopted: Offsets;
+      try { adopted = model.pairOffsetsAdoptLegacyKey(snapshot.offsets, canonical(key), { digest: legacy.key, reversed: legacy.reversed }); }
+      catch { return unavailable(); }
+      const moved = model.pairOffsetsLookup(adopted, canonical(key));
+      if (moved !== null) await this.commit(model, snapshot, adopted);
+      return preference(moved);
     });
   }
 
@@ -185,23 +215,7 @@ export class BrowserPairOffsets implements PairOffsetStore {
       let updated: Offsets;
       try { updated = model.pairOffsetsPut(previous.offsets, canonical(key), { ...value, correspondence: value.correspondence ?? null }); }
       catch { return unavailable(); }
-      const owner = previous.key ?? await this.ensureKey(), sealed = await seal(owner, documentText(model, updated));
-      try {
-        const db = await this.open();
-        await new Promise<void>((resolve, reject) => {
-          const tx = db.transaction(['records', 'keys'], 'readwrite'), records = tx.objectStore('records');
-          const actual = records.get(RECORD), actualKey = tx.objectStore('keys').get('origin-key');
-          const ready = () => { if (actual.readyState !== 'done' || actualKey.readyState !== 'done') return;
-            try {
-              const actualRevision = actual.result === undefined ? null : envelope(actual.result, DOCUMENT_LIMIT).revision;
-              if (actualRevision !== previous.revision || keyEntry(actualKey.result).id !== owner.id) { tx.abort(); return; }
-              records.put(sealed, RECORD);
-            } catch { tx.abort(); }
-          };
-          actual.onsuccess = actualKey.onsuccess = ready;
-          tx.oncomplete = () => resolve(); tx.onabort = tx.onerror = () => reject(new Error('Pair offsets unavailable.'));
-        });
-      } catch { unavailable(); }
+      await this.commit(model, previous, updated);
     });
   }
 }

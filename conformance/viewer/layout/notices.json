@@ -1,0 +1,926 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "notice": null,
+        "state": {
+          "feeds": [
+            {
+              "available": false,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Play requested; no synchronization lock."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": false,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 0,
+          "status": "Play requested; no synchronization lock."
+        },
+        "state": null
+      },
+      "name": "the first observation is the opening state",
+      "text": null
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "feedReady",
+              "name": "A"
+            },
+            {
+              "kind": "host",
+              "text": "Paused."
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 10,
+          "status": "Paused."
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": false,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Play requested; no synchronization lock."
+        }
+      },
+      "name": "a feed becoming ready and a new status",
+      "text": "A ready\nPaused."
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "feedUnavailable",
+              "name": "B"
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": false,
+              "name": "B"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": false,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 20,
+          "status": "Paused."
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a feed becoming unavailable",
+      "text": "B unavailable"
+    },
+    {
+      "expected": {
+        "notice": null,
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": false,
+              "name": "B"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": false,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 30,
+          "status": "Paused."
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": false,
+              "name": "B"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "no change shows nothing",
+      "text": null
+    },
+    {
+      "expected": {
+        "notice": null,
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 40,
+          "status": "  Paused.\n"
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "status is trimmed",
+      "text": null
+    },
+    {
+      "expected": {
+        "notice": null,
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 40,
+          "status": "   "
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a blank status keeps the last",
+      "text": null
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "feedUnavailable",
+              "name": "A"
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": false,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": false,
+              "name": "A"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 40,
+          "status": null
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a missing status keeps the last",
+      "text": "A unavailable"
+    },
+    {
+      "expected": {
+        "notice": null,
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": false,
+              "name": "B"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": false,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 40,
+          "status": "Paused."
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a new feed is not a change",
+      "text": null
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "host",
+              "text": "Now using Tokyo 2"
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "input": {
+        "event": {
+          "kind": "hold",
+          "message": "Now using Tokyo 2",
+          "nowMs": 1000
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "an announcement shows at once",
+      "text": "Now using Tokyo 2"
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "host",
+              "text": "Now using Tokyo 2"
+            },
+            {
+              "kind": "feedUnavailable",
+              "name": "B"
+            },
+            {
+              "kind": "host",
+              "text": "Playing."
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": false,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Playing."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": false,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 3999,
+          "status": "Playing."
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a change while it shows joins after it",
+      "text": "Now using Tokyo 2\nB unavailable\nPlaying."
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "host",
+              "text": "Playing."
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Playing."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 4000,
+          "status": "Playing."
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a change after it shows stands alone",
+      "text": "Playing."
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "host",
+              "text": "Playing."
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Playing."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": null,
+          "status": "Playing."
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a change without a time stands alone",
+      "text": "Playing."
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "host",
+              "text": "Playing."
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Playing."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 999,
+          "status": "Playing."
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a change before the announcement stands alone",
+      "text": "Playing."
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "host",
+              "text": "Now using Tokyo 2"
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Now using Tokyo 2"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 1500,
+          "status": "Now using Tokyo 2"
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a repeated line shows once",
+      "text": "Now using Tokyo 2"
+    },
+    {
+      "expected": {
+        "notice": {
+          "lines": [
+            {
+              "kind": "feedReady",
+              "name": "A"
+            }
+          ]
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "A ready"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 50,
+          "status": "A ready"
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": false,
+              "name": "A"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a status worded as a feed line shows once",
+      "text": "A ready"
+    },
+    {
+      "expected": {
+        "notice": null,
+        "state": {
+          "feeds": [],
+          "held": null,
+          "observed": false,
+          "status": null
+        }
+      },
+      "input": {
+        "event": {
+          "kind": "reset"
+        },
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            }
+          ],
+          "held": {
+            "atMs": 1000,
+            "message": "Now using Tokyo 2"
+          },
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "name": "a reset forgets everything",
+      "text": null
+    },
+    {
+      "expected": {
+        "notice": null,
+        "state": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "held": null,
+          "observed": true,
+          "status": "Paused."
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "available": true,
+              "name": "A"
+            },
+            {
+              "available": true,
+              "name": "B"
+            }
+          ],
+          "kind": "observe",
+          "nowMs": 60,
+          "status": "Paused."
+        },
+        "state": {
+          "feeds": [],
+          "held": null,
+          "observed": false,
+          "status": null
+        }
+      },
+      "name": "the first observation after a reset is the opening state",
+      "text": null
+    }
+  ],
+  "description": "The brief notices over the video (Android's ViewerStatusNotices); `text` is the notice.",
+  "function": "viewer_notices_next",
+  "text": "viewer_notice_text",
+  "textOf": "notice"
+}

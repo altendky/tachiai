@@ -1,0 +1,597 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 356,
+          "width": 850
+        },
+        "floatingBottom": 356,
+        "floatingRight": 850,
+        "floatingTop": 64,
+        "sheet": null,
+        "stage": {
+          "height": 420,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": true,
+          "height": 420,
+          "landscape": true,
+          "panel": null,
+          "sheetHeight": 400,
+          "sheetWidth": 850,
+          "sideSheet": false,
+          "topBarHeight": 64,
+          "width": 850
+        }
+      },
+      "name": "controls without a panel float over the full stage"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 736,
+          "width": 400
+        },
+        "floatingBottom": 800,
+        "floatingRight": 400,
+        "floatingTop": 0,
+        "sheet": null,
+        "stage": {
+          "height": 800,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": false,
+          "fit": true,
+          "height": 800,
+          "landscape": false,
+          "panel": null,
+          "sheetHeight": 400,
+          "sheetWidth": 400,
+          "sideSheet": false,
+          "topBarHeight": 64,
+          "width": 400
+        }
+      },
+      "name": "portrait without controls"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 356,
+          "width": 850
+        },
+        "floatingBottom": 356,
+        "floatingRight": 490,
+        "floatingTop": 64,
+        "sheet": {
+          "height": 252,
+          "left": 490,
+          "top": 64,
+          "width": 360
+        },
+        "stage": {
+          "height": 420,
+          "left": 0,
+          "top": 0,
+          "width": 490
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": true,
+          "height": 420,
+          "landscape": true,
+          "panel": "reserve",
+          "sheetHeight": 252,
+          "sheetWidth": 360,
+          "sideSheet": true,
+          "topBarHeight": 64,
+          "width": 850
+        }
+      },
+      "name": "a reserving side sheet with Fit shrinks the stage"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 356,
+          "width": 850
+        },
+        "floatingBottom": 356,
+        "floatingRight": 490,
+        "floatingTop": 64,
+        "sheet": {
+          "height": 252,
+          "left": 490,
+          "top": 64,
+          "width": 360
+        },
+        "stage": {
+          "height": 420,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": false,
+          "height": 420,
+          "landscape": true,
+          "panel": "reserve",
+          "sheetHeight": 252,
+          "sheetWidth": 360,
+          "sideSheet": true,
+          "topBarHeight": 64,
+          "width": 850
+        }
+      },
+      "name": "a reserving side sheet without Fit floats over the stage"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 356,
+          "width": 850
+        },
+        "floatingBottom": 356,
+        "floatingRight": 490,
+        "floatingTop": 64,
+        "sheet": {
+          "height": 252,
+          "left": 490,
+          "top": 64,
+          "width": 360
+        },
+        "stage": {
+          "height": 420,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": true,
+          "height": 420,
+          "landscape": true,
+          "panel": "overlay",
+          "sheetHeight": 252,
+          "sheetWidth": 360,
+          "sideSheet": true,
+          "topBarHeight": 64,
+          "width": 850
+        }
+      },
+      "name": "an overlay side sheet"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 256,
+          "width": 560
+        },
+        "floatingBottom": 156,
+        "floatingRight": 560,
+        "floatingTop": 64,
+        "sheet": {
+          "height": 100,
+          "left": 0,
+          "top": 156,
+          "width": 560
+        },
+        "stage": {
+          "height": 320,
+          "left": 0,
+          "top": 0,
+          "width": 560
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 560
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": true,
+          "height": 320,
+          "landscape": true,
+          "panel": "overlay",
+          "sheetHeight": 100,
+          "sheetWidth": 560,
+          "sideSheet": false,
+          "topBarHeight": 64,
+          "width": 560
+        }
+      },
+      "name": "an overlay bottom sheet"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 736,
+          "width": 400
+        },
+        "floatingBottom": 536,
+        "floatingRight": 400,
+        "floatingTop": 64,
+        "sheet": {
+          "height": 200,
+          "left": 0,
+          "top": 536,
+          "width": 400
+        },
+        "stage": {
+          "height": 800,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": true,
+          "height": 800,
+          "landscape": false,
+          "panel": "overlay",
+          "sheetHeight": 200,
+          "sheetWidth": 400,
+          "sideSheet": false,
+          "topBarHeight": 64,
+          "width": 400
+        }
+      },
+      "name": "an overlay panel in portrait"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 256,
+          "width": 560
+        },
+        "floatingBottom": 156,
+        "floatingRight": 560,
+        "floatingTop": 64,
+        "sheet": {
+          "height": 100,
+          "left": 0,
+          "top": 156,
+          "width": 560
+        },
+        "stage": {
+          "height": 156,
+          "left": 0,
+          "top": 0,
+          "width": 560
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 560
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": true,
+          "height": 320,
+          "landscape": true,
+          "panel": "reserve",
+          "sheetHeight": 100,
+          "sheetWidth": 560,
+          "sideSheet": false,
+          "topBarHeight": 64,
+          "width": 560
+        }
+      },
+      "name": "a reserving bottom sheet with Fit"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 256,
+          "width": 560
+        },
+        "floatingBottom": 156,
+        "floatingRight": 560,
+        "floatingTop": 64,
+        "sheet": {
+          "height": 100,
+          "left": 0,
+          "top": 156,
+          "width": 560
+        },
+        "stage": {
+          "height": 320,
+          "left": 0,
+          "top": 0,
+          "width": 560
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 560
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": false,
+          "height": 320,
+          "landscape": true,
+          "panel": "reserve",
+          "sheetHeight": 100,
+          "sheetWidth": 560,
+          "sideSheet": false,
+          "topBarHeight": 64,
+          "width": 560
+        }
+      },
+      "name": "a reserving bottom sheet without Fit"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 736,
+          "width": 400
+        },
+        "floatingBottom": 436,
+        "floatingRight": 400,
+        "floatingTop": 64,
+        "sheet": {
+          "height": 300,
+          "left": 0,
+          "top": 436,
+          "width": 400
+        },
+        "stage": {
+          "height": 436,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": false,
+          "height": 800,
+          "landscape": false,
+          "panel": "reserve",
+          "sheetHeight": 300,
+          "sheetWidth": 400,
+          "sideSheet": false,
+          "topBarHeight": 64,
+          "width": 400
+        }
+      },
+      "name": "portrait always reserves"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 256,
+          "width": 560
+        },
+        "floatingBottom": 64,
+        "floatingRight": 560,
+        "floatingTop": 64,
+        "sheet": {
+          "height": 192,
+          "left": 0,
+          "top": 64,
+          "width": 560
+        },
+        "stage": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 560
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 560
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": true,
+          "fit": true,
+          "height": 320,
+          "landscape": true,
+          "panel": "reserve",
+          "sheetHeight": 1000,
+          "sheetWidth": 560,
+          "sideSheet": false,
+          "topBarHeight": 64,
+          "width": 560
+        }
+      },
+      "name": "a tall sheet is limited to the space between bars"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 64,
+          "left": 0,
+          "top": 356,
+          "width": 850
+        },
+        "floatingBottom": 420,
+        "floatingRight": 850,
+        "floatingTop": 0,
+        "sheet": null,
+        "stage": {
+          "height": 420,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        },
+        "topBar": {
+          "height": 64,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 64,
+          "controls": false,
+          "fit": true,
+          "height": 420,
+          "landscape": true,
+          "panel": "reserve",
+          "sheetHeight": 400,
+          "sheetWidth": 360,
+          "sideSheet": true,
+          "topBarHeight": 64,
+          "width": 850
+        }
+      },
+      "name": "hidden controls keep a panel closed"
+    },
+    {
+      "expected": {
+        "bottomBar": {
+          "height": 20,
+          "left": 0,
+          "top": 80,
+          "width": 300
+        },
+        "floatingBottom": 80,
+        "floatingRight": 300,
+        "floatingTop": 80,
+        "sheet": null,
+        "stage": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 300
+        },
+        "topBar": {
+          "height": 80,
+          "left": 0,
+          "top": 0,
+          "width": 300
+        }
+      },
+      "input": {
+        "input": {
+          "bottomBarHeight": 80,
+          "controls": true,
+          "fit": true,
+          "height": 100,
+          "landscape": true,
+          "panel": null,
+          "sheetHeight": 400,
+          "sheetWidth": 300,
+          "sideSheet": false,
+          "topBarHeight": 80,
+          "width": 300
+        }
+      },
+      "name": "bars taller than the viewer"
+    }
+  ],
+  "description": "Where the stage, bars and panel sit, and the floating feed's range (Android's viewerOverlayPlan).",
+  "function": "viewer_overlay_plan"
+}

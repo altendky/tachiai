@@ -270,11 +270,13 @@ test('a throwing presentation cleanup cannot skip either media owner or permit a
   const result = await page.evaluate(async () => {
     const { PairFixture } = await import('/harness/src/pair.ts');
     const { ProviderDefaultQuality } = await import('/harness/src/provider-quality.ts');
+    // The pair's mix is the shared core's (#991).
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const disposed = [0, 0]; let created = 0, retired = 0;
     const sources = [{ id: 'public-A', kind: 'provider-diagnostic' as const }, { id: 'public-B', kind: 'provider-diagnostic' as const }];
     const mounts = { A: document.createElement('div'), B: document.createElement('div') };
     document.body.append(mounts.A, mounts.B);
-    const pair = new PairFixture({} as any, mounts, sources, () => {}, { read: async () => ({}), save: async () => ({}), subscribe() {} },
+    const pair = new PairFixture(core as any, mounts, sources, () => {}, { read: async () => ({}), save: async () => ({}), subscribe() {} },
       (source => {
         const index = created++, surface = document.createElement('video'), quality = new ProviderDefaultQuality(); let closed = false;
         return { surface, load: async () => 'completed', play: async () => 'completed', pause() {}, setGain() {},

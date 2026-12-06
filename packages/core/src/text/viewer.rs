@@ -7,6 +7,7 @@ use crate::{
     PairOffsetReadbackLine, PairOffsetReadbackMessage, PairOffsetToggle, PairOffsetToggleState,
     TimelineConsistency, export,
 };
+use crate::{ViewerNotice, ViewerNoticeLine};
 
 /// A feed pane's text. `title` is a waiting channel's program title and
 /// `account` the host's own account message, each when the message names it.
@@ -140,5 +141,19 @@ fn advance(offset_ms: i64) -> String {
         format!("advance A by {seconds} s relative to B")
     } else {
         format!("advance B by {seconds} s relative to A")
+    }
+}
+
+/// A brief status notice: its lines, one per row.
+#[export]
+pub fn viewer_notice_text(notice: ViewerNotice) -> Text {
+    Text::join(notice.lines.iter().map(viewer_notice_line_text), "\n")
+}
+
+pub(crate) fn viewer_notice_line_text(line: &ViewerNoticeLine) -> Text {
+    match line {
+        ViewerNoticeLine::Host { text } => Text::from(text.as_str()),
+        ViewerNoticeLine::FeedReady { name } => Text::from(format!("{name} ready")),
+        ViewerNoticeLine::FeedUnavailable { name } => Text::from(format!("{name} unavailable")),
     }
 }

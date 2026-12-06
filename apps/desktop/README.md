@@ -65,8 +65,15 @@ run against real providers yet.
   - ABEMA setup and metadata: the guest login POST, profile, media-token and
     program GETs, playback resources and the channel list, each matched by
     exact host, path shape and method. ABEMA refused the guest and token
-    requests from other origins in the browser trials. Media segments and the
-    license endpoint already answered foreign origins and are not listed.
+    requests from other origins in the browser trials. The media CDN
+    answered the ABEMA frame origin too, so media is not listed.
+  - ABEMA license (#1256): the ClearKey JSON POST to
+    `license.p-c3-e.abema-tv.com/abematv-dash`, with only `Content-Type`, and
+    only from the ABEMA frame origin `tachiai://abema`, where the player runs.
+    Its query names the token, content type and content ID. The license
+    server answered localhost origins but refuses `tachiai://abema`. This rule
+    grants the frame origin, not the app origin; every other rule admits only
+    the app origin.
   - A preflight is admitted only for a rule's method and listed headers. The
     server no longer sees an Origin on it, so an admitted preflight answered
     outside 2xx is answered as allowed; the request itself still goes to the

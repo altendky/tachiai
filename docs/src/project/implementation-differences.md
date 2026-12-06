@@ -835,7 +835,12 @@ can only get that from an extension or DevTools interception, and the ABEMA
 setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The
 loopback browser builds use `abema.localhost` on the same port for the same
-separation. ABEMA's five pinned public runtime files are not shipped: like
+separation. The license server refuses `tachiai://abema`, so the license
+JSON POST, from that frame origin only, gets the same Origin removal, with the
+grant naming the frame origin
+([#1256](https://github.com/altendky/tachiai/issues/1256)). Android sends the
+same POST from its helper page at ABEMA's own origin, which the server
+accepts. ABEMA's five pinned public runtime files are not shipped: like
 Android, the main process fetches each from its pinned `abema.tv` URL through
 ABEMA's route, without cookies or redirects, verifies its exact size and
 SHA-256, and keeps it in a cache that is re-verified on every load (#886).

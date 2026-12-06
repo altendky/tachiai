@@ -1,8 +1,8 @@
 import type { AppResource } from './app-config';
-import { loadTwitchHelixCore, TwitchAppCatalog, TwitchLiveUnavailable, twitchAppAnswer, type TwitchAccountRequests } from './twitch-app-catalog';
+import { loadTwitchHelixCore, TwitchAppCatalog, TwitchLiveUnavailable, twitchAppAnswer, type TwitchAccountRequests, type TwitchHelixCore } from './twitch-app-catalog';
 import { twitchAppAccountFailureReason } from './twitch-app-account';
 import type { FeedFailureReason } from './feed-failure';
-import { twitchAccountFeedReason, twitchCatalogFeedReason } from './twitch-feed-failure';
+import { twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason } from './twitch-feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailureStage } from './playback-failure';
 import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
 import type { TwitchLivePermission as CorePermission } from '../../../build/core/web/tachiai_core_web.js';
@@ -25,6 +25,9 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
   // Each request records only its step and numeric response status. Every
   // refusal keeps the original message and carries that closed classification.
   let phase: TwitchSourcePhase | undefined, status: number | undefined;
+  // The feed reasons are the shared core's (#991); the catalog loads it too.
+  let core: TwitchHelixCore;
+  try { core = await loadTwitchHelixCore(); } catch { throw unavailable({ stage: 'unknown', phase: 'source' }); }
   const observed: TwitchAccountRequests = { async request(url, options) {
     const path = new URL(url).pathname;
     phase = path === '/gql' ? 'gql' : path === '/helix/streams' ? 'stream' : phase === 'gql' ? 'confirm' : 'identity';
@@ -33,22 +36,20 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     try { response = await account.request(url, options); }
     catch (error) {
       const reason = twitchAppAccountFailureReason(error);
-      throw unavailable({ stage: 'account', phase, reason: twitchAccountFeedReason(reason), ...(reason === undefined ? {} : { accountReason: reason }) });
+      throw unavailable({ stage: 'account', phase, reason: twitchAccountFeedReason(core, reason), ...(reason === undefined ? {} : { accountReason: reason }) });
     }
     status = httpStatus(response.status); return response;
   } };
-  // Playback access (Android's ACCESS): a missing stream, or an HTTP refusal;
-  // an answered but unusable token is its preparation fallback.
-  const stepReason = (): FeedFailureReason => phase === 'gql' ? status !== undefined && status !== 200 ?
-    status === 404 ? 'media-not-found' : 'http-rejected' : 'preparation-failed' : twitchCatalogFeedReason(status);
-  const step = (): PlaybackFailure => !phase ? { stage: 'unknown', phase: 'source' } :
-    { stage: STAGES[phase], phase, reason: stepReason(), ...(status === undefined ? {} : { httpStatus: status }) };
+  // Playback access (Android's ACCESS), or a Helix request's catalog failure.
+  const stepReason = (error?: unknown): FeedFailureReason => phase === 'gql' ? twitchAccessFeedReason(core, status) : twitchCatalogFeedReason(core, error);
+  const step = (error?: unknown): PlaybackFailure => !phase ? { stage: 'unknown', phase: 'source' } :
+    { stage: STAGES[phase], phase, reason: stepReason(error), ...(status === undefined ? {} : { httpStatus: status }) };
   try {
     const catalog = new TwitchAppCatalog(observed), live = resource.intent === 'CHANNEL';
     const user = live ? await catalog.liveIdentity(resource, signal) : undefined;
     if (!live && (resource.intent !== 'VIDEO' || resource.kind !== 'video')) throw Error('Twitch resource unavailable.');
     // The core's request, answer and usher URI (#991).
-    const core = await loadTwitchHelixCore(), kind = live ? 'live' : 'replay', identity = user?.login ?? resource.identity;
+    const kind = live ? 'live' : 'replay', identity = user?.login ?? resource.identity;
     const request = core.twitchPlaybackAccessRequest(kind, identity);
     if (!request) throw Error('Twitch resource unavailable.');
     const body = await twitchAppAnswer(await observed.request(request.url, { method: 'POST', signal, body: request.body }));
@@ -73,6 +74,6 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     // doesn't exist is Android's missing stream.
     if (error instanceof TwitchLiveUnavailable)
       throw unavailable({ ...step(), reason: error.kind === 'offline' ? 'not-live-yet' : 'media-not-found' });
-    throw unavailable(step());
+    throw unavailable(step(error));
   }
 }

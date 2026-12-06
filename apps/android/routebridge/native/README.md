@@ -74,12 +74,13 @@ The resulting `libgojni.so` files must have the expected machine, 16-KiB LOAD
 alignment, and only Android system and the reviewed dynamic OpenConnect
 closure dependencies. All license texts
 and notices are embedded in the AAR's `assets/routebridge-licenses` directory.
-The builder also creates `build/routebridge-native-source.tar.xz` containing
-both transports' exact upstream archives, application/native/Go sources, build
-recipes, notices, replacement/relink instructions and a relative-path SHA-256
-manifest. The [OpenConnect replacement instructions](../../openconnect-fixture/RELINKING.md)
-describe the dynamic library boundary. CI uploads this companion with each signed debug
-APK in the same artifact; it must remain available with redistributed binaries.
+Releases do not re-host the sources (#879). Beside the notices, the builder
+writes `SOURCES.md`, which lists both transports' pinned upstream archives where
+their projects publish them, with their SHA-256, and names the repository
+commit holding the application/native/Go sources and build recipes, plus each
+ABI's native build inputs and library hashes and the
+[OpenConnect replacement instructions](../../openconnect-fixture/RELINKING.md),
+which describe the dynamic library boundary.
 
 ## Profile and ownership boundary
 

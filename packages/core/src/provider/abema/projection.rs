@@ -52,7 +52,7 @@ fn slot_id(value: &str) -> bool {
 
 /// Android's `safeAbemaSeriesText`: 1 to `max` UTF-16 units, not surrounded
 /// by white space, without control or format characters in any plane.
-fn safe_text(value: &str, max: usize) -> bool {
+pub(super) fn safe_text(value: &str, max: usize) -> bool {
     (1..=max).contains(&text::utf16_len(value))
         && value.trim_matches(kotlin_space) == value
         && !value

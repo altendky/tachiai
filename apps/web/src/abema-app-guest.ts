@@ -5,6 +5,7 @@ import { abemaAppLiveScope, abemaAppReplayScope, type AbemaAppLiveScope, type Ab
 import { ABEMA_APP_CHANNELS, ABEMA_APP_REGION_PAGE, AbemaAppLiveRefusal, abemaAppLiveChannel, abemaAppRegion, abemaAppSlotPlan, abemaAppSlotUri,
   validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
 import { ABEMA_APP_VERSION } from './abema-bundles';
+import { loadAbemaMediaCore } from './abema-media-core';
 import type { FeedFailureReason } from './feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase, type PlaybackFailureStage } from './playback-failure';
 
@@ -197,7 +198,8 @@ export class AbemaAppGuest {
         { method: 'GET', headers: { Accept: 'application/json' } }, 512 * 1024);
       if (!Array.isArray(gateway.streams) || !gateway.streams.length || gateway.streams.length > 128) throw refused();
       input.gateway = gateway; this.state.phase = 'selection';
-      const selected = validateAbemaAppSelection(await this.#runtime.run('selection', input), eligibility, nonce, gateway,
+      const core = await loadAbemaMediaCore(); this.active();
+      const selected = validateAbemaAppSelection(core, await this.#runtime.run('selection', input), eligibility, nonce, gateway,
         context.mediaToken, expectedBrowser, episodeId); this.active();
       const stream = (gateway.streams as Array<Record<string, any>>)[selected.streamIndex], manifest = stream.manifests[selected.manifestIndex];
       const sample = performance.now(), end = Math.min(this.deadline, this.resourceDeadline);
@@ -254,9 +256,10 @@ export class AbemaAppGuest {
       this.state.phase = 'selection';
       const nonce = crypto.randomUUID().replaceAll('-', '');
       const { userAgent, platform, vendor, maxTouchPoints } = this.browser;
-      const selected = validateAbemaAppLiveSelection(await this.#runtime.run('live', { contentType, contentId, playlists,
+      const core = await loadAbemaMediaCore(); this.active();
+      const selected = validateAbemaAppLiveSelection(core, await this.#runtime.run('live', { contentType, contentId, playlists,
         mediaToken: context.mediaToken, nonce, navigator: { userAgent, platform, vendor, maxTouchPoints } }),
-      { nonce, contentType, contentId, mediaToken: context.mediaToken }); this.active();
+      { nonce, contentType, channelId: scope.channelId, contentId, mediaToken: context.mediaToken }); this.active();
       const sample = performance.now(), end = Math.min(this.deadline, this.resourceDeadline);
       const ns = (value: number) => BigInt(Math.floor(value * 1_000_000)).toString();
       const result: AbemaAppLivePacket = { request: { contentType, contentId, nonce, uri: selected.uri, mediaToken: context.mediaToken,

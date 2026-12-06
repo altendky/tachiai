@@ -14,6 +14,7 @@ mod approval;
 mod authorization;
 mod channel_catalog;
 mod manifest;
+mod media;
 mod projection;
 mod subscription;
 
@@ -22,6 +23,7 @@ pub use approval::*;
 pub use authorization::*;
 pub use channel_catalog::*;
 pub use manifest::*;
+pub use media::*;
 pub use projection::*;
 pub use subscription::*;
 

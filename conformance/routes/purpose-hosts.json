@@ -1,0 +1,188 @@
+{
+  "function": "route_purpose_hosts",
+  "description": "Each Android route lease purpose's closed host list (RouteSession.kt RoutePurpose.allowedHosts), in order. Go's test parses every list.",
+  "cases": [
+    {
+      "name": "playback",
+      "input": {
+        "purpose": "playback"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com",
+        "api.abema.io",
+        "streaming-api-cf.p-c2-x.abema-tv.com",
+        "license.p-c3-e.abema-tv.com",
+        "*-abematv.akamaized.net",
+        "id.twitch.tv",
+        "gql.twitch.tv",
+        "ttvnw.net",
+        "*.ttvnw.net",
+        "twitchcdn.net",
+        "*.twitchcdn.net",
+        "dgeft87wbj63p.cloudfront.net",
+        "image.p-c2-x.abema-tv.com",
+        "d*.cloudfront.net"
+      ]
+    },
+    {
+      "name": "twitchCatalog",
+      "input": {
+        "purpose": "twitchCatalog"
+      },
+      "expected": [
+        "id.twitch.tv",
+        "api.twitch.tv"
+      ]
+    },
+    {
+      "name": "twitchContinueWatching",
+      "input": {
+        "purpose": "twitchContinueWatching"
+      },
+      "expected": [
+        "gql.twitch.tv"
+      ]
+    },
+    {
+      "name": "abemaCatalog",
+      "input": {
+        "purpose": "abemaCatalog"
+      },
+      "expected": [
+        "api.abema.io"
+      ]
+    },
+    {
+      "name": "abemaGuest",
+      "input": {
+        "purpose": "abemaGuest"
+      },
+      "expected": [
+        "abema.tv"
+      ]
+    },
+    {
+      "name": "abemaGuestProfile",
+      "input": {
+        "purpose": "abemaGuestProfile"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaEpisodeMetadata",
+      "input": {
+        "purpose": "abemaEpisodeMetadata"
+      },
+      "expected": [
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaGuestEpisode",
+      "input": {
+        "purpose": "abemaGuestEpisode"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaAccountCollection",
+      "input": {
+        "purpose": "abemaAccountCollection"
+      },
+      "expected": [
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaAccountBootstrap",
+      "input": {
+        "purpose": "abemaAccountBootstrap"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaAccountSession",
+      "input": {
+        "purpose": "abemaAccountSession"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaGuestSeries",
+      "input": {
+        "purpose": "abemaGuestSeries"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaGuestSlot",
+      "input": {
+        "purpose": "abemaGuestSlot"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com"
+      ]
+    },
+    {
+      "name": "abemaGuestReplayLength",
+      "input": {
+        "purpose": "abemaGuestReplayLength"
+      },
+      "expected": [
+        "abema.tv",
+        "api.p-c3-e.abema-tv.com",
+        "*-abematv.akamaized.net"
+      ]
+    },
+    {
+      "name": "abemaApprovalBrowser",
+      "input": {
+        "purpose": "abemaApprovalBrowser"
+      },
+      "expected": [
+        "abema.tv",
+        "auth.abema.tv",
+        "*.abema-tv.com",
+        "ds-glb-linear-abematv.akamaized.net",
+        "ds-linear-abematv.akamaized.net"
+      ]
+    }
+  ]
+}

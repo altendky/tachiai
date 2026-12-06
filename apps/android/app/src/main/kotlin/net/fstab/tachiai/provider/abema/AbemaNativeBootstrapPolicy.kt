@@ -4,6 +4,11 @@ import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import net.fstab.tachiai.core.AbemaLicenseBinding
+import net.fstab.tachiai.core.AbemaMediaSource
+import net.fstab.tachiai.core.AbemaMediaUrlVerdict
+import net.fstab.tachiai.core.abemaLicenseAllowed
+import net.fstab.tachiai.core.abemaMediaSourceVerdict
 
 // Only reviewed anonymous bootstrap APIs and the one initial license endpoint.
 // Account/password routes and provider navigation remain refused. Exact-slot
@@ -76,25 +81,13 @@ internal object AbemaNativeBootstrapPolicy {
         else -> "OTHER_POLICY"
     }
 
-    // Preserve parameters emitted by the unchanged legacy source selector.
-    // Only this selected manifest expands the historical query-free policy.
+    // The unchanged legacy source selector's channel manifest. The shared core
+    // holds the rule (#991); the historical default stays on the exact News CDN.
     fun allowsNewsSource(uri: URI, approvedPrototype: Boolean = false, channelId: String = "abema-news",
-        modernChannelContext: Boolean = false): Boolean {
-        val names = queryNames(uri) ?: return false
-        if (!names.containsAll(setOf("t", "enc", "dt", "ut")) ||
-            names.any { it !in setOf("t", "enc", "dt", "ut", "sw") && !(modernChannelContext && it == "dtid") }) return false
-        val parameters = uri.rawQuery.split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
-        if ("dtid" in names && canonicalQueryValue(parameters.getValue("dtid"))?.let(::validDeviceTypeId) != true) return false
-        return parameters["enc"] == "clear" && parameters["ut"] == "1" &&
-            parameters["dt"] in setOf("pc_chrome", "pc_unknown") &&
-            (parameters["sw"] == null || parameters["sw"] == "0") &&
-            abemaNewsMediaUriPolicy(URI(uri.toString().substringBefore('?')), approvedPrototype, channelId) == AbemaNewsMediaUriPolicy.ALLOWED &&
-            uri.rawPath.endsWith(".mpd") && uri.rawFragment == null
-    }
-
-    fun allowsNewsCdn(uri: URI, approvedPrototype: Boolean = false, channelId: String = "abema-news",
-        modernChannelContext: Boolean = false): Boolean = allowsNewsSource(uri, approvedPrototype, channelId, modernChannelContext) ||
-        abemaNewsCdnUriPolicy(uri, approvedPrototype) == AbemaNewsMediaUriPolicy.ALLOWED
+        modernChannelContext: Boolean = false): Boolean =
+        (approvedPrototype || uri.host == "linear-abematv.akamaized.net") &&
+            abemaMediaSourceVerdict(uri.toString(), AbemaMediaSource.Channel(channelId, modernChannelContext), null) ==
+            AbemaMediaUrlVerdict.ALLOWED
 
     fun allows(uri: URI, mainFrame: Boolean, method: String, episodeId: String? = null, channelId: String? = null,
         slotIdentity: String? = null, modernChannelContext: Boolean = false,
@@ -139,17 +132,14 @@ internal object AbemaNativeBootstrapPolicy {
                 Regex("/v1/playbackResources/[A-Za-z0-9_:.~-]{1,256}").matches(uri.path)
             "ds-glb-linear-abematv.akamaized.net", "ds-linear-abematv.akamaized.net" ->
                 (slotIdentity != null || modernChannelContext) && method == "GET" && uri.toString() in SLOT_REGION_URIS
-            "license.p-c3-e.abema-tv.com" -> (!modernChannelContext || continuousSlotPlayback) && uri.path == "/abematv-dash" && method in setOf("POST", "OPTIONS") &&
-                queryNames(uri)?.let { "t" in it && it.all { name -> name in setOf("t", "ct", "cid", "tt", "tk", "dt") } } == true &&
-                uri.rawQuery?.split('&')?.filter { it.startsWith("dt=") }?.all { it == "dt=web_android" } == true &&
-                (episodeId == null || uri.rawQuery?.split('&')?.associate { it.substringBefore('=') to it.substringAfter('=') }
-                    ?.let { it["ct"] == "program" && it["cid"] == episodeId } == true) &&
-                (channelId == null || uri.rawQuery?.split('&')?.associate { it.substringBefore('=') to it.substringAfter('=') }
-                    ?.let { it.keys == setOf("t", "ct", "cid") && it["ct"] == "channel" && it["cid"] == channelId } == true) &&
-                (slotIdentity == null || uri.rawQuery?.split('&')?.associate { it.substringBefore('=') to it.substringAfter('=') }
-                    ?.let { it.keys == setOf("t", "ct", "cid") &&
-                        (it["ct"] == "slot" && it["cid"] == slotIdentity.substringAfter('/') ||
-                            continuousSlotPlayback && it["ct"] == "channel" && it["cid"] == slotIdentity.substringBefore('/')) } == true)
+            // The shared core binds the ClearKey request to this content (#991).
+            "license.p-c3-e.abema-tv.com" -> abemaLicenseAllowed(uri.toString(), method, when {
+                slotIdentity != null -> AbemaLicenseBinding.Slot(slotIdentity.substringBefore('/'),
+                    slotIdentity.substringAfter('/'), continuousSlotPlayback)
+                channelId != null -> AbemaLicenseBinding.Channel(channelId, modernChannelContext)
+                episodeId != null -> AbemaLicenseBinding.Episode(episodeId)
+                else -> AbemaLicenseBinding.Unbound
+            }, null)
             else -> false
         }
     }

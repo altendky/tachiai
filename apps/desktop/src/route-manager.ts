@@ -9,7 +9,7 @@ import type {
 import type { RouteResult, SavedRoute } from './route-store.js';
 import { RouteProcess, freshCredentials, routeKinds, type ProxyCredentials } from './route-process.js';
 import { probeRoute, ROUTE_CANCELLED, ROUTE_REFUSED } from './route-probe.js';
-import { ROUTE_PROVIDER_HOSTS, ROUTE_PROVIDERS, routeAllowedHosts, routeProviderOf, type RouteHosts, type RouteProvider } from './policy.js';
+import { ROUTE_PROVIDERS, routeAllowedHosts, routeProviderHosts, routeProviderOf, type RouteHostCore, type RouteHosts, type RouteProvider } from './policy.js';
 
 const DISPATCHER_RESTARTS = 3;
 const READY_WAIT_MS = 45000;
@@ -27,7 +27,7 @@ const READ_EVIDENCE_KEPT = 16;
 export type ProxySession = Pick<Session, 'setProxy' | 'closeAllConnections'>;
 
 // What the manager needs from the shared core's Node build (core.ts).
-export interface RouteManagerCore extends RouteCore {
+export interface RouteManagerCore extends RouteCore, RouteHostCore {
   routePool(instance: InstanceRoutes): RoutePool;
   routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus;
   chromiumTransportEvidence(error: string): RouteTransportEvidence | null;
@@ -155,7 +155,7 @@ export class RouteManager {
   private native: readonly AppRouteKind[] = [];
   constructor(private readonly target: ProxySession, private readonly paths: RoutePaths,
     private readonly inventory: () => Promise<RouteResult<SavedRoute[]>>, private readonly core: RouteManagerCore,
-    private readonly hosts: RouteHosts = ROUTE_PROVIDER_HOSTS, private readonly bypass = '') {
+    private readonly hosts: RouteHosts = routeProviderHosts(core), private readonly bypass = '') {
     this.host = new RouteEngineHost(core, PER_SERVICE, effect => this.effect(effect), () => this.drained());
     this.runs = new RouteRuns(() => this.host, core, service => this.latestEvidence(service));
   }
@@ -824,7 +824,7 @@ export class RouteManager {
   observeError(url: string, error: string): void {
     let parsed: URL;
     try { parsed = new URL(url); } catch { return; }
-    const provider = routeProviderOf(parsed.hostname, this.hosts), evidence = provider && this.core.chromiumTransportEvidence(error);
+    const provider = routeProviderOf(this.core, parsed.hostname, this.hosts), evidence = provider && this.core.chromiumTransportEvidence(error);
     if (provider && evidence && !evidence.localCancellation) this.observed(provider, evidence);
   }
 
@@ -918,7 +918,7 @@ export class RouteManager {
     let parsed: URL;
     try { parsed = new URL(url); } catch { return false; }
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol)) return false;
-    const provider = routeProviderOf(parsed.hostname, this.hosts);
+    const provider = routeProviderOf(this.core, parsed.hostname, this.hosts);
     if (!provider) return false;
     const entry = this.entry(provider);
     if (entry.state === 'direct') return this.proxied && this.pushed[provider] !== 'direct';
@@ -932,7 +932,7 @@ export class RouteManager {
   carries(provider: RouteProvider, url: string): boolean {
     let parsed: URL;
     try { parsed = new URL(url); } catch { return false; }
-    return routeProviderOf(parsed.hostname, this.hosts) === provider;
+    return routeProviderOf(this.core, parsed.hostname, this.hosts) === provider;
   }
 
   // Credentials for the dispatcher's 407 challenge: only its exact loopback

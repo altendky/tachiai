@@ -652,6 +652,17 @@ debug SDK and its existing no-log boundary. Parent/global console functions are
 not replaced. Owned tests demonstrate the original HLS playlist-URL sink and its
 absence in the generated SDK with the same sentinel input.
 
+### ABEMA media URL rules on web and desktop
+
+The web app checks ABEMA's selected manifests, licenses and declared media
+with the shared core's rules ([#991](https://github.com/altendky/tachiai/issues/991),
+[shared core](shared-rust-core.md)), as Android does. The ABEMA provider frame
+runs the provider's pinned runtime and its policy does not allow compiling
+WebAssembly, so it keeps a TypeScript copy of the same rules
+(`abema-protected-binding.ts`) that a test runs against every core vector.
+The desktop matches route hosts with the core's tables; Android's Go route
+bridge keeps its own matcher, tested against the same vectors.
+
 ### Route engine on web and desktop
 
 The web and desktop apps run the shared core's route ownership engine

@@ -552,6 +552,14 @@ state, the live-window check and detection of a removed provider or stream
 during playback. These are
 open parity work, not exceptions.
 
+Provider redirects (#1237) fail the same way on both, by different
+mechanisms. The web's provider fetches use `redirect: 'error'`, so the
+browser fails a redirect before the page sees it or its status. Android's
+native transports read the status and the shared core's
+`provider_http_redirect` (the Fetch standard's redirect statuses with a
+`Location`) fails the request there as one without an answer. Neither
+follows a redirect or shows its status.
+
 ### Controlled browser session history
 
 The fixture projects the common Back layers into owned browser history entries;
@@ -816,7 +824,10 @@ connection. The events, fields and redaction are listed in the
 [desktop README](../../../apps/desktop/README.md).
 ABEMA's license exchange runs inside its provider frame on desktop and web,
 so their lines carry the key session's state, not the license request's HTTP
-status. Android's lines are not yet formatted by the core. There is no
+status. A failed ABEMA feed's line also names the step ABEMA's
+network-denied provider worker refused in (`worker`, such as `SOURCE`,
+[#1221](https://github.com/altendky/tachiai/issues/1221)), where Android's
+line names its last module; Android has no such worker. Android's lines are not yet formatted by the core. There is no
 user-visible difference.
 
 ### Desktop application
@@ -973,7 +984,11 @@ guest legacy channel path and its slot checks (`native-bootstrap.js`), split
 across the desktop owners: the app page reads the channel list, the public
 region page, its CDN check and the slot, while the network-denied worker runs
 only the unchanged legacy selector (`21470.tw`) and names the ClearKey
-endpoint (`78307.rC`). The licence goes through the same browser ClearKey owner
+endpoint (`78307.rC`). The selector's module graph imports the guest
+application-key helper (`2833`), which Android evaluates in the same page whose
+guest login calls it. The live worker instead gets an inert stand-in whose
+exports refuse, so that helper never runs during selection
+([#1221](https://github.com/altendky/tachiai/issues/1221)). The licence goes through the same browser ClearKey owner
 and unchanged response helper as desktop episodes, with `ct=channel` or
 `ct=slot`. Android's Media3 parser replaces a live manifest's `UTCTiming` with
 the device clock; desktop removes a live manifest's top-level standard

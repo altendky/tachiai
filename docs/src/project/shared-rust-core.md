@@ -314,7 +314,7 @@ The core writes the English for its own messages once (#991; user decision
 startup, Status and pane notices, the viewer's transport and timing notices
 and the Status panel's transport status,
 Mark, the pair offset session's status line, the picker's selection and
-status lines, a catalog item's listed length (`catalog_duration_text`), the
+status lines and its live status labels, a catalog item's listed length (`catalog_duration_text`), the
 catalog and episode listing failures, the [viewer](#viewer)'s feed panes and
 pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), and the picker's lines about starting, stopping and
@@ -913,6 +913,7 @@ ported from Android's selection with its tests turned into vectors under
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
+| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
 | Watch in the background | `WatchPhase`, `WatchBackground`, `watch_background` | `PrototypeActivity.onPause` (`watchPhase`) | `app-main.ts` (`onAppForeground`), `BrowserAppPlayback.background` |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
@@ -929,6 +930,25 @@ category line are `playback_notice_text`'s `RecoveryDetails`.
   otherwise the route. The web confirms retirement as it happens, so it
   always names the route. `playback_stopped_text` adds "Playback cleanup
   reported a failure." after a stop whose cleanup failed.
+- **Live status** (#1223). Each Twitch channel (a broadcaster, or a login
+  alias, not one Refresh found unavailable) shows its live status instead of
+  its saved availability: `Checking` from when the picker is shown until its
+  check answers, then `Live` or `Offline`, or `Unknown` when the check or the
+  alias's lookup fails. One trigger rule serves every platform (user
+  decision, 2026-12-06): hosts report facts (`Setup` for a setup read,
+  `Shown` for the picker coming to or leaving the front, `Watch` for Watch
+  starting or ending, paused included), and the core checks when the picker
+  becomes visible (`picker_live_visible`: shown, Watch inactive), every
+  channel without a current result. A setup read while visible checks only
+  channels not shown yet; leaving the picker abandons the running checks.
+  Each check is one request per instance, which the host reads with
+  `twitch_live_batches` and `twitch_live_ids_step`, resolving aliases first,
+  and answers with `Resolved`, `Batch` and `Ended`. A result counts only for a
+  running check that asked for it, so a late answer never replaces a newer
+  check or the viewer's result (`Viewer`). A live or offline result less than
+  a minute old stays current. The state is never saved. Its labels are
+  `picker_live_status_text`: "checking…", "live", "offline" and "status
+  unknown".
 - **Watch in the background** (#1249). When the app leaves the foreground
   (Android's activity pauses; desktop's window is hidden or minimized or the
   web's tab is hidden), `watch_background` decides from where Watch is: a
@@ -1088,8 +1108,9 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Helix pages | `twitch_helix_following`, `twitch_helix_search`, `twitch_helix_users`, `twitch_helix_streams`, `twitch_helix_videos`, `twitch_helix_limits` | `TwitchCatalogMetadata.kt` | `twitch-app-catalog.ts` |
 | Twitch schedule | `twitch_helix_schedule_start` | `TwitchCatalogMetadata.kt` | not read yet |
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
-| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
+| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_live_batches`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
+| Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
@@ -1157,7 +1178,8 @@ with their tests turned into vectors under `conformance/provider`:
   itself, so a 401 reaching its catalog needs access.
 - **Twitch paging and page checks.** A listing refuses a cursor it has
   followed before (kept as SHA-256 keys) or a 257th page. Live status reads
-  the listed broadcasters' streams together, at most 16 pages, refusing
+  the listed broadcasters' streams together (at most 100 to a request,
+  `twitch_live_batches`), at most 16 pages, refusing
   another broadcaster's stream or a repeated cursor (Following reads its
   followed live streams instead, below). An exact user or video
   lookup is one matching row or none on a single page; a channel's own

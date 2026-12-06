@@ -100,6 +100,8 @@ internal class TwitchLocalVideoImportCatalog(
     override fun browse(query: CatalogQuery) = delegated { delegate.browse(query) }
     override fun refresh(resource: CatalogResource) = delegated { delegate.refresh(resource) }
     override fun resolve(resource: CatalogResource) = delegated { delegate.resolve(resource) }
+    override fun liveIds(ids: List<String>) = delegated { delegate.liveIds(ids) }
+    override fun liveLogin(login: String) = delegated { delegate.liveLogin(login) }
 
     override fun close() {
         val first = synchronized(lock) {

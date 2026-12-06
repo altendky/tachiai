@@ -566,6 +566,21 @@ pub fn twitch_live_ids_step(
     TwitchLiveIdsStep::Next { state, after }
 }
 
+/// `ids` as the live reads that check them: each ID once, in order, at most
+/// 100 to a read (Helix's limit for one streams request). Each read is a
+/// [`TwitchHelixQuery::Streams`] followed with [`twitch_live_ids_step`]. No
+/// IDs need no read.
+#[export]
+pub fn twitch_live_batches(ids: Vec<String>) -> Vec<Vec<String>> {
+    let mut unique: Vec<String> = Vec::new();
+    for id in ids {
+        if !unique.contains(&id) {
+            unique.push(id);
+        }
+    }
+    unique.chunks(MAX_IDS).map(<[String]>::to_vec).collect()
+}
+
 /// A user lookup's key: an ID or a login.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

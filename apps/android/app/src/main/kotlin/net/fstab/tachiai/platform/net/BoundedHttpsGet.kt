@@ -20,7 +20,9 @@ internal fun boundedHttpsGet(open: (URL) -> HttpsURLConnection, uri: URI, limit:
         connection.useCaches = false
         connection.requestMethod = "GET"
         connection.setRequestProperty("Accept", accept)
-        if (connection.responseCode != 200) return null
+        val status = connection.responseCode
+        refuseProviderRedirect(connection, status)
+        if (status != 200) return null
         if (connection.contentLengthLong > limit) throw IOException("Response too large")
         return connection.inputStream.use { input ->
             val bytes = ByteArrayOutputStream()

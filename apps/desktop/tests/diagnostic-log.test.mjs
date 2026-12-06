@@ -36,7 +36,7 @@ const SECRETS = [
   'Bearer CANARY14',
 ];
 const KEYS = ['provider', 'kind', 'slot', 'phase', 'stage', 'helper', 'startup', 'manifest', 'license', 'media', 'event', 'state', 'outcome',
-  'failure', 'reason', 'category', 'status', 'read', 'source', 'routeSwitch', 'process', 'autoRecovery'];
+  'failure', 'reason', 'category', 'status', 'read', 'source', 'routeSwitch', 'process', 'autoRecovery', 'worker'];
 
 test('a line is the time, Android\'s tag and the core\'s fields', () => {
   const log = new DiagnosticLog(directory(), core, { now: at });

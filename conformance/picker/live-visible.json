@@ -1,0 +1,62 @@
+{
+  "function": "picker_live_visible",
+  "description": "The picker is visible, so its live checks may read (#1223): shown, and Watch neither starting nor playing.",
+  "cases": [
+    {
+      "name": "a new state is not visible",
+      "input": {
+        "state": {
+          "entries": [],
+          "sequence": 0,
+          "streams": [],
+          "shown": false,
+          "watching": false,
+          "running": []
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "shown is visible",
+      "input": {
+        "state": {
+          "entries": [],
+          "sequence": 0,
+          "streams": [],
+          "shown": true,
+          "watching": false,
+          "running": []
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "shown while watching is not visible",
+      "input": {
+        "state": {
+          "entries": [],
+          "sequence": 0,
+          "streams": [],
+          "shown": true,
+          "watching": true,
+          "running": []
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "watching away is not visible",
+      "input": {
+        "state": {
+          "entries": [],
+          "sequence": 0,
+          "streams": [],
+          "shown": false,
+          "watching": true,
+          "running": []
+        }
+      },
+      "expected": false
+    }
+  ]
+}

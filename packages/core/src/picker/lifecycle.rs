@@ -69,3 +69,40 @@ pub fn watch_background(phase: WatchPhase) -> WatchBackground {
     };
     WatchBackground { action, notice }
 }
+
+/// Where the picker goes while Watch may be running (Android's picker and
+/// the activities it opens).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PickerDestination {
+    /// The picker's streams, as Episodes closes back to them.
+    Streams,
+    /// A collection's Episodes, part of Android's picker.
+    Episodes,
+    /// Providers or a provider's settings (Android's `ProvidersActivity`).
+    Providers,
+    /// Routes (Android's Connections, `ConnectionProfilesActivity`).
+    Routes,
+    /// Open-source licenses (Android's `OpenSourceLicensesActivity`).
+    Licenses,
+}
+
+/// What Watch does when the picker goes to `destination` in `phase`
+/// (#1249). Episodes and the streams it returns to are part of Android's
+/// picker, so Watch keeps going and the viewer closes Episodes when it
+/// opens. Providers, Routes and Open-source licenses are other activities
+/// on Android, which pause the picker's: Watch ends as in the background
+/// (`watch_background`), so a start is abandoned with the picker's line
+/// kept.
+#[export]
+pub fn watch_navigation(destination: PickerDestination, phase: WatchPhase) -> WatchBackground {
+    match destination {
+        PickerDestination::Streams | PickerDestination::Episodes => WatchBackground {
+            action: WatchBackgroundAction::Keep,
+            notice: None,
+        },
+        PickerDestination::Providers | PickerDestination::Routes | PickerDestination::Licenses => {
+            watch_background(phase)
+        }
+    }
+}

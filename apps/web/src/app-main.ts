@@ -15,7 +15,7 @@ import { AppRouteSettings } from './app-route-settings';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
-import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
+import type { PickerDestination, RouteStartupStatus, WatchBackground, WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
 import { abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
@@ -77,6 +77,10 @@ const button = (title: string, action: () => void, label = title, className?: st
   const value = node('button', title, className); value.type = 'button'; value.setAttribute('aria-label', label); value.onclick = action; return value;
 };
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+// The core's name for a screen the picker goes to (watch_navigation).
+const pickerDestination = (screen: Screen): PickerDestination =>
+  screen === 'sources' ? 'streams' : screen.startsWith('episodes/') ? 'episodes' : screen === 'routes' ? 'routes'
+    : screen === 'licenses' || screen.startsWith('licenses/') ? 'licenses' : 'providers';
 const decodeScreen = (): Screen => {
   const hash = location.hash.slice(1);
   const episodes = hash.startsWith('episodes/') ? hash.slice(9).split('/') : [];
@@ -192,12 +196,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // it to that collection's Episodes button.
   let returnFocus: string | undefined;
   const picking = (value: Screen) => value === 'sources' || value.startsWith('episodes/');
+  const watchPhase = (): WatchPhase => starting ? 'starting' : viewing ? 'viewing' : 'idle';
   // Closes an Episodes page in place, without another history step.
   const leaveEpisodes = () => {
     const state = history.state, app = state?.tachiaiApp;
     history.replaceState(app?.owner === owner ? { ...state, tachiaiApp: { ...app, screen: 'sources' } } : state, '', '#sources'); screen = 'sources';
   };
-  // While Watch only starts, the picker's Routes and Providers stay usable (leaving stops it).
+  // While Watch only starts, the picker's Routes and Providers stay usable (leaving for them abandons it, as Android's pause does).
   const busy = () => writes > 0 || watching && !starting || routes.pending;
   const setupReady = () => !!config && !setupFailed;
   // The setup the picker shows: the last one read, or Android's default
@@ -283,11 +288,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     catch { if (version === readVersion) { config = undefined; setupFailed = true; playback?.configChanged?.(undefined); accounts?.suspend?.(); render(); } }
   };
   const navigate = async (next: Screen, replace = false) => {
-    // Leaving the picker for another screen while Watch starts abandons the
-    // start with the picker's line kept, as Android's startActivity pauses
-    // the picker's activity (the core's watch_background, #1249). Opening
-    // Episodes stops it, as before.
-    if (starting) { if (picker && !picking(next)) backgroundWatch(picker); else stopStarting(); }
+    // While Watch starts, the core's watch_navigation decides (#1249), as on
+    // Android: Episodes is part of its picker, so the start goes on and the
+    // viewer closes Episodes when it opens; Providers, Routes and licenses
+    // are other activities, whose pause abandons the start with its line kept.
+    if (starting) { if (picker) applyWatchBackground(picker.watchNavigation(pickerDestination(next), watchPhase())); else stopStarting(); }
     const version = ++navigationVersion;
     await routes.whenIdle(); if (version !== navigationVersion) return;
     routes.leave();
@@ -312,7 +317,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (dialog.open) { dialog.close(); return; }
     if (screen.startsWith('episodes/')) returnFocus = 'episodes:' + screen.slice(9);
     const current = history.state?.tachiaiApp;
-    if (current?.owner === owner && current.screen === screen && current.parent) history.back();
+    // While Watch starts the history is not followed (popstate), so Episodes
+    // closes to its streams in place, as Android's Episodes back does.
+    if (starting && screen.startsWith('episodes/')) void navigate('sources', true);
+    else if (current?.owner === owner && current.screen === screen && current.parent) history.back();
     else void navigate(screen.startsWith('provider/') ? 'providers' : screen.startsWith('licenses/') ? 'licenses' : 'sources', true);
   };
   const openDialog = (title: string, description?: string) => {
@@ -1120,8 +1128,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Android's do. An open viewer stops, and the picker says why. Nothing
   // starts again on return; the picker's live status checks again once
   // Watch has ended, as on resume.
-  const backgroundWatch = (core: PickerCore) => {
-    const background = core.watchBackground(starting ? 'starting' : viewing ? 'viewing' : 'idle');
+  const applyWatchBackground = (background: WatchBackground) => {
     if (background.action === 'abandonStart' && starting) {
       backgroundLine = playMessage; abandoned = starting; starting.abort(); starting = undefined;
     } else if (background.action === 'stopViewer') {
@@ -1129,6 +1136,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       playback?.background?.();
     }
   };
+  const backgroundWatch = (core: PickerCore) => applyWatchBackground(core.watchBackground(watchPhase()));
   onAppForeground(foreground => {
     if (!foreground && picker && watching) backgroundWatch(picker);
     syncLive(); render();

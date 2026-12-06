@@ -915,9 +915,13 @@ stop is asynchronous and sets the line when the viewer's cleanup ends, which
 can be while the window is still hidden. Android also pauses when it opens
 another of its activities over the picker, such as Providers, Connections or
 Open-source licenses; the app page's matching screens replace the picker
-instead, so leaving the picker for one of them while Watch starts asks the
-same `watch_background` rule and abandons the start with the picker's line
-kept, as Android's pause does.
+instead, so leaving the picker for a screen while Watch starts asks the core's
+`watch_navigation`: Providers, Routes (Android's Connections) and Open-source
+licenses take Android's pause (`watch_background`), which abandons the start
+with the picker's line kept, while Episodes and its return to the streams are
+part of Android's picker, so the start goes on and the viewer closes Episodes
+when it opens. While Watch starts the app page does not follow browser
+history, so Episodes' Back returns to the streams in place.
 
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's

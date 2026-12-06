@@ -137,8 +137,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Watch: starting until the viewer covers the picker, then viewing; once it
   // closes, stopping until its cleanup ends.
   let starting: AbortController | undefined, viewing = false, stopping = false, playMessage = '';
-  // The picker's line once a Watch the background ended has ended (#1249).
-  let backgroundLine: string | undefined;
+  // The picker's line once a Watch the background ended has ended (#1249),
+  // and the start it abandoned, whose ending leaves "Stop playback?" open.
+  let backgroundLine: string | undefined, abandoned: AbortController | undefined;
   let stopDialog: object | undefined, recoveryDialog: object | undefined, recoveryAcknowledged = false, restarting = false, restartMessage = '';
   let readVersion = 0, navigationVersion = 0, dragCancel: (() => void) | undefined;
   let updateDialog: object | undefined;
@@ -890,8 +891,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     });
   };
   // Android's "Stop playback?" while Watch still starts (#772); Keep watching
-  // is focused and dismissing the dialog keeps it starting.
-  const stopStarting = () => { starting?.abort(); starting = undefined; playMessage = ''; if (stopDialog && dialog.open) dialog.close(); render(); };
+  // is focused and dismissing the dialog keeps it starting. Its Stop shows
+  // "Playback stopped.", as Android's stopToPicker; a start it ended keeps
+  // that line when it settles.
+  const stopStarting = (line = '') => {
+    starting?.abort(); starting = undefined; backgroundLine = undefined; playMessage = line;
+    if (stopDialog && dialog.open) dialog.close(); render();
+  };
   const confirmStop = () => {
     if (!starting || dialog.open) return;
     const flow = {}; stopDialog = flow;
@@ -900,7 +906,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     dialog.addEventListener('close', closed);
     openDialog('Stop playback?', 'Playback stops and you return to streams.');
     const actions = node('div', undefined, 'dialog-actions'), keep = button('Keep watching', () => dialog.close());
-    actions.append(keep, button('Stop', () => { dialog.close(); stopStarting(); })); content.append(actions); keep.focus();
+    actions.append(keep, button('Stop', () => { dialog.close(); stopStarting(playbackLine({ kind: 'stopped' })); })); content.append(actions); keep.focus();
   };
   // Android's "Playback recovery required" (showRecoveryDialog): Ignore keeps
   // playback blocked; Restart starts the app again with its saved setup.
@@ -1090,26 +1096,31 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       exited: () => { if (viewing) { viewing = false; stopping = true; render(); } },
       liveChecked: (instanceId, resource, value) => { if (picker) live.viewer(picker, instanceId, resource, value); },
     };
-    const ended = (message: string) => {
+    // A start that was stopped or abandoned keeps the line its stop set.
+    const ended = (message?: string) => {
       if (starting === controller) starting = undefined;
-      if (stopDialog && dialog.open) dialog.close();
-      watching = viewing = stopping = false; playMessage = backgroundLine ?? message; backgroundLine = undefined; syncLive(); render();
+      // Android's showPicker dismisses it; an abandoned start shows nothing.
+      if (stopDialog && dialog.open && abandoned !== controller) dialog.close();
+      if (abandoned === controller) abandoned = undefined;
+      watching = viewing = stopping = false; playMessage = backgroundLine ?? message ?? playMessage; backgroundLine = undefined; syncLive(); render();
     };
-    const failed = () => ended(controller.signal.aborted ? '' : final ?? 'Playback could not start. Review the selected provider connection.');
+    const failed = () => ended(controller.signal.aborted ? undefined : final ?? 'Playback could not start. Review the selected provider connection.');
     // A route engine stop names its reason, as Android's viewerStopMessage.
-    try { void playback.watch({ A: choice('A', resolved.a), B: choice('B', resolved.b) }, sources, startup).then(stopped => ended(stopped ?? ''), failed); }
+    try { void playback.watch({ A: choice('A', resolved.a), B: choice('B', resolved.b) }, sources, startup)
+      .then(stopped => ended(stopped ?? (controller.signal.aborted ? undefined : '')), failed); }
     catch { failed(); }
   };
   // Android's onPause (#1249): the app leaving the foreground (a hidden tab,
   // or desktop's hidden or minimized window) ends Watch by the core's rule.
-  // A start is abandoned with the picker's line left as it was; an open
-  // viewer stops, and the picker says why. Nothing starts again on return;
-  // the picker's live status checks again once Watch has ended, as on resume.
+  // A start is abandoned with the picker left as it was: its line, and an
+  // open "Stop playback?", whose Stop and Keep watching work on return as
+  // Android's do. An open viewer stops, and the picker says why. Nothing
+  // starts again on return; the picker's live status checks again once
+  // Watch has ended, as on resume.
   const backgroundWatch = (core: PickerCore) => {
     const background = core.watchBackground(starting ? 'starting' : viewing ? 'viewing' : 'idle');
     if (background.action === 'abandonStart' && starting) {
-      backgroundLine = playMessage; starting.abort(); starting = undefined;
-      if (stopDialog && dialog.open) dialog.close();
+      backgroundLine = playMessage; abandoned = starting; starting.abort(); starting = undefined;
     } else if (background.action === 'stopViewer') {
       backgroundLine = background.notice ? playbackLine(background.notice) : undefined;
       playback?.background?.();

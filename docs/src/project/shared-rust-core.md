@@ -951,8 +951,9 @@ category line are `playback_notice_text`'s `RecoveryDetails`.
   unknown".
 - **Watch in the background** (#1249). When the app leaves the foreground
   (Android's activity pauses; desktop's window is hidden or minimized or the
-  web's tab is hidden), `watch_background` decides from where Watch is: a
-  start is abandoned with the picker's line left as it was, an open viewer
+  web's tab is hidden; a covered window is not), `watch_background` decides
+  from where Watch is: a start is abandoned with the picker left as it was
+  (its line, and an open "Stop playback?", which stays open), an open viewer
   stops and the picker shows `StoppedInBackground`, and Android's account
   handoff keeps waiting. Returning starts nothing again; the picker's live
   status and the account section decide their own checks.

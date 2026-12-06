@@ -35,7 +35,10 @@ pub enum WatchBackgroundAction {
     /// Nothing stops.
     Keep,
     /// The start ends: its connection checks and route walks are abandoned
-    /// and no viewer opens. The picker's line stays as it was.
+    /// and no viewer opens. The picker stays as it was: its line, and a
+    /// "Stop playback?" asked during the start, which stays open through the
+    /// return; its Stop then stops to the picker ("Playback stopped.") and
+    /// Keep watching only closes it.
     AbandonStart,
     /// The viewer stops as Stop stops it: its players, DRM sessions, routes,
     /// media session and keep-awake are released and the replay positions

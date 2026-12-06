@@ -1,6 +1,6 @@
 {
   "function": "watch_background",
-  "description": "What Watch does when the app leaves the foreground (#1249; Android's PrototypeActivity.onPause): a start is abandoned with the picker's line left as it was, a viewer stops and the picker says why on return, and an account handoff keeps waiting. Desktop's hidden or minimized window and the web's hidden tab are the same background.",
+  "description": "What Watch does when the app leaves the foreground (#1249; Android's PrototypeActivity.onPause): a start is abandoned with the picker left as it was (its line, and an open Stop playback?, which stays open through the return), a viewer stops and the picker says why on return, and an account handoff keeps waiting. Desktop's hidden or minimized window and the web's hidden tab are the same background.",
   "cases": [
     {
       "name": "the picker with no Watch",

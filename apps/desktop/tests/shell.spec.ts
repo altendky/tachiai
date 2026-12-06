@@ -42,9 +42,11 @@ test.describe('product shell', () => {
       }))).toEqual({ secure: true, origin: 'tachiai://app', node: 'undefined', process: 'undefined' });
       const prefs = await app.evaluate(({ BrowserWindow }) => {
         const contents = BrowserWindow.getAllWindows()[0].webContents;
-        return { sandboxed: contents.getLastWebPreferences()?.sandbox, isolated: contents.getLastWebPreferences()?.contextIsolation };
+        return { sandboxed: contents.getLastWebPreferences()?.sandbox, isolated: contents.getLastWebPreferences()?.contextIsolation,
+          throttled: contents.getBackgroundThrottling() };
       });
-      expect(prefs).toEqual({ sandboxed: true, isolated: true });
+      // A covered window keeps its page visible and playing (#1249).
+      expect(prefs).toEqual({ sandboxed: true, isolated: true, throttled: false });
     } finally { await app.close(); }
   });
 

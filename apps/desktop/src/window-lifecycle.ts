@@ -15,14 +15,22 @@ export interface ShownWindow {
   on(event: 'show' | 'hide' | 'minimize' | 'restore', listener: () => void): unknown;
 }
 
-// Android's background is the app not being shown. Chromium reports a
-// hidden or minimized window as a hidden page only on some platforms and
-// window managers, so main tells the page itself: a window that is hidden
-// or minimized is not shown. A window not yet shown for the first time
-// counts as shown, so the page does not pause while it opens.
+// Android's background is the app not being shown (#1249): the user's rule
+// is a window that is hidden or minimized. Chromium reports a hidden or
+// minimized window as a hidden page only on some platforms and window
+// managers, and on others also a covered one, so main tells the page itself.
+// A window not yet shown for the first time counts as shown, so the page
+// does not pause while it opens.
+//
+// On macOS Electron's isVisible, and its show and hide events, also follow
+// the window being fully covered (NSWindow's occlusion state). A covered
+// window is not in the background, so there `appHidden` (the app hidden, as
+// Command-H does) replaces the window's visibility. Every other platform
+// passes none: isVisible there does not change with occlusion.
 export class WindowShown {
   private opened = false;
-  constructor(private readonly window: ShownWindow, changed: (shown: boolean) => void) {
+  constructor(private readonly window: ShownWindow, changed: (shown: boolean) => void,
+    private readonly appHidden?: () => boolean) {
     let last = true;
     // Each of these events follows the window's first showing.
     const update = () => {
@@ -35,8 +43,10 @@ export class WindowShown {
     for (const event of ['show', 'hide', 'minimize', 'restore'] as const) window.on(event, update);
   }
   shown(): boolean {
+    if (this.window.isMinimized()) return false;
+    if (this.appHidden) return !this.appHidden();
     if (this.window.isVisible()) this.opened = true;
-    return !this.window.isMinimized() && (this.window.isVisible() || !this.opened);
+    return this.window.isVisible() || !this.opened;
   }
 }
 

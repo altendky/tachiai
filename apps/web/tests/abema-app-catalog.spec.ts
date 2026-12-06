@@ -34,6 +34,22 @@ test('public Channels request is fixed and projects metadata without playback or
   expect(JSON.stringify(result)).not.toMatch(/PRIVATE_SENTINEL|connected|entitled|playback/);
 });
 
+test('without an injected transport the catalog sends its request with the page\'s own fetch', async ({ page }) => {
+  // The app constructs the catalog without a transport (#1180).
+  let requests = 0;
+  await page.route('https://api.abema.io/v1/channels', route => {
+    requests++;
+    return route.fulfill({ status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({ channels: [{ id: 'sumo', name: '相撲' }] }) });
+  });
+  const result = await page.evaluate(async () => {
+    const own = (window as any).channelOwned, catalog = new own.AbemaAppCatalog(); own.catalogs.push(catalog);
+    try { return await catalog.browse({ collection: 'channels' }); } catch (error: any) { return { failed: error.category ?? String(error) }; }
+  });
+  expect(result).toEqual({ entries: [{ resource: { kind: 'channel', identity: 'sumo', intent: 'CHANNEL' }, title: '相撲', availability: 'UNKNOWN' }] });
+  expect(requests).toBe(1);
+});
+
 test('the core\'s channel parser rejects ambiguous JSON, bad identities and unsafe names including ignored Unicode', async ({ page }) => {
   expect(await page.evaluate(() => {
     const own = (window as any).channelOwned, parse = (body: string) => own.parseAbemaAppChannels(own.core, body);

@@ -58,7 +58,9 @@ export class AbemaAppCatalog {
   private poisoned = false;
   private active?: Active;
   private snapshot?: { search?: string; entries: AbemaAppChannelEntry[]; offset: number; cursor: string };
-  constructor(private readonly fetcher: typeof fetch = fetch) {}
+  // The page's fetch, bound: called as this.fetcher, an unbound fetch throws
+  // "Illegal invocation" before any request is sent.
+  constructor(private readonly fetcher: typeof fetch = fetch.bind(globalThis)) {}
   private check(signal?: AbortSignal): void {
     if (this.poisoned) fail('CLEANUP_FAILED');
     if (this.closed || signal?.aborted) fail('CANCELLED');

@@ -757,7 +757,9 @@ code built from `apps/web` and serves it from a secure `tachiai://app`
 scheme, so origin-local storage stays stable across restarts without a local
 server. For an exact list of provider requests (Twitch media, and ABEMA
 setup and metadata) its main process removes the request Origin, including on
-the CORS preflight, and grants the app origin on the response. A browser page
+the CORS preflight, and grants the app origin on the response. For ABEMA's
+channel list it also exposes `Content-Encoding`, so the catalog skips its
+`Content-Length` check for the gzip body ABEMA sends. A browser page
 can only get that from an extension or DevTools interception, and the ABEMA
 setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The

@@ -530,6 +530,48 @@ test('validation reasons follow the core: mismatches are rejections, malformed a
   }
 });
 
+// Android's preparation reads the saved login first: none is its missing
+// login (Connect), an unreadable one is unavailable, and a pair Twitch
+// rejected is a rejection (Reconnect). No request reaches Twitch.
+test('a feed without a saved login fails as Android\'s missing login, not a rejection', async ({ page }) => {
+  await fixture(page);
+  const prepare = () => page.evaluate(async () => {
+    const f = (window as any).accountTest, before = f.counts.api;
+    const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
+    const { playbackFailureOf } = await import('/harness/src/playback-failure.ts');
+    try { await prepareTwitchAppSource(f.account, { kind: 'broadcaster', identity: '12345', intent: 'CHANNEL' }, new AbortController().signal); }
+    catch (error) { return { failure: playbackFailureOf(error), requests: f.counts.api - before }; }
+    return { failure: undefined, requests: f.counts.api - before };
+  });
+  const missing = { failure: { stage: 'account', phase: 'identity', reason: 'login-missing', accountReason: 'missing' }, requests: 0 };
+  // Nothing saved yet.
+  expect(await page.evaluate(() => (window as any).accountTest.account.restore())).toBe('disconnected');
+  expect(await prepare()).toEqual(missing);
+  // Forgotten.
+  await connect(page);
+  expect(await page.evaluate(() => (window as any).accountTest.account.forget())).toBe('revoked');
+  expect(await prepare()).toEqual(missing);
+  // Twitch rejected the saved pair: it needs reconnecting.
+  await connect(page);
+  expect(await page.evaluate(async () => { const f = (window as any).accountTest; f.flags.validationStatus = 400; return f.account.check(); })).toBe('failed');
+  expect(await prepare()).toEqual({ failure: { stage: 'account', phase: 'identity', reason: 'login-rejected', accountReason: 'validation-failed' }, requests: 0 });
+  await page.evaluate(() => (window as any).accountTest.account.dispose());
+  // A saved record that can't be read.
+  await fixture(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.store.read(f.id);
+    const db: IDBDatabase = await new Promise((resolve, reject) => { const open = indexedDB.open('tachiai-twitch-accounts', 1); open.onsuccess = () => resolve(open.result); open.onerror = reject; });
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('accounts', 'readwrite'); tx.objectStore('accounts').put({ revision: crypto.randomUUID(), document: '{"not":"a record"}' }, 'model-' + f.id);
+        tx.oncomplete = resolve; tx.onerror = tx.onabort = reject;
+      });
+    } finally { db.close(); }
+  });
+  expect(await page.evaluate(() => (window as any).accountTest.account.restore())).toBe('failed');
+  expect(await prepare()).toEqual({ failure: { stage: 'account', phase: 'identity', reason: 'login-unavailable', accountReason: 'storage-failed' }, requests: 0 });
+});
+
 test('fresh validation failure revokes only the unadopted candidate and never persists it', async ({ page }) => {
   await fixture(page, { client: 'different-client' });
   expect(await page.evaluate(() => (window as any).accountTest.account.connect())).toBe('challenge');

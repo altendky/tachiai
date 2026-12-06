@@ -36,7 +36,7 @@ export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
 }
 
 export type TwitchAppAccountReason = 'network' | 'invalid-response' | 'invalid-code' | 'validation-failed' | 'expired' | 'denied' |
-  'cancelled' | 'storage-failed' | 'stale' | 'busy' | 'cleanup-unconfirmed';
+  'cancelled' | 'storage-failed' | 'stale' | 'busy' | 'cleanup-unconfirmed' | 'missing';
 export type TwitchAppAccountState = 'disconnected' | 'restoring' | 'requesting' | 'challenge' | 'polling' | 'checking' | 'connected' | 'forgetting' | 'failed';
 export interface TwitchAppChallenge { userCode: string; verificationUri: string; expiresInSeconds: number; intervalSeconds: number }
 export interface TwitchAppAccountObservation {
@@ -735,7 +735,9 @@ export class TwitchAppAccount {
     const cancellation = this.cancellation;
     const work = this.queue.then(() => {
       if (this.disposed || cancellation !== this.cancellation || options.signal?.aborted) failure('cancelled');
-      if (!this.current() && !this.canRefresh()) failure('validation-failed');
+      // As Android's preparation reads the saved login: none is missing, an
+      // unreadable record is unavailable, and a saved pair needs reconnecting.
+      if (!this.current() && !this.canRefresh()) failure(this.localRecordUncertain ? 'storage-failed' : held(this.stored) ? 'validation-failed' : 'missing');
       return this.execute('checking', async attempt => {
       let url: URL; try { url = new URL(input); } catch { return failure('invalid-response'); }
       const method = options.method ?? 'GET';

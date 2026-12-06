@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const proxy = 'socks5://PRIVATE_ROUTE_USER:PRIVATE_ROUTE_PASSWORD@proxy.example.test:1080';
 const vpn = `client\ndev tun\nproto udp\nremote 192.0.2.10 01194\nremote-cert-tls server\nverify-x509-name owned-vpn.example.test name\ntls-version-min 1.2\nnobind\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>`;
@@ -148,7 +149,7 @@ test('private route inventory persists encrypted profiles while summaries and pr
     const safe = !/PRIVATE_ROUTE/.test(JSON.stringify({ empty, added, selected }));
     const db = await new Promise<IDBDatabase>((resolve, reject) => { const open = indexedDB.open('tachiai-route-profiles', 1); open.onsuccess = () => resolve(open.result); open.onerror = () => reject(Error('Owned database')); });
     const raw: any = await new Promise(resolve => { const tx = db.transaction(['profiles', 'keys'], 'readonly');
-      const record = tx.objectStore('profiles').get('inventory'), key = tx.objectStore('keys').get('origin-key');
+      const record = tx.objectStore('profiles').get('model-inventory'), key = tx.objectStore('keys').get('origin-key');
       tx.oncomplete = () => resolve({ record: record.result, key: key.result }); });
     db.close(); await store.close();
     let exportRefused = false; try { await crypto.subtle.exportKey('raw', raw.key.key); } catch { exportRefused = true; }
@@ -179,7 +180,8 @@ test('a WireGuard route\'s public key matches wg pubkey and only it reaches the 
     proxy: null, keys: [null, 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY='], private: false });
 });
 
-test('names, eight-profile and aggregate byte bounds preserve the entire previous inventory', async ({ page }) => {
+// Eight profiles of up to 8 KiB each, with no smaller total (Q3), as on Android.
+test('names and the eight-profile bound preserve the entire previous inventory; eight large profiles fit', async ({ page }) => {
   expect(await page.evaluate(async proxy => {
     const own = (window as any).ownedRoutes, store = own.create(), profile = own.parseAppRoute(proxy);
     const invalidNames = ['', ' leading', 'trailing ', 'x'.repeat(49), 'hidden\u202e', 'control\n'];
@@ -191,9 +193,11 @@ test('names, eight-profile and aggregate byte bounds preserve the entire previou
     let missing = false; try { await store.selected(crypto.randomUUID()); } catch (error: any) { missing = error.category === 'MISSING'; }
     if (!limited || !missing || before !== JSON.stringify(saved)) return false;
     for (const item of saved) await store.remove(item.id);
-    const large = own.parseAppRoute('http://user:' + 'P'.repeat(6000) + '@proxy.example.test:8080');
-    await store.add('Large', large); const inventory = JSON.stringify(await store.summaries());
-    try { await store.add('Too large', large); return false; } catch (error: any) { return error.category === 'LIMIT' && inventory === JSON.stringify(await store.summaries()); }
+    const large = own.parseAppRoute('http://user:' + 'P'.repeat(8000) + '@proxy.example.test:8080');
+    for (let i = 0; i < 8; i++) await store.add('Large ' + i, large);
+    const full = await store.summaries(), reopened = await own.create().summaries();
+    return full.length === 8 && JSON.stringify(reopened) === JSON.stringify(full) &&
+      own.privateAppRouteConfiguration(await store.selected(full[7].id)) === own.privateAppRouteConfiguration(large);
   }, proxy)).toBe(true);
 });
 
@@ -219,7 +223,7 @@ for (const corruption of ['ciphertext', 'revision', 'missing-key', 'invalid-key'
       const own = (window as any).ownedRoutes, store = own.create(); await store.add('Owned', own.parseAppRoute(proxy));
       const db = await new Promise<IDBDatabase>(resolve => { const open = indexedDB.open('tachiai-route-profiles', 1); open.onsuccess = () => resolve(open.result); });
       await new Promise<void>(resolve => {
-        const tx = db.transaction(['profiles', 'keys'], 'readwrite'), profiles = tx.objectStore('profiles'), request = profiles.get('inventory');
+        const tx = db.transaction(['profiles', 'keys'], 'readwrite'), profiles = tx.objectStore('profiles'), request = profiles.get('model-inventory');
         request.onsuccess = () => {
           const raw = request.result;
           if (corruption === 'ciphertext') new Uint8Array(raw.ciphertext)[0] ^= 1;
@@ -227,10 +231,10 @@ for (const corruption of ['ciphertext', 'revision', 'missing-key', 'invalid-key'
           if (corruption === 'envelope') raw.privateUnexpected = 'PRIVATE_ROUTE';
           if (corruption === 'missing-key') tx.objectStore('keys').delete('origin-key');
           if (corruption === 'invalid-key') tx.objectStore('keys').put({ schema: 1, id: crypto.randomUUID(), key: 'PRIVATE_ROUTE' }, 'origin-key');
-          profiles.put(raw, 'inventory');
+          profiles.put(raw, 'model-inventory');
         }; tx.oncomplete = () => resolve();
       });
-      const snapshot = () => new Promise<string>(resolve => { const tx = db.transaction(['profiles', 'keys'], 'readonly'), record = tx.objectStore('profiles').get('inventory'), key = tx.objectStore('keys').get('origin-key');
+      const snapshot = () => new Promise<string>(resolve => { const tx = db.transaction(['profiles', 'keys'], 'readonly'), record = tx.objectStore('profiles').get('model-inventory'), key = tx.objectStore('keys').get('origin-key');
         tx.oncomplete = () => resolve(JSON.stringify({ ...record.result, ciphertext: [...new Uint8Array(record.result.ciphertext)], key: key.result })); });
       const before = await snapshot();
       let failures = 0;
@@ -256,4 +260,66 @@ test('cross-tab notifications are origin-checked and a throwing observer cannot 
   }, proxy)).toBe(1);
   await expect.poll(() => page.evaluate(() => (window as any).ownedRoutes.notifications.count())).toBe(1);
   expect(await page.evaluate(async () => (await (window as any).ownedRoutes.notifications.b.summaries()).length)).toBe(1);
+});
+
+// The former schema-1 inventory migrates once into the shared model's route
+// inventory document (#991, core-data-model.md "Migration"), with no way back
+// (Q5). app-former-routes.json is the plaintext the store of 5d32f8d wrote
+// for four routes (captured from its encrypt call; the credentials and keys
+// are synthetic). It is encrypted here as that store did.
+const FORMER_ROUTES: { schema: 1; entries: Array<{ id: string; name: string; kind: string; configuration: string }> } =
+  JSON.parse(readFileSync(new URL('./app-former-routes.json', import.meta.url), 'utf8'));
+const seedFormer = (page: Page, plaintext: string) => page.evaluate(async plaintext => {
+  const key = { schema: 1, id: crypto.randomUUID(), key: await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
+  const revision = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, tagLength: 128,
+    additionalData: new TextEncoder().encode('tachiai-route-profiles-v1:' + location.origin + ':' + revision) }, key.key, new TextEncoder().encode(plaintext));
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('tachiai-route-profiles', 1);
+    open.onupgradeneeded = () => { open.result.createObjectStore('profiles'); open.result.createObjectStore('keys'); };
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction(['profiles', 'keys'], 'readwrite');
+      tx.objectStore('keys').put(key, 'origin-key'); tx.objectStore('profiles').put({ schema: 1, revision, iv: iv.buffer, ciphertext }, 'inventory');
+      tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(Error('Owned write failed'));
+    };
+  });
+}, plaintext);
+// The keys in the route profiles store, and the former record's revision.
+const storedKeys = (page: Page) => page.evaluate(() => new Promise<{ keys: string[]; former: string | null }>(resolve => {
+  const open = indexedDB.open('tachiai-route-profiles', 1); open.onsuccess = () => {
+    const db = open.result, tx = db.transaction('profiles'), keys = tx.objectStore('profiles').getAllKeys(), former = tx.objectStore('profiles').get('inventory');
+    tx.oncomplete = () => { db.close(); resolve({ keys: (keys.result as string[]).sort(), former: former.result?.revision ?? null }); };
+  };
+}));
+
+test('a former route inventory migrates once into the model\'s document, keeping every route and its configuration', async ({ page }) => {
+  await seedFormer(page, JSON.stringify(FORMER_ROUTES));
+  const result = await page.evaluate(async former => {
+    const own = (window as any).ownedRoutes, store = own.create(), summaries = await store.summaries();
+    const configurations = [];
+    for (const entry of former.entries) configurations.push(own.privateAppRouteConfiguration(await store.selected(entry.id)));
+    return { summaries: summaries.map((route: any) => [route.id, route.name, route.kind, route.endpoint]),
+      same: configurations.every((value, position) => value === former.entries[position].configuration),
+      again: JSON.stringify(await own.create().summaries()) === JSON.stringify(summaries) };
+  }, FORMER_ROUTES);
+  expect(result).toEqual({ summaries: FORMER_ROUTES.entries.map(entry => [entry.id, entry.name, entry.kind,
+    { socks5: 'proxy.example.test:1080', 'http-connect': 'proxy.example.test:8080', wireguard: '203.0.113.1:51820', openvpn: '192.0.2.10:1194' }[entry.kind]]),
+  same: true, again: true });
+  // The former record is gone; only the document remains, under the same key.
+  expect(await storedKeys(page)).toEqual({ keys: ['model-inventory'], former: null });
+});
+
+test('a former route inventory the model refuses is kept as it was, and saved routes are unreadable', async ({ page }) => {
+  const refused = structuredClone(FORMER_ROUTES); refused.entries[1].id = refused.entries[0].id;
+  await seedFormer(page, JSON.stringify(refused));
+  const before = await storedKeys(page);
+  expect(await page.evaluate(async () => {
+    const own = (window as any).ownedRoutes, store = own.create(), categories = [];
+    for (const action of [() => store.summaries(), () => store.add('Another', own.parseAppRoute('socks5://proxy.example.test:1080'))]) {
+      try { await action(); categories.push('saved'); } catch (error: any) { categories.push(error.category); }
+    }
+    return categories;
+  })).toEqual(['STORAGE', 'STORAGE']);
+  expect(await storedKeys(page)).toEqual(before);
+  expect(before.keys).toEqual(['inventory']);
 });

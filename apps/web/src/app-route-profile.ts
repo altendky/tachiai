@@ -47,7 +47,8 @@ type ModelImportText = Parameters<TachiaiModel['routeImportFailureText']>;
 type ModelRouteError = { kind: 'refused'; category: ModelImportText[0]; detail: ModelImportText[1] };
 export const APP_ROUTE_KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
 const modelKind = (kind: AppRouteKind): ModelRouteKind => (kind === 'http-connect' ? { kind: 'httpConnect' } : { kind });
-const appKind = (kind: ModelRouteKind): AppRouteKind | undefined => {
+// The app's spelling of a model route kind; undefined for a kind it does not run.
+export const appKind = (kind: ModelRouteKind): AppRouteKind | undefined => {
   const value = kind.kind === 'httpConnect' ? 'http-connect' : kind.kind;
   return (APP_ROUTE_KINDS as readonly string[]).includes(value) ? value as AppRouteKind : undefined;
 };
@@ -76,14 +77,24 @@ function bytes(model: TachiaiModel, input: Uint8Array | string, offered: readonl
   if (!wellFormed(input)) throw appRouteRefusal(model, 'text', offered);
   return new TextEncoder().encode(input);
 }
-function route(model: TachiaiModel, offered: readonly AppRouteKind[], parse: () => ReturnType<TachiaiModel['admitRouteImport']>): AppRouteImport {
-  let parsed: ReturnType<TachiaiModel['admitRouteImport']>;
+type ParsedRoute = ReturnType<TachiaiModel['admitRouteImport']>;
+// A parsed route's public part and private configuration; the caller frees the handle.
+export function appRouteFromParsed(model: TachiaiModel, handle: ParsedRoute): AppRouteImport {
+  const info = model.parsedRouteInfo(handle), kind = appKind(info.kind);
+  if (!kind) failAppRoute('KIND');
+  return new AppRouteImport(kind, info.endpoint, info.publicKey, model.revealRouteConfiguration(handle));
+}
+function route(model: TachiaiModel, offered: readonly AppRouteKind[], parse: () => ParsedRoute): AppRouteImport {
+  let parsed: ParsedRoute;
   try { parsed = parse(); } catch (error) { throw routeFailure(model, error, offered); }
-  return withHandle(parsed, handle => {
-    const info = model.parsedRouteInfo(handle), kind = appKind(info.kind);
-    if (!kind) failAppRoute('KIND');
-    return new AppRouteImport(kind, info.endpoint, info.publicKey, model.revealRouteConfiguration(handle));
-  });
+  return withHandle(parsed, handle => appRouteFromParsed(model, handle));
+}
+// The model's parsed route of a new import, for a store to save; the caller frees it.
+export function admitAppRoute(model: TachiaiModel, input: Uint8Array | string, offered: readonly AppRouteKind[] = APP_ROUTE_KINDS): ParsedRoute {
+  const data = bytes(model, input, offered);
+  try { return model.admitRouteImport(data, modelKinds(offered)); }
+  catch (error) { throw routeFailure(model, error, offered); }
+  finally { if (data !== input) data.fill(0); }
 }
 // A new import: Android's import and admit rules, then whether this host
 // runs its kind (`offered`, all kinds unless a host offers fewer).

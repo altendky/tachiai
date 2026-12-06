@@ -33,10 +33,10 @@ const registerFile = fileURLToPath(new URL('./web-model-differential.register.js
 const web = name => import(new URL(`../../apps/web/src/${name}.ts`, import.meta.url).href);
 const desktop = name => import(new URL(`../../apps/desktop/src/${name}.ts`, import.meta.url).href);
 
-const [links, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore, routeStore,
+const [links, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore,
   pairStore] = await Promise.all([web('app-public-links'), web('quality'),
   web('app-route-profile'), web('pair-offset'), web('pair-offset-record'), web('twitch-app-account-store'), web('twitch-app-account'),
-  desktop('abema-account-policy'), desktop('abema-account-store'), desktop('route-store'), desktop('pair-offset-store')]);
+  desktop('abema-account-policy'), desktop('abema-account-store'), desktop('pair-offset-store')]);
 const picker = await web('app-picker');
 const twitchGrantStore = await web('twitch-app-grant');
 // The web's Twitch account and picker take their rules from the shared core
@@ -271,16 +271,6 @@ const adapters = {
     legacy: async ({ route }) => attempt(() => routes.privateAppRouteConfiguration(routes.parseAppRoute(model, bytes(route.input.bytes),
       route.input.offered.map(appRouteKind).filter(Boolean)))),
     expected: expected => expected,
-  },
-  'migrate_from_web_route_inventory [desktop store]': {
-    function: 'migrate_from_web_route_inventory',
-    legacy: async ({ plain }) => withDirectory(async directory => {
-      writeFileSync(join(directory, 'route-profiles.bin'), bytes(plain));
-      const result = await new routeStore.RouteStore(directory, plainEncryption, () => {}).list();
-      return result.ok ? result.value.map(summary => ({ ...summary })) : REFUSED;
-    }),
-    expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED :
-      value.map(summary => ({ id: summary.id, name: summary.name, kind: routeKindToken(summary.kind), endpoint: summary.endpoint, publicKey: summary.publicKey })); },
   },
   // Through TwitchAppAccount.check(): a stored grant is validated; the
   // connected controller shows the login and the lifetime Twitch stated.

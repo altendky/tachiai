@@ -7,8 +7,10 @@
 .playwright-mcp/
 key.properties
 *.aab
-/apps/web/node_modules/
-/apps/desktop/node_modules/
+# No trailing slash: worktrees may link these to a shared checkout.
+/apps/web/node_modules
+/apps/desktop/node_modules
+/apps/desktop/build
 /apps/desktop/dist/
 /apps/desktop/test-results/
 

@@ -1,0 +1,31 @@
+{
+  "function": "twitch_forget_notice",
+  "text": "twitch_forget_notice_text",
+  "description": "What Forget tells the user about a Twitch account (decision Q4; user decision 2026-12-05, \"Show it on both\"). `text` is the English both platforms show: Android's Forget messages, and the web's for an unconfirmed revocation.",
+  "cases": [
+    {
+      "name": "cleared with every revocation confirmed",
+      "input": {"cleared": true, "revocationConfirmed": true},
+      "expected": "forgotten",
+      "text": "Twitch account forgotten on this device."
+    },
+    {
+      "name": "cleared, but Twitch did not confirm a revocation",
+      "input": {"cleared": true, "revocationConfirmed": false},
+      "expected": "revocationUnconfirmed",
+      "text": "Account cleared locally; Twitch revocation could not be confirmed."
+    },
+    {
+      "name": "not cleared",
+      "input": {"cleared": false, "revocationConfirmed": true},
+      "expected": "notCleared",
+      "text": "Twitch account could not be cleared. Access remains blocked. Retry Forget."
+    },
+    {
+      "name": "not cleared, whatever was revoked",
+      "input": {"cleared": false, "revocationConfirmed": false},
+      "expected": "notCleared",
+      "text": "Twitch account could not be cleared. Access remains blocked. Retry Forget."
+    }
+  ]
+}

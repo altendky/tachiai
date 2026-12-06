@@ -1181,7 +1181,19 @@ class TwitchCatalogSessionTest {
         other.requests.revoke = { throw IOException("fixture revoke failure") }
         other.session().use { session ->
             session.invalidate()
-            assertEquals(TwitchCatalogSessionState.MISSING, session.forget().summary.state)
+            val forgotten = session.forget()
+            assertEquals(TwitchCatalogSessionState.MISSING, forgotten.summary.state)
+            // Shown as an unconfirmed revocation (user decision, 2026-12-05).
+            assertFalse(forgotten.revocationConfirmed)
+        }
+        // Twitch refusing is not a confirmation either; answering 200 is.
+        for ((status, confirmed) in listOf(400 to false, 200 to true)) {
+            val refused = Fixture(); refused.connect()
+            refused.requests.revoke = { DeviceAuthResponse(status, emptyMap()) }
+            refused.session().use { session ->
+                session.invalidate()
+                assertEquals(confirmed, session.forget().revocationConfirmed)
+            }
         }
         assertEquals(listOf("initial-access"), other.requests.revoked.toList())
         assertFalse(other.holds("initial-access")); assertEquals(TwitchCatalogGrantState.CLEARED, other.store.read()!!.state)
@@ -1203,7 +1215,9 @@ class TwitchCatalogSessionTest {
     @Test fun localClearingWithoutATransportStillDropsTheAccessToken() {
         val fixture = Fixture(); fixture.connect()
         TwitchCatalogSession(fixture.store, { error("Local clearing cannot open a transport") }).use { session ->
-            assertEquals(TwitchCatalogSessionState.MISSING, session.forget().summary.state)
+            val forgotten = session.forget()
+            assertEquals(TwitchCatalogSessionState.MISSING, forgotten.summary.state)
+            assertFalse(forgotten.revocationConfirmed)
         }
         assertFalse(fixture.holds("initial-access")); assertEquals(TwitchCatalogGrantState.CLEARED, fixture.store.read()!!.state)
     }

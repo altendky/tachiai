@@ -285,6 +285,7 @@ functions! {
     twitch_device_next_interval_ms(interval_ms, expires_ms, backoff);
     twitch_device_poll(status, error, message);
     twitch_device_wait(deadline_ms, now_ms, interval_ms);
+    twitch_forget_notice(cleared, revocation_confirmed);
     twitch_lifetime_shape(field);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
@@ -447,6 +448,7 @@ texts! {
     picker_selection_failure_text(PickerSelectionFailure);
     picker_status_lines(PickerStatus);
     cleanup_recovery_text(CleanupRecovery);
+    twitch_forget_notice_text(TwitchForgetNotice);
     countdown_clock_text(CountdownClock);
     event_mark_notice_text(EventMarkNotice);
     live_notice_text(LiveNotice);

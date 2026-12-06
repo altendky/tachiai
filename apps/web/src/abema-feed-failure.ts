@@ -14,3 +14,10 @@ export function abemaAppRequestReason(core: AbemaAppOutcomeCore, networkFailed: 
     status === undefined ? undefined : core.abemaSetupRequestEvent({ kind: 'answered', httpStatus: status });
   return event ? webFeedReason(core.providerMediaFailureReason(event, status ?? null)) : undefined;
 }
+
+// Android's reason for a media request (manifest or segment) that failed or
+// ran out of time without a usable answer (REQUEST_FAILED, #1263), by the
+// core's rule.
+export function abemaMediaRequestReason(core: AbemaAppOutcomeCore): FeedFailureReason {
+  return webFeedReason(core.providerMediaFailureReason('requestFailed', null));
+}

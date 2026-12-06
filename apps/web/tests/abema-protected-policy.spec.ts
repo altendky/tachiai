@@ -28,6 +28,7 @@ test.beforeEach(async ({ page }) => {
         admitInitialRequest: () => { gate.requests++; }, expectResponse: () => { gate.responses++; } };
       const policy = new AbemaProtectedDashPolicy(binding, { fetch: nativeFetch, scope: options.scope,
         requestMs: 'requestMs' in options ? options.requestMs : requestMs,
+        media: 'media' in options ? options.media : core.mediaRequestLimits(),
         transform: options.transform ?? (() => new TextEncoder().encode('{"owned":"transformed"}').buffer), cdm,
         fixture: options.production ? undefined : { manifest, licenseUri, media: (uri: string) => uri.startsWith(location.origin + '/owned/') && !new URL(uri).search, clock: options.clock } });
       let file = 'one', indexing = async () => {};
@@ -371,6 +372,63 @@ test('the policy refuses a request limit that is not a bounded whole number of m
     });
   });
   expect(refused).toEqual([true, true, true, true, true, true, true]);
+});
+
+test('the policy refuses missing or unbounded media request limits', async ({ page }) => {
+  const refused = await page.evaluate(async () => {
+    const { make } = (window as any).protectedPolicyTest;
+    return [undefined, {}, { headersMs: 0, stallMs: 10000 }, { headersMs: 15000, stallMs: 120001 }, { headersMs: 1.5, stallMs: 10 }]
+      .map(media => { try { make({ media }); return false; } catch { return true; } });
+  });
+  expect(refused).toEqual([true, true, true, true, true]);
+});
+
+// The shared core's media limits (#1263): no headers in time, or a stalled
+// body, is a request without a usable answer (Android's REQUEST_FAILED); a
+// body that keeps arriving has no overall limit, and a cancelled request is
+// no failure of the media.
+test('a media request without headers in time or with a stalled body ends without an answer; a slow steady body completes', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { make, shaka } = (window as any).protectedPolicyTest;
+    const results = [], size = 48;
+    for (const kind of ['silent', 'stall', 'steady', 'cancelled']) {
+      const scope = { mode: 'app', episodeId: '394-72_s10_p8529', sourceId: '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000001' };
+      const fetch = async (_uri: string, init: RequestInit) => {
+        const signal = init.signal!;
+        if (kind === 'silent' || kind === 'cancelled') return new Promise<Response>((_resolve, reject) =>
+          signal.addEventListener('abort', () => reject(new DOMException('Owned abort', 'AbortError')), { once: true }));
+        let parts = 0, timer: ReturnType<typeof setInterval>;
+        const body = new ReadableStream<Uint8Array>({ start(controller) {
+          signal.addEventListener('abort', () => { clearInterval(timer); controller.error(new DOMException('Owned abort', 'AbortError')); }, { once: true });
+          controller.enqueue(new Uint8Array(4)); parts++;
+          if (kind === 'steady') timer = setInterval(() => {
+            controller.enqueue(new Uint8Array(4)); if (++parts === size / 4) { clearInterval(timer); controller.close(); }
+          }, 100);
+        } });
+        return new Response(body, { status: 206, headers: { 'Content-Range': 'bytes 0-' + (size - 1) + '/' + size, 'Content-Length': String(size) } });
+      };
+      const f = make({ scope, segmentBytes: size, binding: { scope, deadlineMs: performance.now() + 60000, expiresAtMs: Date.now() + 60000 },
+        media: { headersMs: 400, stallMs: 300 }, fetch });
+      f.audit(); await f.policy.publish(f.model); const plugin = f.plugin();
+      const request = { uris: [f.media('one')], method: 'GET', body: null, headers: { Range: 'bytes=0-' + (size - 1) } };
+      await f.policy.admitPlayback(shaka.net.NetworkingEngine.RequestType.SEGMENT, request,
+        { stream: f.stream, type: shaka.net.NetworkingEngine.AdvancedRequestType.MEDIA_SEGMENT });
+      const started = performance.now();
+      const operation = plugin(request.uris[0], request, shaka.net.NetworkingEngine.RequestType.SEGMENT, () => {}, () => {});
+      if (kind === 'cancelled') setTimeout(() => operation.abort(), 100);
+      let bytes = 0; try { bytes = (await operation.promise).data.byteLength; } catch {}
+      results.push({ kind, bytes, waited: performance.now() - started, media: f.policy.mediaOutcome(), boundary: f.policy.boundary });
+      f.policy.close();
+    }
+    return results;
+  });
+  const [silent, stall, steady, cancelled] = results;
+  expect(silent).toMatchObject({ bytes: 0, media: 'NO_ANSWER', boundary: 'NETWORK' });
+  expect(silent.waited).toBeGreaterThanOrEqual(390); expect(silent.waited).toBeLessThan(2000);
+  expect(stall).toMatchObject({ bytes: 0, media: 'NO_ANSWER', boundary: 'NETWORK' });
+  expect(stall.waited).toBeGreaterThanOrEqual(290); expect(stall.waited).toBeLessThan(2000);
+  expect(steady).toMatchObject({ bytes: 48, media: 'NONE', boundary: 'NONE' }); expect(steady.waited).toBeGreaterThan(1000);
+  expect(cancelled).toMatchObject({ bytes: 0, media: 'NONE' });
 });
 
 test('forged or replaced response data cannot reach the transform callback', async ({ page }) => {

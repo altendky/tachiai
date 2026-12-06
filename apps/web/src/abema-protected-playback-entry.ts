@@ -1,4 +1,5 @@
 import { protectedReplayBinding } from './abema-protected-binding';
+import { mediaRequestTiming } from './media-request-timer';
 import { AbemaProtectedPlayback } from './abema-protected-playback';
 import type { TimingCore } from './player';
 
@@ -28,7 +29,8 @@ const api = Object.freeze({
       delete window.__episodeTakeFetch;
       const core: TimingCore = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
       await core.default(); if (retired) return 'refused';
-      proof = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { fetch, transform, requestMs: core.abemaRequestLimits().requestMs });
+      proof = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { fetch, transform, requestMs: core.abemaRequestLimits().requestMs,
+        media: mediaRequestTiming(core.mediaRequestLimits()) });
       const result = await proof.prepare();
       (document.getElementById('play') as HTMLButtonElement).disabled = retired || result !== 'ready';
       return retired ? 'refused' : result;

@@ -20,8 +20,12 @@ import net.fstab.tachiai.platform.network.ProgressingMediaResponse
 import net.fstab.tachiai.platform.network.RoutedHttpsConnection
 import net.fstab.tachiai.platform.network.ProviderTransportException
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
+import net.fstab.tachiai.core.mediaRequestLimits
 
 private const val MEDIA_BATCH_BYTES = 16 * 1024
+// Each media request's connect and read limits are the shared core's (#1263);
+// the web players time the same request with the browser equivalents.
+internal val MEDIA_REQUEST_LIMITS = mediaRequestLimits()
 
 private class NativeMediaCleanupException : IOException("Native media cleanup unconfirmed")
 
@@ -228,8 +232,8 @@ internal class BoundedMediaRequests(
                 checkActive()
                 if (type == C.DATA_TYPE_MEDIA) (request as? ProgressingMediaResponse)?.requestProgressingBody()
                 request.instanceFollowRedirects = false // All redirects fail closed, before any next hop.
-                request.connectTimeout = 5_000
-                request.readTimeout = 10_000
+                request.connectTimeout = MEDIA_REQUEST_LIMITS.connectMs
+                request.readTimeout = MEDIA_REQUEST_LIMITS.readMs
                 request.useCaches = false
                 request.requestMethod = "GET"
                 request.setRequestProperty("Accept-Encoding", "identity")

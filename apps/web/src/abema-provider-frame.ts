@@ -6,7 +6,8 @@ import { protectedAppBinding } from './abema-protected-binding';
 import { ABEMA_UNBOUNDED_MS, abemaAppScope, abemaAppTimer, type AbemaAppScope } from './abema-app-scope';
 import { awaitProviderFrame, providerFrameOrigin, type ProviderFramePort } from './provider-frame-channel';
 import { playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
-import { abemaAppRequestReason } from './abema-feed-failure';
+import { abemaAppRequestReason, abemaMediaRequestReason } from './abema-feed-failure';
+import { mediaRequestTiming } from './media-request-timer';
 import type { AbemaLicenseFailure, AbemaLicenseOutcome } from './abema-protected-dash-policy';
 import { diagnostic, playbackFailureDiagnostic } from './diagnostics';
 
@@ -38,6 +39,7 @@ const base = import.meta.env.BASE_URL;
 const refused = () => new Error('Protected provider frame refused');
 const decimal = (value: unknown): value is string => typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value);
 const LICENSE_FAILURES: readonly AbemaLicenseFailure[] = ['NONE', 'NO_ANSWER', 'TIMEOUT', 'REFUSED'];
+const MEDIA_OUTCOMES = ['NONE', 'NO_ANSWER'] as const;
 const exact = (value: unknown, names: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value)) && Reflect.ownKeys(value).every(key => typeof key === 'string') &&
   Reflect.ownKeys(value).map(String).sort().join(',') === [...names].sort().join(',') &&
@@ -81,6 +83,8 @@ export class AbemaProviderFrame implements PlayerSession {
   private license = 'NONE';
   // How the frame's license request ended, from its diagnostic (#1258).
   private licenseOutcome: AbemaLicenseOutcome = { failure: 'NONE', http: 0 };
+  // Whether the frame's first failure was a media request without a usable answer (#1263).
+  private mediaOutcome: 'NONE' | 'NO_ANSWER' = 'NONE';
 
   constructor(source: DiagnosticProviderSource | ConfiguredProviderSource, private readonly core: TimingCore, private readonly changed: () => void,
     private readonly fresh: (signal?: AbortSignal) => Promise<unknown>, options: { lifetimeMs?: number; ownedFixture?: true; scope?: AbemaAppScope;
@@ -148,10 +152,13 @@ export class AbemaProviderFrame implements PlayerSession {
   // Android's reasons for its helper's license step (CachedPrototypeAbemaSession):
   // its timer, then the core's rule for how the request ended (no HTTP
   // answer, or an answer other than 200), else a license failure. Anything
-  // else the frame fails on is its player's failure.
+  // else the frame fails on is its player's failure, unless it was a media
+  // request that failed or ran out of time without a usable answer, which is
+  // Android's REQUEST_FAILED by the core's rule (#1263).
   private mediaFailure(): PlaybackFailure {
     const license = this.licenseOutcome;
-    if (license.failure === 'NONE') return { stage: 'media', phase: 'media' };
+    if (license.failure === 'NONE') return this.mediaOutcome === 'NO_ANSWER' ?
+      { stage: 'media', phase: 'media', reason: abemaMediaRequestReason(this.core) } : { stage: 'media', phase: 'media' };
     if (license.failure === 'TIMEOUT') return { stage: 'timeout', phase: 'license', reason: 'preparation-timeout' };
     const status = license.http === 0 ? undefined : license.http;
     const reason = abemaAppRequestReason(this.core, license.failure === 'NO_ANSWER', status) ?? 'license-failed';
@@ -229,9 +236,11 @@ export class AbemaProviderFrame implements PlayerSession {
         if (remaining < 1) throw refused();
         const { deadlineMs: _deadline, ...timeless } = packet;
         // The frame has no core, so it receives the core's limit for one
-        // request, which its license request uses as Android's helper does (#1258).
+        // request, which its license request uses as Android's helper does (#1258),
+        // and its media request limits, as Android's player (#1263).
         const wire = JSON.stringify({ source: this.source, packet: timeless, remainingMs: remaining,
-          requestMs: this.core.abemaRequestLimits().requestMs, ...(this.scope ? { scope: this.scope } : {}) });
+          requestMs: this.core.abemaRequestLimits().requestMs, media: mediaRequestTiming(this.core.mediaRequestLimits()),
+          ...(this.scope ? { scope: this.scope } : {}) });
         if (wire.length > 32768) throw refused();
         this.initialized = true;
         const result = await this.wait(port.call('initialize', wire));
@@ -264,7 +273,8 @@ export class AbemaProviderFrame implements PlayerSession {
   private readDiagnostic(wire: unknown) {
     if (typeof wire !== 'string' || wire.length > 1024) throw refused();
     const value = JSON.parse(wire);
-    if (!exact(value, ['sessionCreated', 'updateAccepted', 'sessionClosed', 'mediaKeysDetached', 'violation', 'license', 'decodedFrames', 'mediaAdvanceMs']) ||
+    if (!exact(value, ['sessionCreated', 'updateAccepted', 'sessionClosed', 'mediaKeysDetached', 'violation', 'license', 'media', 'decodedFrames', 'mediaAdvanceMs']) ||
+      !MEDIA_OUTCOMES.includes(value.media as typeof this.mediaOutcome) || this.mediaOutcome !== 'NONE' && value.media !== this.mediaOutcome ||
       ['sessionCreated', 'updateAccepted', 'sessionClosed', 'mediaKeysDetached', 'violation'].some(key => typeof value[key] !== 'boolean') ||
       !exact(value.license, ['failure', 'http']) || !LICENSE_FAILURES.includes(value.license.failure as AbemaLicenseFailure) ||
       !Number.isSafeInteger(value.license.http) || (value.license.failure === 'REFUSED' ?
@@ -273,8 +283,9 @@ export class AbemaProviderFrame implements PlayerSession {
       this.licenseOutcome.failure !== 'NONE' && (value.license.failure !== this.licenseOutcome.failure || value.license.http !== this.licenseOutcome.http) ||
       !Number.isSafeInteger(value.decodedFrames) || (value.decodedFrames as number) < 0 || (value.decodedFrames as number) > 1000000 ||
       !Number.isSafeInteger(value.mediaAdvanceMs) || (value.mediaAdvanceMs as number) < 0 || !this.scope && (value.mediaAdvanceMs as number) > 120000) throw refused();
-    const { license: outcome, ...receipt } = value;
+    const { license: outcome, media, ...receipt } = value;
     this.licenseOutcome = { failure: (outcome as AbemaLicenseOutcome).failure, http: (outcome as AbemaLicenseOutcome).http };
+    this.mediaOutcome = media as typeof this.mediaOutcome;
     this.receipt = { cleanup: this.receipt.cleanup, ...receipt } as AbemaProviderDiagnostic;
     // The frame's license exchange as it changes (#1206): its key session and
     // whether the license was accepted; the license itself never leaves the frame.

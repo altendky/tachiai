@@ -535,6 +535,17 @@ differ:
   desktop app may not hold one; this is unverified.
 - The web refuses a provider whose route is not ready before the viewer opens,
   so no feed carries a provider startup failure.
+- Media manifest and segment requests use the shared core's limits
+  ([#1263](https://github.com/altendky/tachiai/issues/1263)). Android's
+  player limits connecting (5 s) and each wait for bytes (10 s). A browser
+  sees neither, so the ABEMA and Twitch web players limit the wait for the
+  response headers (15 s, connecting plus one read) and a stall in the body
+  (10 s, one read). Neither has an overall limit. Shaka's own connection,
+  stall and overall timers are off for these requests. A request that runs
+  out failed without an answer, which is a network failure on both
+  platforms. On the web, ABEMA's player frame reports only that outcome to the
+  app; it does not yet report an HTTP refusal of a media request as Android
+  does.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

@@ -36,6 +36,44 @@ pub enum ProviderMediaEvent {
     Stopped,
 }
 
+/// Android's player sets these on each media request (manifest or segment):
+/// at most 5 s to connect, then at most 10 s for each wait for bytes, the
+/// response's headers and every later read of its body. A request has no
+/// overall limit (#1263).
+const MEDIA_CONNECT_MS: i32 = 5_000;
+const MEDIA_READ_MS: i32 = 10_000;
+
+/// The time limits for one media request, ABEMA's or Twitch's. A request
+/// that runs out failed without a usable answer:
+/// [`ProviderMediaEvent::RequestFailed`].
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MediaRequestLimits {
+    /// Connecting, for a host that can time it apart (Android).
+    pub connect_ms: i32,
+    /// Each wait for bytes once connected, for a host that can time it
+    /// apart (Android).
+    pub read_ms: i32,
+    /// From sending the request to its response headers, for a host that
+    /// cannot see connecting (a browser): the longest Android waits for
+    /// them, connecting and then one read.
+    pub headers_ms: i32,
+    /// The longest the body may go without new bytes once its headers have
+    /// arrived: one read.
+    pub stall_ms: i32,
+}
+
+/// The time limits for one media request.
+#[export]
+pub fn media_request_limits() -> MediaRequestLimits {
+    MediaRequestLimits {
+        connect_ms: MEDIA_CONNECT_MS,
+        read_ms: MEDIA_READ_MS,
+        headers_ms: MEDIA_CONNECT_MS + MEDIA_READ_MS,
+        stall_ms: MEDIA_READ_MS,
+    }
+}
+
 /// The feed's reason for a media event; `http_status` is the refusal's
 /// status (404 is a missing stream).
 #[export]

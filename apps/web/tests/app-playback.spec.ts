@@ -452,9 +452,10 @@ test('the shared deadline is reported as a timeout naming the source or media ph
   await page.goto('app.html');
   const result = await page.evaluate(async () => {
     const { TwitchProviderPlayer } = await import('/harness/src/twitch-provider-player.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const id = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b:0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
     const run = async (freshSource: any, remainingMs: number) => {
-      const player = new TwitchProviderPlayer({ id, kind: 'provider' }, undefined as any, () => {}, { resource: { kind: 'live', identity: 'virtualjapan' },
+      const player = new TwitchProviderPlayer({ id, kind: 'provider' }, core, () => {}, { resource: { kind: 'live', identity: 'virtualjapan' },
         signal: new AbortController().signal, current: () => true, remainingMs: () => remainingMs, freshSource });
       document.body.append(player.surface);
       const outcome = await player.load(), failure = player.failure(); await player.dispose(); return { outcome, failure };

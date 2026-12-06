@@ -10,6 +10,7 @@ import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import { playbackFailureDiagnostic } from './diagnostics';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
+import { mediaRequestTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
 import { failureObservation, httpStatus, playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
 import type { FeedObservation } from './feed-failure';
@@ -125,7 +126,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         if (typeof MediaSource === 'undefined' || !shaka.Player.isBrowserSupported()) throw refused();
         const player = this.player = this.options.createPlayer?.() ?? new shaka.Player();
         const current = () => this.current() && this.player === player;
-        const route = this.route = new TwitchMediaRoute(current, replay);
+        const route = this.route = new TwitchMediaRoute(current, mediaRequestTiming(this.core.mediaRequestLimits()), replay);
         player.addEventListener('error', event => {
           if (!current()) return;
           this.evidence.sdk((event as Event & { detail?: unknown }).detail); this.fail(this.mediaFailure(this.behindLiveWindow()));
@@ -141,8 +142,8 @@ export class TwitchProviderPlayer implements PlayerSession {
             }
           } catch { /* Only the closed numeric format projection is retained. */ }
         });
-        if (player.configure({ manifest: { retryParameters: { maxAttempts: 1 } },
-          streaming: { retryParameters: { maxAttempts: 1 }, observeQualityChanges: true, preferNativeHls: false,
+        if (player.configure({ manifest: { retryParameters: SHAKA_MEDIA_RETRY },
+          streaming: { retryParameters: SHAKA_MEDIA_RETRY, observeQualityChanges: true, preferNativeHls: false,
             preferNativeDash: false, useNativeHlsForFairPlay: false, fallbackToNativeHlsOnMseError: false } }) === false) throw refused();
         await this.wait(player.attach(this.surface));
         if (!current()) throw refused();

@@ -444,6 +444,22 @@ test('a license request that outlives the core limit fails the feed as Android\'
   expect(failure).toEqual({ stage: 'timeout', phase: 'license', reason: 'preparation-timeout' });
 });
 
+// A media request that runs out of the core's limits (#1263), here its
+// manifest's headers, fails the feed as Android's REQUEST_FAILED does.
+test('a media request without headers within the core limit fails the feed as Android\'s network failure', async ({ page }) => {
+  test.setTimeout(90000);
+  let sent = 0;
+  await page.route('**/harness/media/encrypted/manifest.mpd', () => { sent = Date.now(); });
+  await create(page, { app: configured('394-72_s10_p8530'), lifetimeMs: 60000, expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const waited = Date.now() - sent, failure = await page.evaluate(() => (window as any).providerFrame.failure());
+  const limits = nodeCore.mediaRequestLimits();
+  expect(limits.headersMs).toBe(15000);
+  expect(sent).toBeGreaterThan(0);
+  expect(waited).toBeGreaterThanOrEqual(limits.headersMs - 500); expect(waited).toBeLessThan(limits.headersMs + 10000);
+  expect(failure).toEqual({ stage: 'media', phase: 'media', reason: 'network-failed' });
+  expect(viewerText(failure)).toBe('Playback connection interrupted.');
+});
+
 test('a frame failure outside its license request stays the player\'s failure', async ({ page }) => {
   await page.route('**/harness/media/encrypted/manifest.mpd', route => route.fulfill({ status: 500, body: '' }));
   await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('failed');

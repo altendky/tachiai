@@ -70,7 +70,7 @@ drift in those areas it does so only so the later phases inherit the list.
 | M10 | Times | Integer milliseconds, `0..=2^53-1`, so JavaScript can hold them exactly | Web/desktop interop |
 | M11 | Capacity | Count limits bind; document byte limits are sized to fit the maximum count | **Q3** |
 | M12 | Route references | `{"system": true}` or `{"route": id, "nameSnapshot": name}` | Sync shape plus Android's cached name |
-| M13 | Twitch refresh marker | Holds no usable credentials (Android) | Android |
+| M13 | Twitch refresh marker | Holds no usable credentials (Android); the old access token waits only for revocation (**Q4**) | Android |
 | M14 | Public links | Android's parsers, both trimming Unicode white space and accepting any scheme case | User decision (**Q2**) |
 | M15 | Pair-offset playback kind | A BROADCAST feed is REPLAY (Android); web keys are migrated by dual lookup | Android |
 
@@ -675,7 +675,7 @@ the web's extra fields reconciled.
 | --- | --- | --- |
 | `userId` | text | `[A-Za-z0-9_-]{1,128}` |
 | `login` | text or absent | `[a-z0-9_]{1,64}`; display cache only (web stores it, Android does not) |
-| `savedAtMs` | ms | wall time when the pair was accepted (Android, `A/provider/twitch/catalog/TwitchCatalogSession.kt:223, 852`); the web records the request start (`W/twitch-app-account.ts:371, 445, 466`) |
+| `savedAtMs` | ms | wall time when the pair was accepted (Android, `A/provider/twitch/catalog/TwitchCatalogSession.kt:223, 852`); the web recorded the request start before it kept this record (`W/twitch-app-account.ts:371, 445, 466` at d4bfc7c) |
 | `providerExpiresAtMs` | ms or absent | absent when Twitch stated no lifetime; otherwise greater than `savedAtMs`, and `providerExpiresAtMs - savedAtMs` at most `2^31-1` seconds |
 | `accessToken` | `Secret` | `[A-Za-z0-9._~+/=-]{1,2048}` |
 | `refreshToken` | `Secret` | printable ASCII 0x21–0x7E, 1..=2048 |
@@ -686,7 +686,9 @@ Rules:
   before the single-use refresh request so the old pair is durably gone
   (`A/provider/twitch/catalog/TwitchCatalogGrantStore.kt:415`). The web's
   marker keeps the old pair with `refreshing: true` (`W/twitch-app-account.ts:356`);
-  the shared rule is Android's, and migration drops the old refresh token.
+  the shared rule is Android's, and migration drops the old refresh token. The
+  web and desktop now write the model's marker. The
+  old access token stays only as `retiringAccessToken`, for revocation (**Q4**).
 - **Forget** writes `cleared` with a new generation; the record is never
   deleted, so a stale writer's compare-and-set fails.
 - **Compare-and-set** is on `(generation, state)`, as on Android. Each
@@ -1016,7 +1018,7 @@ objects to the helpers.
 | `tachiai-route-profiles` / `profiles` / `inventory` | 1 | `migrate_from_web_route_inventory` | Implemented: decrypted with the origin key (AAD `tachiai-route-profiles-v1:<origin>:<revision>`, formerly `W/app-route-store.ts:17`, 5d32f8d); the document's storage bytes are re-encrypted under the same key as `model-inventory` (AAD `tachiai-route-inventory-v1:<origin>:<revision>`), written in the transaction that deletes `inventory` |
 | `tachiai-pair-offsets` / `records` / `pairs` | 1 | `migrate_from_web_pair_offsets` | Implemented: the document is encrypted under the same key as `model-pairs` (AAD `tachiai-pair-offsets-model-v1:<origin>:<revision>`), written in the transaction that deletes `pairs`. Same shape as canonical (formerly `W/pair-offset-record.ts:81-98`, 5d32f8d). Keys for ABEMA slot feeds were derived with `LIVE` (drift 18). The web now derives the Android key (`pair_offset_feeds_identity`) and, where it differs, the legacy web key (`pair_offset_legacy_web_identity`); the store reads under the Android key and, when absent, moves a record found under the legacy key to it (`pair_offsets_adopt_legacy_key`) and writes the document. The fallback is removed after one release |
 | `tachiai-replay-positions` / `records` / `positions` | 1 | `migrate_from_web_replay_positions` | Implemented: `item` becomes `key`, most recently saved first; the document is encrypted under the same key as `model-positions` (AAD `tachiai-replay-positions-model-v1:<origin>:<revision>`), written in the transaction that deletes `positions`. One the model refuses reads as empty, as before, and the next save replaces it |
-| `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | `W/twitch-app-account-store.ts:19-66`. `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation |
+| `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | Implemented: the record's canonical JSON text is stored with the store's write revision under `model-<instance>` in the same store, read back in the same transaction, and the former record deleted. Formerly `W/twitch-app-account-store.ts:19-66` (d4bfc7c). `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation. A former record the model refuses is kept (**Q9**). A former record found beside the model's was written by a tab still running the former code: its Forget (`grant: null`) clears the model's record, and anything else it wrote is deleted |
 
 Not migrated: `tachiai-fixture-quality`, `tachiai-provider-diagnostic-quality`
 (developer fixtures) and `sessionStorage` history (`W/viewer-history.ts:24`).
@@ -1024,7 +1026,8 @@ Not migrated: `tachiai-fixture-quality`, `tachiai-provider-diagnostic-quality`
 ### Desktop
 
 The desktop page runs the web helpers against its `persist:tachiai` partition
-for the setup bundle and, until PR #987 merges, the Twitch grants. The main
+for the setup bundle; its former IndexedDB Twitch grants move to the main
+process, which migrates them with `migrate_from_web_twitch_grant`. The main
 process runs its own:
 
 | Legacy file | Schema | Helper | Notes |
@@ -1033,7 +1036,7 @@ process runs its own:
 | `userData/pair-offsets.bin` | 1 | `migrate_from_web_pair_offsets` | Implemented: the document goes to `userData/model-pair-offsets.bin`, which is read back before the former file is deleted. Same plaintext and key fallback as the web |
 | `userData/replay-positions.bin` | 1 | `migrate_from_web_replay_positions` | Implemented: the document goes to `userData/model-replay-positions.bin`, read back before the former file is deleted. Same plaintext as the web; one the model refuses reads as empty and the next save replaces it |
 | `userData/abema-accounts/<id>.bin` | 1 | `migrate_from_desktop_abema_grant` | `D/abema-account-store.ts:13-22`; `acceptedAtMs` keeps its value |
-| `userData/twitch-accounts/<id>.bin` (PR #987, if merged) | 1 | `migrate_from_web_twitch_grant` | Same record as the web store |
+| `userData/twitch-accounts/<id>.bin` | 1 | `migrate_from_web_twitch_grant` | Implemented: same record as the web store. The canonical JSON text, with the store's write revision, is written to `userData/model-twitch-grants/<id>.bin`, read back, and the former file deleted; a former file the model refuses is kept (**Q9**) |
 
 Desktop writes stay temp-file-then-rename with mode 0600 and refuse to write
 without OS encryption, as now (`D/route-store.ts:85-92`, `D/policy.ts:394-408`).
@@ -1284,10 +1287,10 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 26 | IPv6 literal parsing | A `InetAddress`; W/D hand parser | Rust `Ipv6Addr`, settled by differential vectors |
 | 27 | Route error taxonomy | A seven import categories; W/D add store categories and `Kind` | Import categories plus `Kind`; store categories native |
 | 28 | WireGuard peer message | "This first importer…" vs "This importer…" | A's wording (Phase 4 catalog) |
-| 29 | Twitch refresh marker | A no credentials; W keeps old pair | A |
+| 29 | Twitch refresh marker | A no credentials; W keeps old pair | A, keeping the old access token only for revocation (**Q4**) |
 | 30 | Twitch stored fields | W adds `login`, `validatedAtMs`, `retiringAccessToken`, scope list; A none | `login` optional, `retiringAccessToken` optional, scope list, no `validatedAtMs` |
 | 31 | Twitch `savedAtMs` anchor | A acceptance; W request start | A |
-| 32 | Twitch validation 400 or mismatch | A persists `reconnect`; W keeps the grant | A (state exists in the record; behaviour Phase 3) |
+| 32 | Twitch validation 400 or mismatch | A persists `reconnect`; W keeps the grant | A (W/D too, with the model's record) |
 | 33 | Validate `login: null` | A accepts; W refuses | A |
 | 34 | `expires_in: 3600.0` | A refuses; W accepts | A |
 | 35 | Twitch revocation | W revokes on reconnect and Forget, keeping an unrevoked token to retry; A never | Revoke on Reconnect and Forget everywhere; the local copy is deleted even if revoke fails (**Q4**) |
@@ -1335,8 +1338,11 @@ user's. Q9 was decided on 2026-12-04.
 - **Q4. Twitch revocation (2e, Phase 3).** User decision, "Revoke everywhere":
   every platform revokes the replaced access token on Reconnect and both tokens
   on Forget. If revocation fails, the local copy is still deleted;
-  `retiringAccessToken` is cleared after the attempt. Android, which never
-  revokes, gains this in Phase 3; the web stops keeping an unrevoked token.
+  `retiringAccessToken` is cleared after the attempt. The refresh marker keeps
+  the old access token as `retiringAccessToken` (2026-12-05), so Reconnect or
+  Forget still revokes it after a lost or rejected refresh; a successful
+  refresh drops it without a revocation. Android, the web and desktop do this
+  (Phase 3); the web no longer keeps an unrevoked token.
 - **Q5. Downgrades (2g).** User decision, "Accept it": after a verified
   migration the legacy record is deleted, so an older build installed in place
   starts without that setup, and its changes are discarded on the next upgrade.

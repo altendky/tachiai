@@ -1,0 +1,14 @@
+/*
+ * SpiderBanner plugin for NSIS
+ *
+ * 2006-2007, 2010-2011, 2013-2014, 2016 MouseHelmet Software.
+ *
+ * Created By Jason Ross aka JasonFriday13 on the forums
+ *
+ * Displays a custom dialog that shows the information
+ * on the InstFiles page of the installer.
+ *
+ * Originally coded for the InstallSpider Interface, but
+ * can be used for any installer.
+ *
+ * SpiderBanner.c

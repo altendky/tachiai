@@ -16,9 +16,12 @@ const endpoint = 'https://api.abema.io/v1/channels';
 const channelId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
 function fail(category: AbemaAppChannelFailure): never { throw new AbemaAppChannelError(category); }
 
-// The channel list is read by the shared core (#991), as on Android.
+// The channel list is read by the shared core (#991), as on Android, which
+// also decides what its status means, which channels a search lists, the
+// listing's 20-channel pages and a lookup's channel (AbemaChannelCatalog.kt).
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
-export type AbemaChannelCore = Pick<Core, 'abemaChannels' | 'abemaJsonContentType' | 'abemaResponseLimits' | 'abemaRetryAtMs'>;
+export type AbemaChannelCore = Pick<Core, 'abemaChannelLookupId' | 'abemaChannelPage' | 'abemaChannelSearch' | 'abemaChannelStatusPlan' |
+  'abemaChannels' | 'abemaJsonContentType' | 'abemaResponseLimits' | 'abemaRetryAtMs' | 'catalogSearchQuery'>;
 let loadingCore: Promise<AbemaChannelCore> | undefined, loadedCore: AbemaChannelCore | undefined;
 export function loadAbemaChannelCore(): Promise<AbemaChannelCore> {
   const loading = loadingCore ??= (async () => {
@@ -39,11 +42,6 @@ export function parseAbemaAppChannels(core: AbemaChannelCore, body: string): Abe
     fail((error as { detail?: { kind?: unknown } }).detail?.kind === 'responseLimit' ? 'RESPONSE_LIMIT' : 'INVALID_RESPONSE');
   }
   return channels.map(({ id, name }) => ({ resource: { kind: 'channel', identity: id, intent: 'CHANNEL' }, title: name, availability: 'UNKNOWN' }));
-}
-// The core's Retry-After rule; without a usable value, a minute.
-function retryAt(core: AbemaChannelCore, response: Response): number {
-  const now = Date.now();
-  return core.abemaRetryAtMs(response.headers.get('retry-after'), now) ?? now + 60000;
 }
 interface Active {
   controller: AbortController;
@@ -95,8 +93,11 @@ export class AbemaAppCatalog {
           cache: 'no-store', mode: 'cors', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' }, signal: active.controller.signal });
         check();
         if (response.url !== endpoint || response.redirected || ['opaque', 'opaqueredirect'].includes(response.type)) fail('POLICY_REFUSED');
-        if (response.status === 429) throw new AbemaAppChannelError('RATE_LIMITED', 429, retryAt(core, response));
-        if (response.status !== 200) throw new AbemaAppChannelError('NETWORK_FAILED', response.status >= 100 && response.status <= 599 ? response.status : undefined);
+        // The core's Retry-After rule; without a usable value, a minute.
+        const now = Date.now(), plan = core.abemaChannelStatusPlan(response.status,
+          response.status === 429 ? core.abemaRetryAtMs(response.headers.get('retry-after'), now) : null, now);
+        if (plan.kind === 'failed' && plan.failure === 'rateLimited') throw new AbemaAppChannelError('RATE_LIMITED', 429, plan.retryAtMs ?? undefined);
+        if (plan.kind === 'failed') throw new AbemaAppChannelError('NETWORK_FAILED', response.status >= 100 && response.status <= 599 ? response.status : undefined);
         if (!core.abemaJsonContentType(response.headers.get('content-type')) || !response.body) fail('INVALID_RESPONSE');
         const rawLength = response.headers.get('content-length'); let length = -1;
         if (rawLength !== null) {
@@ -139,30 +140,37 @@ export class AbemaAppCatalog {
   async browse(query: AbemaAppChannelQuery, cursor?: string, signal?: AbortSignal): Promise<AbemaAppChannelPage> {
     this.check(signal);
     if (!abemaAppExact(query, ['collection']) && !abemaAppExact(query, ['search'])) fail('INVALID_INPUT');
+    const core = loadedCore ?? await loadAbemaChannelCore(); this.check(signal);
     let search: string | undefined;
     if ('search' in query) {
-      if (typeof query.search !== 'string' || query.search.length > 160 || !query.search.trim() || /[\p{Cc}\p{Cf}]/u.test(query.search)) fail('INVALID_INPUT');
-      search = query.search.trim();
+      const accepted = typeof query.search === 'string' ? core.catalogSearchQuery(query.search) : null;
+      if (accepted === null) fail('INVALID_INPUT');
+      search = accepted;
     } else if (query.collection !== 'channels') fail('INVALID_INPUT');
+    // A page from `offset`, with a continuation when more follow.
+    const slice = (entries: AbemaAppChannelEntry[], offset: number) => core.abemaChannelPage(offset, entries.length) ?? fail('INVALID_RESPONSE');
     if (cursor !== undefined) {
       const saved = this.snapshot;
       if (!saved || saved.cursor !== cursor || saved.search !== search) fail('INVALID_INPUT');
-      const entries = structuredClone(saved.entries.slice(saved.offset, saved.offset + 20)); saved.offset += entries.length;
-      if (saved.offset < saved.entries.length) saved.cursor = crypto.randomUUID(); else this.snapshot = undefined;
+      const page = slice(saved.entries, saved.offset), entries = structuredClone(saved.entries.slice(saved.offset, page.end)); saved.offset = page.end;
+      if (page.more) saved.cursor = crypto.randomUUID(); else this.snapshot = undefined;
       return { entries, ...(this.snapshot ? { cursor: this.snapshot.cursor } : {}) };
     }
     this.snapshot = undefined;
-    const entries = (await this.channels(signal)).filter(entry => search === undefined || entry.title.toLowerCase().includes(search.toLowerCase()) || entry.resource.identity.toLowerCase().includes(search.toLowerCase()));
+    const channels = await this.channels(signal);
+    const entries = core.abemaChannelSearch(channels.map(entry => ({ id: entry.resource.identity, name: entry.title })), search ?? null).map(index => channels[index]);
     this.check(signal);
-    if (entries.length > 20) this.snapshot = { search, entries, offset: 20, cursor: crypto.randomUUID() };
-    return { entries: structuredClone(entries.slice(0, 20)), ...(this.snapshot ? { cursor: this.snapshot.cursor } : {}) };
+    const page = slice(entries, 0);
+    if (page.more) this.snapshot = { search, entries, offset: page.end, cursor: crypto.randomUUID() };
+    return { entries: structuredClone(entries.slice(0, page.end)), ...(this.snapshot ? { cursor: this.snapshot.cursor } : {}) };
   }
   async lookup(input: string, signal?: AbortSignal): Promise<AbemaAppChannelEntry> {
     this.check(signal); this.snapshot = undefined;
     if (typeof input !== 'string') fail('INVALID_INPUT');
     const imported = await localPublicLink('abema', input); this.check(signal);
-    const identity = imported?.resource.kind === 'channel' ? imported.resource.identity : input.replace(/^ +| +$/g, '');
-    if (!channelId(identity)) fail('INVALID_INPUT');
+    const core = loadedCore ?? await loadAbemaChannelCore(); this.check(signal);
+    const identity = core.abemaChannelLookupId(input, imported?.resource.kind === 'channel' ? imported.resource.identity : null);
+    if (identity === null) fail('INVALID_INPUT');
     const found = (await this.channels(signal)).find(entry => entry.resource.identity === identity); this.check(signal);
     if (found) return found;
     if (imported?.resource.kind === 'channel') return imported;

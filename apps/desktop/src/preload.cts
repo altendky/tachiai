@@ -81,7 +81,7 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
     // instance's at a time; changes elsewhere arrive as that instance's id.
     twitchAccount: {
       read: (instanceId: unknown) => ipcRenderer.invoke('tachiai:twitch-account:read', instanceId),
-      replace: (instanceId: unknown, revision: unknown, grant: unknown) => ipcRenderer.invoke('tachiai:twitch-account:replace', instanceId, revision, grant),
+      replace: (instanceId: unknown, revision: unknown, document: unknown) => ipcRenderer.invoke('tachiai:twitch-account:replace', instanceId, revision, document),
       clear: (instanceId: unknown) => ipcRenderer.invoke('tachiai:twitch-account:clear', instanceId),
       migrate: (instanceId: unknown, record: unknown) => ipcRenderer.invoke('tachiai:twitch-account:migrate', instanceId, record),
       subscribe: (listener: unknown) => {

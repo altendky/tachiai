@@ -1,0 +1,512 @@
+{
+  "function": "quality_choices",
+  "text": "quality_choices_text",
+  "description": "A feed's quality choices (Android's showQualityChoices). `text` is one line per choice.",
+  "cases": [
+    {
+      "name": "without an override the stream default is checked",
+      "input": {
+        "control": {
+          "kind": "video",
+          "omitted": 0,
+          "options": [
+            {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            },
+            {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          ],
+          "outcome": "auto",
+          "requested": {
+            "track": null
+          }
+        },
+        "readback": {
+          "effective": {
+            "track": {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            }
+          },
+          "feedOverride": null,
+          "kind": "video",
+          "scope": "streamDefault",
+          "streamDefault": {
+            "track": {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "choice": {
+            "kind": "streamDefault",
+            "request": {
+              "track": {
+                "kind": "video",
+                "codec": "avc",
+                "bitrateBps": 6000000,
+                "width": 1920,
+                "height": 1080,
+                "channelCount": null,
+                "sampleRateHz": null
+              }
+            }
+          },
+          "checked": true
+        },
+        {
+          "choice": {
+            "kind": "auto"
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "track",
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "track",
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "checked": false
+        }
+      ],
+      "text": "Use stream default (1920×1080 AVC 6000 kb/s)\nAuto for this feed\n1920×1080 AVC 6000 kb/s\n1280×720 AVC 3000 kb/s"
+    },
+    {
+      "name": "an Auto override checks Auto",
+      "input": {
+        "control": {
+          "kind": "video",
+          "omitted": 0,
+          "options": [
+            {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            },
+            {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          ],
+          "outcome": "auto",
+          "requested": {
+            "track": null
+          }
+        },
+        "readback": {
+          "effective": {
+            "track": null
+          },
+          "feedOverride": {
+            "track": null
+          },
+          "kind": "video",
+          "scope": "feedOverride",
+          "streamDefault": {
+            "track": null
+          }
+        }
+      },
+      "expected": [
+        {
+          "choice": {
+            "kind": "streamDefault",
+            "request": {
+              "track": null
+            }
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "auto"
+          },
+          "checked": true
+        },
+        {
+          "choice": {
+            "kind": "track",
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "track",
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "checked": false
+        }
+      ],
+      "text": "Use stream default (Auto)\nAuto for this feed\n1920×1080 AVC 6000 kb/s\n1280×720 AVC 3000 kb/s"
+    },
+    {
+      "name": "an override among the alternatives is checked",
+      "input": {
+        "control": {
+          "kind": "video",
+          "omitted": 0,
+          "options": [
+            {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            },
+            {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          ],
+          "outcome": "requested",
+          "requested": {
+            "track": {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          }
+        },
+        "readback": {
+          "effective": {
+            "track": {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          },
+          "feedOverride": {
+            "track": {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          },
+          "kind": "video",
+          "scope": "feedOverride",
+          "streamDefault": {
+            "track": null
+          }
+        }
+      },
+      "expected": [
+        {
+          "choice": {
+            "kind": "streamDefault",
+            "request": {
+              "track": null
+            }
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "auto"
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "track",
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "track",
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "checked": true
+        }
+      ],
+      "text": "Use stream default (Auto)\nAuto for this feed\n1920×1080 AVC 6000 kb/s\n1280×720 AVC 3000 kb/s"
+    },
+    {
+      "name": "an override that is not offered checks none",
+      "input": {
+        "control": {
+          "kind": "video",
+          "omitted": 0,
+          "options": [
+            {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            },
+            {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          ],
+          "outcome": "unavailable",
+          "requested": {
+            "track": {
+              "bitrateBps": 800000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 360,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 640
+            }
+          }
+        },
+        "readback": {
+          "effective": {
+            "track": {
+              "bitrateBps": 800000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 360,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 640
+            }
+          },
+          "feedOverride": {
+            "track": {
+              "bitrateBps": 800000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 360,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 640
+            }
+          },
+          "kind": "video",
+          "scope": "feedOverride",
+          "streamDefault": {
+            "track": null
+          }
+        }
+      },
+      "expected": [
+        {
+          "choice": {
+            "kind": "streamDefault",
+            "request": {
+              "track": null
+            }
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "auto"
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "track",
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "checked": false
+        },
+        {
+          "choice": {
+            "kind": "track",
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "checked": false
+        }
+      ],
+      "text": "Use stream default (Auto)\nAuto for this feed\n1920×1080 AVC 6000 kb/s\n1280×720 AVC 3000 kb/s"
+    },
+    {
+      "name": "without a control only the default and Auto",
+      "input": {
+        "control": null,
+        "readback": {
+          "effective": {
+            "track": {
+              "bitrateBps": 128000,
+              "channelCount": 2,
+              "codec": "aac",
+              "height": null,
+              "kind": "audio",
+              "sampleRateHz": 48000,
+              "width": null
+            }
+          },
+          "feedOverride": null,
+          "kind": "audio",
+          "scope": "streamDefault",
+          "streamDefault": {
+            "track": {
+              "bitrateBps": 128000,
+              "channelCount": 2,
+              "codec": "aac",
+              "height": null,
+              "kind": "audio",
+              "sampleRateHz": 48000,
+              "width": null
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "choice": {
+            "kind": "streamDefault",
+            "request": {
+              "track": {
+                "kind": "audio",
+                "codec": "aac",
+                "bitrateBps": 128000,
+                "width": null,
+                "height": null,
+                "channelCount": 2,
+                "sampleRateHz": 48000
+              }
+            }
+          },
+          "checked": true
+        },
+        {
+          "choice": {
+            "kind": "auto"
+          },
+          "checked": false
+        }
+      ],
+      "text": "Use stream default (AAC 128 kb/s 2 ch 48000 Hz)\nAuto for this feed"
+    }
+  ]
+}

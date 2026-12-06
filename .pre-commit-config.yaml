@@ -4,8 +4,9 @@ repos:
     hooks:
       - id: trailing-whitespace
         # Retain upstream notices and exact patch context byte-for-byte.
-        exclude: '^(apps/android/(routebridge/licenses/|openconnect-fixture/(notices/|COPYING.LGPL$|patches/)|routebridge/native/openvpn3-desktop\.patch$|core/src/main/assets/tachiai-core-licenses/jna/)|packages/core-ffi/licenses/)'
+        exclude: '^(apps/android/(routebridge/licenses/|openconnect-fixture/(notices/|COPYING.LGPL$|patches/)|routebridge/native/openvpn3-desktop\.patch$|core/src/main/assets/tachiai-core-licenses/jna/)|apps/desktop/packaging/third-party/|packages/core-ffi/licenses/)'
       - id: end-of-file-fixer
+        exclude: '^apps/desktop/packaging/third-party/'
       - id: check-toml
       - id: check-yaml
       - id: check-json
@@ -92,6 +93,13 @@ repos:
         entry: uv run scripts/tests/prune-actions-caches.test.py
         language: system
         files: '^scripts/(prune-actions-caches\.py|tests/prune-actions-caches\.test\.py)$'
+        pass_filenames: false
+
+      - id: license-policy-tests
+        name: License policy and bundled package attribution tests
+        entry: node --test scripts/tests/license-policy.test.mjs
+        language: system
+        files: '^scripts/(license-policy\.(json|mjs)|tests/license-policy\.test\.mjs)$|^packages/core-ffi/collect-licenses\.py$|^apps/web/scripts/bundle-notices\.mjs$'
         pass_filenames: false
 
       - id: release-isolation-tests

@@ -4,101 +4,44 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.URL
-import java.net.URLDecoder
-import java.net.URLEncoder
-import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.TwitchHelixQuery
 import net.fstab.tachiai.core.twitchHelixLimits
+import net.fstab.tachiai.core.twitchHelixOperation
 import net.fstab.tachiai.core.twitchHelixRetryAtMs
+import net.fstab.tachiai.core.twitchHelixUrl
+import net.fstab.tachiai.core.twitchHelixUrlValid
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
 import net.fstab.tachiai.platform.network.providerTransportEvidence
 import net.fstab.tachiai.provider.twitch.*
 
-internal enum class TwitchHelixOperation(val path: String) {
-    FOLLOWED("channels/followed"), SEARCH("search/channels"), USERS("users"), STREAMS("streams"), VIDEOS("videos"), SCHEDULE("schedule")
-}
+// The endpoint names are the shared core's (#991).
+internal typealias TwitchHelixOperation = net.fstab.tachiai.core.TwitchHelixOperation
 
-internal class TwitchHelixRequest private constructor(val operation: TwitchHelixOperation, fields: List<Pair<String, String>>) {
-    val url: URL = URL("https://api.twitch.tv/helix/${operation.path}" + if (fields.isEmpty()) "" else fields.joinToString("&", "?") {
-        "${URLEncoder.encode(it.first, "UTF-8")}=${URLEncoder.encode(it.second, "UTF-8")}" })
+// The shared core builds each request's URL and refuses its input (#991).
+internal class TwitchHelixRequest private constructor(query: TwitchHelixQuery) {
+    val operation: TwitchHelixOperation = twitchHelixOperation(query)
+    val url: URL = URL(twitchHelixUrl(query) ?: throw TwitchHelixException(TwitchHelixFailure.INVALID_INPUT))
     override fun toString() = "TwitchHelixRequest(${operation.name}, redacted)"
     companion object {
-        private fun checkInput(value: Boolean) { if (!value) throw TwitchHelixException(TwitchHelixFailure.INVALID_INPUT) }
-        private fun checkedId(value: String) = value.also { checkInput(validTwitchCatalogId(it)) }
-        private fun ids(values: List<String>): List<String> {
-            checkInput(values.size in 1..100); return values.map(::checkedId).distinct()
-        }
-        private fun page(after: String?): List<Pair<String, String>> {
-            checkInput(after == null || validTwitchCatalogCursor(after))
-            return listOf("first" to "20") + if (after == null) emptyList() else listOf("after" to after)
-        }
-        fun following(userId: String, after: String? = null) = TwitchHelixRequest(TwitchHelixOperation.FOLLOWED,
-            listOf("user_id" to checkedId(userId)) + page(after))
-        fun search(query: String, after: String? = null): TwitchHelixRequest {
-            checkInput(query == query.trim() && query.length in 1..160 && query.none {
-                it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
-            return TwitchHelixRequest(TwitchHelixOperation.SEARCH, listOf("query" to query, "live_only" to "false") + page(after))
-        }
-        fun usersById(values: List<String>) = TwitchHelixRequest(TwitchHelixOperation.USERS, ids(values).map { "id" to it })
-        fun userByLogin(login: String): TwitchHelixRequest {
-            checkInput(validTwitchCatalogLogin(login)); return TwitchHelixRequest(TwitchHelixOperation.USERS, listOf("login" to login))
-        }
-        fun streams(userIds: List<String> = emptyList(), after: String? = null) = TwitchHelixRequest(TwitchHelixOperation.STREAMS,
-            (if (userIds.isEmpty()) emptyList() else ids(userIds).map { "user_id" to it }) + page(after))
-        fun video(id: String) = TwitchHelixRequest(TwitchHelixOperation.VIDEOS, listOf("id" to checkedId(id)))
-        fun videos(broadcasterId: String, after: String? = null) = TwitchHelixRequest(TwitchHelixOperation.VIDEOS,
-            listOf("user_id" to checkedId(broadcasterId), "type" to "all", "sort" to "time") + page(after))
-        fun schedule(broadcasterId: String, startEpochMs: Long): TwitchHelixRequest {
-            // A fixed UTC RFC3339 timestamp, bounded to four-digit years.
-            checkInput(startEpochMs in 0..253_402_300_799_999L)
-            return TwitchHelixRequest(TwitchHelixOperation.SCHEDULE,
-                listOf("broadcaster_id" to checkedId(broadcasterId), "start_time" to Instant.ofEpochMilli(startEpochMs).toString()) + page(null))
-        }
+        fun following(userId: String, after: String? = null) = TwitchHelixRequest(TwitchHelixQuery.Following(userId, after))
+        fun search(query: String, after: String? = null) = TwitchHelixRequest(TwitchHelixQuery.Search(query, after))
+        fun usersById(values: List<String>) = TwitchHelixRequest(TwitchHelixQuery.UsersById(values))
+        fun userByLogin(login: String) = TwitchHelixRequest(TwitchHelixQuery.UserByLogin(login))
+        fun streams(userIds: List<String> = emptyList(), after: String? = null) =
+            TwitchHelixRequest(TwitchHelixQuery.Streams(userIds, after))
+        fun video(id: String) = TwitchHelixRequest(TwitchHelixQuery.Video(id))
+        fun videos(broadcasterId: String, after: String? = null) = TwitchHelixRequest(TwitchHelixQuery.Videos(broadcasterId, after))
+        fun schedule(broadcasterId: String, startEpochMs: Long) = TwitchHelixRequest(TwitchHelixQuery.Schedule(broadcasterId, startEpochMs))
     }
 }
 
 // The route wrapper can independently admit only URLs reproducible by the fixed
 // operations. No arbitrary host, path, extra key, redirect or query is admitted.
-internal fun validTwitchHelixUrl(url: URL): Boolean = try {
-    val uri = url.toURI()
-    if (uri.scheme != "https" || uri.host != "api.twitch.tv" || uri.port != -1 || uri.rawUserInfo != null ||
-        uri.rawFragment != null || uri.rawQuery == null || uri.rawQuery.length > 32768) false else {
-        val fields = uri.rawQuery.split('&').map { part ->
-            val separator = part.indexOf('='); if (separator <= 0) throw IllegalArgumentException()
-            URLDecoder.decode(part.substring(0, separator), "UTF-8") to URLDecoder.decode(part.substring(separator + 1), "UTF-8")
-        }.groupBy({ it.first }, { it.second })
-        fun one(key: String) = fields[key]?.singleOrNull() ?: throw IllegalArgumentException()
-        fun after(): String? = if (fields.containsKey("after")) one("after") else null
-        fun keys(vararg allowed: String) { if (fields.keys.any { it !in allowed }) throw IllegalArgumentException() }
-        fun page() { if (one("first") != "20") throw IllegalArgumentException() }
-        val request = when (uri.rawPath) {
-            "/helix/channels/followed" -> { keys("user_id", "first", "after"); page(); TwitchHelixRequest.following(one("user_id"), after()) }
-            "/helix/search/channels" -> { keys("query", "live_only", "first", "after"); page()
-                if (one("live_only") != "false") throw IllegalArgumentException()
-                TwitchHelixRequest.search(one("query"), after()) }
-            "/helix/users" -> { keys("id", "login")
-                if (fields.containsKey("id") == fields.containsKey("login")) throw IllegalArgumentException()
-                if (fields.containsKey("id")) TwitchHelixRequest.usersById(checkNotNull(fields["id"])) else TwitchHelixRequest.userByLogin(one("login")) }
-            "/helix/streams" -> { keys("user_id", "first", "after"); page(); TwitchHelixRequest.streams(fields["user_id"].orEmpty(), after()) }
-            "/helix/videos" -> {
-                if (fields.containsKey("id")) { keys("id"); TwitchHelixRequest.video(one("id")) } else {
-                    keys("user_id", "type", "sort", "first", "after"); page()
-                    if (one("type") != "all" || one("sort") != "time") throw IllegalArgumentException()
-                    TwitchHelixRequest.videos(one("user_id"), after())
-                }
-            }
-            "/helix/schedule" -> {
-                keys("broadcaster_id", "start_time", "first"); page()
-                TwitchHelixRequest.schedule(one("broadcaster_id"), Instant.parse(one("start_time")).toEpochMilli())
-            }
-            else -> throw IllegalArgumentException()
-        }
-        url.toExternalForm() == request.url.toExternalForm()
-    }
-} catch (_: Exception) { false }
+internal fun validTwitchHelixUrl(url: URL): Boolean = try { twitchHelixUrlValid(url.toExternalForm()) } catch (_: Exception) { false }
 
 // The body is read only for status 200; the shared core parses it.
 internal class TwitchHelixResponse(val status: Int, val body: String = "", val retryAtEpochMs: Long? = null) {

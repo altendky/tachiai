@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FORMER_QUALITY, FORMER_SETUP } from './app-former-setup';
+import { APP_ORIGIN } from './app-origin';
 
 // The former web setup and quality records migrate once into the shared
 // model's setup bundle (#991, core-data-model.md "Migration"), with no way
 // back (Q5): the bundle is verified and written, and only then are the former
 // records deleted. A former record the model refuses is left as it was.
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   // A page that does not open the app, to leave the former records as written.

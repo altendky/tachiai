@@ -1,0 +1,150 @@
+{
+  "function": "twitch_preparation_failure_reason",
+  "description": "A Twitch playback preparation step as the feed's reason (Android PrototypeTwitchSession).",
+  "cases": [
+    {
+      "name": "no saved login",
+      "input": {
+        "step": "loginMissing",
+        "httpStatus": null,
+        "accessReached": false
+      },
+      "expected": "loginMissing"
+    },
+    {
+      "name": "an expired login",
+      "input": {
+        "step": "loginExpired",
+        "httpStatus": null,
+        "accessReached": false
+      },
+      "expected": "loginExpired"
+    },
+    {
+      "name": "an unreadable login",
+      "input": {
+        "step": "loginUnavailable",
+        "httpStatus": null,
+        "accessReached": false
+      },
+      "expected": "loginUnavailable"
+    },
+    {
+      "name": "a rejected login",
+      "input": {
+        "step": "loginRejected",
+        "httpStatus": null,
+        "accessReached": false
+      },
+      "expected": "loginRejected"
+    },
+    {
+      "name": "a validated login gives no reason",
+      "input": {
+        "step": "validate",
+        "httpStatus": 200,
+        "accessReached": false
+      },
+      "expected": null
+    },
+    {
+      "name": "validation's 401 rejects the login",
+      "input": {
+        "step": "validate",
+        "httpStatus": 401,
+        "accessReached": false
+      },
+      "expected": "loginRejected"
+    },
+    {
+      "name": "validation's 403 rejects the login",
+      "input": {
+        "step": "validate",
+        "httpStatus": 403,
+        "accessReached": false
+      },
+      "expected": "loginRejected"
+    },
+    {
+      "name": "validation's 500 is an HTTP refusal",
+      "input": {
+        "step": "validate",
+        "httpStatus": 500,
+        "accessReached": false
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "validation without a status gives no reason",
+      "input": {
+        "step": "validate",
+        "httpStatus": null,
+        "accessReached": false
+      },
+      "expected": null
+    },
+    {
+      "name": "granted playback access gives no reason",
+      "input": {
+        "step": "playbackAccess",
+        "httpStatus": 200,
+        "accessReached": true
+      },
+      "expected": null
+    },
+    {
+      "name": "playback access's 404 is a missing stream",
+      "input": {
+        "step": "playbackAccess",
+        "httpStatus": 404,
+        "accessReached": true
+      },
+      "expected": "mediaNotFound"
+    },
+    {
+      "name": "playback access's 403 is an HTTP refusal",
+      "input": {
+        "step": "playbackAccess",
+        "httpStatus": 403,
+        "accessReached": true
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a network failure before playback access",
+      "input": {
+        "step": "networkFailed",
+        "httpStatus": null,
+        "accessReached": false
+      },
+      "expected": "networkFailed"
+    },
+    {
+      "name": "a network failure after playback access was reached",
+      "input": {
+        "step": "networkFailed",
+        "httpStatus": null,
+        "accessReached": true
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "a cancelled preparation stops",
+      "input": {
+        "step": "cancelled",
+        "httpStatus": null,
+        "accessReached": false
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "unconfirmed cleanup",
+      "input": {
+        "step": "cleanupUnconfirmed",
+        "httpStatus": null,
+        "accessReached": false
+      },
+      "expected": "cleanupFailed"
+    }
+  ]
+}

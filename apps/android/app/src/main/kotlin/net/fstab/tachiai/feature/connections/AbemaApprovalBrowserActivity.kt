@@ -10,6 +10,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import net.fstab.tachiai.provider.abema.account.AbemaApprovalBrowserRequest
+import net.fstab.tachiai.core.AbemaApprovalLine
 
 // Provider-controlled pages only. Foreground, explicit sign-in behavior stays
 // with this Activity; shared runtime ownership also admits bounded probe hosts.
@@ -47,10 +48,10 @@ class AbemaApprovalBrowserActivity : ComponentActivity() {
             host.setPadding(bars.left, bars.top, bars.right, bars.bottom); insets
         }
         val status = TextView(this).apply {
-            text = "Preparing ABEMA’s browser through the selected connection…"; setPadding(16, 16, 16, 16)
+            text = approvalText(AbemaApprovalLine.PREPARING); setPadding(16, 16, 16, 16)
         }
-        column.addView(net.fstab.tachiai.feature.presentation.nativePageHeading(this, "ABEMA sign-in",
-            if (request.automaticReturn) "Cancel ABEMA sign-in" else "Return to Tachiai") {
+        column.addView(net.fstab.tachiai.feature.presentation.nativePageHeading(this, approvalText(AbemaApprovalLine.TITLE),
+            if (request.automaticReturn) approvalText(AbemaApprovalLine.CANCEL_AUTOMATIC) else approvalText(AbemaApprovalLine.RETURN)) {
             runtime?.close(!request.automaticReturn)
         })
         column.addView(status)

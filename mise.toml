@@ -8,7 +8,7 @@ java = "temurin-21"
 node = "24.21.0"
 python = "3.14.10"
 rust = "1.100.1"
-uv = "0.13.12"
+uv = "0.13.13"
 "pipx:pre-commit" = "4.7.0"
 "cargo:mdbook" = "0.5.4"
 "cargo:wasm-bindgen-cli" = "0.2.130"
@@ -40,6 +40,10 @@ run = "bash scripts/check-core.sh"
 [tasks.core-bindings]
 description = "Build the shared native library and generate Kotlin/Swift bindings"
 run = "bash scripts/build-core-bindings.sh"
+
+[tasks.core-apple]
+description = "Build the shared native library as an Apple XCFramework (macOS)"
+run = "bash scripts/build-core-apple.sh"
 
 [tasks.web]
 description = "Build and test the controlled browser playback harness"

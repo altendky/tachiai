@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 // The desktop app's ABEMA account section (#882) against a stand-in for the
 // desktop account bridge. Labels, states and help are Android's
 // (AbemaAccountConnectionScreen.kt). No provider is reached.
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 const ABEMA = '00000000-0000-0000-0000-000000000001';
 type State = Record<string, unknown>;
 const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,

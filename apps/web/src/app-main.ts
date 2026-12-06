@@ -86,15 +86,19 @@ const OWN_LICENSES = ['tachiai-core-licenses/tachiai/LICENSE-MIT', 'tachiai-core
 // Shipped notice files (#879): the web build's generated index, plus the
 // desktop package's own notices when the desktop app serves them.
 interface LicenseGroup { name: string; files: Array<{ path: string; label: string }> }
-async function loadLicenses(): Promise<{ groups: LicenseGroup[]; release?: number }> {
+// A numbered build links the exact commit it was built from as its
+// corresponding source; other builds name none.
+async function loadLicenses(): Promise<{ groups: LicenseGroup[]; source?: string }> {
   const list = async (url: string) => {
     const response = await fetch(url, { cache: 'no-cache' }); if (!response.ok) throw Error('Unavailable');
-    const value = await response.json() as { files?: unknown; release?: unknown };
+    const value = await response.json() as { files?: unknown; release?: unknown; commit?: unknown };
     if (!Array.isArray(value.files) || value.files.some(file => typeof file !== 'string' || licensePath(encodeURIComponent(file)) === undefined)) throw Error('Invalid');
-    return { files: value.files as string[], release: Number.isSafeInteger(value.release) && value.release as number > 0 ? value.release as number : undefined };
+    const numbered = Number.isSafeInteger(value.release) && value.release as number > 0;
+    const commit = typeof value.commit === 'string' && /^[0-9a-f]{40}$/.test(value.commit) ? value.commit : undefined;
+    return { files: value.files as string[], source: numbered && commit ? `https://github.com/altendky/tachiai/tree/${commit}` : undefined };
   };
   const { files: web } = await list('./licenses/index.json');
-  const { files: desktop, release } = await list('./licenses/desktop/index.json').catch(() => ({ files: [] as string[], release: undefined }));
+  const { files: desktop, source } = await list('./licenses/desktop/index.json').catch(() => ({ files: [] as string[], source: undefined }));
   const groups = new Map<string, LicenseGroup>();
   const add = (name: string, path: string, label: string) => {
     if (!groups.has(name)) groups.set(name, { name, files: [] }); groups.get(name)!.files.push({ path, label });
@@ -102,7 +106,7 @@ async function loadLicenses(): Promise<{ groups: LicenseGroup[]; release?: numbe
   for (const file of web) { const [root, ...rest] = file.split('/'); add(root, file, rest.join('/') || root); }
   for (const file of desktop) { const [root, ...rest] = file.split('/'); add(root === 'native' ? 'native-licenses' : root, 'desktop/' + file, rest.join('/')); }
   for (const group of groups.values()) group.files.sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
-  return { groups: [...groups.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0), release };
+  return { groups: [...groups.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0), source };
 }
 const licenseUrl = (path: string) => './licenses/' + path.split('/').map(encodeURIComponent).join('/');
 
@@ -132,7 +136,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // A provider's name or route change that could not be saved: Retry saving
   // runs it again (Android's ProviderPreferencesController error).
   let unsaved: ((edit: AppSetupEdit) => void) | undefined, saveFailureDialog: object | undefined;
-  let licenses: Promise<{ groups: LicenseGroup[]; release?: number }> | undefined, licenseView: { screen: Screen; value: HTMLElement } | undefined;
+  let licenses: Promise<{ groups: LicenseGroup[]; source?: string }> | undefined, licenseView: { screen: Screen; value: HTMLElement } | undefined;
   const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
   const routes = new AppRouteSettings(() => render(), (title, text) => info(title, text));
   // Desktop only: ABEMA account connection by email sign-in (#882), with
@@ -771,7 +775,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const licenseLabel = (path: string) => OWN_LICENSES.includes(path) ? path.split('/').at(-1)! :
     path.startsWith('desktop/') ? path.split('/').slice(2).join('/') : path.split('/').slice(1).join('/') || path;
   const licenseEntry = (path: string) => button(licenseLabel(path), () => { void navigate(`licenses/${encodeURIComponent(path)}`); }, undefined, 'license-entry');
-  const awaitLicenses = (container: HTMLElement, show: (value: { groups: LicenseGroup[]; release?: number }) => void) => {
+  const awaitLicenses = (container: HTMLElement, show: (value: { groups: LicenseGroup[]; source?: string }) => void) => {
     const version = navigationVersion; licenses ??= loadLicenses(); const pending = licenses;
     container.append(node('p', 'Loading…', 'muted'));
     void pending.then(value => { if (version === navigationVersion) { container.replaceChildren(); show(value); } }, () => {
@@ -787,9 +791,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const notices = node('section', undefined, 'settings-section'), noticeBody = node('div');
     notices.append(node('h2', 'Third-party notices'), noticeBody);
     container.append(own, source, notices);
-    awaitLicenses(noticeBody, ({ groups, release }) => {
+    awaitLicenses(noticeBody, ({ groups, source }) => {
       sourceBody.append(node('p', 'Source code: https://github.com/altendky/tachiai'));
-      if (release !== undefined) sourceBody.append(node('p', `Corresponding source for this build, including its native components: https://github.com/altendky/tachiai/releases/tag/prerelease-${release}`));
+      if (source !== undefined) sourceBody.append(node('p', `Corresponding source for this build, including its native components: ${source}`));
       for (const group of groups) {
         noticeBody.append(node('h3', group.name));
         for (const file of group.files) noticeBody.append(licenseEntry(file.path));
@@ -909,9 +913,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   element('app-providers').onclick = () => { void navigate('providers'); };
   element('app-back').onclick = back;
   // Android's page help (ProvidersScreen.kt, ConnectionProfilesScreen.kt).
-  element('app-help').onclick = () => { if (screen === 'providers' || screen === 'routes') info(screen === 'providers' ? 'Providers' : 'Routes', screen === 'providers' ?
-    'Tap a provider to configure it. Drag its handle to change the saved order, or use the handle\'s menu to move it earlier or later. The trailing menu removes a provider from this setup after confirmation. Shared routes and other providers are kept. Each provider instance has its own name, routes and account.' :
-    routes.help()); };
+  element('app-help').onclick = () => {
+    if (screen === 'providers') info('Providers',
+      'Tap a provider to configure it. Drag its handle to change the saved order, or use the handle\'s menu to move it earlier or later. The trailing menu removes a provider from this setup after confirmation. Shared routes and other providers are kept. Each provider instance has its own name, routes and account.');
+    else if (screen === 'routes') void routes.help().then(text => { if (screen === 'routes') info('Routes', text); }, () => {});
+  };
   const developer = element('app-menu');
   // Development builds: Developer tools opens the playback harness, as Android's debug builds open theirs.
   if (import.meta.env.DEV) {

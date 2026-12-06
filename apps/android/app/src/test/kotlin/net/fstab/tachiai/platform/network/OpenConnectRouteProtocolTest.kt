@@ -49,9 +49,10 @@ class OpenConnectRouteProtocolTest {
         val restoredProfile = routeProtocols.restore("openconnect", profile.configuration.toByteArray())
         assertSame(OpenConnectRouteProtocol, restoredProfile.protocol)
         assertEquals(profile.configuration, restoredProfile.configuration)
-        assertTrue(routeProtocols.formatLabel.contains(OpenConnectRouteProtocol.formatLabel))
-        assertTrue(routeProtocols.importHint.contains(OpenConnectRouteProtocol.importHint))
-        assertTrue(routeProtocols.titles.contains("OpenConnect"))
+        assertTrue(routeProtocols.formatLabel.contains("certificate-only OpenConnect configuration"))
+        assertTrue(ConnectionImportFailure.Category.FORMAT.message.contains("an [OpenConnect] certificate-only configuration with an HTTPS Server"))
+        assertEquals("OpenConnect", OpenConnectRouteProtocol.kind.title)
+        assertTrue(routeProtocols.help.contains(" or OpenConnect route configurations"))
 
         val key = SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES")
         val binding = "test-only:openconnect-profiles:v1".toByteArray()

@@ -1,0 +1,85 @@
+{
+  "function": "route_import_label_text",
+  "description": "The import field's label: Android's formatLabel of the offered kinds, in registry order.",
+  "cases": [
+    {
+      "name": "all five",
+      "input": {
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "WireGuard configuration or http:// proxy URL or socks5:// proxy URL or certificate-only OpenVPN configuration or certificate-only OpenConnect configuration"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a desktop without the native sidecar",
+      "input": {
+        "offered": [
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "wireguard"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "WireGuard configuration or http:// proxy URL or socks5:// proxy URL"
+          }
+        ]
+      }
+    },
+    {
+      "name": "repeated and unsupported kinds are listed once or not at all",
+      "input": {
+        "offered": [
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "unsupported",
+            "token": "future-kind"
+          },
+          {
+            "kind": "socks5"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "socks5:// proxy URL"
+          }
+        ]
+      }
+    }
+  ]
+}

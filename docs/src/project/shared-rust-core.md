@@ -351,6 +351,14 @@ browser and Node modules and the web's renderer) render every case's
 English, so a wording change shows in the cases where it appears. The mixed
 straight and typographic apostrophes are kept as they were.
 
+The model words route import the same way (`packages/model/src/route/messages.rs`,
+drift 28): a route kind's title, the import field's label, the Routes help and a
+refused import's message, for the kinds the host offers, each a `Text`. Their
+suites under `conformance/model/route-text` pin the `Text` itself as
+`expected`. Android's message for a file source it cannot read (`SOURCE`), the
+desktop's for a kind its build does not run (UX-016) and the web store's own
+messages stay native.
+
 Only the English moved: there is no catalog file, generator, Android string
 resource or key indirection yet, and UI-only text stays in each platform.
 When translations are wanted, the core's English moves out into a catalog;
@@ -732,9 +740,12 @@ marks' state, and the viewer shows the core's Mark line. Its moved-feed
 recovery takes the deviation guard's rules from the core
 (`pair_offset_deviation_apply`, wrapped by `PairOffsetDeviationGuard` in
 `pair-offset.ts` as Android wraps it), and `pair.ts` feeds it both feeds'
-samples. Its pair offset session still uses its own port (`pair-offset.ts`),
-including the recovery's plan and English; the JavaScript runner already
-executes those vectors.
+samples. Its pair offset session runs on the core's engine
+(`pair_offset_session_apply`, wrapped by `PairOffsetSession` in
+`pair-offset.ts` as Android wraps it), including the recovery's plan, and
+the Timing panel shows the core's lines. The browser has no timeline
+evidence and settles each command itself: a completed command is its
+dispatch and its settlement, the browser's only settlement revisions.
 
 The Mark vectors (`conformance/timing/mark`) are not recordings: their
 inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and
@@ -790,9 +801,9 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 
 Hosts keep their retries, waiting checks, route runs and sessions. The web's
 route runs (`route-engine-host.ts`) report each feed's move and automatic
-retry burst with its route line and pane notice. The web's pair offset
-session still words its own lines (host text) until it uses the core's
-session.
+retry burst with its route line and pane notice. Both pair offset sessions
+are the core's, and their host reasons (such as "Waiting to restore the
+previous offset after feed recovery.") are host text.
 
 ## Picker
 

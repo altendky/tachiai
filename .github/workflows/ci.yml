@@ -308,8 +308,11 @@ jobs:
         id: version
         run: |
           code="$(git rev-list --count HEAD)"
-          printf 'code=%s\n' "$code" >> "$GITHUB_OUTPUT"
-          printf 'name=0.1.0-pre.%s+%s\n' "$code" "$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            printf 'code=%s\n' "$code"
+            printf 'name=0.1.0-pre.%s+%s\n' "$code" "$(git rev-parse --short=7 HEAD)"
+            printf 'commit=%s\n' "$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-android
 
@@ -318,8 +321,9 @@ jobs:
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          SOURCE_COMMIT: ${{ steps.version.outputs.commit }}
         run: |
-          ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest "-Ptachiai.versionCode=$VERSION_CODE" "-Ptachiai.versionName=$VERSION_NAME"
+          ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest "-Ptachiai.versionCode=$VERSION_CODE" "-Ptachiai.versionName=$VERSION_NAME" "-Ptachiai.sourceCommit=$SOURCE_COMMIT"
           badging="$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 1)"
           printf '%s\n' "$badging"
           if [[ "$badging" != *"versionCode='$VERSION_CODE'"* || "$badging" != *"versionName='$VERSION_NAME'"* ]]; then
@@ -367,6 +371,12 @@ jobs:
             ram: 2048M
             classes: net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.presentation.AndroidTvFlowTest,net.fstab.tachiai.feature.connections.TwitchActivationRevealTest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/android-device-tests.sh
+          sparse-checkout-cone-mode: false
+
       - name: Download the APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -379,11 +389,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Each script line runs separately. The run passes only when the
+      # The script waits until the device stays ready after boot and retries
+      # setup only on adb transport errors. The run passes only when the
       # instrumentation reports OK.
       - name: Run device tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          DEVICE: ${{ matrix.device }}
           APKS: ${{ runner.temp }}/apks
           RESULTS: ${{ runner.temp }}/instrumentation-${{ matrix.device }}.txt
           DEVICE_TEST_CLASSES: ${{ matrix.classes }}
@@ -395,13 +407,7 @@ jobs:
           ram-size: ${{ matrix.ram }}
           cores: 4
           enable-hw-keyboard: true
-          script: |
-            adb shell cmd uimode night yes
-            if [ "${{ matrix.device }}" = phone ]; then adb shell cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.threebutton; fi
-            adb install -r "$APKS/debug/app-debug.apk"
-            adb install -r "$APKS/androidTest/debug/app-debug-androidTest.apk"
-            adb shell am instrument -w -e class "$DEVICE_TEST_CLASSES" net.fstab.tachiai.test/androidx.test.runner.AndroidJUnitRunner | tee "$RESULTS"
-            grep -q '^OK (' "$RESULTS"
+          script: bash scripts/android-device-tests.sh
 
       - name: Upload device test output
         if: failure()

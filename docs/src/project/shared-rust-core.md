@@ -644,7 +644,8 @@ turned into vectors under `conformance/catalog`:
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | Limits | `catalog_limits` | `MAX_DISCOVERY_*` (`CatalogPaging.kt`) |
-| Pages, rebuilds and failures | `catalog_page_apply` | `StreamManagementController` browse, More and failures |
+| Pages, rebuilds, failures and the next page | `catalog_page_apply` | `StreamManagementController` browse, next page and failures |
+| The listing's end | `catalog_page_tail`, `catalog_page_end_text` | `StreamManagementScreen` end of the listing |
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 
@@ -657,8 +658,21 @@ turned into vectors under `conformance/catalog`:
   no continuation is offered.
 - **Continuations.** A page whose next continuation is the one its request
   sent is refused as a temporary failure.
+- **The next page** (#1179) is read as the user nears the end of the
+  listing: one of its last `near_end_entries` (5) entries, or its end, is on
+  screen, by scrolling or by focus moving down on a remote or keyboard. Hosts
+  report `NearEnd`; the core requests the next continuation once
+  (`requested`) and requests nothing more until it is answered. A failed next
+  page, including a refused or rebuilt one, is kept as `failed` and is not
+  read again automatically; `RetryPage` reads it again after a temporary
+  failure or a rate limit (the host waits for the retry time). The listing's
+  rows stay usable while the next page is read.
+- **The listing's end** (`catalog_page_tail`) shows nothing while a next page
+  waits or is read, the failed next page with Retry catalog in place, or that
+  the listing ended: complete ("No more items.") or truncated (the 500-result
+  notice), in `catalog_page_end_text`.
 - **Rebuilds.** A provider may discard the shown listing's continuation, as
-  Android's adapters do when another query or lookup runs. More then reads
+  Android's adapters do when another query or lookup runs. Its next page then reads
   the listing again from its first page until it lists more than was shown,
   ends or is truncated; the shown rows stay meanwhile. A rebuild refuses a
   continuation it received before and stops after 500 pages. An entry repeated
@@ -683,8 +697,10 @@ through `app-catalog-paging.ts`, the web's counterpart of `CatalogPaging.kt`,
 with each entry's provider service as the key's provider. Like Android, it
 treats every listing shown or kept as possibly discarding its continuation
 whenever another catalog call runs (a browse, a refresh or an Add link
-lookup); a listed page renews its own. More, and Retry catalog after a failed
-More, then rebuild that listing. The core loads with the page's WebAssembly
+lookup); a listed page renews its own. Its next page, and Retry catalog after
+a failed one, then rebuild that listing. An `IntersectionObserver` on the
+listing's fifth-last entry reports nearing the end, and keyboard focus stays on
+the same control as rows are added. The core loads with the page's WebAssembly
 module; Find streams shows its progress bar until it is ready.
 
 ## Timing

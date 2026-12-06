@@ -18,7 +18,7 @@ class AbemaSearchManagementTest {
         override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf(); writes++ }
     }
     private fun row(kind: String, id: String) = CatalogEntry(abemaSearchResource(kind, id)!!, "Future $kind $id")
-    private suspend fun idle(controller: StreamManagementController) = withTimeout(5000) { controller.state.first { !it.loading && !it.saving } }
+    private suspend fun idle(controller: StreamManagementController) = withTimeout(5000) { controller.state.first { !it.loading && !it.saving && it.pageRequest == null } }
     private class Delegate(override val instanceId: String) : ProviderCatalog {
         override val providerId = ProviderId("abema")
         override fun capabilities() = CatalogCapabilities(browse = CatalogAccess.AVAILABLE, refresh = CatalogAccess.AVAILABLE,

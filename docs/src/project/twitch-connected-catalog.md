@@ -35,7 +35,8 @@ none remain. A live stream of a channel not read is ignored. The first 500
 followed channels are shown in this order; when the account follows more, the
 listing says further results were withheld, as for the 500-result rule below.
 Following therefore has no **More items**; search, live channels and channel
-videos keep their pages. A repeated cursor, more than 32 followed-channel pages
+videos keep their pages, which since #1179 load as the end of the listing
+nears. A repeated cursor, more than 32 followed-channel pages
 or more than 16 live-stream pages fail the listing as temporary. The shared
 core's sans-IO `twitch_following_start` and `twitch_following_step` plan these
 reads. Text search includes offline

@@ -17,7 +17,7 @@ class AbemaScheduleManagementTest {
         override fun read() = bytes?.copyOf()
         override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf(); writes++ }
     }
-    private suspend fun idle(controller: StreamManagementController) = withTimeout(5000) { controller.state.first { !it.loading && !it.saving } }
+    private suspend fun idle(controller: StreamManagementController) = withTimeout(5000) { controller.state.first { !it.loading && !it.saving && it.pageRequest == null } }
     @Test fun sharedCollectionAddsOnlyExplicitNotLiveSlotsAndPreservesConfiguredUUIDQualityAcrossAccessLossAndUpstreamOmission() = runBlocking {
         val instance = ProviderInstance(UUID.randomUUID().toString(), PrototypeService.ABEMA, "Fixture")
         val memory = Memory(); val store = ConfiguredSourceStore(memory, instance.id, ProviderId("abema"))

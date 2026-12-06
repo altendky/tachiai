@@ -21,7 +21,7 @@ class AbemaEpisodeRefreshIntegrationTest {
         override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf(); writes++ }
     }
     private suspend fun idle(controller: StreamManagementController) = withTimeout(5_000) {
-        controller.state.first { !it.loading && !it.saving }
+        controller.state.first { !it.loading && !it.saving && it.pageRequest == null }
     }
 
     @Test fun explicitEpisodeRefreshUpdatesMetadataAndPreservesLatestLocalConfigurationAndStoredSourceLabels() = runBlocking {

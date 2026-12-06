@@ -34,6 +34,15 @@ class HistoryManagementScreenTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription(value))
         return compose.onNodeWithContentDescription(value).performScrollTo()
     }
+    // Scrolls to a row that a next page lists: nearing the end of the listing reads it (#1179).
+    private fun listed(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        repeat(20) {
+            if (runCatching { compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher) }.isSuccess)
+                return compose.onNode(matcher).performScrollTo()
+            compose.waitForIdle()
+        }
+        throw AssertionError("Not listed: ${matcher.description}")
+    }
     private class Memory : PrivateSecretStore {
         var bytes: ByteArray? = null
         override fun read() = bytes?.copyOf()
@@ -107,9 +116,7 @@ class HistoryManagementScreenTest {
             compose.runOnIdle { assertNull(fixture.memory.bytes) }
             description("Add Never-live fixture episode").performClick().assertIsNotEnabled()
             description("Add Unavailable fixture series").performClick()
-            text("More items").performClick()
-            text("More items").performClick()
-            description("Add Unavailable fixture replay").performClick().assertIsNotEnabled()
+            listed(hasContentDescription("Add Unavailable fixture replay")).performClick().assertIsNotEnabled()
             compose.runOnIdle {
                 assertEquals(listOf(fixture.episode.resource, fixture.series.resource, fixture.missing.resource),
                     fixture.store.read { emptyList() }.map { it.entry.resource })
@@ -165,14 +172,12 @@ class HistoryManagementScreenTest {
         try {
             fixture.large = true; fixture.controller.collection("history")
             compose.setContent { fixture.Render() }
-            repeat(4) { text("More items").performClick() }
-            text("Showing the first 500 results. More results were withheld; narrow your search or choose another collection.").assertExists()
-            compose.onNodeWithText("More items").assertDoesNotExist()
+            listed(hasText("Showing the first 500 results. More results were withheld; narrow your search or choose another collection."))
             compose.runOnIdle { assertEquals(500, fixture.controller.state.value.entries.size); assertNull(fixture.memory.bytes) }
             compose.runOnIdle { fixture.large = false }
             text("History").performClick()
             compose.onNodeWithText("Showing the first 500 results. More results were withheld; narrow your search or choose another collection.").assertDoesNotExist()
-            text("More items").assertExists()
+            listed(hasText("No more items."))
         } finally { fixture.close() }
     }
 }

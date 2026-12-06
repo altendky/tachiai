@@ -7,6 +7,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.*
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.twitchForgetNotice
+import net.fstab.tachiai.core.twitchForgetNoticeText
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.twitch.catalog.*
@@ -141,17 +144,20 @@ internal class TwitchCatalogSettingsOwner(private val context: Context, private 
         if (!validInstance() || !TwitchCatalogConnectionWrites.isFailed(instanceId) || TwitchCatalogConnectionWrites.isPending(instanceId)) return
         initial = initial.copy(operation = TwitchCatalogConnectionOperation.FORGET, message = null)
         val write = CoroutineScope(SupervisorJob() + Dispatchers.IO).async(start = CoroutineStart.LAZY) {
-            val success = try {
-                forgetAndroidTwitchCatalogConnection(application, instanceId).summary.state == TwitchCatalogSessionState.MISSING
-            } catch (error: Exception) { diagnostics.report(FailureStage.CATALOG_AUTH_STORAGE, error); false }
+            // Local clearing sends no revocation, so a dropped token is unconfirmed.
+            val forgotten = try { forgetAndroidTwitchCatalogConnection(application, instanceId) }
+            catch (error: Exception) { diagnostics.report(FailureStage.CATALOG_AUTH_STORAGE, error); null }
+            val success = forgotten?.summary?.state == TwitchCatalogSessionState.MISSING
             if (!success) diagnostics.report(FailureStage.CATALOG_AUTH_STORAGE)
             TwitchCatalogConnectionWrites.markFailure(instanceId, !success)
-            success
+            success to (forgotten?.revocationConfirmed ?: false)
         }
         TwitchCatalogConnectionWrites.track(instanceId, write); write.start()
         scope.launch {
-            if (write.await()) {
-                initial = initial.copy(operation = null, canForget = false, status = "Twitch account forgotten on this device.")
+            val (success, confirmed) = write.await()
+            if (success) {
+                initial = initial.copy(operation = null, canForget = false,
+                    status = twitchForgetNoticeText(twitchForgetNotice(true, confirmed)).render())
                 loadConnection()
             } else initial = initial.copy(operation = null, canForget = true,
                 status = "Twitch account could not be cleared. Access and return remain blocked. Retry Forget locally.")

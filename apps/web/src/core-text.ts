@@ -13,6 +13,8 @@ export const BEFORE_CORE = Object.freeze({
   waitingForRoute: 'Waiting for route',
   // picker_status_lines of a setup that could not be read.
   setupUnread: 'Provider setup must be read successfully before playback.',
+  // twitch_forget_notice_text of RevocationUnconfirmed.
+  twitchRevocationUnconfirmed: 'Account cleared locally; Twitch revocation could not be confirmed.',
   // catalog_failure_text of a temporary failure, when Find streams' core
   // could not load.
   catalogUnloaded: 'The catalog could not be loaded. Retry; your configured streams are retained.',

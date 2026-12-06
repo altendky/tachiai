@@ -195,7 +195,10 @@ test.describe('product shell', () => {
       expect(await record('viewer', [name('state', 'https://example.test/live.m3u8?token=CANARY')])).toBe('ok');
       expect(await record('viewer', [name('slot', 'A'), name('event', 'READY')])).toBe('ok');
       const text = await readFile(join(userData, 'logs', 'diagnostics.log'), 'utf8');
-      expect(text).toMatch(/^\S+Z TachiaiPrototype state=REDACTED\n\S+Z TachiaiPrototype slot=A event=READY$/m);
+      // Route engine lines may land between them: compare only the page's own records, in order.
+      const prototype = text.trimEnd().split('\n').filter(line => / TachiaiPrototype /.test(line));
+      expect(prototype.map(line => line.replace(/^\S+Z /, ''))).toEqual(
+        ['TachiaiPrototype state=REDACTED', 'TachiaiPrototype slot=A event=READY']);
       expect(text).not.toMatch(/CANARY|https?:/);
       for (const line of text.trimEnd().split('\n')) expect(line).toMatch(/^\S+Z Tachiai\w+( [a-zA-Z]+=[A-Za-z0-9_]+)*$/);
     } finally { await app.close(); }

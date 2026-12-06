@@ -69,6 +69,7 @@ import net.fstab.tachiai.platform.web.configureSecureSettings
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.PrototypeFeedFailureLatch
 import net.fstab.tachiai.presentation.PrototypeFailureReason
+import net.fstab.tachiai.presentation.failureHttpStatus
 import net.fstab.tachiai.presentation.feedReason
 import net.fstab.tachiai.presentation.providerMedia
 import net.fstab.tachiai.core.ProviderMediaEvent
@@ -837,7 +838,7 @@ internal class CachedPrototypeAbemaSession(
                 value.failure == AbemaCachedHelperFailure.TIMER_EXPIRED -> PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_TIMEOUT)
                 value.failure == AbemaCachedHelperFailure.OWNED_CANCELLED -> PrototypeFeedFailure(PrototypeFailureReason.STOPPED)
                 request == ProviderMediaEvent.REQUEST_FAILED -> PrototypeFeedFailure(request.feedReason(0))
-                request != null -> PrototypeFeedFailure(request.feedReason(http), httpStatus = http)
+                request != null -> request.feedReason(http).let { PrototypeFeedFailure(it, httpStatus = it.failureHttpStatus(http)) }
                 // A future slot (#587): the viewer waits for its start.
                 phase == "SLOT_NOT_STARTED" -> PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET,
                     scheduledStartEpochMs = value.startAtEpochSeconds?.let { it * 1000 })
@@ -1223,8 +1224,7 @@ internal class CachedPrototypeAbemaSession(
         // remembered from its native event.
         val media = event.providerMedia()?.takeIf { it != ProviderMediaEvent.PLAYER_FAILED } ?: return
         val reason = media.feedReason(code)
-        remember(PrototypeFeedFailure(reason, httpStatus = if (event == NativeMediaEvent.HTTP_REJECTED)
-            code.takeIf { it in 100..599 } else null))
+        remember(PrototypeFeedFailure(reason, httpStatus = reason.failureHttpStatus(code)))
     }
 
     private fun rememberNative(event: NativeDashEvent, code: Int) {

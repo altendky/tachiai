@@ -396,7 +396,7 @@ from Android's presentation rules with their tests turned into vectors under
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure` |
+| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure`; the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf` |
 | Which cause wins | `feed_failure_latch_apply` | `PrototypeFeedFailureLatch` |
 | Recovery actions | `feed_recovery_action`, `feed_recovery_action_text` | `FeedRecovery.kt` |
 | Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` and their text functions | Rendered with `Text.render` |

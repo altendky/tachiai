@@ -26,6 +26,7 @@ import net.fstab.tachiai.feature.connections.page
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportException
 import net.fstab.tachiai.platform.network.toRouteCore
+import net.fstab.tachiai.presentation.failureHttpStatus
 import net.fstab.tachiai.presentation.toPrototype
 import net.fstab.tachiai.platform.network.providerTransportEvidence
 import net.fstab.tachiai.platform.media.NativeLiveSegmentCache
@@ -170,7 +171,7 @@ internal class PrototypeTwitchSession(
                         else -> null
                     }
                     val reason = step?.let { twitchPreparationFailureReason(it, code, accessReached)?.toPrototype() }
-                    reason?.let { remember(PrototypeFeedFailure(it, httpStatus = code.takeIf { value -> value in 300..599 })) }
+                    reason?.let { remember(PrototypeFeedFailure(it, httpStatus = it.failureHttpStatus(code))) }
                 }
                 if (resolver != null) {
                     catalogValue(resolver.confirm(checkNotNull(identity)))

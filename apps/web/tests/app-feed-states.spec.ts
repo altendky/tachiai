@@ -32,7 +32,7 @@ test('the web\'s reasons name exactly the core\'s reasons', () => {
 });
 
 test('the web\'s closed failure classification falls back to Android\'s reason for its step', () => {
-  const reason = (value: PlaybackFailure | undefined) => feedFailureOf(value);
+  const reason = (value: PlaybackFailure | undefined) => feedFailureOf(core, value);
   expect(reason(undefined)).toEqual(feedFailure('playerFailed'));
   expect(reason({ stage: 'timeout' })).toEqual(feedFailure('preparationTimeout'));
   expect(reason({ stage: 'cleanup', phase: 'setup' })).toEqual(feedFailure('cleanupFailed'));
@@ -44,6 +44,9 @@ test('the web\'s closed failure classification falls back to Android\'s reason f
   expect(reason({ stage: 'media', reason: 'http-rejected', httpStatus: 502 })).toEqual(feedFailure('httpRejected', { httpStatus: 502 }));
   expect(reason({ stage: 'identity', reason: 'catalog-unavailable', httpStatus: 500 })).toEqual(feedFailure('catalogUnavailable'));
   expect(reason({ stage: 'identity', reason: 'media-not-found', httpStatus: 200 })).toEqual(feedFailure('mediaNotFound'));
+  // The core's rule, as Android's (#1185): any refusal's status, 100 to 599 but 200.
+  expect(reason({ stage: 'stream', phase: 'program', reason: 'http-rejected', httpStatus: 204 })).toEqual(feedFailure('httpRejected', { httpStatus: 204 }));
+  expect(reason({ stage: 'media', reason: 'player-failed', httpStatus: 403 })).toEqual(feedFailure('playerFailed'));
   // A player failure carries only its neutral category, never an SDK number.
   expect(reason(playbackFailureView({ stage: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' })))
     .toEqual(feedFailure('playerFailed', { player: { category: 'behindLiveWindow', code: null } }));
@@ -64,7 +67,7 @@ test('the web\'s closed failure classification falls back to Android\'s reason f
 });
 
 test('the core\'s latch decides which observed failure a feed reports', () => {
-  const report = (observations: FeedObservation<PlaybackFailure>[]) => reportedObservation(core, observations, feedFailureOf);
+  const report = (observations: FeedObservation<PlaybackFailure>[]) => reportedObservation(core, observations, failure => feedFailureOf(core, failure));
   const network: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'network-failed' };
   const missing: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'media-not-found', httpStatus: 404 };
   const refused: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403 };
@@ -132,12 +135,13 @@ test('ABEMA guest request failures map to Android\'s reasons and text', () => {
   expect(abemaAppRequestReason(core, false, undefined)).toBeUndefined();
   const viewer = (status: number | undefined, networkFailed = false) => {
     const reason = abemaAppRequestReason(core, networkFailed, status);
-    return renderText(core.feedFailureText(core.feedFailureMessage(feedFailureOf({ stage: 'stream', phase: 'program',
+    return renderText(core.feedFailureText(core.feedFailureMessage(feedFailureOf(core, { stage: 'stream', phase: 'program',
       ...(status === undefined ? {} : { httpStatus: status }), ...(reason ? { reason } : {}) }), true, null)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' }));
   };
   expect(viewer(404)).toBe('The stream could not be found. A live channel may be offline. HTTP 404.');
   expect(viewer(403)).toBe('The provider rejected a playback request. HTTP 403.');
   expect(viewer(429)).toBe('The provider rejected a playback request. HTTP 429.');
+  expect(viewer(204)).toBe('The provider rejected a playback request. HTTP 204.');
   expect(viewer(undefined, true)).toBe('Playback connection interrupted.');
 });
 

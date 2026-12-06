@@ -126,19 +126,18 @@ pub fn abema_sign_in_return(grant_captured: bool, automatic_renewal: bool) -> Ab
 }
 
 /// Whether the account section offers **Finish connection** for a sign-in
-/// (#1249; Android's `canContinue`): it holds a captured grant that nothing
-/// verifies automatically (its page did not return with it, or leaving the
-/// foreground interrupted its verification), the section is in the
-/// foreground and idle, and the sign-in's deadline has not passed.
+/// (#1249; Android's `canContinue`): it holds a captured grant that is not
+/// being verified (its page did not return with it, leaving the foreground
+/// interrupted its verification, or its automatic finish did not start), the
+/// section is in the foreground, and the sign-in's deadline has not passed.
 #[export]
 pub fn abema_sign_in_offers_finish(
     grant_captured: bool,
-    returned: bool,
     busy: bool,
     foreground: bool,
     before_deadline: bool,
 ) -> bool {
-    grant_captured && !returned && !busy && foreground && before_deadline
+    grant_captured && !busy && foreground && before_deadline
 }
 
 /// How long a section showing a connected account waits before reading its

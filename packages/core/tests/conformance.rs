@@ -268,7 +268,7 @@ functions! {
     abema_account_expiry_wait_ms(expires_wall_ms, now_wall_ms, maximum_wait_ms);
     abema_account_in_foreground(app_shown, sign_in_shown);
     abema_sign_in_return(grant_captured, automatic_renewal);
-    abema_sign_in_offers_finish(grant_captured, returned, busy, foreground, before_deadline);
+    abema_sign_in_offers_finish(grant_captured, busy, foreground, before_deadline);
     abema_sign_in_finish_text(line);
     abema_account_progress_text(progress);
     abema_account_readiness_text(readiness);

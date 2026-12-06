@@ -121,7 +121,7 @@ internal class AbemaAccountConnectionController(
         mutable.value = AbemaAccountConnectionState(status, progress, busy || forgetting.get(),
             !busy && foreground && link?.let { !it.handedOff && elapsedMs() < it.challenge.deadlineElapsedMs } == true,
             // Finish connection for an email sign-in: the core's rule (#1249).
-            emailLink?.let { it.handedOff && abemaSignInOffersFinish(it.candidate != null, it.browserReturned, busy, foreground,
+            emailLink?.let { it.handedOff && abemaSignInOffersFinish(it.candidate != null, busy, foreground,
                 elapsedMs() < it.deadline) } == true ||
                 !busy && foreground && link?.let { it.handedOff && elapsedMs() >= it.nextPollAt && elapsedMs() < pollDeadline(it) } == true)
     }

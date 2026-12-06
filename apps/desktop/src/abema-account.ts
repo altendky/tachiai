@@ -1111,11 +1111,11 @@ export class AbemaAccounts {
   }
 
   // Finish connection (#1249; Android's finishEmailConnection from its
-  // dialog): offered by the core's rule for a captured grant nothing else
-  // verifies, which it then verifies.
+  // dialog): offered by the core's rule for a captured grant not being
+  // verified, which it then verifies.
   private offersFinish(entry: Entry): boolean {
     const pending = entry.pending;
-    return !!pending && !pending.ended && this.core.abemaSignInOffersFinish(!!pending.candidate, !!pending.returned, entry.busy || entry.forgetting,
+    return !!pending && !pending.ended && this.core.abemaSignInOffersFinish(!!pending.candidate, entry.busy || entry.forgetting,
       this.foreground, this.clock.now() < pending.deadline);
   }
   finish(instanceId: string): boolean {

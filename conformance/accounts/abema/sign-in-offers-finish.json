@@ -1,12 +1,11 @@
 {
   "function": "abema_sign_in_offers_finish",
-  "description": "Whether the ABEMA account section offers Finish connection (#1249; Android's canContinue): a captured grant that nothing verifies automatically, in the foreground, idle and before the sign-in's deadline.",
+  "description": "Whether the ABEMA account section offers Finish connection (#1249; Android's canContinue for an email sign-in): a captured grant not being verified, in the foreground and before the sign-in's deadline.",
   "cases": [
     {
       "name": "a captured grant waiting in the foreground",
       "input": {
         "grantCaptured": true,
-        "returned": false,
         "busy": false,
         "foreground": true,
         "beforeDeadline": true
@@ -17,18 +16,6 @@
       "name": "no grant captured",
       "input": {
         "grantCaptured": false,
-        "returned": false,
-        "busy": false,
-        "foreground": true,
-        "beforeDeadline": true
-      },
-      "expected": false
-    },
-    {
-      "name": "the page returned with it: verified automatically",
-      "input": {
-        "grantCaptured": true,
-        "returned": true,
         "busy": false,
         "foreground": true,
         "beforeDeadline": true
@@ -39,7 +26,6 @@
       "name": "being verified",
       "input": {
         "grantCaptured": true,
-        "returned": false,
         "busy": true,
         "foreground": true,
         "beforeDeadline": true
@@ -50,7 +36,6 @@
       "name": "in the background",
       "input": {
         "grantCaptured": true,
-        "returned": false,
         "busy": false,
         "foreground": false,
         "beforeDeadline": true
@@ -61,7 +46,6 @@
       "name": "past the sign-in's deadline",
       "input": {
         "grantCaptured": true,
-        "returned": false,
         "busy": false,
         "foreground": true,
         "beforeDeadline": false

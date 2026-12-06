@@ -396,12 +396,12 @@ from Android's presentation rules with their tests turned into vectors under
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure` |
+| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure`; the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf` |
 | Which cause wins | `feed_failure_latch_apply` | `PrototypeFeedFailureLatch` |
 | Recovery actions | `feed_recovery_action`, `feed_recovery_action_text` | `FeedRecovery.kt` |
 | Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` and their text functions | Rendered with `Text.render` |
 | Provider startup | `provider_startup_failure_reason`, `provider_startup_feed_failure` | `PrototypeFeedFailure.kt` |
-| Provider outcomes | `provider_media_failure_reason`, `twitch_preparation_failure_reason` | `FeedCore.kt` (native media and DRM events), `PrototypeTwitchSession` (preparation phases); the web's `twitch-feed-failure.ts` |
+| Provider outcomes | `provider_media_failure_reason`, `twitch_preparation_failure_reason`, `abema_setup_request_event` | `FeedCore.kt` (native media and DRM events), `PrototypeTwitchSession` (preparation phases), `CachedPrototypeAbemaSession` (the helper's setup requests); the web's `twitch-feed-failure.ts` and `abema-feed-failure.ts` |
 | Waiting for live shows | `feed_waiting_signal`, `feed_failure_transient_while_waiting`, `feed_failure_rate_limited`, `feed_waiting_apply` | `FeedWaitingState` |
 | Schedule lookups (#560) | `feed_airing_apply` | `FeedAiringLookup` (keeps titles) |
 | Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |

@@ -252,7 +252,7 @@ test.describe('product shell', () => {
   });
 });
 
-test('the provider header rule strips Origin and grants only admitted requests and their preflights', async () => {
+test('the provider header rule strips Origin and grants only admitted requests, at any status, and their preflights', async () => {
   const root = await mkdtemp(join(tmpdir(), 'tachiai-cors-root-'));
   const userData = await mkdtemp(join(tmpdir(), 'tachiai-cors-data-'));
   await writeFile(join(root, 'index.html'), '<!doctype html><title>fixture</title>');
@@ -263,6 +263,9 @@ test('the provider header rule strips Origin and grants only admitted requests a
     seen.push({ method: request.method ?? '', path: request.url ?? '', headers: request.headers });
     if (request.headers.origin) { response.writeHead(403); response.end(); return; }
     if (request.method === 'OPTIONS') { response.writeHead(405); response.end(); return; }
+    // A provider's error status (#1185): a removed program, a rate limit.
+    const refusal = new Map([['/admitted/missing', 404], ['/admitted/limited', 429]]).get(request.url ?? '');
+    if (refusal) { response.writeHead(refusal, { 'Content-Type': 'text/plain' }); response.end('refused'); return; }
     response.writeHead(200, { 'Content-Type': 'text/plain' }); response.end(`ok ${request.method}`);
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -277,17 +280,23 @@ test('the provider header rule strips Origin and grants only admitted requests a
         try { const response = await fetch(base + path, { credentials: 'omit', ...init }); return await response.text(); }
         catch { return 'blocked'; }
       };
+      const status = async (path: string, init: RequestInit = {}) => {
+        try { return (await fetch(base + path, { credentials: 'omit', ...init })).status; } catch { return 'blocked'; }
+      };
       const bearer = { headers: { Authorization: 'Bearer fixture' } };
       const json = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' };
       return {
         simple: await read('/admitted/segment.ts'), bearer: await read('/admitted/token', bearer), json: await read('/admitted/guest', json),
         otherSimple: await read('/other/segment.ts'), otherBearer: await read('/other/token', bearer),
+        missing: await status('/admitted/missing'), limited: await status('/admitted/limited', bearer), otherMissing: await status('/other/missing'),
       };
     }, `http://127.0.0.1:${port}`);
-    expect(result).toEqual({ simple: 'ok GET', bearer: 'ok GET', json: 'ok POST', otherSimple: 'blocked', otherBearer: 'blocked' });
+    expect(result).toEqual({ simple: 'ok GET', bearer: 'ok GET', json: 'ok POST', otherSimple: 'blocked', otherBearer: 'blocked',
+      missing: 404, limited: 429, otherMissing: 'blocked' });
     for (const entry of seen.filter(entry => entry.path.startsWith('/admitted/'))) expect(entry.headers.origin).toBeUndefined();
     expect(seen.filter(entry => entry.path.startsWith('/admitted/')).map(entry => `${entry.method} ${entry.path}`)).toEqual([
-      'GET /admitted/segment.ts', 'OPTIONS /admitted/token', 'GET /admitted/token', 'OPTIONS /admitted/guest', 'POST /admitted/guest']);
+      'GET /admitted/segment.ts', 'OPTIONS /admitted/token', 'GET /admitted/token', 'OPTIONS /admitted/guest', 'POST /admitted/guest',
+      'GET /admitted/missing', 'OPTIONS /admitted/limited', 'GET /admitted/limited']);
     expect(seen.find(entry => entry.path === '/other/segment.ts')?.headers.origin).toBe('tachiai://app');
     expect(seen.some(entry => entry.method === 'GET' && entry.path === '/other/token')).toBe(false);
   } finally {

@@ -102,9 +102,9 @@ export class AbemaAppGuest {
     // Android's reasons for the same helper outcomes (CachedPrototypeAbemaSession):
     // its deadline, a stop, a request rejected before any HTTP response, an
     // HTTP refusal, then the provider's own refusal; else its fallback.
-    const status = this.status, request = this.networkFailed || status !== undefined && status >= 400;
+    const status = this.status, request = this.options.outcomes && abemaAppRequestReason(this.options.outcomes, this.networkFailed, status);
     const reason: FeedFailureReason | undefined = stage === 'timeout' ? 'preparation-timeout' : stage === 'cancelled' ? 'stopped' :
-      request ? this.options.outcomes && abemaAppRequestReason(this.options.outcomes, this.networkFailed, status) : refusal?.notice;
+      request ?? refusal?.notice;
     const value: PlaybackFailure = { stage, ...(phase ? { phase } : {}), ...(status === undefined ? {} : { httpStatus: status }),
       ...(reason ? { reason } : {}), ...(reason === 'not-live-yet' && refusal?.startMs !== undefined ? { scheduledStartMs: refusal.startMs } : {}) };
     return new PlaybackFailureError('ABEMA preparation unavailable.', value);

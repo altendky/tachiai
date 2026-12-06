@@ -58,6 +58,35 @@ pub fn provider_media_failure_reason(
     }
 }
 
+/// How one of ABEMA's setup requests ended for a feed's preparation (the
+/// guest, profile, media-token, program, playback-resource, region, channel
+/// or slot read): Android's cached helper and the web/desktop guest (#1185).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaSetupRequest {
+    /// The request failed before any HTTP answer.
+    NoAnswer,
+    /// ABEMA answered with this HTTP status.
+    Answered { http_status: i32 },
+}
+
+/// The media event for an ABEMA setup request, or `None` when it gives no
+/// reason: a request without an answer failed; any HTTP status (100 to 599)
+/// but 200 is a refusal, for [`provider_media_failure_reason`] with that
+/// status. A 200 and a status outside 100 to 599 give none.
+#[export]
+pub fn abema_setup_request_event(request: AbemaSetupRequest) -> Option<ProviderMediaEvent> {
+    match request {
+        AbemaSetupRequest::NoAnswer => Some(ProviderMediaEvent::RequestFailed),
+        AbemaSetupRequest::Answered { http_status }
+            if http_status != 200 && (100..=599).contains(&http_status) =>
+        {
+            Some(ProviderMediaEvent::HttpRejected)
+        }
+        AbemaSetupRequest::Answered { .. } => None,
+    }
+}
+
 /// A step of a Twitch feed's playback preparation and how it ended.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

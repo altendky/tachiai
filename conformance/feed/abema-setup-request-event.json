@@ -1,0 +1,97 @@
+{
+  "function": "abema_setup_request_event",
+  "description": "An ABEMA setup request's end as a media event (#1185): Android's CachedPrototypeAbemaSession for its helper's FETCH_REJECTED_BEFORE_HTTP and HTTP_REFUSED, and the web and desktop guest.",
+  "cases": [
+    {
+      "name": "no HTTP answer is a failed request",
+      "input": {
+        "request": {"kind":"noAnswer"}
+      },
+      "expected": "requestFailed"
+    },
+    {
+      "name": "a removed program's 404 is a refusal",
+      "input": {
+        "request": {"kind":"answered","httpStatus":404}
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a region refusal's 403",
+      "input": {
+        "request": {"kind":"answered","httpStatus":403}
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a rate limit's 429",
+      "input": {
+        "request": {"kind":"answered","httpStatus":429}
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a server error",
+      "input": {
+        "request": {"kind":"answered","httpStatus":500}
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "the last status in range",
+      "input": {
+        "request": {"kind":"answered","httpStatus":599}
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a success other than 200 is still a refusal",
+      "input": {
+        "request": {"kind":"answered","httpStatus":204}
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "the first status in range",
+      "input": {
+        "request": {"kind":"answered","httpStatus":100}
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a redirect status",
+      "input": {
+        "request": {"kind":"answered","httpStatus":302}
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "200 gives no reason",
+      "input": {
+        "request": {"kind":"answered","httpStatus":200}
+      },
+      "expected": null
+    },
+    {
+      "name": "a status below 100 gives no reason",
+      "input": {
+        "request": {"kind":"answered","httpStatus":0}
+      },
+      "expected": null
+    },
+    {
+      "name": "a status above 599 gives no reason",
+      "input": {
+        "request": {"kind":"answered","httpStatus":600}
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative status gives no reason",
+      "input": {
+        "request": {"kind":"answered","httpStatus":-1}
+      },
+      "expected": null
+    }
+  ]
+}

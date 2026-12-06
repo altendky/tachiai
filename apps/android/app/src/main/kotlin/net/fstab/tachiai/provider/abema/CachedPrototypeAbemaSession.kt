@@ -72,6 +72,7 @@ import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.presentation.feedReason
 import net.fstab.tachiai.presentation.providerMedia
 import net.fstab.tachiai.core.ProviderMediaEvent
+import net.fstab.tachiai.core.abemaSetupRequestEvent
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import net.fstab.tachiai.provider.abema.account.AndroidAbemaAccountAccessClient
 import net.fstab.tachiai.provider.abema.account.AbemaAccountAccessIpc
@@ -830,13 +831,13 @@ internal class CachedPrototypeAbemaSession(
             val http = value.http
             val diagnostic = value.closedSummary()
             if (lastMetadata != diagnostic) { lastMetadata = diagnostic; record(diagnostic) }
+            // The helper's last request, as the core's rule takes it (#1185).
+            val request = value.setupRequest()?.let(::abemaSetupRequestEvent)
             if (first || helperEvidence.firstFailure == AbemaCachedHelperFailure.NONE) helperFailure = when {
                 value.failure == AbemaCachedHelperFailure.TIMER_EXPIRED -> PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_TIMEOUT)
                 value.failure == AbemaCachedHelperFailure.OWNED_CANCELLED -> PrototypeFeedFailure(PrototypeFailureReason.STOPPED)
-                value.failure == AbemaCachedHelperFailure.FETCH_REJECTED_BEFORE_HTTP ->
-                    PrototypeFeedFailure(ProviderMediaEvent.REQUEST_FAILED.feedReason(0))
-                value.failure == AbemaCachedHelperFailure.HTTP_REFUSED || http >= 400 ->
-                    PrototypeFeedFailure(ProviderMediaEvent.HTTP_REJECTED.feedReason(http), httpStatus = http)
+                request == ProviderMediaEvent.REQUEST_FAILED -> PrototypeFeedFailure(request.feedReason(0))
+                request != null -> PrototypeFeedFailure(request.feedReason(http), httpStatus = http)
                 // A future slot (#587): the viewer waits for its start.
                 phase == "SLOT_NOT_STARTED" -> PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET,
                     scheduledStartEpochMs = value.startAtEpochSeconds?.let { it * 1000 })

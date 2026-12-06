@@ -124,8 +124,9 @@ test('Twitch refusals map to Android\'s reasons', () => {
 // its helper's: the desktop app now sees ABEMA's error statuses (#1185), so a
 // removed program's 404 is a missing stream, not an interrupted connection.
 test('ABEMA guest request failures map to Android\'s reasons and text', () => {
-  expect([404, 403, 429, 500].map(status => abemaAppRequestReason(core, false, status)))
-    .toEqual(['media-not-found', 'http-rejected', 'http-rejected', 'http-rejected']);
+  // The core's rule, as Android's helper takes it: any status but 200 is a refusal.
+  expect([404, 403, 429, 500, 204].map(status => abemaAppRequestReason(core, false, status)))
+    .toEqual(['media-not-found', 'http-rejected', 'http-rejected', 'http-rejected', 'http-rejected']);
   expect(abemaAppRequestReason(core, true, undefined)).toBe('network-failed');
   expect(abemaAppRequestReason(core, false, 200)).toBeUndefined();
   expect(abemaAppRequestReason(core, false, undefined)).toBeUndefined();

@@ -14,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONException
 import net.fstab.tachiai.platform.network.*
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 // The shared core's bound on an authorization endpoint's answer (#991).
 internal val DEVICE_RESPONSE_LIMIT = TWITCH_ACCOUNT_POLICY.responseLimitBytes.toInt()
@@ -124,6 +125,7 @@ internal class TwitchDeviceHttpTransport(
             checkActive()
             if (form == null && !canRequest()) throw DeviceRequestPaused()
             val status = request.responseCode
+            refuseProviderRedirect(request, status)
             checkActive()
             val report = synchronized(lock) {
                 !closed && observed.size < 8 && observed.add(endpoint to status)

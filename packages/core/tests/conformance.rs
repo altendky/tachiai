@@ -377,6 +377,7 @@ functions! {
     reveal_twitch_playback_uri(kind, resource, body);
     catalog_retry_at_ms(retry_at_ms, now_wall_ms);
     catalog_search_query(search);
+    provider_http_redirect(http_status, has_location);
     twitch_helix_cursor_step(visited, next);
     twitch_helix_exact_user(page, key);
     twitch_helix_exact_video(page, id);

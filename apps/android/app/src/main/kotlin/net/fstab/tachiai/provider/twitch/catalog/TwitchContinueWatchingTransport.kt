@@ -14,6 +14,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 internal enum class TwitchContinueWatchingFailure { POLICY_REFUSED, INVALID_RESPONSE, USER_MISMATCH, RESPONSE_LIMIT, NETWORK_FAILED, CANCELLED, CLEANUP_FAILED }
 internal class TwitchContinueWatchingException(val category: TwitchContinueWatchingFailure) : Exception(category.name, null, false, false)
@@ -165,7 +166,7 @@ internal class TwitchContinueWatchingHttpTransport(
             owned.output = TwitchCollectionCleanupReceipt(output, java.io.OutputStream::close, cleanupWaitMs)
             check(); output.write(request); check()
             if (!checkNotNull(owned.output).await()) fail(TwitchContinueWatchingFailure.CLEANUP_FAILED)
-            check(); val status = connection.responseCode; check()
+            check(); val status = connection.responseCode; refuseProviderRedirect(connection, status); check()
             if (status !in 100..599) fail(TwitchContinueWatchingFailure.INVALID_RESPONSE)
             if (status != 200) { returning = true; return TwitchContinueWatchingResponse(status) }
             val type = connection.contentType?.lowercase(Locale.ROOT)?.split(';')?.map(String::trim)

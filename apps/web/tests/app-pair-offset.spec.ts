@@ -7,43 +7,69 @@ import { MAX_PAIR_OFFSET_MS, type PairOffsetCorrespondence } from '../src/pair-o
 import { DesktopPairOffsets } from '../src/app-pair-offsets-desktop';
 import type { Observation, TimingCore } from '../src/player';
 import type { TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+import type { TachiaiModel } from '../src/app-model';
 
 const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
+const model: TachiaiModel = createRequire(import.meta.url)('../../../build/core/node/tachiai_model_web.js');
+const identityOf = (a: PairOffsetFeed, b: PairOffsetFeed) => PairOffsetIdentity.forFeeds(model, a, b);
 
-// Remembered pair offsets (#897). Keys are cross-checked against Android's
-// PairOffsetIdentity: the vectors below are its PairOffsetPreferenceTest
-// selections, hashed by the same DataOutputStream/MessageDigest derivation on
-// a JVM.
+// Remembered pair offsets (#897). Keys are the shared model's (#991),
+// cross-checked against Android's PairOffsetIdentity: the vectors below are
+// its PairOffsetPreferenceTest selections, hashed by the same
+// DataOutputStream/MessageDigest derivation on a JVM.
 const first = '12345678-1234-1234-1234-123456789abc', second = '12345678-1234-1234-1234-123456789abd';
 const twitch = (instance = first, resource = '12345', replay = false): PairOffsetFeed => ({ instanceId: instance, providerId: 'twitch',
-  resourceKind: replay ? 'video' : 'broadcaster', identity: resource, intent: replay ? 'VIDEO' : 'CHANNEL', kind: replay ? 'REPLAY' : 'LIVE' });
+  resourceKind: replay ? 'video' : 'broadcaster', identity: resource, intent: replay ? 'VIDEO' : 'CHANNEL' });
 const DIRECT = '01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d';
+// The two harness instances below, as the setup's UUIDs.
+const OWNED_A = '00000000-0000-4000-8000-00000000000a', OWNED_B = '00000000-0000-4000-8000-00000000000b';
+const ownedKey = () => identityOf({ instanceId: OWNED_A, providerId: 'twitch', resourceKind: 'video', identity: 'first-item', intent: 'VIDEO' },
+  { instanceId: OWNED_B, providerId: 'twitch', resourceKind: 'video', identity: 'second-item', intent: 'VIDEO' }).key;
 
-test('pair offset keys match Android vectors and are independent of A/B assignment', async () => {
+test('pair offset keys match Android vectors and are independent of A/B assignment', () => {
   const a = twitch(), b = twitch(second, '67890');
-  const direct = await PairOffsetIdentity.forPair(a, b), reverse = await PairOffsetIdentity.forPair(b, a);
+  const direct = identityOf(a, b), reverse = identityOf(b, a);
   expect(direct.key).toBe(DIRECT);
   expect(reverse.key).toBe(DIRECT);
-  const key = async (feed: PairOffsetFeed) => (await PairOffsetIdentity.forPair(feed, b)).key;
-  expect(await key(twitch(second))).toBe('04439b6f77456c3c041226062b884ef7e31858ab97edf56fc457ef4af41c1e88');
-  expect(await key(twitch(first, '12346'))).toBe('9831524e62b9666d0682509b096379618c50e2105623d7011fd3422520b1dc35');
-  expect(await key(twitch(first, '12345', true))).toBe('740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a');
-  expect((await PairOffsetIdentity.forPair(a, a)).key).toBe('a84c434100abeace65e90b50d640ec284c67d54af9f8acc3770ea6e2704257e8');
+  const key = (feed: PairOffsetFeed) => identityOf(feed, b).key;
+  expect(key(twitch(second))).toBe('04439b6f77456c3c041226062b884ef7e31858ab97edf56fc457ef4af41c1e88');
+  expect(key(twitch(first, '12346'))).toBe('9831524e62b9666d0682509b096379618c50e2105623d7011fd3422520b1dc35');
+  expect(key(twitch(first, '12345', true))).toBe('740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a');
+  expect(identityOf(a, a).key).toBe('a84c434100abeace65e90b50d640ec284c67d54af9f8acc3770ea6e2704257e8');
   const abema: PairOffsetFeed = { instanceId: '75bd57ba-c5fc-3463-bd77-095104506aa6', providerId: 'abema', resourceKind: 'episode',
-    identity: '394-72_s10_p8529', intent: 'VIDEO', kind: 'REPLAY' };
+    identity: '394-72_s10_p8529', intent: 'VIDEO' };
   const live: PairOffsetFeed = { instanceId: '2c20ce41-4509-3e0e-9fb0-70b587271f95', providerId: 'twitch', resourceKind: 'channel',
-    identity: 'izgonnabemei', intent: 'CHANNEL', kind: 'LIVE' };
-  expect((await PairOffsetIdentity.forPair(abema, live)).key).toBe('a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091');
-  expect((await PairOffsetIdentity.forPair(live, abema)).key).toBe('a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091');
-  // Multibyte identities are length-prefixed by their UTF-8 bytes, as in Java.
-  expect((await PairOffsetIdentity.forPair({ ...twitch(), resourceKind: 'channel', identity: '相撲' }, a)).key)
-    .toBe('739579045123e9c5f8c7d03a9b87b260aad14e95ae50435ee35fe467dfc61941');
+    identity: 'izgonnabemei', intent: 'CHANNEL' };
+  expect(identityOf(abema, live).key).toBe('a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091');
+  expect(identityOf(live, abema).key).toBe('a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091');
+  // These pairs were keyed the same way by the web before, so there is no former key.
+  expect([direct, reverse, identityOf(abema, live)].map(identity => identity.legacy)).toEqual([undefined, undefined, undefined]);
+  // Android's resources refuse a non-ASCII identity, which the web used to key.
+  expect(() => identityOf({ ...twitch(), resourceKind: 'channel', identity: '相撲' }, a)).toThrow();
+  // A collection has no playback kind and is never keyed.
+  expect(() => identityOf({ ...twitch(), resourceKind: 'series', intent: 'COLLECTION' }, a)).toThrow();
   expect(direct.key).not.toContain(first.replaceAll('-', ''));
 });
 
-test('swapping the slots flips the offset and correspondence; identical sources keep A/B orientation', async () => {
+// Drift 18: the web keyed an ABEMA broadcast slot as live; the shared key,
+// as Android's, plays it as a replay. The former key comes along so the
+// stores can move a record saved under it.
+test('an ABEMA broadcast slot takes Android\'s key and carries the web\'s former key', () => {
+  const slot: PairOffsetFeed = { instanceId: '75bd57ba-c5fc-3463-bd77-095104506aa6', providerId: 'abema', resourceKind: 'slot',
+    identity: 'abema-sumo/CQ2AnExAX8s7LU', intent: 'BROADCAST' };
+  const broadcaster = twitch(second, '67890');
+  const direct = identityOf(slot, broadcaster), reverse = identityOf(broadcaster, slot);
+  // The JVM vectors (conformance/model/pair-offset-key/).
+  expect(direct.key).toBe('f55d174eebd5dfe1375d9950adc8c8fefbe76d2be84b50996672176df6b5de05');
+  expect(reverse.key).toBe(direct.key);
+  // The web's former key and orientation were 71554f… with A/B reversed, as the shared key's are.
+  expect(direct.legacy).toEqual({ key: '71554f546516362ea5a78a30a97615703547761b81b1fad4c329077f2d0337b1', reversed: false });
+  expect(reverse.legacy).toEqual(direct.legacy);
+});
+
+test('swapping the slots flips the offset and correspondence; identical sources keep A/B orientation', () => {
   const a = twitch(), b = twitch(second, '67890');
-  const direct = await PairOffsetIdentity.forPair(a, b), reverse = await PairOffsetIdentity.forPair(b, a);
+  const direct = identityOf(a, b), reverse = identityOf(b, a);
   for (const value of [-MAX_PAIR_OFFSET_MS, -26_400, 0, 26_400, MAX_PAIR_OFFSET_MS]) {
     expect(direct.toCanonical(value)).toBe(reverse.toCanonical(-value));
     expect(direct.toDisplay(direct.toCanonical(value)!)).toBe(value);
@@ -59,7 +85,7 @@ test('swapping the slots flips the offset and correspondence; identical sources 
   expect(reverse.toCanonicalPreference(reversed)).toEqual(canonical);
   expect(direct.toDisplayPreference(canonical)).toEqual(displayed);
   expect(reverse.toDisplayPreference(canonical)).toEqual(reversed);
-  const duplicate = await PairOffsetIdentity.forPair(a, a);
+  const duplicate = identityOf(a, a);
   expect(duplicate.toCanonical(26_400)).toBe(26_400);
 });
 
@@ -377,7 +403,14 @@ test('the desktop bridge adapter accepts only valid records and reports every fa
   reply = { ok: true }; await expect(store.save(key, { offsetMs: 0, enabled: true })).rejects.toThrow();
   // The main process's success reply (pair-offset-store.ts).
   reply = { ok: true, value: null }; await expect(store.save(key, { offsetMs: 0, enabled: true })).resolves.toBeUndefined();
+  // The pair's former key goes with the read, as given; a malformed one is refused here.
   calls.length = 0;
+  const legacy = { key: 'cd'.repeat(32), reversed: true };
+  reply = { ok: true, value: null }; expect(await store.read(key, legacy)).toBeNull();
+  expect(calls).toEqual([['read', key, legacy]]);
+  calls.length = 0;
+  await expect(store.read(key, { key: 'invalid', reversed: true })).rejects.toThrow();
+  await expect(store.read(key, { ...legacy, title: 'x' } as typeof legacy)).rejects.toThrow();
   await expect(store.read('invalid')).rejects.toThrow();
   await expect(store.save(key, { offsetMs: 0.5, enabled: true })).rejects.toThrow();
   expect(calls).toEqual([]);
@@ -401,7 +434,8 @@ async function openViewer(page: Page, browserStore = false) {
     const players = [];
     const sources = ['instance-a:first-item', 'instance-b:second-item'].map((id, i) =>
       ({ id, label: 'Owned stream '+(i ? 'B' : 'A'), kind: 'fixture', manifest: '/harness/media/'+(i ? 'b' : 'a')+'/manifest.mpd' }));
-    const feed = id => ({ instanceId: id.split(':')[0], providerId: 'twitch', resourceKind: 'video', identity: id.split(':')[1], intent: 'VIDEO', kind: 'REPLAY' });
+    const instances = { 'instance-a': '${OWNED_A}', 'instance-b': '${OWNED_B}' };
+    const feed = id => ({ instanceId: instances[id.split(':')[0]], providerId: 'twitch', resourceKind: 'video', identity: id.split(':')[1], intent: 'VIDEO' });
     const records = new Map(), flags = { failRead: false, failSave: false }, saves = [], reads = [];
     const store = ${browserStore} ? new BrowserPairOffsets() : {
       async read(key) { reads.push(key); if (flags.failRead) throw Error('Synthetic'); return records.has(key) ? structuredClone(records.get(key)) : null; },
@@ -450,9 +484,7 @@ test('a settled Advance is saved for the pair and restored when it is opened aga
   await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\nPair offset saved.');
   await expect(toggle).toHaveText('Offset: On'); await expect(toggle).toBeEnabled();
   await expect(toggle).toHaveAttribute('aria-label', 'Pair offset for Owned stream A and Owned stream B: Offset: On');
-  const key = (await PairOffsetIdentity.forPair(
-    { instanceId: 'instance-a', providerId: 'twitch', resourceKind: 'video', identity: 'first-item', intent: 'VIDEO', kind: 'REPLAY' },
-    { instanceId: 'instance-b', providerId: 'twitch', resourceKind: 'video', identity: 'second-item', intent: 'VIDEO', kind: 'REPLAY' })).key;
+  const key = ownedKey();
   expect(await saved(page)).toEqual([[key, { offsetMs: 1000, enabled: true }]]);
   await stop(page);
 
@@ -580,9 +612,7 @@ test('after a feed retry the saved offset is reapplied from the last playing rel
   await expect(page.locator('#transport')).toHaveText('Pause');
   expect(Math.abs(await gap(page) - before)).toBeLessThan(750);
   // The estimate is never saved.
-  const key = (await PairOffsetIdentity.forPair(
-    { instanceId: 'instance-a', providerId: 'twitch', resourceKind: 'video', identity: 'first-item', intent: 'VIDEO', kind: 'REPLAY' },
-    { instanceId: 'instance-b', providerId: 'twitch', resourceKind: 'video', identity: 'second-item', intent: 'VIDEO', kind: 'REPLAY' })).key;
+  const key = ownedKey();
   expect(await saved(page)).toEqual([[key, { offsetMs: 1000, enabled: true }]]);
 });
 
@@ -716,6 +746,36 @@ test('the browser store refuses a 65th pair, out-of-range offsets and unreadable
   });
   expect(result).toEqual({ extra: 'refused', unchangedByExtra: true, existing: 'saved', updated: { offsetMs: -86_400_000, enabled: false },
     beyond: 'refused', fractional: 'refused', invalidKey: 'refused', absent: null, corruptRead: 'refused', corruptSave: 'refused', kept: true, count: 64 });
+});
+
+test('the browser store moves a record saved under a pair\'s former key to its shared key once, re-oriented', async ({ page }) => {
+  await openViewer(page);
+  const result = await page.evaluate(async () => {
+    const { BrowserPairOffsets } = (window as any).offsetsOwned;
+    const store = new BrowserPairOffsets(), key = (digit: string) => digit.repeat(64);
+    const revision = () => new Promise<string>((resolve, reject) => {
+      const open = indexedDB.open('tachiai-pair-offsets');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('records'), read = tx.objectStore('records').get('model-pairs');
+        tx.oncomplete = () => { open.result.close(); resolve(read.result.revision); };
+      };
+    });
+    const legacy = { key: key('1'), reversed: true };
+    await store.save(legacy.key, { offsetMs: 1500, enabled: true });
+    const moved = await store.read(key('2'), legacy);
+    const formerAfter = await store.read(legacy.key), sharedAfter = await store.read(key('2'));
+    const settled = await revision(), again = await store.read(key('2'), legacy), unchanged = await revision() === settled;
+    // A record already under the shared key wins; the former one is left as it is.
+    await store.save(legacy.key, { offsetMs: 99, enabled: false });
+    const kept = await store.read(key('2'), legacy), formerKept = await store.read(legacy.key);
+    // Nothing under either key: nothing is written.
+    const before = await revision(), none = await store.read(key('3'), { key: key('4'), reversed: false }), quiet = await revision() === before;
+    return { moved, formerAfter, sharedAfter, again, unchanged, kept, formerKept, none, quiet };
+  });
+  expect(result).toEqual({ moved: { offsetMs: -1500, enabled: true }, formerAfter: null, sharedAfter: { offsetMs: -1500, enabled: true },
+    again: { offsetMs: -1500, enabled: true }, unchanged: true, kept: { offsetMs: -1500, enabled: true }, formerKept: { offsetMs: 99, enabled: false },
+    none: null, quiet: true });
 });
 
 test('the browser store refuses a viewer read of unreadable data and never replaces it', async ({ page }) => {

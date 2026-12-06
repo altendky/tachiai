@@ -113,6 +113,7 @@ functions! {
     catalog_limits();
     catalog_navigation_apply(state, events);
     catalog_page_apply(state, events);
+    catalog_page_tail(state);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);
@@ -285,6 +286,7 @@ functions! {
     twitch_device_next_interval_ms(interval_ms, expires_ms, backoff);
     twitch_device_poll(status, error, message);
     twitch_device_wait(deadline_ms, now_ms, interval_ms);
+    twitch_forget_notice(cleared, revocation_confirmed);
     twitch_lifetime_shape(field);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
@@ -345,6 +347,9 @@ functions! {
     abema_my_list(body_text) -> Result;
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);
+    twitch_following_order(channels);
+    twitch_following_start(user_id);
+    twitch_following_step(state, answer);
     twitch_helix_following(status, body) -> Result;
     twitch_helix_limits();
     twitch_helix_retry_at_ms(reset_header, now_wall_ms);
@@ -353,6 +358,10 @@ functions! {
     twitch_helix_streams(status, body) -> Result;
     twitch_helix_users(status, body) -> Result;
     twitch_helix_videos(status, body) -> Result;
+    twitch_playback_access_answer(kind, body);
+    twitch_playback_access_request(kind, resource);
+    twitch_playback_resource_valid(kind, resource);
+    reveal_twitch_playback_uri(kind, resource, body);
     catalog_retry_at_ms(retry_at_ms, now_wall_ms);
     catalog_search_query(search);
     twitch_helix_cursor_step(visited, next);
@@ -383,12 +392,31 @@ functions! {
     // The viewer's panes and controls (#991).
     feed_pane(input);
     pair_offset_readback_view(readback);
+    viewer_mix_valid(mix);
+    viewer_mix_gains(mix, paired);
+    viewer_mix_nudge(mix, delta);
+    two_feed_bounds(input);
+    viewer_panel_space(panel);
+    viewer_side_sheet(width, landscape, panel_open, density);
+    viewer_sheet_width(width, landscape, panel_open, density, horizontal_padding);
+    viewer_sheet_cap(height, top_bar_height, bottom_bar_height);
+    viewer_overlay_plan(input);
+    viewer_pane_insets(pane, clear_top, clear_right, clear_bottom);
+    viewer_notice_timing();
+    viewer_notices_next(state, event);
     quality_request_valid(kind, request);
     quality_resolve(input);
     quality_readback(kind, stream_default, feed_override);
     quality_choices(readback, control);
     quality_field(input);
     quality_details(input);
+    skip_hold_refusal(plan);
+    marked_alignment_refusal(plan, delta_ms);
+    relative_nudge_refusal(outcome, delay_limited);
+    pair_adjustment(paired, valid, requested_ms);
+    viewer_status_text(status);
+    viewer_transport_next(state, event);
+    viewer_transport_shown_ms(state, holding, scrubbing_ms, position_ms);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -436,6 +464,7 @@ texts! {
     abema_account_status_text(AbemaAccountStatus);
     catalog_duration_text(CatalogDuration);
     catalog_failure_text(CatalogFailureNotice);
+    catalog_page_end_text(CatalogPageEnd);
     collection_episodes_failure_text(CollectionEpisodesFailure);
     feed_failure_text(FeedFailureMessage);
     feed_recovery_action_text(FeedRecoveryAction);
@@ -447,6 +476,7 @@ texts! {
     picker_selection_failure_text(PickerSelectionFailure);
     picker_status_lines(PickerStatus);
     cleanup_recovery_text(CleanupRecovery);
+    twitch_forget_notice_text(TwitchForgetNotice);
     countdown_clock_text(CountdownClock);
     event_mark_notice_text(EventMarkNotice);
     live_notice_text(LiveNotice);
@@ -461,6 +491,7 @@ texts! {
     transport_position_text(TransportPosition);
     feed_pane_text(FeedPaneMessage, title, account);
     feed_pane_action_text(FeedPaneAction);
+    viewer_notice_text(ViewerNotice);
     pair_offset_readback_text(Vec<PairOffsetReadbackLine>, host);
     pair_offset_toggle_state_text(PairOffsetToggleState);
     pair_offset_toggle_text(PairOffsetToggle);
@@ -473,6 +504,10 @@ texts! {
     quality_field_capability_text(QualityField);
     quality_message_text(QualityMessage);
     quality_details_text(QualityDetails);
+    skip_hold_refusal_text(SkipHoldRefusal);
+    viewer_status_text(ViewerStatus);
+    pair_adjustment_text(PairAdjustment);
+    viewer_transport_notice_text(ViewerTransportNotice);
 }
 
 const DAY_MS: i64 = 86_400_000;

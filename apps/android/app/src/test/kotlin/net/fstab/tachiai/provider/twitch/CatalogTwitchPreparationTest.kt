@@ -195,7 +195,7 @@ class CatalogTwitchPreparationTest {
         var onRefresh: () -> Unit = {}
         var onClose: () -> Unit = {}
         var beforeResponse: () -> Unit = {}
-        var response = "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"abc\",\"value\":\"fixture-value\"}," +
+        var response = "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"abc\",\"value\":\"fixture-value\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}," +
             "\"videoPlaybackAccessToken\":{\"signature\":\"abc\",\"value\":\"fixture-value\"}}}"
         val connections = mutableListOf<Connection>()
         val phases = mutableListOf<String>()

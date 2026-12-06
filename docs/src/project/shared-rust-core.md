@@ -311,7 +311,8 @@ generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
 
 The core writes the English for its own messages once (#991; user decision
 2026-12-04): feed failures, recovery actions and waiting panes, route
-startup, Status and pane notices, the viewer's transport and timing notices,
+startup, Status and pane notices, the viewer's transport and timing notices
+and the Status panel's transport status,
 Mark, the pair offset session's status line, the picker's selection and
 status lines, a catalog item's listed length (`catalog_duration_text`), the
 catalog and episode listing failures and the [viewer](#viewer)'s feed panes
@@ -352,8 +353,10 @@ English, so a wording change shows in the cases where it appears. The mixed
 straight and typographic apostrophes are kept as they were.
 
 The model words route import the same way (`packages/model/src/route/messages.rs`,
-drift 28): a route kind's title, the import field's label, the Routes help and a
-refused import's message, for the kinds the host offers, each a `Text`. Their
+drift 28): a route kind's title, the import field's label, the Routes help, a
+refused import's message, for the kinds the host offers, and the line for a
+configuration that could not be read at all, each a `Text`. The web keeps a copy
+of that last line, which a test compares, so it shows without the model. Their
 suites under `conformance/model/route-text` pin the `Text` itself as
 `expected`. Android's message for a file source it cannot read (`SOURCE`), the
 desktop's for a kind its build does not run (UX-016) and the web store's own
@@ -644,7 +647,8 @@ turned into vectors under `conformance/catalog`:
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | Limits | `catalog_limits` | `MAX_DISCOVERY_*` (`CatalogPaging.kt`) |
-| Pages, rebuilds and failures | `catalog_page_apply` | `StreamManagementController` browse, More and failures |
+| Pages, rebuilds, failures and the next page | `catalog_page_apply` | `StreamManagementController` browse, next page and failures |
+| The listing's end | `catalog_page_tail`, `catalog_page_end_text` | `StreamManagementScreen` end of the listing |
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 
@@ -657,8 +661,21 @@ turned into vectors under `conformance/catalog`:
   no continuation is offered.
 - **Continuations.** A page whose next continuation is the one its request
   sent is refused as a temporary failure.
+- **The next page** (#1179) is read as the user nears the end of the
+  listing: one of its last `near_end_entries` (5) entries, or its end, is on
+  screen, by scrolling or by focus moving down on a remote or keyboard. Hosts
+  report `NearEnd`; the core requests the next continuation once
+  (`requested`) and requests nothing more until it is answered. A failed next
+  page, including a refused or rebuilt one, is kept as `failed` and is not
+  read again automatically; `RetryPage` reads it again after a temporary
+  failure or a rate limit (the host waits for the retry time). The listing's
+  rows stay usable while the next page is read.
+- **The listing's end** (`catalog_page_tail`) shows nothing while a next page
+  waits or is read, the failed next page with Retry catalog in place, or that
+  the listing ended: complete ("No more items.") or truncated (the 500-result
+  notice), in `catalog_page_end_text`.
 - **Rebuilds.** A provider may discard the shown listing's continuation, as
-  Android's adapters do when another query or lookup runs. More then reads
+  Android's adapters do when another query or lookup runs. Its next page then reads
   the listing again from its first page until it lists more than was shown,
   ends or is truncated; the shown rows stay meanwhile. A rebuild refuses a
   continuation it received before and stops after 500 pages. An entry repeated
@@ -683,8 +700,10 @@ through `app-catalog-paging.ts`, the web's counterpart of `CatalogPaging.kt`,
 with each entry's provider service as the key's provider. Like Android, it
 treats every listing shown or kept as possibly discarding its continuation
 whenever another catalog call runs (a browse, a refresh or an Add link
-lookup); a listed page renews its own. More, and Retry catalog after a failed
-More, then rebuild that listing. The core loads with the page's WebAssembly
+lookup); a listed page renews its own. Its next page, and Retry catalog after
+a failed one, then rebuild that listing. An `IntersectionObserver` on the
+listing's fifth-last entry reports nearing the end, and keyboard focus stays on
+the same control as rows are added. The core loads with the page's WebAssembly
 module; Find streams shows its progress bar until it is ready.
 
 ## Timing
@@ -766,6 +785,9 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | A feed's pane and recovery button | `feed_pane`, `feed_pane_text`, `feed_pane_action_text` | `viewerFeedPane` (`ViewerFeedPane.kt`), from `PrototypeActivity`'s feed state | `feedPane` (`feed-pane.ts`) |
 | The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
 | A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
+| The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
+| The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); a pair's held skip refusals (`pair.ts`) |
+| Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -777,9 +799,9 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   account messages are host text.
 - **The button** only accompanies a message: a moving feed's disabled
   "Retrying…", Check now for a waiting feed, the failure's own action, then a
-  retry's disabled "Retrying…". Actions are disabled while a retry runs, and
-  a failure's action while the host refuses retries (`held`: the web's
-  Timing and quality saves).
+  retry's disabled "Retrying…". Actions are disabled while a retry runs. No
+  other viewer action holds a retry: a retry that replaces a feed held by a
+  Timing adjustment ends that adjustment unsettled.
 - **Quality.** A request is Auto or one track with a closed codec and
   bounded numbers. Among the current content group's supported tracks
   within the player's limits, only a track no other track repeats is
@@ -791,6 +813,42 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   (saving, saved, reset, failed, refused) follows each field's capability
   line. Status lists the first 24 tracks the player reports. Codec
   detection, track limits, the store and its parsing stay native.
+- **The stage.** A pair's mix keeps one feed at the overall volume and
+  attenuates the other by the balance; a single feed plays at the overall
+  volume, and a muted feed is silent. Portrait stacks A over B at their
+  natural heights; landscape fills the viewer with the primary feed and
+  floats the other at a Small, Medium or Large share of the width, within
+  the range the visible bars and panels leave. Timing and Quality reserve
+  space (while Fit is on, and always in portrait); Audio and Status float
+  over the video. A panel is a right side sheet from 640 dp in landscape,
+  otherwise a bottom sheet. Geometry is in the host's whole pixels, computed
+  in single precision with Android's rounding; the web passes CSS pixels at
+  a density of 1. Only a host with a floating-size menu passes a size other
+  than Medium (UX-009 is unconfirmed; the web has no such menu). A brief
+  notice shows a new pair status or a feed becoming ready or unavailable,
+  for 3 s; an owner announcement stays first while it shows. The
+  announcements are host text.
+- **Transport status.** A `ViewerStatus` names what Play, Pause, Timing,
+  Mark, skips, Back to live and building delay reported, with its
+  parameters: the feed, the outcome, the remaining delay, and whether the
+  pause that followed a refusal held ("both paused") or was refused ("pause
+  refused; Stop required"). The pair's words differ from those of a lone
+  available feed (`ViewerStatusScope`), as Android's controller words them.
+  Hosts keep their transactions and set the status as they run; the core
+  chooses only why a held skip moved nothing, why Mark or a Timing step moved
+  nothing before holding, and the adjustment line. Seconds are written as
+  Kotlin writes a `Double` ("2.0", "-0.25"). The statuses carry no decision
+  of their own, so `status-text.json` pins each one's English through
+  `viewer_status_text` itself.
+- **Transport controller.** `viewer_transport_next` decides what a skip,
+  Live or Start over press does while this viewer's own move settles or an
+  adjustment holds the pair. Skips pressed while a move settles add up and
+  flash where they would land; Live pressed then runs next and keeps later
+  skips queued behind it; Play or Pause drops queued presses; Start over
+  waits only while the pair is held; and an otherwise idle press while
+  busy says “Wait for the current adjustment to finish.” Hosts read their
+  players for the inputs and carry out the action (UX-025 for the web's
+  Live without a position row).
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing
@@ -897,6 +955,7 @@ turned into vectors under `conformance/accounts`:
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
 | Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
 | Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and both device flows |
+| Twitch Forget notice | `TwitchForgetNotice`, `twitch_forget_notice`, `twitch_forget_notice_text` | `TwitchCatalogConnectionController.forget`, `TwitchCatalogSettings.retryLocalForget`; the web's unconfirmed-revocation status (`app-accounts.ts`) |
 
 - **ABEMA renewal.** A plan's first attempt is due 15 minutes before natural
   expiry, then 10 and 5 minutes before, but never before half the grant's
@@ -976,6 +1035,7 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
 | Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
+| Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
@@ -1006,6 +1066,19 @@ with their tests turned into vectors under `conformance/provider`:
   rows must be `live` and carry their broadcast ID; videos are `archive`,
   `highlight` or `upload`, with a length such as `1h2m3s` of 1 second to 7
   days when well formed. Duplicate rows are kept for the adapter.
+- **Following.** Read whole, then ordered (#1178): followed-channel pages
+  until more than 500 channels are known or none remain (a repeated channel
+  keeps its first place), then, unless none is followed, the followed live
+  streams until more than 500 are known or none remain (#1190: a live
+  channel not read is listed from its stream). A cursor an endpoint gave
+  before, more than 32 followed-channel or 16 live-stream pages refuse it.
+  The result is at most 500 channels in Following's order, chosen live
+  first (in the streams' order) and then the read offline ones newest follow
+  first, and, when more are known, the next of them, which
+  `catalog_page_apply` withholds as truncated.
+  The order is live first, then by name upper- then lower-cased with
+  Unicode's full case mappings and compared by code point, then login, then
+  ID: no locale collation or normalization, so it is the same everywhere.
 - **Schedule.** 404 is no schedule. The earliest segment start after now that
   has no cancellation and does not overlap the vacation; every segment is
   checked. Timestamps are RFC 3339 with seconds, an offset of at most 18
@@ -1016,7 +1089,8 @@ with their tests turned into vectors under `conformance/provider`:
 - **Twitch catalog requests.** Each request is a fixed `GET
   https://api.twitch.tv/helix/…` URL with its fields form-encoded (as Java's
   `URLEncoder` and `URLSearchParams` write them) in a fixed order: listed
-  pages ask for 20 rows after Twitch's cursor; users and streams name 1 to
+  pages ask for 20 rows after Twitch's cursor, and Following's followed
+  channels and followed live streams for 100; users and streams name 1 to
   100 IDs, each once; a search is 1 to 160 units without surrounding white
   space, a cursor 1 to 2,048, both without control or BMP format units; a
   schedule starts at a millisecond instant of years 1970 to 9999, written as
@@ -1029,7 +1103,8 @@ with their tests turned into vectors under `conformance/provider`:
 - **Twitch paging and page checks.** A listing refuses a cursor it has
   followed before (kept as SHA-256 keys) or a 257th page. Live status reads
   the listed broadcasters' streams together, at most 16 pages, refusing
-  another broadcaster's stream or a repeated cursor. An exact user or video
+  another broadcaster's stream or a repeated cursor (Following reads its
+  followed live streams instead, below). An exact user or video
   lookup is one matching row or none on a single page; a channel's own
   streams page is live with one exact row and offline only when empty
   without a next page. Both hosts keep each continuation once, for the

@@ -85,7 +85,8 @@ class TwitchCatalogGrantStoreTest {
         // The forgotten access token stays only until its revoke attempt (Q4).
         assertTrue(String(memory.bytes!!, Charsets.ISO_8859_1).contains("fixture-access"))
         val attempted = mutableListOf<String>()
-        first.revokeRetiring { attempted += it; throw java.io.IOException("fixture revoke failure") }
+        // A request that fails is not a confirmation.
+        assertFalse(first.revokeRetiring { attempted += it; throw java.io.IOException("fixture revoke failure") })
         assertEquals(listOf("fixture-access"), attempted)
         val tombstone = memory.bytes!!.copyOf()
         assertEquals(TwitchCatalogGrantState.CLEARED, store(memory, id).read()!!.state)
@@ -286,7 +287,7 @@ class TwitchCatalogGrantStoreTest {
                 val forgotten = mutableListOf<Boolean>(); val failures = mutableListOf<Throwable?>()
                 TwitchCatalogInstanceRemoval(id, grantStore, { it.run() }, {}, { forgotten += it }, { failures += it }).remove()
                 assertEquals(listOf(true), forgotten); assertTrue(failures.isEmpty())
-            } else { assertTrue(grantStore.forget()); grantStore.revokeRetiring { } }
+            } else { assertTrue(grantStore.forget()); grantStore.revokeRetiring { true } }
             // Migration, the cleared record and, after the revoke attempt, the record without its token.
             assertNull(legacy.bytes); assertEquals(if (unmigratable) 1 else 3, memory.writes)
             assertFalse(String(memory.bytes!!, Charsets.ISO_8859_1).contains("fixture-access"))
@@ -414,7 +415,7 @@ class TwitchCatalogGrantStoreTest {
         }!!
         // A completed refresh drops the old access token without a revocation.
         assertFalse(String(memory.bytes!!, Charsets.ISO_8859_1).contains("fixture-access"))
-        grantStore.revokeRetiring { error("Nothing awaits revocation") }
+        assertTrue(grantStore.revokeRetiring { error("Nothing awaits revocation") })
         assertEquals(1, calls); assertNotEquals(old.generation, next.generation)
         assertEquals("new-access", next.credentials!!.accessToken); assertEquals("new-refresh", next.credentials.refreshToken)
         assertFalse(grantStore.isStoredCurrent(old)); assertTrue(grantStore.isStoredCurrent(next))

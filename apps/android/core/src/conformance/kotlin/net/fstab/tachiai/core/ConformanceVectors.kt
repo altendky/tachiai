@@ -289,7 +289,7 @@ object ConformanceVectors {
         }
     }
 
-    /** JSON values as plain Kotlin values with every integer as Long, for comparison. */
+    /** JSON values as plain Kotlin values with every integer as Long and every fraction as Double, for comparison. */
     private fun normalize(value: Any?): Any? = when (value) {
         null, JSONObject.NULL -> null
         is JSONObject -> value.fieldNames().associateWith { normalize(value.get(it)) }
@@ -299,6 +299,8 @@ object ConformanceVectors {
         is Int, is Long, is Short, is Byte -> (value as Number).toLong()
         is java.math.BigInteger -> value.longValueExact()
         is Float -> value.toDouble()
+        // The JSON reader keeps decimals exact; the bindings return Double.
+        is java.math.BigDecimal -> value.toDouble()
         else -> value
     }
 

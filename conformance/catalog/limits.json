@@ -1,12 +1,12 @@
 {
   "function": "catalog_limits",
-  "description": "The catalog listing limits (MAX_DISCOVERY_RESULTS, MAX_DISCOVERY_PARENTS, MAX_DISCOVERY_TABS).",
+  "description": "The catalog listing limits (MAX_DISCOVERY_RESULTS, MAX_DISCOVERY_PARENTS, MAX_DISCOVERY_TABS) and how many last entries count as near a listing's end.",
   "cases": [
     {
-      "name": "500 results, 8 child lists and 17 kept tabs",
+      "name": "500 results, 8 child lists, 17 kept tabs and the last 5 entries near the end",
       "input": {
       },
-      "expected": {"maxResults":500,"maxChildLists":8,"maxRetainedTabs":17}
+      "expected": {"maxResults":500,"maxChildLists":8,"maxRetainedTabs":17,"nearEndEntries":5}
     }
   ]
 }

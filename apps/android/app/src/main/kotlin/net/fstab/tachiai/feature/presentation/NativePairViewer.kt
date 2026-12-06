@@ -42,7 +42,6 @@ import net.fstab.tachiai.platform.media.core
 import net.fstab.tachiai.core.eventMarkNoticeText
 import net.fstab.tachiai.platform.media.NativePairMember
 import net.fstab.tachiai.platform.media.NativePairSkipPlan
-import net.fstab.tachiai.platform.media.SKIP_END_MARGIN_MS
 import net.fstab.tachiai.platform.media.delayBuildLabel
 import net.fstab.tachiai.platform.media.nativeLiveSkipRange
 import net.fstab.tachiai.platform.media.nativeBehindLivePointMs
@@ -83,6 +82,19 @@ import net.fstab.tachiai.presentation.ViewerTimingStep
 import net.fstab.tachiai.presentation.ViewerOverlayPlan
 import net.fstab.tachiai.presentation.ViewerPanelSpace
 import net.fstab.tachiai.presentation.ViewerStatusNotices
+import net.fstab.tachiai.core.ViewerPanel
+import net.fstab.tachiai.core.ViewerStatus
+import net.fstab.tachiai.core.ViewerTransportAction
+import net.fstab.tachiai.core.ViewerTransportEvent
+import net.fstab.tachiai.core.ViewerTransportState
+import net.fstab.tachiai.core.ViewerTransportTarget
+import net.fstab.tachiai.core.viewerTransportNext
+import net.fstab.tachiai.core.viewerTransportNoticeText
+import net.fstab.tachiai.core.viewerTransportShownMs
+import net.fstab.tachiai.core.pairAdjustment
+import net.fstab.tachiai.core.pairAdjustmentText
+import net.fstab.tachiai.core.viewerStatusText
+import net.fstab.tachiai.core.viewerPanelSpace
 import net.fstab.tachiai.presentation.ViewerHiddenKey
 import net.fstab.tachiai.presentation.ViewerTap
 import net.fstab.tachiai.presentation.ViewerTapGesture
@@ -130,7 +142,7 @@ internal class NativePairViewer(
     private val onStop: () -> Unit,
     private val onLandscape: (Boolean) -> Unit,
     private val setupLabel: String = "Setup / diagnostics",
-    private val statusOverride: () -> String? = { null },
+    private val statusOverride: () -> ViewerStatus? = { null },
     private val members: () -> List<NativePairMember?> = { listOf(pair()?.a, pair()?.b) },
     private val volumeRequest: (NativeMixedSide, Float) -> Boolean = { side, value -> pair()?.setVolume(side, value) == true },
     private val feedMessage: (NativeMixedSide) -> String? = { null },
@@ -231,11 +243,11 @@ internal class NativePairViewer(
     private data class TransportTarget(val side: NativeMixedSide, val positionMs: Long, val durationMs: Long,
         val live: Boolean = false, val anyLive: Boolean = false)
     private var transport: TransportTarget? = null
-    private var skipInFlight = false
+    // The shared transport controller (core viewer_transport_next): queued
+    // skips and Live while this viewer's own move settles.
+    private var transportState = ViewerTransportState(
+        skipInFlight = false, expectedPositionMs = null, queuedSkipMs = 0L, liveQueued = false)
     private var skipStartedMs = 0L
-    private var queuedSkipMs = 0L
-    private var liveQueued = false
-    private var expectedPositionMs: Long? = null
     private var scrubbingMs: Long? = null
     private var scrubTouch = false
     private var previewTicket = 0L
@@ -274,7 +286,7 @@ internal class NativePairViewer(
     private var plan: ViewerOverlayPlan? = null
     private val play = button("Play") {
         pendingMarkAlignment = null
-        queuedSkipMs = 0L; liveQueued = false
+        transportNext(ViewerTransportEvent.Reset)
         if (requestedPlaying || playbackBusy()) onPause() else onPlay()
         showControls(); refresh()
     }
@@ -616,22 +628,28 @@ internal class NativePairViewer(
         }
     }
     private fun skipDispatched(movedMs: Long?) {
-        skipInFlight = true; skipStartedMs = SystemClock.uptimeMillis(); expectedPositionMs = movedMs
+        skipStartedMs = SystemClock.uptimeMillis(); transportNext(ViewerTransportEvent.Moved(movedMs))
     }
+    // The controller's next action; its notice is shown here.
+    private fun transportNext(event: ViewerTransportEvent): ViewerTransportAction? {
+        val update = viewerTransportNext(transportState, event)
+        transportState = update.state
+        update.notice?.let { showNotice(viewerTransportNoticeText(it).render()) }
+        return update.action
+    }
+    private fun moveSettling(): Boolean = transportState.skipInFlight && skipSettling()
+    private fun TransportTarget.core() = ViewerTransportTarget(positionMs, durationMs, live, anyLive)
     // Keys, gestures and buttons all skip here. While this viewer's own skip
     // is settling, further presses add up and run next.
     private fun requestSkip(deltaMs: Long, flash: Boolean) {
         if (!isAttachedToWindow || visibility != VISIBLE) return
         val target = transportTarget() ?: return
-        if (skipInFlight && skipSettling()) {
-            queuedSkipMs = runCatching { Math.addExact(queuedSkipMs, deltaMs) }.getOrDefault(queuedSkipMs)
-            val end = if (target.live) target.durationMs else (target.durationMs - SKIP_END_MARGIN_MS).coerceAtLeast(0)
-            val predicted = ((expectedPositionMs ?: target.positionMs) + queuedSkipMs).coerceIn(0, end)
-            if (flash) flashPosition(deltaMs, predicted, target)
-            return
+        when (val action = transportNext(
+            ViewerTransportEvent.Skip(deltaMs, flash, target.core(), moveSettling(), adjustmentBusy()))) {
+            is ViewerTransportAction.Flash -> flashPosition(action.flash.deltaMs, action.flash.positionMs, target)
+            is ViewerTransportAction.Skip -> dispatchSkip(action.deltaMs, action.flash, target)
+            else -> {}
         }
-        if (adjustmentBusy()) { showNotice("Wait for the current adjustment to finish."); return }
-        dispatchSkip(deltaMs, flash, target)
     }
     private fun dispatchSkip(deltaMs: Long, flash: Boolean, target: TransportTarget) {
         val plan = runCatching { onSkip(deltaMs) }.getOrElse { NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE) }
@@ -651,19 +669,18 @@ internal class NativePairViewer(
     private fun goLive() {
         if (!isAttachedToWindow || visibility != VISIBLE) return
         showControls()
-        if (liveAtEdge && !delayBuilding()) { showNotice("Already live."); return }
         val target = transportTarget()
-        if (target != null && target.anyLive) {
-            if (skipInFlight && skipSettling()) { liveQueued = true; queuedSkipMs = 0L; return }
-            if (adjustmentBusy()) { showNotice("Wait for the current adjustment to finish."); return }
-            dispatchLive(target)
-            return
-        }
         val side = NativeMixedSide.entries.singleOrNull { it in selectedSides && liveTargets[it.ordinal] != null }
-        if (!hasPairSlots && side != null) requestBackToLive(side) else refresh()
+            ?.takeIf { !hasPairSlots }
+        when (transportNext(ViewerTransportEvent.Live(target?.core(), liveAtEdge && !delayBuilding(),
+            moveSettling(), adjustmentBusy(), side?.core()))) {
+            ViewerTransportAction.Live -> target?.let(::dispatchLive)
+            is ViewerTransportAction.BackToLive -> side?.let(::requestBackToLive)
+            ViewerTransportAction.Refresh -> refresh()
+            else -> {}
+        }
     }
     private fun dispatchLive(target: TransportTarget) {
-        liveQueued = false
         val plan = runCatching { onLive() }.getOrElse { NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE) }
         if (plan.outcome == NativeSeekOutcome.REQUESTED || plan.outcome == NativeSeekOutcome.CLAMPED) {
             skipDispatched(plan.targets.firstOrNull { it.side == target.side }?.targetMs ?: target.positionMs)
@@ -689,9 +706,10 @@ internal class NativePairViewer(
     private fun startOver() {
         if (!isAttachedToWindow || visibility != VISIBLE) return
         val action = onStartOver ?: return
-        val target = startOverTarget() ?: return
-        if (playbackBusy()) { showNotice("Wait for the current adjustment to finish."); return }
-        cancelScrub(); queuedSkipMs = 0L; liveQueued = false
+        val target = startOverTarget()
+        if (transportNext(ViewerTransportEvent.StartOver(target != null, playbackBusy())) != ViewerTransportAction.StartOver ||
+            target == null) return
+        cancelScrub()
         // The scrub bar follows the transport target, which may be the live feed.
         val shownSide = if (startOverWithLive) transportTarget()?.side else target.side
         val plan = runCatching { action() }.getOrElse { NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE) }
@@ -729,12 +747,12 @@ internal class NativePairViewer(
     // video in both themes. Buttons keep their own surfaces and focus outlines.
     private fun overlayScrim() = ColorDrawable(OVERLAY_SCRIM)
     private fun panelSpace(value: String?) = when (value) {
-        // Marking matching events needs both feeds in view; quality choices are
-        // long and judged against the picture. Both keep their own space.
-        "Timing", "Quality" -> ViewerPanelSpace.RESERVE
+        // The shared core decides which panels keep their own space (#991).
+        "Timing" -> viewerPanelSpace(ViewerPanel.TIMING)
+        "Quality" -> viewerPanelSpace(ViewerPanel.QUALITY)
         null -> null
-        // Audio is short and adjusted by ear; Status is read-only text.
-        else -> ViewerPanelSpace.OVERLAY
+        "Audio" -> viewerPanelSpace(ViewerPanel.AUDIO)
+        else -> viewerPanelSpace(ViewerPanel.STATUS)
     }
     private fun text(value: String) = TextView(context).apply {
         text = value; setTextColor(context.getColor(R.color.prototype_text)); textSize = 14f
@@ -1222,10 +1240,10 @@ internal class NativePairViewer(
     private fun applyVolume() {
         if (selectedMembers().all { it == null }) return
         // Evaluate both: a refusal must not short-circuit the second mute/gain.
-        val appliedA = NativeMixedSide.A !in selectedSides || volumeRequest(NativeMixedSide.A,
-            if (hasPairSlots) mix.gainA else if (mix.muteA) 0f else mix.overall / 100f)
-        val appliedB = NativeMixedSide.B !in selectedSides || volumeRequest(NativeMixedSide.B,
-            if (hasPairSlots) mix.gainB else if (mix.muteB) 0f else mix.overall / 100f)
+        // A single feed plays at the overall volume (the shared core's mix).
+        val gains = mix.gains(hasPairSlots)
+        val appliedA = NativeMixedSide.A !in selectedSides || volumeRequest(NativeMixedSide.A, gains.a.toFloat())
+        val appliedB = NativeMixedSide.B !in selectedSides || volumeRequest(NativeMixedSide.B, gains.b.toFloat())
         volumeApplied = appliedA && appliedB; volumeFailed = !volumeApplied
     }
     private fun updateLabels() {
@@ -1455,11 +1473,11 @@ internal class NativePairViewer(
         val wasPlaying = requestedPlaying
         // A pair skip holds both feeds briefly; keep the requested state shown
         // so the overlay neither flickers nor appears for a hidden skip.
-        val holdingSkip = skipInFlight && playbackBusy()
+        val holdingSkip = transportState.skipInFlight && playbackBusy()
         if (!holdingSkip) requestedPlaying = available.any { it?.timingSnapshot()?.playWhenReady == true }
         play.text = if (requestedPlaying || playbackBusy() && !holdingSkip) "Pause" else "Play"
         play.isEnabled = available.any { it != null }
-        refreshTransport(skipInFlight && skipSettling())
+        refreshTransport(moveSettling())
         // A busy timing step stays enabled and keeps focus (#617). Disabling the
         // focused step let Android move focus to another control, where a quick
         // next Select acted on it (for example Back to sources). The step's
@@ -1487,12 +1505,9 @@ internal class NativePairViewer(
         markResult.text = eventMarkNoticeText(eventMarkNotice(eventMarks.markedA, eventMarks.markedB, playbackBusy(),
             markedOffset, markAlignmentMessage)).render()
         markResult.contentDescription = "Event marks for $labelA and $labelB: ${markResult.text}"
-        val adjustment = when {
-            current == null -> "Relative timing requires two playable feeds."
-            !current.requestedAdjustmentValid -> "Earlier adjustment total is unknown. Fresh marks can still align the feeds."
-            else -> "Requested A relative to B: ${current.requestedAdjustmentMs / 1_000.0} s (not measured)."
-        }
-        val playbackStatus = statusOverride() ?: current?.status ?: "Use setup to prepare playback."
+        val adjustment = pairAdjustmentText(pairAdjustment(current != null, current?.requestedAdjustmentValid == true,
+            current?.requestedAdjustmentMs ?: 0L)).render()
+        val playbackStatus = viewerStatusText(statusOverride() ?: current?.statusMessage ?: ViewerStatus.NoPlayback).render()
         val audioWarning = if (volumeFailed) "Volume request failed; shown mix is requested, not confirmed.\n" else ""
         // Full status is in the Status panel; its changes show as brief notices.
         notices.observe(audioWarning + playbackStatus, selectedSides.associate { side ->
@@ -1557,7 +1572,7 @@ internal class NativePairViewer(
             val label = if (target.side == NativeMixedSide.A) labelA else labelB
             positionTitle.text = label
             if (!scrubTouch) scrubbingMs = scrubbingMs?.let { rebaseScrub(it, previous, target) }
-            val shown = scrubbingMs ?: expectedPositionMs?.takeIf { holdingSkip } ?: target.positionMs
+            val shown = viewerTransportShownMs(transportState, holdingSkip, scrubbingMs, target.positionMs)
             positionTime.text = scrubbingMs?.let { formatScrubTarget(it, target.durationMs, target.live) }
                 ?: formatTransportPosition(shown, target.durationMs, target.live)
             positionTime.contentDescription = describeTransportPosition(shown, target.durationMs, target.live)
@@ -1566,26 +1581,20 @@ internal class NativePairViewer(
             scrub.contentDescription = "Position in ${positionTitle.text}"
             ViewCompat.setStateDescription(scrub, describeTransportPosition(shown, target.durationMs, target.live))
         }
-        if (skipInFlight && !holdingSkip) {
-            skipInFlight = false; expectedPositionMs = null
-            // Live pressed while the last skip settled runs next; later presses
-            // stay queued behind it.
-            if (liveQueued) {
-                liveQueued = false
-                post {
-                    val next = transportTarget()
-                    if (next != null && next.anyLive && !playbackBusy() && isAttachedToWindow && visibility == VISIBLE)
-                        dispatchLive(next)
-                }
-                return
-            }
-            val queued = queuedSkipMs
-            queuedSkipMs = 0L
-            // Further presses made while the last skip settled run as one skip.
-            if (queued != 0L) post {
+        // Live pressed while the last skip settled runs next; later presses
+        // stay queued behind it. Further skips run as one skip.
+        when (val action = transportNext(ViewerTransportEvent.Observed(holdingSkip))) {
+            ViewerTransportAction.RunQueuedLive -> post {
                 val next = transportTarget()
-                if (next != null && !playbackBusy() && isAttachedToWindow && visibility == VISIBLE) dispatchSkip(queued, false, next)
+                if (next != null && next.anyLive && !playbackBusy() && isAttachedToWindow && visibility == VISIBLE)
+                    dispatchLive(next)
             }
+            is ViewerTransportAction.RunQueuedSkip -> post {
+                val next = transportTarget()
+                if (next != null && !playbackBusy() && isAttachedToWindow && visibility == VISIBLE)
+                    dispatchSkip(action.deltaMs, false, next)
+            }
+            else -> {}
         }
     }
 
@@ -1612,7 +1621,7 @@ internal class NativePairViewer(
     fun suspendControls() {
         invalidateFocusIntent()
         dismissMenu(false); cancelRepeats(); revealPress = null; removeCallbacks(hideControls)
-        cancelScrub(); removeCallbacks(deferredToggle); tapGesture.reset(); queuedSkipMs = 0L; liveQueued = false
+        cancelScrub(); removeCallbacks(deferredToggle); tapGesture.reset(); transportNext(ViewerTransportEvent.Reset)
     }
     override fun onDetachedFromWindow() {
         // Detaching stops sampling and clears frames; the in-stream choice stays until endSession.

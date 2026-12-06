@@ -1,0 +1,158 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "bottom": 64,
+        "right": 0,
+        "top": 64
+      },
+      "input": {
+        "clearBottom": 356,
+        "clearRight": 850,
+        "clearTop": 64,
+        "pane": {
+          "height": 420,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        }
+      },
+      "name": "a full pane below the top bar and above the transport"
+    },
+    {
+      "expected": {
+        "bottom": 0,
+        "right": 0,
+        "top": 0
+      },
+      "input": {
+        "clearBottom": 356,
+        "clearRight": 850,
+        "clearTop": 64,
+        "pane": {
+          "height": 153,
+          "left": 578,
+          "top": 64,
+          "width": 272
+        }
+      },
+      "name": "a floating pane clear of the controls"
+    },
+    {
+      "expected": {
+        "bottom": 64,
+        "right": 360,
+        "top": 64
+      },
+      "input": {
+        "clearBottom": 356,
+        "clearRight": 490,
+        "clearTop": 64,
+        "pane": {
+          "height": 420,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        }
+      },
+      "name": "a side sheet covers the right"
+    },
+    {
+      "expected": {
+        "bottom": 0,
+        "right": 0,
+        "top": 64
+      },
+      "input": {
+        "clearBottom": 736,
+        "clearRight": 400,
+        "clearTop": 64,
+        "pane": {
+          "height": 225,
+          "left": 0,
+          "top": 0,
+          "width": 400
+        }
+      },
+      "name": "the top portrait pane"
+    },
+    {
+      "expected": {
+        "bottom": 0,
+        "right": 0,
+        "top": 0
+      },
+      "input": {
+        "clearBottom": 736,
+        "clearRight": 400,
+        "clearTop": 64,
+        "pane": {
+          "height": 225,
+          "left": 0,
+          "top": 225,
+          "width": 400
+        }
+      },
+      "name": "the lower portrait pane"
+    },
+    {
+      "expected": {
+        "bottom": 0,
+        "right": 0,
+        "top": 0
+      },
+      "input": {
+        "clearBottom": 420,
+        "clearRight": 850,
+        "clearTop": 0,
+        "pane": {
+          "height": 420,
+          "left": 0,
+          "top": 0,
+          "width": 850
+        }
+      },
+      "name": "no controls"
+    },
+    {
+      "expected": {
+        "bottom": 0,
+        "right": 0,
+        "top": 100
+      },
+      "input": {
+        "clearBottom": 0,
+        "clearRight": 200,
+        "clearTop": 300,
+        "pane": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 200
+        }
+      },
+      "name": "a top beyond the pane"
+    },
+    {
+      "expected": {
+        "bottom": 44,
+        "right": 0,
+        "top": 0
+      },
+      "input": {
+        "clearBottom": 356,
+        "clearRight": 850,
+        "clearTop": 64,
+        "pane": {
+          "height": 100,
+          "left": 600,
+          "top": 300,
+          "width": 200
+        }
+      },
+      "name": "a floating pane under the bottom bar"
+    }
+  ],
+  "description": "A pane's notice stays inside the unobscured range (Android's viewerPaneInsets).",
+  "function": "viewer_pane_insets"
+}

@@ -1,5 +1,6 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.SkipHoldRefusal
 import net.fstab.tachiai.core.behindLivePointMs
 import net.fstab.tachiai.core.livePlan
 import net.fstab.tachiai.core.liveSkipRange
@@ -32,7 +33,7 @@ internal data class NativePairSkipPlan(
     val limitedAtLive: Boolean = false,
     val keepsOffset: Boolean = true,
     // Why a pair refused after holding both feeds, naming the feed (#660).
-    val reason: String? = null,
+    val reason: SkipHoldRefusal? = null,
 )
 
 // A plan rechecked after holding both feeds differs from the one made while

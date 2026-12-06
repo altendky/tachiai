@@ -6,7 +6,9 @@ import net.fstab.tachiai.core.delayBuildPlan
 import net.fstab.tachiai.core.delayBuildRecordedMs
 import net.fstab.tachiai.core.delayBuildRemainingMs
 import net.fstab.tachiai.core.countdownClockText
+import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.viewerStatusText
 
 // Building delay (#618, user decision 5 of 2026-11-25); the rules are the
 // shared core's (#991). A Timing change or a
@@ -25,7 +27,7 @@ internal enum class NativeDelayBuildOutcome {
     NOT_NEEDED,
     // A delay builds only while both feeds play.
     NOT_PLAYING,
-    // Past the delay limit; refused with LIVE_DELAY_LIMIT_MESSAGE.
+    // Past the delay limit; refused with the delay limit status.
     DELAY_LIMITED,
     UNAVAILABLE,
 }
@@ -97,10 +99,9 @@ internal data class NativeDelayBuildState(val side: NativeMixedSide, val remaini
 // a canceled build moved the held feed back to its previous relationship, so
 // the applied offset is unchanged; otherwise it is unknown.
 internal data class NativeDelayBuildEnd(val side: NativeMixedSide, val completed: Boolean, val restored: Boolean,
-    val canceled: Boolean, val message: String)
-
-internal const val DELAY_BUILD_CANCELED = "Building delay canceled"
-internal const val DELAY_BUILD_NEEDS_PLAYBACK = "That needs more recorded history; a delay builds only while both feeds play."
+    val canceled: Boolean, val status: ViewerStatus) {
+    val message: String get() = viewerStatusText(status).render()
+}
 
 // "1:30", whole seconds rounded up so it reaches 0:00 only as the feed resumes.
 internal fun formatDelayBuildRemaining(remainingMs: Long): String = countdownClockText(delayBuildCountdown(remainingMs)).render()

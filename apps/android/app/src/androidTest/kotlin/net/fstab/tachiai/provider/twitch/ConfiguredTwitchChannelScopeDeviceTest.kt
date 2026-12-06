@@ -127,7 +127,7 @@ internal class ConfiguredTwitchChannelScope(private val resource: CatalogResourc
     @Synchronized fun beginAccess(): ByteArray {
         need(stage == Stage.LIVE && nativeStarted && positiveValidation && !validationPending, Refusal.REQUEST)
         stage = Stage.ACCESS
-        return twitchAccessProbeBody(TwitchAccessCase.LIVE, checkNotNull(login))
+        return twitchPlaybackAccess(TwitchAccessCase.LIVE, checkNotNull(login)).body.toByteArray()
     }
     @Synchronized fun accessStatus(status: Int) {
         need(stage == Stage.ACCESS && status == 200, Refusal.HTTP)
@@ -171,7 +171,9 @@ class ConfiguredTwitchChannelScopeDeviceTest {
         scope.beginNative(false, "fixture_channel")
         scope.beginValidation(); scope.validated(200)
         scope.beginAccess(); scope.accessStatus(200)
-        scope.bindSource(twitchPlaybackSource(TwitchAccessCase.LIVE, "fixture_channel", "fixture_sig", "fixture-value").uri)
+        scope.bindSource(twitchPlaybackSource(TwitchAccessCase.LIVE, "fixture_channel",
+            """{"data":{"streamPlaybackAccessToken":{"signature":"fixture_sig","value":"fixture-value",""" +
+                """"authorization":{"isForbidden":false,"forbiddenReasonCode":"NONE"}}}}""").uri)
     }
     private class HelixConnection(private val failInputClose: Boolean = false, private val failDisconnect: Boolean = false) :
         HttpsURLConnection(URL("https://api.twitch.tv/helix/users?id=123")) {

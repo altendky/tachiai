@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.catalog
 import net.fstab.tachiai.core.CatalogPageFailure
 import net.fstab.tachiai.core.catalogDuration
 import net.fstab.tachiai.core.catalogDurationText
+import net.fstab.tachiai.core.catalogLimits
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.presentation.MAX_SCHEDULED_START_EPOCH_MS
 import net.fstab.tachiai.presentation.ProviderId
@@ -44,6 +45,8 @@ internal data class CatalogEntry(
         require(durationSeconds == null || durationSeconds in 1..MAX_CATALOG_DURATION_SECONDS)
     }
 }
+
+internal val MAX_CATALOG_PAGE_ENTRIES = catalogLimits().maxResults + 1
 
 // A week bounds every listed item; longer values are not display metadata.
 internal const val MAX_CATALOG_DURATION_SECONDS = 7L * 24 * 60 * 60
@@ -139,11 +142,13 @@ internal data class CatalogChildGroup(val id: String, val title: String) {
     }
 }
 // groups/group describe a children page's provider groups and which one it
-// lists; both stay empty/null for parents without groups.
+// lists; both stay empty/null for parents without groups. A listing read whole
+// (Twitch Following) is one page: up to the result limit and one more entry,
+// which the listing withholds as truncated.
 internal data class CatalogPage(val entries: List<CatalogEntry>, val nextCursor: String? = null,
     val groups: List<CatalogChildGroup> = emptyList(), val group: String? = null) {
     init {
-        require(entries.size <= 100); CatalogQuery(cursor = nextCursor)
+        require(entries.size <= MAX_CATALOG_PAGE_ENTRIES); CatalogQuery(cursor = nextCursor)
         require(groups.size <= 16 && groups.map { it.id }.distinct().size == groups.size)
         require(group == null || groups.any { it.id == group })
     }

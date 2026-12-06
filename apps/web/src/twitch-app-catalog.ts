@@ -2,7 +2,7 @@ import type { AppResource, AppStream } from './app-config';
 import { loadAppModel } from './app-model-loader';
 import { twitchPublicInput } from './app-public-links';
 import { AppCatalogError } from './app-services';
-import type { CatalogPageFailure, TwitchHelixBroadcaster, TwitchHelixQuery, TwitchHelixVideo } from '../../../build/core/web/tachiai_core_web.js';
+import type { CatalogPageFailure, TwitchFollowingAnswer, TwitchHelixBroadcaster, TwitchHelixQuery, TwitchHelixVideo } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppCatalogFailure } from './app-services';
 
 export interface TwitchAccountRequests {
@@ -20,9 +20,6 @@ export class TwitchLiveUnavailable extends Error {
 }
 const id = (value: unknown): value is string => typeof value === 'string' && /^[1-9][0-9]{0,31}$/.test(value);
 const login = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9_]{1,64}$/.test(value);
-const record = (value: unknown): Record<string, unknown> => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused(); return value as Record<string, unknown>;
-};
 
 // Helix answers are read by the shared core (#991), as on Android
 // (TwitchCatalogMetadata.kt): which fields are read and how, the page and
@@ -31,9 +28,10 @@ const record = (value: unknown): Record<string, unknown> => {
 // listing continues and whether a page answers its request. This adapter
 // makes the requests and keeps the continuations.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
-export type TwitchHelixCore = Pick<Core, 'catalogSearchQuery' | 'twitchHelixCursorStep' | 'twitchHelixExactUser' | 'twitchHelixExactVideo' |
-  'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixLiveCheck' | 'twitchHelixOperation' | 'twitchHelixRetryAtMs' | 'twitchHelixSearch' |
+export type TwitchHelixCore = Pick<Core, 'catalogSearchQuery' | 'twitchFollowingStart' | 'twitchFollowingStep' | 'twitchHelixCursorStep' |
+  'twitchHelixExactUser' | 'twitchHelixExactVideo' | 'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixLiveCheck' | 'twitchHelixOperation' | 'twitchHelixRetryAtMs' | 'twitchHelixSearch' |
   'twitchHelixStatusPlan' | 'twitchHelixStreams' | 'twitchHelixUrl' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchHelixVideosOwned' | 'twitchLiveIdsStep' |
+  'twitchPlaybackAccessAnswer' | 'twitchPlaybackAccessRequest' | 'revealTwitchPlaybackUri' |
   'providerMediaFailureReason' | 'twitchCatalogFeedFailureReason' | 'twitchPreparationFailureReason'>;
 let loadingCore: Promise<TwitchHelixCore> | undefined;
 export function loadTwitchHelixCore(): Promise<TwitchHelixCore> {
@@ -63,10 +61,9 @@ async function twitchAppText(response: Response, status: (code: number) => boole
     return new TextDecoder('utf-8', { fatal: true }).decode(data);
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
-// A successful JSON object of at most 128 KiB (GQL playback access).
-export async function twitchAppJson(response: Response): Promise<Record<string, unknown>> {
-  const body = await twitchAppText(response, () => response.ok, 131072);
-  try { return record(JSON.parse(body)); } catch { throw refused(); }
+// A 200 answer's text of at most 128 KiB (GQL playback access), as Android reads it.
+export async function twitchAppAnswer(response: Response): Promise<string> {
+  return twitchAppText(response, code => code === 200, 131072);
 }
 
 const appFailure = (failure: CatalogPageFailure) => failure.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AppCatalogFailure;
@@ -84,6 +81,8 @@ interface Continuation { scope: string; visited: string[] }
 const continuations = new WeakMap<TwitchAccountRequests, Map<string, Continuation>>();
 const MAX_CONTINUATIONS = 32;
 
+const channelEntry = (broadcaster: TwitchHelixBroadcaster, availability: Entry['availability']): Entry =>
+  ({ resource: { kind: 'broadcaster', identity: broadcaster.id, intent: 'CHANNEL' }, title: broadcaster.name, availability });
 const videoEntry = (video: TwitchHelixVideo): Entry => ({ resource: { kind: 'video', identity: video.id, intent: 'VIDEO' }, title: video.title,
   availability: 'AVAILABLE', ...(video.durationSeconds !== null ? { durationSeconds: video.durationSeconds } : {}) });
 
@@ -165,15 +164,36 @@ export class TwitchAppCatalog {
       state = step.state; after = step.after;
     }
   }
+  // Following, read whole and ordered by the shared core (#1178): every
+  // followed-channel page, then the followed live streams, including live
+  // channels beyond the follows read (#1190); live channels first, then
+  // offline ones, each by name. It offers no continuation.
+  private async following(userId: string, signal?: AbortSignal): Promise<Entry[]> {
+    const core = await loadTwitchHelixCore();
+    let state = core.twitchFollowingStart(userId);
+    for (;;) {
+      const { status, body } = await this.read(state.request, signal), followed = state.request.kind === 'following';
+      const answer: TwitchFollowingAnswer = parsed(() => followed ? { kind: 'followed', page: core.twitchHelixFollowing(status, body) } :
+        { kind: 'liveFollowed', page: core.twitchHelixStreams(status, body) });
+      const step = core.twitchFollowingStep(state, answer);
+      if (step.kind === 'refused') throw new AppCatalogError('TEMPORARY');
+      if (step.kind === 'done') return step.channels.map(item => channelEntry(item, item.live ? 'LIVE' : 'OFFLINE'));
+      state = step.state;
+    }
+  }
   async browse(query: TwitchAppQuery, ownUserId: string | undefined, cursor?: string, signal?: AbortSignal): Promise<TwitchAppPage> {
+    if ('collection' in query && query.collection === 'following') {
+      if (ownUserId === undefined) throw refused();
+      // No Following continuation exists.
+      if (cursor !== undefined) throw new AppCatalogError('INVALID_INPUT');
+      return { entries: await this.following(ownUserId, signal) };
+    }
     const core = await loadTwitchHelixCore(), kept = this.continuations(), after = cursor ?? null;
     let request: TwitchHelixQuery;
     let read: (status: number, body: string) => Promise<HelixPage<Entry>>;
-    const channel = (broadcaster: TwitchHelixBroadcaster, availability: Entry['availability']): Entry =>
-      ({ resource: { kind: 'broadcaster', identity: broadcaster.id, intent: 'CHANNEL' }, title: broadcaster.name, availability });
+    const channel = channelEntry;
     // Android's availability: a live listing is Live, a search row says
-    // whether it is live, followed channels are checked in one stream read,
-    // and a listed video is Available with its length.
+    // whether it is live, and a listed video is Available with its length.
     if ('search' in query) {
       const search = core.catalogSearchQuery(query.search);
       if (search === null) throw new AppCatalogError('INVALID_INPUT');
@@ -187,12 +207,6 @@ export class TwitchAppCatalog {
       read = async (status, body) => { const page = parsed(() => core.twitchHelixVideos(status, body));
         if (!core.twitchHelixVideosOwned(page, parent.identity)) throw new AppCatalogError('TEMPORARY');
         return { items: page.items.map(videoEntry), nextCursor: page.nextCursor }; };
-    } else if (query.collection === 'following') {
-      if (ownUserId === undefined) throw refused();
-      request = { kind: 'following', userId: ownUserId, after };
-      read = async (status, body) => { const page = parsed(() => core.twitchHelixFollowing(status, body));
-        const live = await this.liveIds([...new Set(page.items.map(item => item.id))], signal);
-        return { items: page.items.map(item => channel(item, live.has(item.id) ? 'LIVE' : 'OFFLINE')), nextCursor: page.nextCursor }; };
     } else if (query.collection === 'live') {
       request = { kind: 'streams', userIds: [], after };
       read = async (status, body) => { const page = parsed(() => core.twitchHelixStreams(status, body));

@@ -36,7 +36,7 @@ export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
 }
 
 export type TwitchAppAccountReason = 'network' | 'invalid-response' | 'invalid-code' | 'validation-failed' | 'expired' | 'denied' |
-  'cancelled' | 'storage-failed' | 'stale' | 'busy' | 'cleanup-unconfirmed';
+  'cancelled' | 'storage-failed' | 'stale' | 'busy' | 'cleanup-unconfirmed' | 'missing';
 export type TwitchAppAccountState = 'disconnected' | 'restoring' | 'requesting' | 'challenge' | 'polling' | 'checking' | 'connected' | 'forgetting' | 'failed';
 export interface TwitchAppChallenge { userCode: string; verificationUri: string; expiresInSeconds: number; intervalSeconds: number }
 export interface TwitchAppAccountObservation {
@@ -124,7 +124,9 @@ export function admittedTwitchAppApi(url: URL, method: string): boolean {
   if (url.pathname === '/helix/videos') return keys.length === 1 && keys[0] === 'id' && id('id') ||
     only(['user_id', 'type', 'sort', 'first', 'after']) && id('user_id') && url.searchParams.get('type') === 'all' && url.searchParams.get('sort') === 'time' && first() && cursor();
   if (url.pathname === '/helix/streams') return only(['user_id', 'first', 'after']) && (!url.searchParams.has('user_id') || id('user_id')) && first() && cursor();
-  if (url.pathname === '/helix/channels/followed') return only(['user_id', 'first', 'after']) && id('user_id') && first() && cursor();
+  // Following is read whole, a full Helix page at a time.
+  if (url.pathname === '/helix/channels/followed' || url.pathname === '/helix/streams/followed')
+    return only(['user_id', 'first', 'after']) && id('user_id') && url.searchParams.get('first') === '100' && cursor();
   const query = url.searchParams.get('query');
   return url.pathname === '/helix/search/channels' && only(['query', 'live_only', 'first', 'after']) &&
     typeof query === 'string' && query.length >= 1 && query.length <= 160 && !/[\p{Cc}\p{Cf}]/u.test(query) &&
@@ -733,7 +735,9 @@ export class TwitchAppAccount {
     const cancellation = this.cancellation;
     const work = this.queue.then(() => {
       if (this.disposed || cancellation !== this.cancellation || options.signal?.aborted) failure('cancelled');
-      if (!this.current() && !this.canRefresh()) failure('validation-failed');
+      // As Android's preparation reads the saved login: none is missing, an
+      // unreadable record is unavailable, and a saved pair needs reconnecting.
+      if (!this.current() && !this.canRefresh()) failure(this.localRecordUncertain ? 'storage-failed' : held(this.stored) ? 'validation-failed' : 'missing');
       return this.execute('checking', async attempt => {
       let url: URL; try { url = new URL(input); } catch { return failure('invalid-response'); }
       const method = options.method ?? 'GET';
@@ -744,7 +748,8 @@ export class TwitchAppAccount {
       for (let refreshed = false; ; refreshed = true) {
         if (!this.current()) failure('validation-failed'); await this.verifyRevision(); this.active(attempt);
         const used = this.stored!, grant = used.grant!, signal = options.signal ? AbortSignal.any([options.signal, attempt.abort.signal]) : attempt.abort.signal;
-        if (url.pathname === '/helix/channels/followed' && url.searchParams.get('user_id') !== grant.userId) failure('validation-failed');
+        if ((url.pathname === '/helix/channels/followed' || url.pathname === '/helix/streams/followed') &&
+          url.searchParams.get('user_id') !== grant.userId) failure('validation-failed');
         if (signal.aborted) failure('cancelled');
         const response = await this.http(url.href, { method, body: options.body,
           headers: url.origin === 'https://gql.twitch.tv' ? { Authorization: 'OAuth ' + grant.accessToken, 'Client-ID': '', 'Content-Type': 'application/json' } :

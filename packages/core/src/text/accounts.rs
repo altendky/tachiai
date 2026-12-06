@@ -1,9 +1,12 @@
 //! The saved ABEMA account's texts: its status on the account screen, its
 //! help, the notices every screen shows while readiness renews it, and the
-//! approval browser's lines. Android's wording.
+//! approval browser's lines. Android's wording. Then the Twitch account's
+//! Forget notices.
 
 use super::Text;
-use crate::{AbemaAccountCompact, AbemaAccountProgress, AbemaAccountStatus, export};
+use crate::{
+    AbemaAccountCompact, AbemaAccountProgress, AbemaAccountStatus, TwitchForgetNotice, export,
+};
 
 const RENEWING: &str = "Renewing the remembered ABEMA account…";
 
@@ -200,5 +203,20 @@ pub fn abema_approval_text(line: AbemaApprovalLine) -> Text {
         L::Http => "ABEMA returned an error page. Return to Tachiai to retry.",
         L::Region => "ABEMA rejected this route’s region. Return to Tachiai.",
         L::Returning => "Returning the protected ABEMA account connection…",
+    })
+}
+
+/// What Forget says about a Twitch account (Android's Forget messages; the
+/// web's wording for an unconfirmed revocation).
+#[export]
+pub fn twitch_forget_notice_text(notice: TwitchForgetNotice) -> Text {
+    Text::from(match notice {
+        TwitchForgetNotice::Forgotten => "Twitch account forgotten on this device.",
+        TwitchForgetNotice::RevocationUnconfirmed => {
+            "Account cleared locally; Twitch revocation could not be confirmed."
+        }
+        TwitchForgetNotice::NotCleared => {
+            "Twitch account could not be cleared. Access remains blocked. Retry Forget."
+        }
     })
 }

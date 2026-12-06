@@ -4,14 +4,17 @@ import { BEFORE_CORE } from './core-text';
 import { formatCatalogDuration, type DurationCore } from './app-collection-episodes';
 import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
   type AppCatalogQuery } from './app-services';
-import { catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState, catalogShownListing, loadCatalogCore, resolveEntries,
-  type CatalogCore, type CatalogPageState } from './app-catalog-paging';
+import { catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState, catalogShownListing, loadCatalogCore,
+  pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore, type CatalogPageFailure, type CatalogPageState } from './app-catalog-paging';
+import { renderText } from './core-text';
 
 type Entry = Omit<AppStream, 'id'>;
 // One listing (Android's DiscoveryFrame): a tab's root, search results or a
 // browsed parent's children, with the header that returns from it.
+// `requested` is the next page being read as the user nears the end (#1179)
+// and `pageFailure` why the last one failed: the shared core's paging.
 interface Frame { query: AppCatalogQuery; heading?: string; backLabel?: string; entries: Entry[]; cursor?: string; truncated: boolean;
-  failure?: { failure: AppCatalogFailure; retryAtMs?: number } }
+  failure?: { failure: AppCatalogFailure; retryAtMs?: number }; requested?: string; pageFailure?: CatalogPageFailure }
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
   const value = document.createElement(tag); if (text !== undefined) value.textContent = text; if (className) value.className = className; return value;
 };
@@ -65,6 +68,16 @@ const unavailable = (access: AppCatalogAccess): AppCatalogFailure => access === 
 const failureOf = (error: unknown) => error instanceof AppCatalogError ? { failure: error.failure, retryAtMs: error.retryAtMs } : { failure: 'TEMPORARY' as const };
 const emptyFrame = (query: AppCatalogQuery, heading?: string, backLabel?: string): Frame =>
   ({ query, heading, backLabel, entries: [], truncated: false });
+const framePaging = (provider: AppProvider, frame: Frame) =>
+  catalogPageState(provider, frame.entries, frame.cursor, frame.truncated, frame.requested, frame.pageFailure);
+// The core's paging for a listing; its entries are discovery's.
+const applyPaging = (frame: Frame, paging: CatalogPageState) => {
+  frame.cursor = paging.nextCursor ?? undefined; frame.truncated = paging.truncated;
+  frame.requested = paging.requested ?? undefined; frame.pageFailure = paging.failed ?? undefined;
+};
+// Keyboard focus keys for Find streams' controls, kept across a re-render.
+const FOCUS_RETRY = 'discovery-retry';
+const focusKey = <T extends HTMLElement>(control: T, key: string): T => { control.dataset.focus = key; return control; };
 
 // Android's StreamManagementController for Find streams. Account-derived
 // discovery is memory-only: leaving the instance, changing its routes or its
@@ -96,8 +109,10 @@ export class AppStreamDiscovery {
   private coreFailed = false;
   // Listings whose continuation may be discarded (Android's
   // staleContinuations): another catalog call ran since their last page, so
-  // More rebuilds them from their first page.
+  // their next page rebuilds them from their first page.
   private readonly stale = new WeakSet<Frame>();
+  // Reports that the user nears the shown listing's end.
+  private nearEnd?: IntersectionObserver;
   constructor(private readonly accounts: AppAccounts, private readonly add: (provider: AppProvider, entry: Entry) => Promise<boolean>,
     private readonly changed: () => void,
     // Saves a refreshed item's title, availability, start and length.
@@ -106,6 +121,7 @@ export class AppStreamDiscovery {
       .finally(() => { if (this.provider) this.changed(); });
   }
   leave() {
+    this.nearEnd?.disconnect(); this.nearEnd = undefined;
     this.serial++; this.request?.abort(); this.request = undefined; this.provider = undefined; this.frame = undefined; this.parents = []; this.roots.clear();
     this.tab = undefined; this.loading = this.saving = false; this.search = this.message = ''; this.failure = this.blocked = this.lastRefresh = this.dismissed = undefined; this.key = '';
   }
@@ -153,53 +169,88 @@ export class AppStreamDiscovery {
     this.frame = emptyFrame(this.tab !== undefined ? { collection: this.tab } : this.frame?.query ?? { collection: '' });
     this.fail(failure, retryAtMs);
   }
-  private cancel() { this.serial++; this.request?.abort(); this.request = undefined; this.loading = false; }
-  private async load(query: AppCatalogQuery, frame: Frame, more = false) {
+  // Ends the running request; a next page being read is no longer requested.
+  private cancel() { this.serial++; this.request?.abort(); this.request = undefined; this.loading = false; if (this.frame) this.frame.requested = undefined; }
+  private async load(query: AppCatalogQuery, frame: Frame) {
     const provider = this.provider, core = this.core;
     if (!provider || !core || !this.accounts.browse || this.saving) return;
     this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
     this.frame = frame; this.message = ''; this.failure = this.blocked = undefined; this.lastRefresh = undefined;
-    const cursor = more ? frame.cursor : undefined;
-    if (!more) { frame.entries = []; frame.cursor = undefined; frame.truncated = false; }
+    frame.entries = []; frame.cursor = undefined; frame.truncated = false; frame.requested = frame.pageFailure = undefined;
     frame.failure = undefined;
     const access = this.queryAccess(provider, query);
     if (access !== 'AVAILABLE') {
-      this.request = undefined; this.failed(unavailable(access), undefined, cursor);
+      this.request = undefined; this.failed(unavailable(access));
       if ('collection' in query) this.blocked = query.collection;
       this.changed(); return;
     }
     this.loading = true; this.changed();
     try {
       this.catalogCall();
-      const page: AppCatalogPage = await this.accounts.browse(provider, query, cursor, AbortSignal.any([request.signal, AbortSignal.timeout(30000)]));
+      const page: AppCatalogPage = await this.accounts.browse(provider, query, undefined, AbortSignal.any([request.signal, AbortSignal.timeout(30000)]));
       if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
-      const [paging, outcome] = catalogPage(core, catalogPageState(provider, frame.entries, frame.cursor, frame.truncated),
-        catalogPageEvent(provider, cursor, page.entries, page.cursor));
-      // The provider repeated the continuation it was sent.
-      if (outcome.kind !== 'listed') throw Error('Repeated continuation');
-      frame.entries = resolveEntries(outcome.entries, frame.entries, page.entries); frame.cursor = paging.nextCursor ?? undefined;
-      frame.truncated = paging.truncated; this.stale.delete(frame);
+      const [paging, outcome] = catalogPage(core, null, catalogPageEvent(provider, undefined, page.entries, page.cursor));
+      if (outcome.kind !== 'listed') throw Error('Unexpected first page');
+      frame.entries = resolveEntries(outcome.entries, [], page.entries); applyPaging(frame, paging); this.stale.delete(frame);
     } catch (error) {
       if (request.signal.aborted || serial !== this.serial) return;
       const { failure, retryAtMs } = failureOf(error);
-      this.failed(failure, retryAtMs, cursor);
+      this.failed(failure, retryAtMs);
     }
     finally { if (serial === this.serial) { this.loading = false; this.request = undefined; this.changed(); } }
   }
-  // Android's More for a listing whose continuation may be discarded: the
-  // shown rows stay while the core rebuilds the listing from its first page.
-  private async rebuild(frame: Frame) {
+  // The next page failed, directly or while its listing was rebuilt
+  // (`paging`): the core keeps the shown entries and waits for a retry,
+  // unless the failure clears discovery.
+  private pageFailed(frame: Frame, failure: AppCatalogFailure, retryAtMs: number | undefined, cursor: string | undefined, paging?: CatalogPageState) {
+    const provider = this.provider, core = this.core; if (!provider || !core) return;
+    const [applied, outcome] = catalogPage(core, paging ?? framePaging(provider, frame), { kind: 'failed', failure: pageFailure(failure), cursor: cursor ?? null });
+    if (outcome.kind === 'cleared') this.clear(failure, retryAtMs); else { applyPaging(frame, applied); this.fail(failure, retryAtMs); }
+  }
+  // The next page of the shown listing. Its rows stay usable meanwhile;
+  // another listing or action cancels it.
+  private async page(frame: Frame, cursor: string, requested: CatalogPageState) {
     const provider = this.provider, core = this.core;
-    if (!provider || !core || !this.accounts.browse || this.saving) return;
+    if (!provider || !core || !this.accounts.browse) return;
     this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
-    this.frame = frame; this.message = ''; this.failure = undefined; this.lastRefresh = undefined; frame.failure = undefined;
-    let paging = catalogPageState(provider, frame.entries, frame.cursor, frame.truncated), cursor: string | undefined, rebuilt: Entry[] = [];
-    this.loading = true; this.changed();
+    applyPaging(frame, requested);
+    const access = this.queryAccess(provider, frame.query);
+    if (access !== 'AVAILABLE') {
+      this.request = undefined; this.pageFailed(frame, unavailable(access), undefined, cursor);
+      if ('collection' in frame.query) this.blocked = frame.query.collection;
+      this.changed(); return;
+    }
+    this.changed();
+    try {
+      this.catalogCall();
+      const page: AppCatalogPage = await this.accounts.browse(provider, frame.query, cursor, AbortSignal.any([request.signal, AbortSignal.timeout(30000)]));
+      if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
+      const [paging, outcome] = catalogPage(core, framePaging(provider, frame), catalogPageEvent(provider, cursor, page.entries, page.cursor));
+      applyPaging(frame, paging);
+      // The provider repeated the continuation it was sent: the core failed the page as temporary.
+      if (outcome.kind !== 'listed') this.fail('TEMPORARY');
+      else { frame.entries = resolveEntries(outcome.entries, frame.entries, page.entries); this.stale.delete(frame); }
+    } catch (error) {
+      if (request.signal.aborted || serial !== this.serial) return;
+      const { failure, retryAtMs } = failureOf(error);
+      this.pageFailed(frame, failure, retryAtMs, cursor);
+    }
+    finally { if (serial === this.serial) { this.request = undefined; this.changed(); } }
+  }
+  // The next page of a listing whose continuation may be discarded: the
+  // shown rows stay while the core rebuilds the listing from its first page.
+  private async rebuild(frame: Frame, requested: CatalogPageState) {
+    const provider = this.provider, core = this.core;
+    if (!provider || !core || !this.accounts.browse) return;
+    this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
+    applyPaging(frame, requested);
+    let paging = requested, cursor: string | undefined, rebuilt: Entry[] = [];
+    this.changed();
     try {
       for (;;) {
         const access = this.queryAccess(provider, frame.query);
         if (access !== 'AVAILABLE') {
-          this.failed(unavailable(access), undefined, cursor, paging);
+          this.pageFailed(frame, unavailable(access), undefined, cursor, paging);
           if ('collection' in frame.query) this.blocked = frame.query.collection;
           return;
         }
@@ -209,22 +260,30 @@ export class AppStreamDiscovery {
         const [applied, outcome] = catalogPage(core, paging, catalogPageEvent(provider, cursor, page.entries, page.cursor, true));
         paging = applied;
         if (outcome.kind === 'rebuildNext') { rebuilt = resolveEntries(outcome.entries, rebuilt, page.entries); cursor = outcome.cursor; continue; }
-        // A repeated continuation or the page limit.
-        if (outcome.kind !== 'listed') throw Error('Catalog continuation refused');
-        frame.entries = resolveEntries(outcome.entries, rebuilt, page.entries); frame.cursor = applied.nextCursor ?? undefined;
-        frame.truncated = applied.truncated; this.stale.delete(frame); return;
+        applyPaging(frame, applied);
+        // A repeated continuation or the page limit: the core failed the page as temporary.
+        if (outcome.kind !== 'listed') { this.fail('TEMPORARY'); return; }
+        frame.entries = resolveEntries(outcome.entries, rebuilt, page.entries); this.stale.delete(frame); return;
       }
     } catch (error) {
       if (request.signal.aborted || serial !== this.serial) return;
       const { failure, retryAtMs } = failureOf(error);
-      this.failed(failure, retryAtMs, cursor, paging);
+      this.pageFailed(frame, failure, retryAtMs, cursor, paging);
     }
-    finally { if (serial === this.serial) { this.loading = false; this.request = undefined; this.changed(); } }
+    finally { if (serial === this.serial) { this.request = undefined; this.changed(); } }
   }
-  // Android's More: the next page, or a rebuild once the continuation may be discarded.
-  private more(frame: Frame) {
-    if (this.loading || this.saving || !frame.cursor) return;
-    if (this.stale.has(frame)) void this.rebuild(frame); else void this.load(frame.query, frame, true);
+  // The user nears the end of the listing, or retries its failed next page
+  // (#1179): the shared core decides whether to read the next page now, a
+  // rebuild once the continuation may be discarded.
+  private nextPage(frame: Frame, kind: 'nearEnd' | 'retryPage') {
+    const provider = this.provider, core = this.core;
+    if (!provider || !core || frame !== this.frame || this.loading || this.saving) return;
+    if (kind === 'retryPage' && this.retryWait() > 0) return;
+    const [paging, outcome] = catalogPage(core, framePaging(provider, frame), { kind });
+    if (outcome.kind !== 'request') return;
+    // A retry replaces the failure it shows.
+    if (kind === 'retryPage') this.failure = frame.failure = undefined;
+    if (this.stale.has(frame)) void this.rebuild(frame, paging); else void this.page(frame, outcome.cursor, paging);
   }
   // The shown listing, as the core's navigation reads it.
   private shownListing() {
@@ -323,18 +382,61 @@ export class AppStreamDiscovery {
     if (stream) { this.refresh(this.provider, stream); return; }
     const frame = this.frame; if (!frame) return;
     if ('collection' in frame.query) this.blocked = undefined;
-    // A listing whose continuation may be discarded rebuilds, as Android's More.
-    if (frame.cursor && this.stale.has(frame)) { void this.rebuild(frame); return; }
+    // A failed next page retries; a listing whose continuation may be
+    // discarded reads its next page by rebuilding, as on Android.
+    if (frame.pageFailure) { this.nextPage(frame, 'retryPage'); return; }
+    if (frame.cursor && this.stale.has(frame)) { this.nextPage(frame, 'nearEnd'); return; }
     void this.load(frame.query, frame);
   }
-  // The text the snackbar shows (Android's feedback), and whether Retry catalog applies.
+  // The failure the shown listing's next page shows in place, with its retry time.
+  private shownPageFailure() {
+    const page = this.frame?.pageFailure, failure = this.failure;
+    return page && failure && pageFailure(failure.failure) === page ? failure : undefined;
+  }
+  // The text the snackbar shows (Android's feedback), and whether Retry catalog
+  // applies. A failed next page and the end of a listing show in place (#1179).
   private feedback() {
-    const text = this.message || (this.failure && this.core ? catalogFailureExplanation(this.core, this.failure.failure, this.failure.retryAtMs) : '') ||
-      (this.frame?.truncated ? `Showing the first ${this.core?.catalogLimits().maxResults} results. More results were withheld; narrow your search or choose another collection.` : '');
-    const retry = !this.message && !!this.failure && ['TEMPORARY', 'RATE_LIMITED', 'ACCESS_REQUIRED'].includes(this.failure.failure);
+    const failure = this.shownPageFailure() ? undefined : this.failure;
+    const text = this.message || (failure && this.core ? catalogFailureExplanation(this.core, failure.failure, failure.retryAtMs) : '');
+    const retry = !this.message && !!failure && ['TEMPORARY', 'RATE_LIMITED', 'ACCESS_REQUIRED'].includes(failure.failure);
     return { text, retry };
   }
+  // Keeps keyboard focus on the same Find streams control after a re-render;
+  // after a retry, on the last row.
+  restoreFocus(container: HTMLElement, key: string) {
+    const target = container.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`) ??
+      (key === FOCUS_RETRY ? [...container.querySelectorAll<HTMLButtonElement>('.catalog-row button:not(:disabled)')].at(-1) : null);
+    target?.focus({ preventScroll: true });
+  }
+  // The end of the listing (#1179), as the shared core decides: a failed next
+  // page with its retry, or the end of a complete or truncated listing. The
+  // next page is read once the user nears the end: one of the last entries,
+  // or the end itself, is on screen, by scrolling or keyboard focus.
+  private renderEnd(container: HTMLElement, provider: AppProvider, frame: Frame) {
+    const core = this.core!, tail = core.catalogPageTail(framePaging(provider, frame));
+    if (tail.kind === 'failed') {
+      const end = node('div', undefined, 'discovery-end'), shown = this.shownPageFailure();
+      const status = node('p', pageFailureExplanation(core, tail.failure, shown?.retryAtMs)); status.setAttribute('role', 'status'); end.append(status);
+      if (tail.retry) {
+        const again = focusKey(button('Retry catalog', () => this.nextPage(frame, 'retryPage')), FOCUS_RETRY), wait = this.retryWait();
+        again.className = 'text-button'; again.disabled = this.loading || this.saving || wait > 0;
+        if (wait > 0) setTimeout(this.changed, Math.min(wait, 1000));
+        end.append(again);
+      }
+      container.append(end);
+    } else if (tail.kind === 'ended') container.append(node('p', renderText(core.catalogPageEndText(tail.end)), 'discovery-end'));
+    if (tail.kind !== 'more' || typeof IntersectionObserver === 'undefined') return;
+    const rows = container.querySelectorAll('.catalog-row'), count = core.catalogLimits().nearEndEntries;
+    const target = rows[Math.max(0, rows.length - count)] ?? container.lastElementChild;
+    if (!target) return;
+    const observer = this.nearEnd = new IntersectionObserver(entries => {
+      if (observer === this.nearEnd && entries.some(entry => entry.isIntersecting)) this.nextPage(frame, 'nearEnd');
+    });
+    // The listing is attached to the page once rendering returns.
+    queueMicrotask(() => { if (observer === this.nearEnd) observer.observe(target); });
+  }
   render(container: HTMLElement, provider: AppProvider) {
+    this.nearEnd?.disconnect(); this.nearEnd = undefined;
     const tabs = this.tabs(provider), key = JSON.stringify([provider.id, provider.routes, this.access(provider)]);
     if (this.key !== key) { this.leave(); this.key = key; }
     this.provider = structuredClone(provider);
@@ -396,24 +498,26 @@ export class AppStreamDiscovery {
       // Android's catalog row: the title and details browse its children, with
       // the action beside the details, a primary Add icon and a divider below.
       const row = node('div', undefined, 'settings-row catalog-row'), children = this.childrenOf(provider, entry.resource);
+      const identity = `${entry.resource.kind}|${entry.resource.identity}|${entry.resource.intent}`;
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
       const details = node('span', undefined, 'row-details'); details.append(node('small', entryDetails(this.core, entry)));
       copy.append(node('strong', entry.title), details);
       if (children && copy instanceof HTMLButtonElement) {
         copy.type = 'button'; copy.setAttribute('aria-label', 'Browse ' + entry.title); copy.setAttribute('aria-description', children.label);
+        focusKey(copy, 'discovery-browse:' + identity);
         copy.onclick = () => this.children(entry.resource, entry.title);
         copy.disabled = this.loading || this.saving;
         const action = node('small', children.label + ' ›', 'row-action'); action.setAttribute('aria-hidden', 'true'); details.append(action);
       }
       const already = provider.streams.some(stream => samePublicResource(stream.resource, entry.resource));
-      const add = button('', () => this.save(entry)); add.className = 'icon-button'; add.append(icon(already ? CHECK : PLUS));
+      const add = focusKey(button('', () => this.save(entry)), 'discovery-add:' + identity); add.className = 'icon-button'; add.append(icon(already ? CHECK : PLUS));
       add.setAttribute('aria-label', 'Add ' + entry.title); add.setAttribute('aria-description', already ? 'Already added' : 'Not added');
       add.disabled = already || provider.streams.length >= appLimits().streams || this.loading || this.saving;
       row.append(copy, add); container.append(row);
     }
-    if (frame?.cursor) { const more = button('More items', () => this.more(frame)); more.disabled = this.loading || this.saving; container.append(more); }
+    if (frame) this.renderEnd(container, provider, frame);
     // Android's top progress bar and bottom snackbar overlay the page.
-    if (this.loading || this.saving) {
+    if (this.loading || this.saving || frame?.requested !== undefined) {
       const bar = node('div', undefined, 'discovery-progress'); bar.setAttribute('role', 'progressbar');
       bar.setAttribute('aria-label', this.saving ? 'Saving configured streams' : 'Reading streams'); container.append(bar);
     }

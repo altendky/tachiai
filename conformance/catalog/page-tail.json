@@ -1,0 +1,344 @@
+{
+  "function": "catalog_page_tail",
+  "text": "catalog_page_end_text",
+  "textOf": "end",
+  "description": "What the end of a Find streams listing shows (#1179): nothing without entries, nothing while a next page waits to be read near the end, the next page's progress or failure with whether it offers a retry, or the end of a complete or truncated listing. `text` is the end's English. A truncated listing shows 500 entries; these states list fewer for brevity.",
+  "cases": [
+    {
+      "name": "no entries",
+      "input": {
+        "state": {
+          "keys": [],
+          "nextCursor": null,
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": null
+        }
+      },
+      "expected": {
+        "kind": "empty"
+      },
+      "text": null
+    },
+    {
+      "name": "a next page to read near the end",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            }
+          ],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": null
+        }
+      },
+      "expected": {
+        "kind": "more"
+      },
+      "text": null
+    },
+    {
+      "name": "an empty listing with a next page",
+      "input": {
+        "state": {
+          "keys": [],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": null
+        }
+      },
+      "expected": {
+        "kind": "more"
+      },
+      "text": null
+    },
+    {
+      "name": "the next page being read",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            }
+          ],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": null,
+          "requested": "cursor-1",
+          "failed": null
+        }
+      },
+      "expected": {
+        "kind": "reading"
+      },
+      "text": null
+    },
+    {
+      "name": "a listing being rebuilt",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            }
+          ],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": {
+            "keys": [],
+            "cursors": [
+              "fresh-1"
+            ],
+            "pages": 1
+          },
+          "requested": null,
+          "failed": null
+        }
+      },
+      "expected": {
+        "kind": "reading"
+      },
+      "text": null
+    },
+    {
+      "name": "a temporary failure offers a retry",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            }
+          ],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": "temporary"
+        }
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "temporary",
+        "retry": true
+      },
+      "text": null
+    },
+    {
+      "name": "a rate limit offers a retry",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            }
+          ],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": "rateLimited"
+        }
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "rateLimited",
+        "retry": true
+      },
+      "text": null
+    },
+    {
+      "name": "a page that was not found offers no retry",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            }
+          ],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": "notFound"
+        }
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "notFound",
+        "retry": false
+      },
+      "text": null
+    },
+    {
+      "name": "a refused rebuild continuation offers no retry",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            }
+          ],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": "invalidInput"
+        }
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "invalidInput",
+        "retry": false
+      },
+      "text": null
+    },
+    {
+      "name": "unverified access offers no retry",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            }
+          ],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": "notVerified"
+        }
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "notVerified",
+        "retry": false
+      },
+      "text": null
+    },
+    {
+      "name": "an unsupported page offers no retry",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            }
+          ],
+          "nextCursor": "cursor-1",
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": "unsupported"
+        }
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "unsupported",
+        "retry": false
+      },
+      "text": null
+    },
+    {
+      "name": "every entry shown",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            },
+            {
+              "provider": "twitch",
+              "kind": "program",
+              "identity": "never-live-episode",
+              "intent": "VIDEO"
+            }
+          ],
+          "nextCursor": null,
+          "truncated": false,
+          "rebuild": null,
+          "requested": null,
+          "failed": null
+        }
+      },
+      "expected": {
+        "kind": "ended",
+        "end": "complete"
+      },
+      "text": "No more items."
+    },
+    {
+      "name": "a truncated listing",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "twitch",
+              "kind": "channel",
+              "identity": "offline-channel",
+              "intent": "CHANNEL"
+            },
+            {
+              "provider": "twitch",
+              "kind": "program",
+              "identity": "never-live-episode",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "twitch",
+              "kind": "program",
+              "identity": "upcoming-broadcast",
+              "intent": "BROADCAST"
+            }
+          ],
+          "nextCursor": null,
+          "truncated": true,
+          "rebuild": null,
+          "requested": null,
+          "failed": null
+        }
+      },
+      "expected": {
+        "kind": "ended",
+        "end": "truncated"
+      },
+      "text": "Showing the first 500 results. More results were withheld; narrow your search or choose another collection."
+    }
+  ]
+}

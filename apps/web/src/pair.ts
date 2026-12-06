@@ -3,7 +3,7 @@ import { copyRequest, validRequest, type QualityKind, type QualityRequest } from
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
-import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState } from '../../../build/core/web/tachiai_core_web.js';
+import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, SkipHoldRefusal } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { renderText } from './core-text';
@@ -65,6 +65,8 @@ export interface PairObservation {
   backToLive: Record<Side, boolean | undefined>;
   // A skip, Live, Start over or Back to live is settling.
   skipping: boolean;
+  // This viewer's move holds the pair.
+  holding: boolean;
   // A feed seeking to its remembered position: that position (#655 part 2).
   resuming: Record<Side, number | undefined>;
 }
@@ -75,7 +77,7 @@ export interface PairObservation {
 // feed is live.
 export interface TransportTarget { side: Side; positionMs: number; durationMs: number; live: boolean; anyLive: boolean }
 // A move's plan; reason: why a pair refused after holding both feeds, naming the feed.
-export interface PairMove { plan: PairSkipPlan; reason?: string }
+export interface PairMove { plan: PairSkipPlan; reason?: SkipHoldRefusal }
 // Mark (#973): each side's Mark, whether both feeds can be marked now, and
 // the line under the Mark buttons.
 export interface MarkView { marked: Record<Side, boolean>; canMark: boolean; notice: EventMarkNotice }
@@ -97,11 +99,16 @@ export interface FeedWaitingView { kind: FeedWaitingKind; startEpochMs?: number;
 // replay's beginning, Android's Go live and Play again).
 export type FeedReopen = 'restore' | 'fresh';
 
-export function gains(mix: Mix): Record<Side, number> {
-  return {
-    A: mix.muteA ? 0 : mix.overall / 100 * Math.min(1, (100 - mix.balance) / 50),
-    B: mix.muteB ? 0 : mix.overall / 100 * Math.min(1, mix.balance / 50),
-  };
+// Each feed's gain from the shared core's mix (#991): a pair's centre-unity
+// profile, or a single feed at the overall volume. The core computes in
+// single precision, as Android's Float player volume does; a media element's
+// volume is a double, so the gain is rounded back to the decimal the mix
+// means (0.8, not 0.800000011920929). Every mix gain has at most four
+// decimals, well within six.
+const gainDecimal = (gain: number) => Math.round(gain * 1e6) / 1e6;
+export function gains(core: TimingCore, mix: Mix, paired = true): Record<Side, number> {
+  const { a, b } = core.viewerMixGains(mix, paired);
+  return { A: gainDecimal(a), B: gainDecimal(b) };
 }
 
 // As Android's READY: the feed's media can play and is not seeking. A
@@ -136,27 +143,18 @@ function untilMediaReady(player: PlayerSession, current: () => boolean): Promise
   });
 }
 
-// Same bounds/defaults as TwoFeedViewerState; geometry never changes ownership.
-export function pairBounds(width: number, height: number, landscape: boolean, primary: Side,
+// The shared core's bounds (#991), with TwoFeedViewerState's defaults;
+// geometry never changes ownership. The web has no floating-size menu
+// (UX-009), so the floating feed keeps the default Medium size.
+export function pairBounds(core: TimingCore, width: number, height: number, landscape: boolean, primary: Side,
   floating: Position, aspectA = 16 / 9, aspectB = 16 / 9,
   floatingRight = width, floatingBottom = height, floatingTop = 0): Record<Side, Rect> {
-  const ratio = (value: number) => Number.isFinite(value) && value > 0 ? value : 16 / 9;
-  const a = ratio(aspectA), b = ratio(aspectB);
-  if (!landscape) {
-    const scale = Math.min(1, width > 0 ? height / (width / a + width / b) : 1);
-    const ha = Math.min(height, Math.round(width / a * scale));
-    const hb = Math.min(height - ha, Math.round(width / b * scale));
-    return { A: { left: 0, top: 0, width, height: ha }, B: { left: 0, top: ha, width, height: hb } };
-  }
-  const secondaryRatio = primary === 'A' ? b : a;
-  const right = Math.max(0, Math.min(width, floatingRight)), bottom = Math.max(0, Math.min(height, floatingBottom));
-  // Visible overlay bars and panels bound the floating feed's range (#656).
-  const top = Math.max(0, Math.min(bottom, floatingTop)), range = bottom - top;
-  const sw = Math.min(right, Math.round(Math.min(right * 0.32, range * secondaryRatio * 0.65)));
-  const sh = Math.min(range, Math.round(sw / secondaryRatio));
-  const secondary = { left: Math.round((right - sw) * floating.x), top: top + Math.round((range - sh) * floating.y), width: sw, height: sh };
-  const full = { left: 0, top: 0, width, height };
-  return primary === 'A' ? { A: full, B: secondary } : { A: secondary, B: full };
+  // As Android, the core takes whole pixels.
+  const px = (value: number) => Math.max(0, Math.round(value));
+  const { a, b } = core.twoFeedBounds({ width: px(width), height: px(height), landscape, primaryA: primary === 'A',
+    aspectA, aspectB, floatingX: floating.x, floatingY: floating.y, floatingTop: px(floatingTop),
+    floatingRight: px(floatingRight), floatingBottom: px(floatingBottom), floatingSize: 'medium' });
+  return { A: a, B: b };
 }
 
 // Provider-free controller milestone. Sources come from a closed fixture catalogue,
@@ -486,7 +484,7 @@ export class PairFixture {
       watchAllowed: this.watchAvailable(),
       ...(this.offsetRun ? { pairOffset: this.offsetRun.readback(this.offsetBound() !== undefined) } : {}),
       ...this.navigation(),
-      skipping: this.settling, resuming: { ...this.resuming },
+      skipping: this.settling, holding: this.move !== undefined, resuming: { ...this.resuming },
     };
   }
 
@@ -685,9 +683,11 @@ export class PairFixture {
   }
 
   setMix(update: Partial<Mix>): CommandResult {
-    const mix = { ...this.mix, ...update };
-    if (![mix.overall, mix.balance].every((value) => Number.isFinite(value) && value >= 0 && value <= 100) ||
-        typeof mix.muteA !== 'boolean' || typeof mix.muteB !== 'boolean') return 'invalid';
+    const next = { ...this.mix, ...update };
+    const mix: Mix = { overall: next.overall, balance: next.balance, muteA: next.muteA, muteB: next.muteB };
+    // As Android's, a mix is whole percentages in range.
+    if (![mix.overall, mix.balance].every(Number.isSafeInteger) || typeof mix.muteA !== 'boolean' ||
+        typeof mix.muteB !== 'boolean' || !this.core.viewerMixValid(mix)) return 'invalid';
     this.mix = mix;
     this.applyMix();
     this.publish();
@@ -697,7 +697,7 @@ export class PairFixture {
   // A single feed uses overall volume directly; a missing partner does not
   // halve it (NativePairViewer).
   private applyMix(): void {
-    const gain = this.paired ? gains(this.mix) : { A: this.mix.muteA ? 0 : this.mix.overall / 100, B: this.mix.muteB ? 0 : this.mix.overall / 100 };
+    const gain = gains(this.core, this.mix, this.paired);
     this.slots.A.current?.setGain(gain.A, this.mix.muteA);
     this.slots.B.current?.setGain(gain.B, this.mix.muteB);
   }
@@ -863,8 +863,10 @@ export class PairFixture {
     // when both feeds were playing (NativeMixedPair's resume).
     const resume = restore || this.desiredPlaying && SIDES.every(side => before[side]?.playRequested === true);
     this.timing = owned;
+    // A retry of either feed supersedes the adjustment as it starts.
+    const runs = { ...this.feedRuns };
     const current = () => this.generation === generation && this.timing === owned &&
-      this.slots.A.current === a && this.slots.B.current === b;
+      this.slots.A.current === a && this.slots.B.current === b && SIDES.every(side => this.feedRuns[side] === runs[side]);
     let accepted = 0, outcome: CommandResult = 'failed';
     try {
       if (!(resume ? this.holdFeeds() : this.hold())) { this.status = 'failed'; settle('failed', false); return 'failed'; }
@@ -918,6 +920,12 @@ export class PairFixture {
         } else if (outcome === 'completed' && resume) {
           if (this.desiredPlaying) void this.play(true);
         } else { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
+      } else if (this.generation === generation && this.timing === undefined && this.desiredPlaying && !this.offsetDeferredPlay) {
+        // A retry replaced a held feed, which ends the adjustment unsettled:
+        // its hold is released and the pair plays on as requested. The
+        // replacement joins as any retried feed does, after the saved
+        // offset's restore when it waits for one.
+        void this.play(true);
       }
       this.publish();
     }
@@ -1190,35 +1198,27 @@ export class PairFixture {
     this.holdFeeds();
     const held = this.samples(sides);
     const unheld = sides.find(side => !this.core.heldReady(held[side]));
-    if (unheld) return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(unheld) }, `${unheld} wasn't ready once held`, resume);
+    if (unheld) return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(unheld) },
+      { kind: 'notReady', side: coreSide(unheld) }, resume);
     // A playing feed's position moves on between the two reads, so targets
     // agree within the core's tolerance; the held plan is the one used.
     const fresh = planner(feedSamples(held));
-    if (!moved(fresh)) return this.refuseUnmoved(fresh, this.heldRefusal(fresh), resume);
+    if (!moved(fresh)) return this.refuseUnmoved(fresh, this.core.skipHoldRefusal(fresh), resume);
     const drift = this.core.skipPlanDrift(initial, fresh);
     if (drift) {
       // Name the feed whose own move changed; a shared move changes for both.
       const named = sides.find(side => this.core.skipPlanDrift(planner(feedSamples({ [side]: pre[side] })),
         planner(feedSamples({ [side]: held[side] }))) !== null) ?? webSide(drift);
-      return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(named) }, `${named} changed while holding both feeds`, resume);
+      return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(named) },
+        { kind: 'changed', side: coreSide(named) }, resume);
     }
     return this.dispatchMove(fresh, resume);
   }
 
   // Nothing was sought: name the reason and let playback go on.
-  private refuseUnmoved(plan: PairSkipPlan, reason: string, resume: boolean): PairMove {
+  private refuseUnmoved(plan: PairSkipPlan, reason: SkipHoldRefusal, resume: boolean): PairMove {
     if (resume && this.desiredPlaying) void this.play(true);
     return { plan, reason };
-  }
-  private heldRefusal(plan: PairSkipPlan): string {
-    const side = plan.blockedBy ?? plan.limitedBy, subject = side === null ? 'A feed' : webSide(side);
-    switch (plan.outcome) {
-      case 'adBlocked': return `${subject} started an advertisement while holding both feeds`;
-      case 'unsupported': return `${subject} can no longer skip`;
-      case 'outsideWindow': return `${subject} is outside its window`;
-      case 'noChange': return plan.limitedAtLive ? `${subject} is live` : `${subject} can't move any further`;
-      default: return `${subject} wasn't ready once held`;
-    }
   }
 
   // Seeks each target by its planned movement in the same turn as the plan,
@@ -1254,7 +1254,10 @@ export class PairFixture {
         }
         if (this.move !== owner || generation !== this.generation) return;
         this.adjustmentValid = wasValid && restored;
-        if (moves.length > 1) { this.hold(); this.announce(`Skip refused by ${moves[refused].side}; both paused.`); }
+        if (moves.length > 1) {
+          this.hold();
+          this.announce(renderText(this.core.viewerStatusText({ kind: 'skipRefusedBy', side: coreSide(moves[refused].side) })));
+        }
       }
       this.move = undefined; ++this.settlements;
       if (refused < 0 && resume && this.desiredPlaying) void this.play(true);
@@ -1381,8 +1384,11 @@ export class PairFixture {
       restores: this.core.pairOffsetRestoresAfterResume(resumed, this.playbackKinds()) };
   }
 
+  // As Android's, a retry is never held by a Timing adjustment or a quality
+  // save: replacing a held feed ends the adjustment (adjust), and a save
+  // applies to whichever player the feed then has.
   private retryAvailable(side: Side): boolean {
-    return !(this.mode !== 'viewer' || this.timing || this.qualitySave || this.retrying[side] ||
+    return !(this.mode !== 'viewer' || this.retrying[side] ||
       this.slots[side].current?.observe().state !== 'failed' && this.results[side] !== 'failed');
   }
 

@@ -21,7 +21,9 @@ the platforms' English disagrees, the shared text is Android's.
   route startup, Status and pane notices, the viewer's transport, skip, Live,
   resume, Start over, building delay and Mark lines, the pair offset session's
   status line and the picker's selection and status lines. The account
-  schedules and catalog paging return no messages, so they have no text.
+  schedules return no messages, so they have no text. Catalog paging's
+  listing end has its text: "No more items." or the 500-result notice
+  (`catalog_page_end_text`, #1179).
 - **Locale-dependent pieces stay native.** Local times, weekdays, the
   same-local-day test and the decimal separator are holes that each platform
   fills with its own formatters. Counts and codes stay ASCII digits and the

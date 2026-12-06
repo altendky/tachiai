@@ -28,6 +28,9 @@ internal class TwitchHelixRequest private constructor(query: TwitchHelixQuery) {
     override fun toString() = "TwitchHelixRequest(${operation.name}, redacted)"
     companion object {
         fun following(userId: String, after: String? = null) = TwitchHelixRequest(TwitchHelixQuery.Following(userId, after))
+        fun followedStreams(userId: String, after: String? = null) = TwitchHelixRequest(TwitchHelixQuery.FollowedStreams(userId, after))
+        // A request the shared core planned (Following's reads, #1178).
+        fun of(query: TwitchHelixQuery) = TwitchHelixRequest(query)
         fun search(query: String, after: String? = null) = TwitchHelixRequest(TwitchHelixQuery.Search(query, after))
         fun usersById(values: List<String>) = TwitchHelixRequest(TwitchHelixQuery.UsersById(values))
         fun userByLogin(login: String) = TwitchHelixRequest(TwitchHelixQuery.UserByLogin(login))

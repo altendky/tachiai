@@ -267,15 +267,18 @@ test('Watch plays each chosen episode as its own feed, labeled with the episode 
     import { PairOffsetIdentity } from '/harness/src/pair-offset.ts';
     const reads = window.episodeOffsetReads = [];
     const playback = window.episodePlayback = new BrowserAppPlayback({ get: () => undefined, subscribe: () => () => {} }, undefined,
-      { read: async key => { reads.push(key); return null; }, save: async () => {} });
+      { read: async (...args) => { reads.push(args); return null; }, save: async () => {} });
     playback.abemaReady = true;
     const instanceId = '00000000-0000-0000-0000-000000000001', id = '11111111-1111-4111-8111-111111111111';
     const collection = { kind: 'series', identity: '189-85', intent: 'COLLECTION' };
     const series = { id, instanceId, service: 'abema', providerName: 'ABEMA', title: 'ABEMA大相撲2026', routes: ['system'], resource: collection, availability: 'UNKNOWN' };
     const a = { kind: 'slot', identity: 'sumo/SLOT12', intent: 'BROADCAST' }, b = { kind: 'episode', identity: '189-85_s1_p10', intent: 'VIDEO' };
-    window.expectedOffsetKey = (await PairOffsetIdentity.forPair(
-      { instanceId, providerId: 'abema', resourceKind: 'slot', identity: 'sumo/SLOT12', intent: 'BROADCAST', kind: 'LIVE' },
-      { instanceId, providerId: 'abema', resourceKind: 'episode', identity: '189-85_s1_p10', intent: 'VIDEO', kind: 'REPLAY' })).key;
+    // The shared key (#991) plays the broadcast slot as a replay; the web's
+    // former key, which played it as live, goes with the read (drift 18).
+    const expected = await PairOffsetIdentity.forPair(
+      { instanceId, providerId: 'abema', resourceKind: 'slot', identity: 'sumo/SLOT12', intent: 'BROADCAST' },
+      { instanceId, providerId: 'abema', resourceKind: 'episode', identity: '189-85_s1_p10', intent: 'VIDEO' });
+    window.expectedOffsetRead = [expected.key, expected.legacy];
     window.episodeWatch = playback.watch({ A: { itemId: id, instanceId, episode: { collection, episode: a, title: '十二日目' } },
       B: { itemId: id, instanceId, episode: { collection, episode: b, title: 'Day 10' } } }, [series]).then(() => 'done', error => error.message);
     // A collection without its episode never plays.
@@ -285,7 +288,10 @@ test('Watch plays each chosen episode as its own feed, labeled with the episode 
   await page.goto('app.html');
   await expect(page.locator('#mute-A')).toHaveAttribute('aria-label', 'Mute A · ABEMA · 十二日目');
   await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · ABEMA · Day 10');
-  await expect.poll(() => page.evaluate(() => (window as any).episodeOffsetReads)).toEqual([await page.evaluate(() => (window as any).expectedOffsetKey)]);
+  const expectedRead = await page.evaluate(() => (window as any).expectedOffsetRead);
+  expect(expectedRead[1]).toMatchObject({ key: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  expect(expectedRead[1].key).not.toBe(expectedRead[0]);
+  await expect.poll(() => page.evaluate(() => (window as any).episodeOffsetReads)).toEqual([expectedRead]);
   expect(await page.evaluate(() => (window as any).episodeRefusal)).toBe('Selected stream unavailable.');
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click();

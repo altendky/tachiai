@@ -21,6 +21,10 @@ const messages: Partial<Record<AppRouteFailure, string>> = {
 export class AppRouteError extends Error {
   constructor(readonly category: AppRouteFailure, message = messages[category] ?? category) { super(message); this.name = 'AppRouteError'; }
 }
+// A configuration that could not be read at all (Android's): the model's
+// route_import_unreadable_text, which a test compares, so the line shows
+// without the model too.
+export const APP_ROUTE_UNREADABLE = 'Could not read the configuration. Try sharing the downloaded file again, or use Import file.';
 export function failAppRoute(category: AppRouteFailure): never { throw new AppRouteError(category); }
 const secret = new WeakMap<AppRouteImport, string>();
 // publicKey: a WireGuard route's public key, as `wg pubkey` prints it: a

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import type { Observation, TimingCore } from '../src/player';
-import { ViewerStatusNotices, adjustmentText, playStatus, pauseStatus, qualityDetails, statusDetails, timingStatus } from '../src/viewer-status';
+import type { ViewerStatus } from '../../../build/core/web/tachiai_core_web.js';
+import { ViewerStatusNotices, adjustmentText, markStatus, playStatus, pauseStatus, qualityDetails, statusDetails, statusText, timingStatus } from '../src/viewer-status';
 
 const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 
@@ -228,18 +229,26 @@ test('screen-reader text names the feeds and the Audio panel reads out its value
 });
 
 test('status text and notices follow Android\'s words and rules', () => {
-  expect(adjustmentText(false, true, 0)).toBe('Relative timing requires two playable feeds.');
-  expect(adjustmentText(true, true, 0)).toBe('Requested A relative to B: 0.0 s (not measured).');
-  expect(adjustmentText(true, true, -250)).toBe('Requested A relative to B: -0.25 s (not measured).');
-  expect(adjustmentText(true, true, 5000)).toBe('Requested A relative to B: 5.0 s (not measured).');
-  expect(adjustmentText(true, false, 100)).toBe('Earlier adjustment total is unknown. Fresh marks can still align the feeds.');
-  expect([playStatus('completed'), playStatus('cancelled'), pauseStatus(true), pauseStatus(false)])
+  expect(adjustmentText(core, false, true, 0)).toBe('Relative timing requires two playable feeds.');
+  expect(adjustmentText(core, true, true, 0)).toBe('Requested A relative to B: 0.0 s (not measured).');
+  expect(adjustmentText(core, true, true, -250)).toBe('Requested A relative to B: -0.25 s (not measured).');
+  expect(adjustmentText(core, true, true, 5000)).toBe('Requested A relative to B: 5.0 s (not measured).');
+  expect(adjustmentText(core, true, false, 100)).toBe('Earlier adjustment total is unknown. Fresh marks can still align the feeds.');
+  const text = (status: ViewerStatus | undefined) => status && statusText(core, status);
+  expect([playStatus('completed'), playStatus('cancelled'), pauseStatus(true), pauseStatus(false)].map(text))
     .toEqual(['Play requested; no synchronization lock.', undefined, 'Paused.', 'Pause refused; Stop required.']);
-  expect(timingStatus('completed', 100)).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
-  expect(timingStatus('ad-blocked', 100)).toBe('Relative shift: AD_BLOCKED; no full step selected.');
+  // A single-feed viewer words its transport as Android's.
+  expect([playStatus('completed', false), playStatus('unavailable', false), pauseStatus(false, false)].map(text))
+    .toEqual(['Feed playing.', 'The available feed must be READY and outside an advertisement before Play.',
+      'Pause refused; return to sources.']);
+  expect(text(timingStatus(core, 'completed', 100))).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
+  expect(text(timingStatus(core, 'completed', -100))).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
+  expect(text(timingStatus(core, 'ad-blocked', 100))).toBe('Relative shift: AD_BLOCKED; no full step selected.');
+  expect(text(markStatus(core, 'unavailable', { kind: 'align', deltaMs: -90_000, planned: 'outsideWindow', delayLimited: false,
+    availableMs: 42_500, held: false }))).toBe('Marked alignment unavailable: requested 90.0 s; combined current windows allow 42.5 s.');
   expect(statusDetails('Paused.', 'Requested A relative to B: 0.0 s (not measured).', [['A', 'Tokyo 2'], ['B', undefined]], []))
     .toBe('Paused.\nRequested A relative to B: 0.0 s (not measured).\nA route: Tokyo 2');
-  const notices = new ViewerStatusNotices();
+  const notices = new ViewerStatusNotices(core);
   // The opening state is not a change.
   expect(notices.observe('Play requested; no synchronization lock.', [['A', false], ['B', true]], 0)).toBeUndefined();
   expect(notices.observe('Paused.', [['A', true], ['B', true]], 10)).toBe('A ready\nPaused.');

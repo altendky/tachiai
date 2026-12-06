@@ -530,6 +530,48 @@ test('validation reasons follow the core: mismatches are rejections, malformed a
   }
 });
 
+// Android's preparation reads the saved login first: none is its missing
+// login (Connect), an unreadable one is unavailable, and a pair Twitch
+// rejected is a rejection (Reconnect). No request reaches Twitch.
+test('a feed without a saved login fails as Android\'s missing login, not a rejection', async ({ page }) => {
+  await fixture(page);
+  const prepare = () => page.evaluate(async () => {
+    const f = (window as any).accountTest, before = f.counts.api;
+    const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
+    const { playbackFailureOf } = await import('/harness/src/playback-failure.ts');
+    try { await prepareTwitchAppSource(f.account, { kind: 'broadcaster', identity: '12345', intent: 'CHANNEL' }, new AbortController().signal); }
+    catch (error) { return { failure: playbackFailureOf(error), requests: f.counts.api - before }; }
+    return { failure: undefined, requests: f.counts.api - before };
+  });
+  const missing = { failure: { stage: 'account', phase: 'identity', reason: 'login-missing', accountReason: 'missing' }, requests: 0 };
+  // Nothing saved yet.
+  expect(await page.evaluate(() => (window as any).accountTest.account.restore())).toBe('disconnected');
+  expect(await prepare()).toEqual(missing);
+  // Forgotten.
+  await connect(page);
+  expect(await page.evaluate(() => (window as any).accountTest.account.forget())).toBe('revoked');
+  expect(await prepare()).toEqual(missing);
+  // Twitch rejected the saved pair: it needs reconnecting.
+  await connect(page);
+  expect(await page.evaluate(async () => { const f = (window as any).accountTest; f.flags.validationStatus = 400; return f.account.check(); })).toBe('failed');
+  expect(await prepare()).toEqual({ failure: { stage: 'account', phase: 'identity', reason: 'login-rejected', accountReason: 'validation-failed' }, requests: 0 });
+  await page.evaluate(() => (window as any).accountTest.account.dispose());
+  // A saved record that can't be read.
+  await fixture(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.store.read(f.id);
+    const db: IDBDatabase = await new Promise((resolve, reject) => { const open = indexedDB.open('tachiai-twitch-accounts', 1); open.onsuccess = () => resolve(open.result); open.onerror = reject; });
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('accounts', 'readwrite'); tx.objectStore('accounts').put({ revision: crypto.randomUUID(), document: '{"not":"a record"}' }, 'model-' + f.id);
+        tx.oncomplete = resolve; tx.onerror = tx.onabort = reject;
+      });
+    } finally { db.close(); }
+  });
+  expect(await page.evaluate(() => (window as any).accountTest.account.restore())).toBe('failed');
+  expect(await prepare()).toEqual({ failure: { stage: 'account', phase: 'identity', reason: 'login-unavailable', accountReason: 'storage-failed' }, requests: 0 });
+});
+
 test('fresh validation failure revokes only the unadopted candidate and never persists it', async ({ page }) => {
   await fixture(page, { client: 'different-client' });
   expect(await page.evaluate(() => (window as any).accountTest.account.connect())).toBe('challenge');
@@ -670,15 +712,19 @@ test('catalogue query grammar is closed and followed channels are bound to the c
   const result = await page.evaluate(async () => {
     const f = (window as any).accountTest, { admittedTwitchAppApi } = await import('/harness/src/twitch-app-account.ts');
     const good = ['/helix/search/channels?query=sumo&live_only=false&first=20', '/helix/search/channels?query=sumo&live_only=false&first=20&after=owned',
-      '/helix/channels/followed?user_id=12345&first=20', '/helix/streams?first=20', '/helix/streams?user_id=12345&first=20&after=owned',
+      '/helix/channels/followed?user_id=12345&first=100', '/helix/channels/followed?user_id=12345&first=100&after=owned',
+      '/helix/streams/followed?user_id=12345&first=100', '/helix/streams/followed?user_id=12345&first=100&after=owned', '/helix/streams?first=20', '/helix/streams?user_id=12345&first=20&after=owned',
       '/helix/videos?user_id=12345&type=all&sort=time&first=20&after=owned'];
-    const bad = ['/helix/search/channels?query=sumo&live_only=true&first=20', '/helix/channels/followed?first=20',
+    const bad = ['/helix/search/channels?query=sumo&live_only=true&first=20', '/helix/channels/followed?first=100',
+      '/helix/channels/followed?user_id=12345&first=20', '/helix/streams/followed?first=100', '/helix/streams/followed?user_id=12345&first=20',
       '/helix/streams?first=20&first=20', '/helix/videos?user_id=12345&type=all&sort=views&first=20'];
-    let wrongUser = false; try { await f.account.request('https://api.twitch.tv/helix/channels/followed?user_id=999&first=20'); } catch { wrongUser = true; }
+    let wrongUser = 0;
+    for (const path of ['channels/followed', 'streams/followed'])
+      try { await f.account.request(`https://api.twitch.tv/helix/${path}?user_id=999&first=100`); } catch { wrongUser++; }
     return { good: good.every(path => admittedTwitchAppApi(new URL('https://api.twitch.tv' + path), 'GET')),
       bad: bad.every(path => !admittedTwitchAppApi(new URL('https://api.twitch.tv' + path), 'GET')), wrongUser, api: f.counts.api, saved: !!(await f.record()).grant };
   });
-  expect(result).toEqual({ good: true, bad: true, wrongUser: true, api: 0, saved: true });
+  expect(result).toEqual({ good: true, bad: true, wrongUser: 2, api: 0, saved: true });
 });
 
 test('a canceled queued request performs neither validation nor API work after its partner settles', async ({ page }) => {

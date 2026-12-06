@@ -1,0 +1,1062 @@
+{
+  "function": "twitch_playback_access_answer",
+  "description": "How a 200 playback access answer reads (Android resolveTwitchPlayback, web prepareTwitchAppSource).",
+  "cases": [
+    {
+      "name": "a usable live answer",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a usable replay answer",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a live answer without a reason",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false}}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a live answer with a null reason",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":null}}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a replay answer ignores authorization",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":true}}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "other members are ignored",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"__typename\":\"PlaybackAccessToken\"}},\"extensions\":{\"durationMilliseconds\":5}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "null error members",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}},\"errors\":null,\"error\":null,\"message\":null}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "an empty errors array",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}},\"errors\":[]}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "white space around the answer",
+      "input": {
+        "kind": "live",
+        "body": " \n{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}\t\r\n"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "the replay field for live",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "the live field for replay",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "errors with a usable token",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}},\"errors\":[{\"message\":\"CANARY failure\"}]}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": true,
+        "permission": null
+      }
+    },
+    {
+      "name": "errors that are not an array",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}},\"errors\":\"CANARY\"}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": true,
+        "permission": null
+      }
+    },
+    {
+      "name": "an error member",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}},\"error\":\"Unauthorized\"}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": true,
+        "permission": null
+      }
+    },
+    {
+      "name": "a message member",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}},\"message\":\"CANARY\"}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": true,
+        "permission": null
+      }
+    },
+    {
+      "name": "a false error member",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}},\"error\":false}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": true,
+        "permission": null
+      }
+    },
+    {
+      "name": "errors without data",
+      "input": {
+        "kind": "live",
+        "body": "{\"errors\":[{\"message\":\"CANARY\"}],\"data\":{\"streamPlaybackAccessToken\":null}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": true,
+        "permission": null
+      }
+    },
+    {
+      "name": "null data",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":null}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "no data",
+      "input": {
+        "kind": "live",
+        "body": "{}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "data as an array",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":[]}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "data as a string",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":\"streamPlaybackAccessToken\"}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a null access",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":null}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "an access array",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":[\"CANARY-signature_1\",\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"]}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "no signature",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a numeric signature",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"signature\":1}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "an empty signature",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"signature\":\"\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a signature with a separator",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"signature\":\"a&token=x\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a signature with a dot",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"signature\":\"a.b\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a long signature",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"signature\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a 256-character signature",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "no value",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a numeric value",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"value\":1}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "an object value",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"value\":{\"a\":1}}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "an empty value",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"value\":\"\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a value with a line feed",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"value\":\"value\\n\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a value with a unit separator",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"value\":\"value\\u001f\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a value with a NUL",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"value\":\"value\\u0000\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a long value",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"value\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a long value of astral characters",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"},\"value\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a 12000-unit value",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀\"}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a value with DEL",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"ab\"}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a value with a non-ASCII control",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"ab\"}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "forbidden for geoblocking",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":true,\"forbiddenReasonCode\":\"GEOBLOCKED\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "forbidden",
+          "reason": "geoblocked"
+        }
+      }
+    },
+    {
+      "name": "forbidden without a reason",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":true,\"forbiddenReasonCode\":\"NONE\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "forbidden",
+          "reason": "noRestriction"
+        }
+      }
+    },
+    {
+      "name": "forbidden, unauthorized",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":true,\"forbiddenReasonCode\":\"UNAUTHORIZED\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "forbidden",
+          "reason": "unauthorized"
+        }
+      }
+    },
+    {
+      "name": "forbidden, entitlements",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":true,\"forbiddenReasonCode\":\"UNAUTHORIZED_ENTITLEMENTS\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "forbidden",
+          "reason": "unauthorizedEntitlements"
+        }
+      }
+    },
+    {
+      "name": "forbidden, banned",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":true,\"forbiddenReasonCode\":\"CHANNEL_RESTRICTED_BANNED_USER\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "forbidden",
+          "reason": "channelRestrictedBannedUser"
+        }
+      }
+    },
+    {
+      "name": "forbidden for an unknown reason",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":true,\"forbiddenReasonCode\":\"CANARY\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "forbidden",
+          "reason": "other"
+        }
+      }
+    },
+    {
+      "name": "forbidden, reason absent",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":true}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "forbidden",
+          "reason": "absent"
+        }
+      }
+    },
+    {
+      "name": "permitted with a restriction",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"GEOBLOCKED\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "geoblocked"
+        }
+      }
+    },
+    {
+      "name": "permitted with an unknown reason",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"none\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "other"
+        }
+      }
+    },
+    {
+      "name": "permitted with a numeric reason",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":0}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "other"
+        }
+      }
+    },
+    {
+      "name": "a string flag",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":\"false\",\"forbiddenReasonCode\":\"NONE\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "noRestriction"
+        }
+      }
+    },
+    {
+      "name": "a null flag",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":null}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "absent"
+        }
+      }
+    },
+    {
+      "name": "no flag",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"forbiddenReasonCode\":\"NONE\"}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "noRestriction"
+        }
+      }
+    },
+    {
+      "name": "a numeric flag",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":0}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "absent"
+        }
+      }
+    },
+    {
+      "name": "an empty authorization",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{}}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "absent"
+        }
+      }
+    },
+    {
+      "name": "a null authorization",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":null}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "absent"
+        }
+      }
+    },
+    {
+      "name": "an authorization array",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":[]}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "other"
+        }
+      }
+    },
+    {
+      "name": "an authorization string",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":\"NONE\"}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "other"
+        }
+      }
+    },
+    {
+      "name": "an authorization boolean",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":false}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "other"
+        }
+      }
+    },
+    {
+      "name": "no authorization",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}}}"
+      },
+      "expected": {
+        "outcome": "forbidden",
+        "gqlErrors": false,
+        "permission": {
+          "status": "unavailable",
+          "reason": "absent"
+        }
+      }
+    },
+    {
+      "name": "a forbidden answer without a token is unusable",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"authorization\":{\"isForbidden\":true,\"forbiddenReasonCode\":\"GEOBLOCKED\"}}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a forbidden answer with errors",
+      "input": {
+        "kind": "live",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":true}}},\"errors\":[{}]}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": true,
+        "permission": null
+      }
+    },
+    {
+      "name": "an empty body",
+      "input": {
+        "kind": "replay",
+        "body": ""
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "an array",
+      "input": {
+        "kind": "replay",
+        "body": "[{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}]"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a string",
+      "input": {
+        "kind": "replay",
+        "body": "\"CANARY\""
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "null",
+      "input": {
+        "kind": "replay",
+        "body": "null"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "trailing text",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}x"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "two objects",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}{\"data\":{\"streamPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\",\"authorization\":{\"isForbidden\":false,\"forbiddenReasonCode\":\"NONE\"}}}}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a repeated key",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"a\",\"signature\":\"b\",\"value\":\"v\"}}}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "single quotes",
+      "input": {
+        "kind": "replay",
+        "body": "{'data':{}}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "an unquoted key",
+      "input": {
+        "kind": "replay",
+        "body": "{data:{}}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a trailing comma",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{},}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a comment",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{}} // CANARY"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a byte-order mark",
+      "input": {
+        "kind": "replay",
+        "body": "﻿{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}}}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "an unpaired surrogate escape",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"a\",\"value\":\"\\ud800\"}}}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a raw control character in a string",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"a\",\"value\":\"a\u0001\"}}}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "a non-breaking space",
+      "input": {
+        "kind": "replay",
+        "body": " {\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}}}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "escapes are read",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"\\u0061\",\"value\":\"\\u00e9\\ud83d\\ude00\\/\"}}}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "an escaped control character",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"a\",\"value\":\"a\\u0009b\"}}}"
+      },
+      "expected": {
+        "outcome": "unusable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "deep nesting elsewhere",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}},\"extensions\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+      },
+      "expected": {
+        "outcome": "usable",
+        "gqlErrors": false,
+        "permission": null
+      }
+    },
+    {
+      "name": "nesting beyond the limit",
+      "input": {
+        "kind": "replay",
+        "body": "{\"data\":{\"videoPlaybackAccessToken\":{\"signature\":\"CANARY-signature_1\",\"value\":\"{\\\"channel\\\":\\\"bobross\\\",\\\"note\\\":\\\"CANARY a+b /&=?~é\\\"}\"}},\"extensions\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+      },
+      "expected": {
+        "outcome": "malformed",
+        "gqlErrors": false,
+        "permission": null
+      }
+    }
+  ]
+}

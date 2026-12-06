@@ -49,6 +49,7 @@ This does not verify a new endpoint or complete real-account acceptance.
 | [Search Channels](https://dev.twitch.tv/docs/api/reference/#search-channels) | App or user token | Offline included; only channels active within six months |
 | [Get Users](https://dev.twitch.tv/docs/api/reference/#get-users) | App or user token | Exact login/ID lookup; broadcaster ID |
 | [Following](https://dev.twitch.tv/docs/api/reference/#get-followed-channels) | Matching user token; `user:read:follows` | Followed broadcasters, including offline |
+| [Followed live streams](https://dev.twitch.tv/docs/api/reference/#get-followed-streams) | Matching user token; `user:read:follows` | Following's live state |
 | [Live status](https://dev.twitch.tv/docs/api/reference/#get-streams) | App or user token | Broadcast ID distinct from broadcaster |
 | [Published videos](https://dev.twitch.tv/docs/api/reference/#get-videos) | App or user token | Exact video ID; broadcaster-scoped discovery |
 | [Schedule](https://dev.twitch.tv/docs/api/reference/#get-channel-stream-schedule) | App or user token | Separate segments and dates |

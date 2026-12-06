@@ -1,5 +1,8 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.FeedSide
+import net.fstab.tachiai.core.SkipHoldRefusal
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -671,7 +674,7 @@ class NativePairSkipTest {
         val plan = fixture.pair.goLive()
         assertEquals(NativeSeekOutcome.UNAVAILABLE, plan.outcome)
         assertEquals(NativeMixedSide.B, plan.blockedBy)
-        assertEquals("B changed while holding both feeds", plan.reason)
+        assertEquals(SkipHoldRefusal.Changed(FeedSide.B), plan.reason)
         assertTrue(fixture.abema.seeks.isEmpty() && fixture.twitch.seeks.isEmpty())
         assertFalse(fixture.pair.busy)
         assertTrue(fixture.abema.playing && fixture.twitch.playing) // Nothing moved, so both play on.

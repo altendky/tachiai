@@ -84,9 +84,9 @@ test('the core\'s latch decides which observed failure a feed reports', () => {
 });
 
 test('Twitch refusals map to Android\'s reasons', () => {
-  expect(['network', 'expired', 'stale', 'invalidated', 'storage-failed', 'validation-failed', 'denied', 'cancelled',
+  expect(['missing', 'network', 'expired', 'stale', 'invalidated', 'storage-failed', 'validation-failed', 'denied', 'cancelled',
     'cleanup-unconfirmed', 'invalid-response', 'busy', undefined].map(reason => twitchAccountFeedReason(core, reason as never)))
-    .toEqual(['network-failed', 'login-expired', 'login-expired', 'login-expired', 'login-unavailable', 'login-rejected', 'login-rejected',
+    .toEqual(['login-missing', 'network-failed', 'login-expired', 'login-expired', 'login-expired', 'login-unavailable', 'login-rejected', 'login-rejected',
       'stopped', 'cleanup-failed', 'preparation-failed', 'preparation-failed', 'preparation-failed']);
   // A Helix request's catalog failure, as Android's catalogValue.
   expect([new AppCatalogError('ACCESS_REQUIRED'), new AppCatalogError('NOT_VERIFIED'), new AppCatalogError('RATE_LIMITED'),
@@ -149,7 +149,7 @@ test('local times name another local day, not another UTC day', () => {
 });
 
 test('the pane shows waiting with Check now, retry progress, or the failure with its action', () => {
-  const base = { ready: false, failed: true, retrying: false, busy: false };
+  const base = { ready: false, failed: true, retrying: false };
   const pane = (input: Parameters<typeof feedPane>[1]) => feedPane(core, input, now, local);
   expect(pane({ ...base, waiting: { kind: 'channel', notOpen: false, lastCheckedEpochMs: now } }))
     .toEqual({ hidden: false, text: `Waiting for this channel to go live.\nLast checked ${clock(now)}`, action: { label: 'Check now', enabled: true } });
@@ -157,8 +157,9 @@ test('the pane shows waiting with Check now, retry progress, or the failure with
   expect(pane({ ...base, failed: false, retrying: true })).toEqual({ hidden: false, text: 'Retrying this feed…', action: { label: 'Retrying…', enabled: false } });
   expect(pane({ ...base, failure: feedFailure('httpRejected', { httpStatus: 503 }) }))
     .toEqual({ hidden: false, text: 'The provider rejected a playback request. HTTP 503.', action: { label: 'Retry', enabled: true } });
-  expect(pane({ ...base, busy: true, failure: feedFailure('networkFailed') }))
-    .toEqual({ hidden: false, text: 'Playback connection interrupted.', action: { label: 'Retry', enabled: false } });
+  // Another viewer action never holds a retry, as on Android.
+  expect(pane({ ...base, failure: feedFailure('networkFailed') }))
+    .toEqual({ hidden: false, text: 'Playback connection interrupted.', action: { label: 'Retry', enabled: true } });
   expect(pane({ ...base, failure: feedFailure('loginRejected') }))
     .toEqual({ hidden: false, text: 'Twitch rejected the saved login. Reconnect in Providers → Twitch.' });
   // A player behind the live window offers Go live (Android's player-code rule).

@@ -1,4 +1,4 @@
-import { AppRouteError, appRouteHelp, appRouteLabel, appRouteRefusal, appRouteTitle, parseAppRoute, validAppRouteName, APP_ROUTE_KINDS, APP_ROUTE_LIMIT,
+import { AppRouteError, APP_ROUTE_UNREADABLE, appRouteHelp, appRouteLabel, appRouteRefusal, appRouteTitle, parseAppRoute, validAppRouteName, APP_ROUTE_KINDS, APP_ROUTE_LIMIT,
   type AppRouteImport, type AppRouteKind } from './app-route-profile';
 import type { TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
@@ -45,11 +45,11 @@ export class AppRouteSettings {
   // The core's Routes help (Android's), naming the kinds this app imports.
   async help(): Promise<string> { return appRouteHelp(await loadAppModel(), offered()); }
   leave() { this.generation++; this.draft = undefined; this.input = this.name = ''; this.manual = false; if (this.routes) this.message = ''; }
-  // A refused file or paste, before the model reads it, in the core's English.
-  private refuse(category: 'size' | 'text') {
+  // A file or paste over the limit, before the model reads it, in the core's English.
+  private tooLarge() {
     const generation = this.generation;
-    void loadAppModel().then(model => { if (generation === this.generation) { this.error(appRouteRefusal(model, category, offered())); this.changed(); } },
-      error => { if (generation === this.generation) { this.error(error); this.changed(); } });
+    void loadAppModel().then(model => { if (generation === this.generation) { this.error(appRouteRefusal(model, 'size', offered())); this.changed(); } },
+      () => { if (generation === this.generation) { this.message = APP_ROUTE_UNREADABLE; this.changed(); } });
   }
   private error(error: unknown) { this.message = error instanceof AppRouteError ? error.message : 'Saved routes could not be read or saved. Nothing was replaced.'; }
   private async read() {
@@ -70,7 +70,10 @@ export class AppRouteSettings {
       if (generation !== this.generation) return;
       const draft = parseAppRoute(model, input, offered());
       this.draft = draft; this.name = ''; this.message = 'Review before saving. No connection was started.';
-    } catch (error) { if (generation !== this.generation) return; this.draft = undefined; this.error(error); }
+    } catch (error) {
+      // An unexpected failure reads as Android's unreadable configuration.
+      if (generation !== this.generation) return; this.draft = undefined; this.message = error instanceof AppRouteError ? error.message : APP_ROUTE_UNREADABLE;
+    }
     this.changed();
   }
   render(container: HTMLElement) {
@@ -96,10 +99,10 @@ export class AppRouteSettings {
       file.onchange = () => {
         const selected = file.files?.[0], generation = this.generation; file.value = '';
         if (!selected || this.busy) return;
-        if (selected.size > APP_ROUTE_LIMIT) { this.refuse('size'); return; }
+        if (selected.size > APP_ROUTE_LIMIT) { this.tooLarge(); return; }
         this.busy = true; this.changed();
         this.work = selected.arrayBuffer().then(bytes => { if (generation === this.generation) return this.preview(new Uint8Array(bytes)); })
-          .catch(() => { if (generation === this.generation) this.refuse('text'); })
+          .catch(() => { if (generation === this.generation) { this.message = APP_ROUTE_UNREADABLE; this.changed(); } })
           .finally(() => { this.busy = false; this.changed(); });
       };
       // As on Android, the route limit is reported when saving.
@@ -118,7 +121,7 @@ export class AppRouteSettings {
         // private draft and show only an opaque placeholder until Preview.
         input.onpaste = event => {
           event.preventDefault(); const text = event.clipboardData?.getData('text') ?? '';
-          if (new TextEncoder().encode(text).length > APP_ROUTE_LIMIT) { this.input = ''; input.value = ''; this.refuse('size'); return; }
+          if (new TextEncoder().encode(text).length > APP_ROUTE_LIMIT) { this.input = ''; input.value = ''; this.tooLarge(); return; }
           this.input = text; pasted = true; input.value = '•'.repeat(Math.min(text.length, 64)); input.select(); preview.disabled = !text;
         };
         input.onfocus = () => { if (pasted) input.select(); };

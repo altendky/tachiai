@@ -47,7 +47,20 @@ async function openViewer(page: Page) {
     import { BrowserPlayer } from '/harness/src/player.ts';
     import { PairOffsetIdentity } from '/harness/src/pair-offset.ts';
     import { mountedViewerObservation } from '/harness/src/shared-viewer.ts';
-    class LivePlayer extends BrowserPlayer {
+    // flags.stall: a feed that finishes a seek keeps reporting that it is
+    // seeking, so the moved feed still settles, until the flag clears.
+    // flags.hold: a seek does not finish until the flag clears, so the move
+    // holds the feeds.
+    class StallingPlayer extends BrowserPlayer {
+      stalled = false;
+      async seekRelative(...args) {
+        const result = await super.seekRelative(...args);
+        while (flags.hold) await new Promise(resolve => setTimeout(resolve, 20));
+        this.stalled = flags.stall; return result;
+      }
+      observe() { const value = super.observe(); return this.stalled && flags.stall ? { ...value, seeking: true } : value; }
+    }
+    class LivePlayer extends StallingPlayer {
       started = performance.now();
       observe() {
         const value = super.observe();
@@ -57,19 +70,19 @@ async function openViewer(page: Page) {
     }
     const sources = [['replay-a', 'a'], ['replay-b', 'b'], ['live-b', 'b']].map(([id, media]) =>
       ({ id, label: (id.startsWith('live') ? 'Live' : 'Replay') + ' ' + id.slice(-1).toUpperCase(), kind: 'fixture', manifest: '/harness/media/' + media + '/manifest.mpd' }));
-    const positions = new Map(), calls = [], flags = { failRead: false };
+    const positions = new Map(), calls = [], flags = { failRead: false, stall: false, hold: false };
     const store = {
       async read(items) { calls.push(['read', items]); if (flags.failRead) throw Error('Synthetic'); return new Map(items.filter(item => positions.has(item)).map(item => [item, positions.get(item)])); },
       async record(values) { calls.push(['record', values]); for (const { item, positionMs } of values) { positions.delete(item); positions.set(item, positionMs); } },
       async forget(items) { calls.push(['forget', items]); for (const item of items) positions.delete(item); },
     };
     const offsets = new Map();
-    const feed = id => ({ instanceId: 'instance', providerId: 'twitch', resourceKind: 'video', identity: id, intent: 'VIDEO', kind: id.startsWith('live') ? 'LIVE' : 'REPLAY' });
+    const feed = id => ({ instanceId: '00000000-0000-4000-8000-00000000000a', providerId: 'twitch', resourceKind: 'video', identity: id, intent: 'VIDEO' });
     let stopped = Promise.resolve();
     const viewer = createAppViewer({ sources,
       qualityStore: { read: async () => ({}), save: async () => ({}), subscribe: () => () => {} },
       lifecycle: { canWatch: () => true, retire: async () => {} },
-      factory: (source, core, changed) => source.id.startsWith('live') ? new LivePlayer(source, core, changed) : new BrowserPlayer(source, core, changed),
+      factory: (source, core, changed) => source.id.startsWith('live') ? new LivePlayer(source, core, changed) : new StallingPlayer(source, core, changed),
       pairOffsets: { store: { read: async key => offsets.get(key) ?? null, save: async (key, value) => { offsets.set(key, value); } },
         identity: selected => PairOffsetIdentity.forPair(feed(selected.A), feed(selected.B)) },
       replayPositions: { store, item: id => ({ playback: id.startsWith('live') ? 'live' : 'replay',
@@ -108,6 +121,14 @@ const more = async (page: Page, item: string) => {
 };
 const notice = (page: Page) => page.locator('#viewer-notice');
 const positionKey = (identity: string) => core.replayPositionKey({ providerId: 'twitch', kind: 'video', identity, intent: 'VIDEO' });
+
+const stall = (page: Page, value: boolean, flag = 'stall') =>
+  page.evaluate(([value, flag]) => { (window as any).transportOwned.flags[flag as string] = value; }, [value, flag] as const);
+// The moved feed reports that it still seeks: this viewer's own move settles.
+const stalled = (page: Page) => expect.poll(async () => {
+  const state = await observe(page);
+  return state.skipping && !state.holding && !state.busy;
+}, { timeout: 10000 }).toBe(true);
 
 test.afterEach(async ({ page }) => { if (!page.isClosed()) await stop(page).catch(() => {}); });
 
@@ -261,4 +282,47 @@ test('unreadable positions never block playback', async ({ page }) => {
   await page.evaluate(() => { (window as any).transportOwned.flags.failRead = true; });
   await watch(page, 'replay-a');
   expect((await observe(page)).feeds.A.positionMs).toBeLessThan(5000);
+});
+
+// The shared transport controller (core viewer_transport_next), converged
+// to Android's NativePairViewer (#991 audit item 13).
+test('skips pressed after a queued Live stay queued and run after it', async ({ page }) => {
+  await openViewer(page); await watch(page, 'live-b'); await shownControls(page);
+  await stall(page, true, 'hold');
+  await page.getByRole('button', { name: 'Forward 10 seconds', exact: true }).click();
+  await expect.poll(async () => (await observe(page)).skipping, { timeout: 10000 }).toBe(true);
+  await page.locator('#live').click();
+  await page.getByRole('button', { name: 'Back 10 seconds', exact: true }).click();
+  await stall(page, false, 'hold'); await settled(page);
+  // Live ran first, then the skip pressed after it.
+  await expect.poll(async () => (await observe(page)).skipping, { timeout: 10000 }).toBe(false);
+  await expect(page.locator('#position-time')).toHaveText(/^−0:(09|1[01])$/, { timeout: 10000 });
+});
+
+test('Play/Pause drops presses queued while a skip settles', async ({ page }) => {
+  await openViewer(page); await watch(page, 'replay-a'); await shownControls(page);
+  await page.locator('#transport').click();
+  const before = (await observe(page)).feeds.A.positionMs;
+  await stall(page, true);
+  const forward = page.getByRole('button', { name: 'Forward 10 seconds', exact: true });
+  await forward.click(); await stalled(page);
+  await forward.click(); await forward.click();
+  await page.locator('#transport').click();
+  await stall(page, false); await settled(page);
+  await page.locator('#transport').click(); await settled(page);
+  const moved = (await observe(page)).feeds.A.positionMs - before;
+  expect(moved).toBeGreaterThan(9000); expect(moved).toBeLessThan(19000);
+});
+
+test('Start over waits only while the pair is held, not while a moved feed settles', async ({ page }) => {
+  await openViewer(page); await watch(page, 'replay-a'); await shownControls(page);
+  await page.locator('#transport').click();
+  await stall(page, true);
+  await page.getByRole('button', { name: 'Forward 10 seconds', exact: true }).click(); await stalled(page);
+  await shownControls(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Start over', exact: true })).toBeEnabled();
+  await stall(page, false);
+  await page.getByRole('menuitem', { name: 'Start over', exact: true }).click();
+  await expect(notice(page)).toHaveText('Started over · 0:00 / 1:00');
 });

@@ -397,7 +397,68 @@ unpackaged runs otherwise never do, so tests never reach ABEMA; never with the
 route fixture) and, for tests
 without a keyring, `TACHIAI_DESKTOP_TEST_ROUTE_STORAGE=basic_text` (accept
 Linux's fixed-key storage). Packaged builds ignore all of them and use the
-route binaries under `process.resourcesPath`.
+route binaries under `process.resourcesPath`. `TACHIAI_DESKTOP_INSPECT_PORT`
+is the local inspection build's switch, below.
+
+## Local inspection build
+
+For deep debugging sessions (#1207), `scripts/inspect.sh` runs this
+checkout's unpackaged app on your own Tachiai profile, with DevTools and
+Chromium's remote debugging on `127.0.0.1`. An agent can then drive the UI
+and watch its console and network activity. It is never shipped: only an
+unpackaged run reads the switch, so installed and CI-published builds keep
+their fuses and their DevTools and inspector restrictions. See the
+[approval and its limits](../../docs/src/project/security-and-privacy.md#local-desktop-inspection-build-approval--2026-12-06).
+
+```sh
+apps/desktop/scripts/inspect.sh                  # build, check, then start
+node apps/desktop/scripts/inspect-watch.mjs      # in another terminal
+```
+
+- **Linux only for now.** The script refuses under `CI` or `GITHUB_ACTIONS`.
+- **Your profile.** It runs as `Tachiai`, the installed app's product name,
+  so Electron uses the same profile directory
+  (`~/.config/Tachiai`) and OS keyring entry, and saved routes and accounts
+  decrypt. A staged `build/inspect/package.json` carries the name and points
+  at `dist/main.js`; nothing tracked changes. Its version ends in `-inspect`.
+  `--profile DIR` runs on a scratch profile instead.
+- **One app at a time.** It refuses to start while the installed app
+  (`/opt/Tachiai/tachiai`) runs, while any process holds the profile's
+  `SingletonLock`, or while something listens on the port. It checks again
+  after building. Starting the installed app during a session only brings the
+  inspection window forward, as a second instance would.
+- **Remote debugging** listens on `127.0.0.1:9222` (`--port PORT` for
+  another). The script prints `http://127.0.0.1:PORT/json/list`; any
+  DevTools protocol client on this machine can attach, and DevTools also
+  opens from the window (Ctrl+Shift+I). The port file Chromium writes into
+  the profile is removed when the run ends.
+- **The sandbox stays on.** The run refuses `--no-sandbox` and
+  `ELECTRON_DISABLE_SANDBOX`, as installed builds do. Where Ubuntu restricts
+  user namespaces, the checkout's Electron needs an AppArmor profile like the
+  one the deb installs, and the script prints the commands to add one; or
+  make `node_modules/electron/dist/chrome-sandbox` root-owned with mode 4755.
+  Either has to be redone if the checkout's Electron moves.
+- **Like an installed build** otherwise: ABEMA's runtime files are fetched
+  (`TACHIAI_DESKTOP_ABEMA_RUNTIME_FETCH=1`), no other `TACHIAI_DESKTOP_*`
+  override reaches the run, and routes use the route binaries `build:sidecar`
+  builds. OpenVPN and OpenConnect routes need the native sidecar from
+  `scripts/build-desktop-natives.sh linux-x86_64` first; without it they are
+  unavailable for the session, not removed.
+- `--no-build` reuses the last build; `--check` runs the start checks only.
+
+`scripts/inspect-watch.mjs` attaches to the port and prints each page's,
+frame's and worker's console messages and network events. A request prints
+as its method, scheme, host and path without the query, then its status or
+error code; token-shaped path segments are replaced. It never reads headers,
+cookies or request or response bodies, so license payloads and media never
+appear, and console text loses URL queries, authorization values,
+secret-named fields and token-shaped runs. Its output still describes a
+signed-in session: keep it out of issues and commits, and delete any saved
+copy when the session ends.
+
+Provider sign-in stays yours: enter credentials yourself, on the provider's
+page. The inspection build adds no login scripts or JavaScript bridges to
+provider pages and changes no TLS, route or account checks.
 
 ## OpenVPN and OpenConnect
 
@@ -577,6 +638,13 @@ npm test --prefix apps/desktop
   the app's top frame with one boolean, holds one blocker per window and
   ends it with the window's page, renderer or window, and the application
   menu for each platform.
+- `tests/inspection.test.mjs` checks that a packaged build ignores the
+  inspection switch, that an unpackaged run turns on remote debugging only
+  for a valid port and then refuses to run without the sandbox, and that
+  packaged builds keep their fuses.
+- `tests/inspect-watch.test.mjs` checks that the inspection watcher prints
+  requests as method, host, path, status and error code, and strips queries,
+  headers, cookies, bodies and token-shaped values from what it prints.
 - `tests/updates.test.mjs` checks that the updates bridge answers only the
   app's top frame, that a pre-release opens its own release page, and which
   installs update in the app.

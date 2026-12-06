@@ -31,10 +31,14 @@ export function recordDiagnostic(tag: DiagnosticTag, fields: DiagnosticField[]):
 }
 
 // A feed's failed preparation or playback, as Android's helper=FAILED line:
-// the stage, phase, HTTP status and reason, the player's category, the media
-// request's kind and refusal, and the account's reason; never its routes.
+// the stage, phase, ABEMA's worker step where Android names its module
+// (Android has no worker), HTTP status and reason, the player's category, the
+// media request's kind and refusal, and the account's reason; never its routes.
 export function playbackFailureDiagnostic(tag: 'abemaPlayback' | 'twitchPlayback', kind: 'live' | 'replay' | undefined, failure: PlaybackFailure): void {
-  diagnostic(tag, [['kind', kind], ['helper', 'FAILED'], ['stage', failure.stage], ['phase', failure.phase], ['http', failure.httpStatus ?? 0],
-    ['failure', failure.reason ?? 'UNKNOWN'], ['category', failure.playerCategory], ['manifest', failure.media?.requestKind],
-    ['media', failure.media?.refusal], ['reason', failure.accountReason], ['startup', failure.startup]]);
+  diagnostic(tag, playbackFailureEntries(kind, failure));
+}
+export function playbackFailureEntries(kind: 'live' | 'replay' | undefined, failure: PlaybackFailure): DiagnosticEntries {
+  return [['kind', kind], ['helper', 'FAILED'], ['stage', failure.stage], ['phase', failure.phase], ['worker', failure.workerStage],
+    ['http', failure.httpStatus ?? 0], ['failure', failure.reason ?? 'UNKNOWN'], ['category', failure.playerCategory], ['manifest', failure.media?.requestKind],
+    ['media', failure.media?.refusal], ['reason', failure.accountReason], ['startup', failure.startup]];
 }

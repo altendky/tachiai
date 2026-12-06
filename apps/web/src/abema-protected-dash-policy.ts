@@ -20,6 +20,12 @@ export type AbemaProtectedFixture = { manifest: string; licenseUri: string; medi
   clock?: { now(): number; wall(): number } };
 type Options = { fetch: typeof fetch; transform: (freshProviderJson: unknown, userId: string) => ArrayBuffer;
   cdm: AbemaProtectedCdmGate; fixture?: AbemaProtectedFixture; scope?: Readonly<AbemaAppScope> };
+// How the license request ended, as Android's helper reports its license
+// step (#1258): no failure, no HTTP answer, its timeout, or a failure after an
+// answer. Only a failure after an answer carries a status: the answer's, or 0
+// when it had none the page could read.
+export type AbemaLicenseFailure = 'NONE' | 'NO_ANSWER' | 'TIMEOUT' | 'REFUSED';
+export type AbemaLicenseOutcome = { failure: AbemaLicenseFailure; http: number };
 type LicenseReceipt = { request: shaka.extern.Request; body: Uint8Array; headers: string;
   response?: shaka.extern.Response; raw?: ArrayBuffer; dispatched: boolean; consumed: boolean };
 const dash = 'urn:mpeg:dash:schema:mpd:2011', cenc = 'urn:mpeg:cenc:2013';
@@ -100,6 +106,7 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
   private licenseRequests = 0;
   private responses = 0;
   private status?: number;
+  private licenseEnd: AbemaLicenseFailure = 'NONE';
   private transformed = false;
   private readonly clockNow: () => number;
   private readonly clockWall: () => number;
@@ -238,8 +245,10 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
         !sameBytes(bytesOf(request.body), receipt.body)) this.fail('PROTECTION');
   }
 
-  private licenseFailure(boundary: AbemaBoundary, status?: number): never {
-    if (this.boundary === 'NONE') this.status = status;
+  // `end` is how the request ended; null when it did not end on its own (its
+  // operation was cancelled, or it was never sent).
+  private licenseFailure(boundary: AbemaBoundary, status?: number, end: AbemaLicenseFailure | null = 'REFUSED'): never {
+    if (this.boundary === 'NONE') { this.status = status; if (end) this.licenseEnd = end; }
     return this.fail(boundary);
   }
 
@@ -249,15 +258,15 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     const media = this.createMediaPlugin(fetcher);
     const plugin: shaka.extern.SchemePlugin = (uri, request, type, progress, received, context) => {
       if (type !== shaka.net.NetworkingEngine.RequestType.LICENSE) return media(uri, request, type, progress, received, context);
-      const cancel = new AbortController();
+      const cancel = new AbortController(), timeout = AbortSignal.timeout(10000);
       const operation = (async (): Promise<shaka.extern.Response> => {
-        let response: Response | undefined;
+        let response: Response | undefined, dispatched = false;
         try {
           const receipt = this.license;
           if (!receipt || receipt.dispatched || uri !== this.binding.licenseUri) this.fail('PROTECTION');
-          this.licenseActive(receipt, request); receipt.dispatched = true; this.licenseRequests++;
+          this.licenseActive(receipt, request); receipt.dispatched = true; this.licenseRequests++; dispatched = true;
           response = await fetcher(uri, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: receipt.body.slice().buffer,
-            signal: AbortSignal.any([cancel.signal, this.lifetime.signal, AbortSignal.timeout(10000)]) });
+            signal: AbortSignal.any([cancel.signal, this.lifetime.signal, timeout]) });
           this.licenseActive(receipt, request);
           if (!['basic', 'cors'].includes(response.type) || !Number.isInteger(response.status) || response.status < 100 || response.status > 599) this.licenseFailure('NETWORK');
           this.status = response.status;
@@ -284,7 +293,10 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
           const result = { data: data.buffer, headers, uri, originalUri: uri, originalRequest: request, status: response.status };
           receipt.raw = data.buffer; receipt.response = result; return result;
         } catch {
-          if (this.boundary === 'NONE') { try { this.licenseFailure('NETWORK', this.status); } catch {} }
+          // Android's helper: a fetch rejected before any HTTP answer, its
+          // timer, or a failure reading an answer it received.
+          const end = response ? 'REFUSED' : !dispatched || cancel.signal.aborted ? null : timeout.aborted ? 'TIMEOUT' : 'NO_ANSWER';
+          if (this.boundary === 'NONE') { try { this.licenseFailure('NETWORK', this.status, end); } catch {} }
           throw new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK, shaka.util.Error.Code.HTTP_ERROR);
         } finally { try { await response?.body?.cancel(); } catch {} }
       })();
@@ -300,15 +312,26 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
         response.uri !== this.binding.licenseUri || response.originalUri !== this.binding.licenseUri || response.status !== 200) this.fail('PROTECTION');
     this.licenseActive(receipt); receipt.consumed = true;
     try {
-      let nodes = 0;
-      const fresh = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.data), (name, value) => {
-        if (++nodes > 4096 || ['__proto__', 'constructor', 'prototype'].includes(name)) throw new Error(); return value;
-      });
-      const transformed = this.options.transform(fresh, this.binding.userId);
-      if (!(transformed instanceof ArrayBuffer) || !transformed.byteLength || transformed.byteLength > 65536) this.fail('PROTECTION');
-      this.licenseActive(receipt); this.options.cdm.expectResponse(transformed); this.active();
-      response.data = transformed; this.responses++; this.transformed = true;
+      let transformed: unknown;
+      try {
+        let nodes = 0;
+        const fresh = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.data), (name, value) => {
+          if (++nodes > 4096 || ['__proto__', 'constructor', 'prototype'].includes(name)) throw new Error(); return value;
+        });
+        transformed = this.options.transform(fresh, this.binding.userId);
+        if (!(transformed instanceof ArrayBuffer) || !transformed.byteLength || transformed.byteLength > 65536) throw new Error();
+      } catch {
+        // The answer itself was refused (Android: RESPONSE_VALIDATION_REFUSED).
+        if (this.boundary === 'NONE') this.licenseEnd = 'REFUSED';
+        throw new Error();
+      }
+      this.licenseActive(receipt); this.options.cdm.expectResponse(transformed as ArrayBuffer); this.active();
+      response.data = transformed as ArrayBuffer; this.responses++; this.transformed = true;
     } catch { this.fail('PROTECTION'); }
+  }
+
+  licenseOutcome(): AbemaLicenseOutcome {
+    return { failure: this.licenseEnd, http: this.licenseEnd === 'REFUSED' ? this.status ?? 0 : 0 };
   }
 
   licenseEvidence(): { licenseRequests: number; licenseResponses: number; licenseStatus?: number; licenseTransformed: boolean } {

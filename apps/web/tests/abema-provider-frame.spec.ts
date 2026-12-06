@@ -1,5 +1,9 @@
 import { expect, test, type Frame, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { localTextFormats, renderText } from '../src/core-text';
+import { feedFailureOf, type PlaybackFailure } from '../src/playback-failure';
+import type { TimingCore } from '../src/player';
 
 const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
 async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number;
@@ -390,4 +394,44 @@ test('a changed public runtime member is refused before any downloaded factory o
       transform: typeof child.__episodeOpaqueTransform };
   });
   expect(result).toEqual({ chunks: 0, sessions: 0, transform: 'undefined' });
+});
+
+// The frame's license request ends as Android's helper's license step does
+// (#1258): the host takes how it ended from the frame's snapshot and asks the
+// shared core, so the viewer shows Android's text and status.
+const nodeCore: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
+const viewerText = (failure: PlaybackFailure) => renderText(nodeCore.feedFailureText(nodeCore.feedFailureMessage(
+  feedFailureOf(nodeCore, failure), true, null)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' }));
+for (const [name, answer, failure, text] of [
+  ['an HTTP 403', 'forbidden', { stage: 'media', phase: 'license', reason: 'http-rejected', httpStatus: 403 },
+    'The provider rejected a playback request. HTTP 403.'],
+  ['an HTTP 404', 'missing', { stage: 'media', phase: 'license', reason: 'media-not-found', httpStatus: 404 },
+    'The stream could not be found. A live channel may be offline. HTTP 404.'],
+  ['no answer', 'none', { stage: 'media', phase: 'license', reason: 'network-failed' }, 'Playback connection interrupted.'],
+  // Answered 200 but refused (Android: RESPONSE_VALIDATION_REFUSED in its LICENSE phase).
+  ['a refused 200 answer', 'unreadable', { stage: 'media', phase: 'license', reason: 'license-failed', httpStatus: 200 }, 'The video license could not be prepared.'],
+] as const) test(`a license request ending with ${name} fails the feed with Android's reason`, async ({ page }) => {
+  let requests = 0;
+  await page.route('**/harness/owned-protected-license', route => {
+    requests++;
+    return answer === 'none' ? route.abort('failed') :
+      route.fulfill({ status: answer === 'forbidden' ? 403 : answer === 'missing' ? 404 : 200,
+        contentType: answer === 'unreadable' ? 'text/plain' : 'application/json', body: '{"private":"PUBLIC_SYNTHETIC_BODY"}' });
+  });
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const result = await page.evaluate(() => ({ failure: (window as any).providerFrame.failure(), observed: (window as any).providerFrame.observe().state,
+    diagnostic: Object.keys((window as any).providerFrame.diagnostic()).sort() }));
+  expect(result.failure).toEqual(failure); expect(result.observed).toBe('failed');
+  // The host's own diagnostic keeps its shape; the outcome never leaves it.
+  expect(result.diagnostic).toEqual(['cleanup', 'decodedFrames', 'mediaAdvanceMs', 'mediaKeysDetached', 'sessionClosed', 'sessionCreated', 'updateAccepted', 'violation']);
+  expect(requests).toBe(1); expect(viewerText(result.failure)).toBe(text);
+  expect(JSON.stringify(result)).not.toContain('PUBLIC_SYNTHETIC');
+});
+
+test('a frame failure outside its license request stays the player\'s failure', async ({ page }) => {
+  await page.route('**/harness/media/encrypted/manifest.mpd', route => route.fulfill({ status: 500, body: '' }));
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const failure = await page.evaluate(() => (window as any).providerFrame.failure());
+  expect(failure).toEqual({ stage: 'media', phase: 'media' });
+  expect(viewerText(failure)).toBe(viewerText({ stage: 'media' }));
 });

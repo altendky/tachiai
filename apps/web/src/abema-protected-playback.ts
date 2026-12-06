@@ -1,6 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { guardedDashFactory, type AbemaBoundary } from './abema-dash-policy';
-import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaProtectedBinding } from './abema-protected-dash-policy';
+import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaLicenseOutcome, type AbemaProtectedBinding } from './abema-protected-dash-policy';
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerSession, Source, TimingCore } from './player';
@@ -311,6 +311,9 @@ export class AbemaProtectedPlayback {
     // Standard native property, independent of SDK destroy resolution.
     try { return !!this.provider && !!this.video && this.video.mediaKeys === null; } catch { return false; }
   }
+
+  // How the license request ended, for the app's failure reason (#1258).
+  licenseOutcome(): AbemaLicenseOutcome { return this.policy?.licenseOutcome() ?? { failure: 'NONE', http: 0 }; }
 
   evidence() {
     const advance = this.lastDecoded && this.firstMs !== undefined ? this.lastDecoded.positionMs - this.firstMs : 0;

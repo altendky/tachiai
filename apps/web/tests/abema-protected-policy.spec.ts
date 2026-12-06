@@ -294,6 +294,66 @@ test('license HTTP/MIME/size/transform refusals retain only bounded status and n
   expect(results.every(x => x.gate === 0 && x.licenseResponses === 0 && !x.licenseTransformed)).toBe(true);
 });
 
+// How the license request ended, as Android's helper reports its license step
+// (#1258): no answer, a status other than 200, or a refused answer. A
+// cancelled or never-sent request reports nothing.
+test('the license outcome reports how the request ended, never its body', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { make, response } = (window as any).protectedPolicyTest, out: Record<string, unknown> = {};
+    const run = async (name: string, options?: any, cancel = false) => {
+      const f = make(options); f.audit(); const request = f.request();
+      try { await f.policy.admitPlayback(2, request); } catch {}
+      const operation = f.plugin()(f.binding.licenseUri, request, 2, () => {}, () => {});
+      if (cancel) await operation.abort();
+      try { const result = await operation.promise; f.policy.filterResponse(2, result); } catch {}
+      out[name] = f.policy.licenseOutcome();
+    };
+    const pending = async (_uri: string, init: RequestInit) => new Promise<Response>((_resolve, reject) =>
+      init.signal!.addEventListener('abort', () => reject(new DOMException('PRIVATE_ABORT', 'AbortError')), { once: true }));
+    await run('accepted');
+    await run('noAnswer', { fetch: async () => { throw new TypeError('PRIVATE_CORS_FAILURE'); } });
+    await run('forbidden', { fetch: async () => response('PRIVATE_BODY', 403) });
+    await run('missing', { fetch: async () => response(undefined, 404) });
+    await run('noContent', { fetch: async () => response(null, 204) });
+    await run('mime', { fetch: async () => response(undefined, 200, 'basic', { 'Content-Type': 'text/plain' }) });
+    await run('json', { fetch: async () => response('{') });
+    await run('transform', { transform: () => { throw Error('PRIVATE_HELPER_FAILURE'); } });
+    await run('opaque', { fetch: async () => response(undefined, 200, 'opaque') });
+    await run('cancelled', { fetch: pending }, true);
+    await run('neverSent', { cdm: { bindInitialization: () => {}, admitInitialRequest: () => { throw Error('Native mismatch'); }, expectResponse: () => {} } });
+    return out;
+  });
+  expect(results).toEqual({
+    accepted: { failure: 'NONE', http: 0 },
+    noAnswer: { failure: 'NO_ANSWER', http: 0 },
+    forbidden: { failure: 'REFUSED', http: 403 },
+    missing: { failure: 'REFUSED', http: 404 },
+    noContent: { failure: 'REFUSED', http: 204 },
+    mime: { failure: 'REFUSED', http: 200 },
+    json: { failure: 'REFUSED', http: 200 },
+    transform: { failure: 'REFUSED', http: 200 },
+    opaque: { failure: 'REFUSED', http: 0 },
+    cancelled: { failure: 'NONE', http: 0 },
+    neverSent: { failure: 'NONE', http: 0 },
+  });
+  expect(JSON.stringify(results)).not.toContain('PRIVATE');
+});
+
+// Android's helper timer ends its license step as a preparation timeout.
+test('a license request that outlives its timeout reports the timeout, not a missing answer', async ({ page }) => {
+  test.setTimeout(60000);
+  const result = await page.evaluate(async () => {
+    const { make } = (window as any).protectedPolicyTest;
+    const f = make({ fetch: async (_uri: string, init: RequestInit) => new Promise<Response>((_resolve, reject) =>
+      init.signal!.addEventListener('abort', () => reject(new DOMException('PRIVATE_TIMEOUT', 'TimeoutError')), { once: true })),
+    binding: { deadlineMs: performance.now() + 40000 } });
+    f.audit(); const request = f.request(); await f.policy.admitPlayback(2, request);
+    try { await f.plugin()(f.binding.licenseUri, request, 2, () => {}, () => {}).promise; } catch {}
+    return { outcome: f.policy.licenseOutcome(), boundary: f.policy.boundary };
+  });
+  expect(result).toEqual({ outcome: { failure: 'TIMEOUT', http: 0 }, boundary: 'NETWORK' });
+});
+
 test('forged or replaced response data cannot reach the transform callback', async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { make } = (window as any).protectedPolicyTest, out = [];

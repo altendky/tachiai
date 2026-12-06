@@ -142,7 +142,7 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     const value = owner?.evidence();
     return JSON.stringify({ sessionCreated: value?.cdm.sessions === 1, updateAccepted: value?.cdm.updateAccepted ?? false,
       sessionClosed: value?.cdm.sessionClosed ?? false, mediaKeysDetached: owner?.providerMediaKeysDetached() ?? false,
-      violation: value?.cdm.violation ?? false,
+      violation: value?.cdm.violation ?? false, license: owner?.licenseOutcome() ?? { failure: 'NONE', http: 0 },
       decodedFrames: Math.min(1000000, value?.frames ?? 0), mediaAdvanceMs: value?.advancedMs ?? 0 });
   },
   play: () => !retired && session ? session.play() : Promise.resolve('unavailable'),

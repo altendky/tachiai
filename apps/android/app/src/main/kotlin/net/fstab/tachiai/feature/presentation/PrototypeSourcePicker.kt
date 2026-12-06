@@ -65,6 +65,7 @@ import net.fstab.tachiai.presentation.decodeConfiguredFeedChoice
 import net.fstab.tachiai.presentation.resolveConfiguredPrototypeSelection
 import net.fstab.tachiai.presentation.core
 import net.fstab.tachiai.presentation.native
+import net.fstab.tachiai.core.PickerLiveStatus
 import net.fstab.tachiai.core.PickerStatus
 import net.fstab.tachiai.core.pickerStatus
 import net.fstab.tachiai.presentation.configuredSourceDisplayTitle
@@ -97,6 +98,9 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
     playbackAvailable: Boolean = true, recoveryMessage: String? = null, onRecovery: (() -> Unit)? = null,
     assignmentRestoreGeneration: Long = 0,
     episodes: CollectionEpisodes? = null,
+    // A Twitch channel's live status, checked when the picker opens (#1223);
+    // null shows the stream's saved availability.
+    liveStatus: (ConfiguredSource) -> PickerLiveStatus? = { null },
     // Watch is starting: Back goes to the Activity's "Stop playback?" (#772).
     startingPlayback: Boolean = false,
     // False until saved setup is first read: the streams list and its messages
@@ -269,8 +273,14 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                                     Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 } else if (source.entry.resource.intent == CatalogIntent.COLLECTION)
                                     Text("Collection · choose a stream in Providers", style = MaterialTheme.typography.bodySmall)
-                                else if (source.entry.availability != CatalogAvailability.UNKNOWN)
-                                    Text(source.entry.availability.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall)
+                                else {
+                                    // A Twitch channel's live status, checked now (#1223);
+                                    // otherwise known availability.
+                                    val live = liveStatus(source)
+                                    if (live != null) Text(pickerLiveStatusLabel(live), style = MaterialTheme.typography.bodySmall)
+                                    else if (source.entry.availability != CatalogAvailability.UNKNOWN)
+                                        Text(source.entry.availability.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                             if (episodes != null && collectionEpisodesSupported(source.entry.resource)) {
                                 val requester = remember(source.id) { FocusRequester() }

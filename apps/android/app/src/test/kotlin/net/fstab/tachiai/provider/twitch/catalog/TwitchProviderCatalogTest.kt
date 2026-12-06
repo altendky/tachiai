@@ -643,6 +643,34 @@ class TwitchProviderCatalogTest {
         assertEquals(listOf(CatalogAvailability.LIVE, CatalogAvailability.OFFLINE), listed.map { it.availability })
     }
 
+    @Test fun pickerLiveStatusReadsBroadcastersTogetherAndResolvesLoginAliases() {
+        // #1223: one streams read for every listed broadcaster, following its
+        // pages, and never another broadcaster's stream as theirs.
+        val fixture = Fixture(); var reads = 0
+        fixture.execute = { request -> when (request.operation) {
+            TwitchHelixOperation.STREAMS -> if (++reads == 1) page(listOf(stream("101")), cursor = "more") else page(listOf(stream("103")))
+            TwitchHelixOperation.USERS -> if (request.url.query.contains("login=gone")) page() else page(listOf(user("104", login = "alias")))
+            else -> error("Unexpected operation")
+        } }
+        assertEquals(setOf("101", "103"), value(fixture.catalog.liveIds(listOf("101", "102", "103", "101"))))
+        assertEquals(listOf("https://api.twitch.tv/helix/streams?user_id=101&user_id=102&user_id=103&first=20",
+            "https://api.twitch.tv/helix/streams?user_id=101&user_id=102&user_id=103&first=20&after=more"),
+            fixture.calls.map { it.url.toString() })
+        assertEquals("104", value(fixture.catalog.liveLogin("alias")))
+        assertNull(value(fixture.catalog.liveLogin("gone")))
+        fixture.execute = { page(listOf(stream("999"))) }
+        failure(fixture.catalog.liveIds(listOf("101")), CatalogFailure.TEMPORARY)
+        // Input outside one Helix read is refused before any request.
+        val calls = fixture.calls.size
+        failure(fixture.catalog.liveIds(emptyList()), CatalogFailure.INVALID_INPUT)
+        failure(fixture.catalog.liveIds((1..101).map { "${1000 + it}" }), CatalogFailure.INVALID_INPUT)
+        failure(fixture.catalog.liveIds(listOf("0101")), CatalogFailure.INVALID_INPUT)
+        failure(fixture.catalog.liveLogin("Not A Login"), CatalogFailure.INVALID_INPUT)
+        assertEquals(calls, fixture.calls.size)
+        // Without a saved account the check fails.
+        failure(Fixture(saved = false).catalog.liveIds(listOf("101")), CatalogFailure.ACCESS_REQUIRED)
+    }
+
     @Test fun selectedOwnerOrGrantChangeAfterResponseRejectsPublicationAndPreservesStoredPublicSelection() {
         val fixture = Fixture(); val original = fixture.memory.bytes!!.copyOf()
         fixture.execute = { fixture.publish = false; page(listOf(stream("123"))) }

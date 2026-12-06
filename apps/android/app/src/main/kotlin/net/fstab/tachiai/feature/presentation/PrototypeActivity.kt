@@ -226,6 +226,7 @@ import net.fstab.tachiai.provider.twitch.PrototypeTwitchSession
 import net.fstab.tachiai.provider.twitch.configuredTwitchBroadcasterSession
 import net.fstab.tachiai.provider.twitch.supportedConfiguredTwitchBroadcaster
 import net.fstab.tachiai.provider.twitch.catalog.androidTwitchLiveIdentityResolver
+import net.fstab.tachiai.provider.twitch.catalog.androidTwitchProviderCatalog
 import net.fstab.tachiai.provider.twitch.catalog.TwitchBroadcasterRetryGate
 import net.fstab.tachiai.provider.twitch.catalog.prepareAndroidTwitchCatalogStartup
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogReadOnlyValidation
@@ -302,6 +303,19 @@ open class PrototypeActivity : ComponentActivity() {
                 canUse = { resumed.get() && !isFinishing && !isDestroyed })
         }
     }
+    // Twitch channels' live status (#1223), on its own worker so it never
+    // delays Watch or episode pages. The shared core decides when to check:
+    // whenever the picker becomes visible (shown, Watch neither starting nor
+    // playing), as on the web. Its reads stop while the picker is not visible.
+    private val liveWorker = Executors.newSingleThreadExecutor()
+    private val pickerLive: PickerLiveStatuses by lazy {
+        PickerLiveStatuses(liveWorker, { action -> handler.post(action) }) { instanceId ->
+            androidTwitchProviderCatalog(this, instanceId,
+                canUse = { pickerLive.canRead && resumed.get() && !isFinishing && !isDestroyed })
+        }
+    }
+    // Reports whether the picker is in front and whether Watch is active.
+    private fun syncPickerLive(shown: Boolean) = pickerLive.visible(shown, startingPlayback || budget != null)
     private val resumed = AtomicBoolean()
     private val epoch = AtomicLong()
     private var routePreparation: RoutePreparation? = null
@@ -562,11 +576,12 @@ open class PrototypeActivity : ComponentActivity() {
         // picker, or one after recreation, is composed new here.
         ViewerMainSteps.time<Unit>("pickerCompose") {
             revealKeptPicker(findViewById(android.R.id.content)); pickerCovered = false
+            syncPickerLive(resumed.get())
             setContent { TachiaiPrototypeTheme { PrototypeSourcePicker(listOfNotNull(setupMessage ?: message, pickerSelectionMessage).joinToString("\n").ifBlank { null },
             onConnections = { startActivity(Intent(this, ConnectionProfilesActivity::class.java)) },
             setupReady = setupReady, providerInstances = providerInstances, configuredSources = configuredSources,
             initialAssignments = pickerAssignments, onAssignmentsChanged = ::rememberPickerAssignments,
-            assignmentRestoreGeneration = pickerRestoreGeneration, episodes = pickerEpisodes,
+            assignmentRestoreGeneration = pickerRestoreGeneration, episodes = pickerEpisodes, liveStatus = pickerLive::status,
             onProviders = { startActivity(Intent(this, ProvidersActivity::class.java)) },
             onScreenSharing = { target -> openScreenSharingTarget(target,
                 { packageManager.getLaunchIntentForPackage(GOOGLE_HOME_PACKAGE) }, ::startActivity) },
@@ -1092,9 +1107,10 @@ open class PrototypeActivity : ComponentActivity() {
                         if (supportedConfiguredTwitchBroadcaster(source.resource)) {
                             configuredTwitchBroadcasterSession(this, source.resource, feedActive, events,
                                 liveIdentityResolverFactory = {
-                                    androidTwitchLiveIdentityResolver(this, instanceId, profile, feedActive,
+                                    // Its live check also updates the picker (#1223).
+                                    pickerLive.reporting(instanceId, androidTwitchLiveIdentityResolver(this, instanceId, profile, feedActive,
                                         twitchBroadcasterRetryGate, expectedRoute = routeChoice,
-                                        expectedOwnerProof = ownerProof, followRun = followRun)
+                                        expectedOwnerProof = ownerProof, followRun = followRun))
                                 }, openConnection = route::open,
                                 diagnostics = feedDiagnostics(index, attempt), preparationFactory = preparation,
                                 onCleanupChanged = { cleanupHandler.post { ownedRun?.let(cachedCleanup::feedCleanupChanged) } },
@@ -3214,6 +3230,7 @@ open class PrototypeActivity : ComponentActivity() {
         recoveryState.addObserver(recoveryObserver)
         handler.post { updateRecoveryState() }
         resumeMessage?.let { resumeMessage = null; showPicker(it) }
+        syncPickerLive(budget == null)
         if (budget == null) refreshSetup()
     }
 
@@ -3256,6 +3273,7 @@ open class PrototypeActivity : ComponentActivity() {
                     providerInstances = it.instances
                     configuredSources = it.sources; qualityDefaults = it.sources.associate { source -> source.choice to source.quality }
                     setupReady = true
+                    pickerLive.setup(configuredSources)
                     // An unresolved restored choice becomes an empty slot so Watch never stays
                     // blocked. The debug comparison lists other ABEMA items, so it never persists this.
                     val resolved = pickerAssignments.resolvedIn(it.sources)
@@ -3311,7 +3329,7 @@ open class PrototypeActivity : ComponentActivity() {
         recoveryState.removeObserver(recoveryObserver)
         dismissRecoveryDialog()
         setupRevision++
-        resumed.set(false)
+        resumed.set(false); syncPickerLive(false)
         retireStartupScopes()
         if (budget != null) { dispose(); resumeMessage = noticeLine(PlaybackNotice.StoppedInBackground) }
         super.onPause()
@@ -3327,6 +3345,7 @@ open class PrototypeActivity : ComponentActivity() {
         // Let queued route preparation reach its cancellation/result cleanup;
         // dropping the task would strand process-wide routesPending forever.
         pickerEpisodes.close(); episodeWorker.shutdown(); airingWorker.shutdown(); routeSwitchWorker.shutdown()
+        liveWorker.shutdown()
         routeSettingsWorker.shutdown()
         worker.shutdown()
         super.onDestroy()

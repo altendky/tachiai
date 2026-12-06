@@ -12,6 +12,7 @@ import java.nio.charset.CodingErrorAction
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 private const val ABEMA_CHANNEL_URL = "https://api.abema.io/v1/channels"
 
@@ -109,6 +110,7 @@ internal class AbemaChannelHttpTransport(
             request.setRequestProperty("Accept", "application/json")
             checkActive()
             val status = request.responseCode
+            refuseProviderRedirect(request, status)
             checkActive()
             if (status !in 100..599) fail(AbemaChannelFailure.INVALID_RESPONSE)
             if (status != 200) {

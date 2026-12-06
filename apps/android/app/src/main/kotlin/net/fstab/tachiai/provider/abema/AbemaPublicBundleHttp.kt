@@ -7,6 +7,7 @@ import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 // A separate public-code transport, not a widening of the media/access policy.
 // No provider identity, token, license data, redirect, TLS override or logging.
@@ -75,7 +76,9 @@ internal class AbemaPublicBundleHttp(
             request.requestMethod = "GET"
             request.setRequestProperty("Accept", "application/javascript, text/javascript")
             checkActive()
-            if (request.responseCode != 200) throw AbemaBundleException(AbemaBundleFailure.HTTP_REFUSED)
+            val status = request.responseCode
+            refuseProviderRedirect(request, status)
+            if (status != 200) throw AbemaBundleException(AbemaBundleFailure.HTTP_REFUSED)
             checkActive()
             val contentType = request.contentType?.substringBefore(';')?.trim()?.lowercase()
             if (contentType !in setOf("application/javascript", "text/javascript", "application/x-javascript"))

@@ -17,6 +17,7 @@ crate::functions! {
     route_import_label_text(plain offered) -> plain;
     route_import_help_text(plain offered) -> plain;
     route_import_failure_text(plain category, plain detail, plain offered) -> plain;
+    route_import_unreadable_text() -> plain;
     route_inventory_empty() -> opaque;
     route_inventory_from_storage_bytes(bytes bytes) -> opaque or error;
     route_inventory_to_storage_bytes(opaque inventory) -> bytes or error;

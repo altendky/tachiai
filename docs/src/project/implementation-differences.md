@@ -490,6 +490,15 @@ hold. Android passes a single live feed's side for Back to live when there is
 no position row. The web passes none (UX-025), because its Back to live needs
 the live range that the missing row lacks.
 
+Both ask the core's `viewer_transport_mode` which controller runs the
+transport (UX-027). Android counts the members attached to its
+`PrototypePlaybackController`, which a feed joins once prepared and leaves when
+it fails. The web counts a feed whose player is ready and that has not failed
+or begun waiting. Android sets the status a change of mode leaves as it attaches
+or detaches a member. The web sets it when it observes the change, and treats
+Play that it runs itself as a feed joins (that feed's own start, or a saved
+offset's restore) as Android's `playReadyFeeds`.
+
 ### Feed failure reasons and waiting in the browser viewer
 
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))

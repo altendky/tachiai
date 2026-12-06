@@ -9,13 +9,13 @@ import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
 import { pairOffsetView } from './pair-offset';
 import { feedPane, type FeedPaneRoute } from './feed-pane';
-import { MARK_HOLDING, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
+import { MARK_HOLDING, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
   adjustmentText, markStatus, pauseStatus, playStatus, qualityDetails, statusDetails, statusText, timingStatus } from './viewer-status';
 import { mediaKey, moved, remoteKey } from './viewer-transport';
 import { renderText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
 import type { QualityMessage, SkipHoldRefusal, ViewerStatus, ViewerTapState, ViewerTransportAction, ViewerTransportEvent,
-  ViewerTransportState, ViewerTransportTarget } from '../../../build/core/web/tachiai_core_web.js';
+  ViewerTransportMode, ViewerTransportState, ViewerTransportTarget } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
 
 
@@ -106,8 +106,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   let measuredLayout: ViewerOverlayPlan | undefined;
   // Bar heights while the overlay is hidden, where it would appear.
   let barHeights = { top: 0, bottom: 0 };
-  // The pair's status in Android's words, for Status and its notices.
-  let playbackStatus: ViewerStatus = PLAY_REQUESTED;
+  // The pair's status in Android's words, for Status and its notices. It
+  // follows the transport's controller (the core's mode, UX-027): a change
+  // of mode, as a feed becomes ready or unavailable, and Play the viewer ran
+  // itself as a feed joined each set it, as on Android.
+  let playbackStatus: ViewerStatus = { kind: 'noPlayableFeeds' };
+  let statusMode: ViewerTransportMode | undefined, statusAutoPlay = 0;
   const notices = new ViewerStatusNotices(core);
   let noticeTimer: number | undefined, fadeTimer: number | undefined;
   // Keyboard focus (#617, #656): the last focused bar control to restore on a
@@ -255,12 +259,25 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const viewing = state.mode === 'viewer';
     if (viewing && openedRevision !== pair.revision) {
       // A fresh Watch: its opening status is not announced (#656).
-      openedRevision = pair.revision; notices.reset(); clearNotice(); playbackStatus = PLAY_REQUESTED;
+      openedRevision = pair.revision; notices.reset(); clearNotice();
+      statusMode = undefined; statusAutoPlay = 0;
       overlayFocus = pendingFocus = undefined; startFocusPending = true;
     } else if (!viewing && openedRevision !== undefined) {
       openedRevision = undefined; layoutOverride = undefined; confirming = false;
       notices.reset(); clearNotice(); overlayFocus = pendingFocus = undefined; startFocusPending = false;
     }
+    if (viewing) {
+      const mode = state.transportMode;
+      if (statusMode === undefined || JSON.stringify(statusMode) !== JSON.stringify(mode)) {
+        statusMode = mode; playbackStatus = core.viewerTransportModeStatus(mode, state.transportPlaying);
+      }
+      const auto = state.autoPlay;
+      if (auto && auto.count !== statusAutoPlay) {
+        statusAutoPlay = auto.count;
+        playbackStatus = (auto.rejoin ? { kind: 'feedRejoined' } : playStatus(core, auto.result, mode)) ?? playbackStatus;
+      }
+    }
+    const offer = core.viewerTransportOffer(state.transportMode);
     if (renderedPlaying && !state.desiredPlaying) controls = true;
     renderedPlaying = state.desiredPlaying;
     navigation?.update({ mode: state.mode, presentation: pair.revision, controls, panel, menu, confirm: confirming });
@@ -342,7 +359,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       // Android's rows: "Advance <feed>", its steps and Mark (#973).
       element(`advance-${side}-label`).textContent = `Advance ${labels[side]}`;
       for (const button of element(`advance-${side}`).querySelectorAll<HTMLButtonElement>('button[data-step]')) {
-        button.disabled = state.busy || state.skipping || state.savingQuality || !SIDES.every((candidate) => state.feeds[candidate]?.state === 'ready');
+        button.disabled = state.busy || state.skipping || state.savingQuality || !offer.timing;
         button.setAttribute('aria-label', `Advance ${labels[side]} by ${button.textContent} relative to ${labels[other]}`);
       }
       const mark = element<HTMLButtonElement>(`mark-${side}`), marked = marks.marked[side];
@@ -350,7 +367,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       mark.setAttribute('aria-label', `Mark matching event in feed ${labels[side]}`);
       mark.setAttribute('aria-pressed', String(marked));
       mark.setAttribute('aria-description', marked ? 'Event marked; activate to clear both marks' : 'Event not marked');
-      mark.disabled = state.busy || state.skipping || !(marked || marks.canMark);
+      mark.disabled = state.busy || state.skipping || !offer.timing || !(marked || marks.canMark);
       // The Quality panel's message, as Android's (#991), under each field.
       const refused = SIDES.some(side => state.qualityApplication[side] !== undefined && state.qualityApplication[side] !== 'completed');
       const saved = state.qualityMessage?.match(/^(video|audio)-(saved|reset)$/);
@@ -400,8 +417,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         element<HTMLButtonElement>(`${field}-reset`).disabled = !enabled;
       }
     }
-    const adjustment = adjustmentText(core, pair.paired && SIDES.every(side => state.feeds[side] !== undefined),
-      state.adjustmentValid, state.requestedAdjustmentMs);
+    const adjustment = adjustmentText(core, offer.timing, state.adjustmentValid, state.requestedAdjustmentMs);
     element('adjustment').textContent = adjustment;
     element('adjustment').setAttribute('aria-label', `${labels.A} relative to ${labels.B}: ${adjustment}`);
     renderOffset(state);
@@ -499,8 +515,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   };
   const back = () => { stopRepeat(); navigation?.back(); };
   // The viewer's own transport and timing commands report in Android's words.
-  const play = async () => { const result = await pair.play(); setStatus(playStatus(result, pair.paired)); return result; };
-  const pause = () => { const result = pair.pause(); setStatus(pauseStatus(result, pair.paired)); return result; };
+  const play = async () => { const result = await pair.play(); setStatus(playStatus(core, result, pair.observe().transportMode)); return result; };
+  const pause = () => { const result = pair.pause(); setStatus(pauseStatus(core, result, pair.observe().transportMode)); return result; };
   const timing = (result: Promise<CommandResult>, stepMs: number) => {
     // A step that dispatched holds both until its target settles.
     if (pair.observe().busy) setStatus(TIMING_HOLDING);

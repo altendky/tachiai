@@ -91,6 +91,8 @@ import net.fstab.tachiai.core.ViewerTransportTarget
 import net.fstab.tachiai.core.viewerTransportNext
 import net.fstab.tachiai.core.viewerTransportNoticeText
 import net.fstab.tachiai.core.viewerTransportShownMs
+import net.fstab.tachiai.core.viewerTransportMode
+import net.fstab.tachiai.core.viewerTransportOffer
 import net.fstab.tachiai.core.pairAdjustment
 import net.fstab.tachiai.core.pairAdjustmentText
 import net.fstab.tachiai.core.viewerStatusText
@@ -1482,7 +1484,11 @@ internal class NativePairViewer(
         // focused step let Android move focus to another control, where a quick
         // next Select acted on it (for example Back to sources). The step's
         // handler ignores presses until the adjustment completes.
-        val timingReady = hasPairSlots && current != null
+        // The shared core's rule (UX-027): Timing, Mark and the requested
+        // adjustment belong to a pair whose feeds are both attached, which
+        // its pair controller holds.
+        val timingReady = current != null && viewerTransportOffer(viewerTransportMode(hasPairSlots,
+            available.getOrNull(0) != null, available.getOrNull(1) != null)).timing
         // A building delay's steps adjust it, so they are not shown as busy.
         // Advance A holds B further behind; Advance B holds A further behind.
         val building = current?.delayBuild
@@ -1496,7 +1502,7 @@ internal class NativePairViewer(
         val markedOffset = eventMarks.offsetMs(sa, sb, ta, tb)
         markButtons.forEachIndexed { index, control ->
             val marked = if (index == 0) eventMarks.markedA else eventMarks.markedB
-            control.isEnabled = hasPairSlots && current != null && !current.busy && !playbackBusy() &&
+            control.isEnabled = timingReady && current != null && !current.busy && !playbackBusy() &&
                 (marked || eventMarks.canMark(sa, sb, ta, tb))
             control.text = if (marked) "Marked" else "Mark"
             control.isSelected = marked
@@ -1505,7 +1511,7 @@ internal class NativePairViewer(
         markResult.text = eventMarkNoticeText(eventMarkNotice(eventMarks.markedA, eventMarks.markedB, playbackBusy(),
             markedOffset, markAlignmentMessage)).render()
         markResult.contentDescription = "Event marks for $labelA and $labelB: ${markResult.text}"
-        val adjustment = pairAdjustmentText(pairAdjustment(current != null, current?.requestedAdjustmentValid == true,
+        val adjustment = pairAdjustmentText(pairAdjustment(timingReady, current?.requestedAdjustmentValid == true,
             current?.requestedAdjustmentMs ?: 0L)).render()
         val playbackStatus = viewerStatusText(statusOverride() ?: current?.statusMessage ?: ViewerStatus.NoPlayback).render()
         val audioWarning = if (volumeFailed) "Volume request failed; shown mix is requested, not confirmed.\n" else ""

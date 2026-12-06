@@ -85,6 +85,9 @@ internal class ConfiguredSourceStore(
         streamListRemove(list, id)
     }
 
+    // A removed provider instance's whole list: the document and its legacy record.
+    fun delete() = locked { slot.delete() }
+
     // Names every stream this version shows; any it cannot show keep their places at the end.
     fun reorder(ids: List<String>, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { list ->
         val shown = list.shown().map { it.id }

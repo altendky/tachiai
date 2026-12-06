@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 // Providers, provider details, Find streams and Routes as on Android (#970).
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto('app.html');
@@ -691,6 +692,39 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
     lookup: [['Two', 'OFFLINE', null], ['Nine', 'AVAILABLE', 3723]], gone: [['Unavailable Twitch channel 404', 'UNAVAILABLE'], ['Unavailable Twitch video 404', 'UNAVAILABLE']],
     limited: { name: 'AppCatalogError', failure: 'RATE_LIMITED', reset: true },
     admitted: [true, true, false, false, false, false] });
+});
+
+test('Twitch catalog retries a 503 once and follows each continuation once, as Android does', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');
+    let unavailable = 0;
+    const account = { request: async (raw: string) => {
+      const url = new URL(raw);
+      if (url.pathname === '/helix/videos' && url.searchParams.get('id') === '503')
+        return unavailable++ < 1 ? new Response('', { status: 503 }) : Response.json({ data: [{ id: '503', user_id: '2', title: 'Retried', type: 'archive', duration: '45s' }] });
+      if (url.pathname === '/helix/videos' && url.searchParams.get('id') === '504') return new Response('', { status: 503 });
+      return Response.json({ data: [{ id: '4', broadcaster_login: 'four', display_name: 'Four', is_live: false }], pagination: { cursor: 'same' } });
+    } };
+    const catalog = new TwitchAppCatalog(account), signal = new AbortController().signal;
+    const failure = async (work: () => Promise<unknown>) => { try { await work(); return 'listed'; } catch (error) { return (error as { failure?: string }).failure ?? 'refused'; } };
+    const retried = await catalog.refresh({ kind: 'video', identity: '503', intent: 'VIDEO' }, signal);
+    const first = await catalog.browse({ search: ' four ' }, undefined, undefined, signal);
+    return {
+      retried: [retried.title, retried.durationSeconds, unavailable],
+      twice: await failure(() => catalog.refresh({ kind: 'video', identity: '504', intent: 'VIDEO' }, signal)),
+      first: [first.entries.map(entry => entry.title), first.cursor],
+      repeated: await failure(() => catalog.browse({ search: 'four' }, undefined, 'same', signal)),
+      used: await failure(() => catalog.browse({ search: 'four' }, undefined, 'same', signal)),
+      unknown: await failure(() => catalog.browse({ search: 'four' }, undefined, 'never-listed', signal)),
+      otherListing: await failure(async () => {
+        const { cursor } = await catalog.browse({ search: 'four' }, undefined, undefined, signal);
+        return catalog.browse({ collection: 'live' }, undefined, cursor, signal);
+      }),
+      search: await failure(() => catalog.browse({ search: 'four​' }, undefined, undefined, signal)),
+    };
+  });
+  expect(result).toEqual({ retried: ['Retried', 45, 2], twice: 'TEMPORARY', first: [['Four'], 'same'], repeated: 'TEMPORARY',
+    used: 'INVALID_INPUT', unknown: 'INVALID_INPUT', otherListing: 'INVALID_INPUT', search: 'INVALID_INPUT' });
 });
 
 test('saved streams keep a known scheduled start and length within Android\'s bounds', async ({ page }) => {

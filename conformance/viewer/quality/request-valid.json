@@ -1,0 +1,404 @@
+{
+  "function": "quality_request_valid",
+  "description": "Whether a quality request can be made for a kind (Android's NativeQualityRequest): Auto, or a track of that kind with a named codec of that kind and bounded properties.",
+  "cases": [
+    {
+      "name": "Auto is valid for video",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "Auto is valid for audio",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a video track",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a video track without a bitrate",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": null,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "each named video codec",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "vp9",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "an audio track",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": {
+            "bitrateBps": 128000,
+            "channelCount": 2,
+            "codec": "aac",
+            "height": null,
+            "kind": "audio",
+            "sampleRateHz": 48000,
+            "width": null
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "each named audio codec",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": {
+            "bitrateBps": 128000,
+            "channelCount": 2,
+            "codec": "eac3",
+            "height": null,
+            "kind": "audio",
+            "sampleRateHz": 48000,
+            "width": null
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a track of the other kind",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an audio codec for video",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "aac",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an unnamed codec",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "other",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an unnamed audio codec",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": {
+            "bitrateBps": 128000,
+            "channelCount": 2,
+            "codec": "other",
+            "height": null,
+            "kind": "audio",
+            "sampleRateHz": 48000,
+            "width": null
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a bitrate of zero",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 0,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a bitrate of 1 Gb/s",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 1000000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a bitrate over 1 Gb/s",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 1000000001,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a video without a size",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": null
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a video side of 16384",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 16384,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 16384
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a video side over 16384",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 16385,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a video with audio properties",
+      "input": {
+        "kind": "video",
+        "request": {
+          "track": {
+            "bitrateBps": 6000000,
+            "channelCount": 2,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an audio track without channels",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": {
+            "bitrateBps": 128000,
+            "channelCount": null,
+            "codec": "aac",
+            "height": null,
+            "kind": "audio",
+            "sampleRateHz": 48000,
+            "width": null
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "64 channels at 768 kHz",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": {
+            "bitrateBps": 128000,
+            "channelCount": 64,
+            "codec": "aac",
+            "height": null,
+            "kind": "audio",
+            "sampleRateHz": 768000,
+            "width": null
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "65 channels",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": {
+            "bitrateBps": 128000,
+            "channelCount": 65,
+            "codec": "aac",
+            "height": null,
+            "kind": "audio",
+            "sampleRateHz": 48000,
+            "width": null
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a sample rate over 768 kHz",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": {
+            "bitrateBps": 128000,
+            "channelCount": 2,
+            "codec": "aac",
+            "height": null,
+            "kind": "audio",
+            "sampleRateHz": 768001,
+            "width": null
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an audio track with a size",
+      "input": {
+        "kind": "audio",
+        "request": {
+          "track": {
+            "bitrateBps": 128000,
+            "channelCount": 2,
+            "codec": "aac",
+            "height": 1,
+            "kind": "audio",
+            "sampleRateHz": 48000,
+            "width": 1
+          }
+        }
+      },
+      "expected": false
+    }
+  ]
+}

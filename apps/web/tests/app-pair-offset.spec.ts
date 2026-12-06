@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession, pairOffsetAction, pairOffsetClockPoint,
+import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession, pairOffsetClockPoint,
   pairOffsetView, type PairOffsetFeed } from '../src/pair-offset';
 import { MAX_PAIR_OFFSET_MS, type PairOffsetCorrespondence } from '../src/pair-offset-record';
 import { DesktopPairOffsets } from '../src/app-pair-offsets-desktop';
@@ -341,23 +341,27 @@ test('the retry estimate restores the last playing relationship from each feed\'
 });
 
 test('the Timing readback uses Android labels and lines', () => {
-  const view = (value: Parameters<typeof pairOffsetView>[0]) => ({ ...pairOffsetView(value), action: pairOffsetAction(value) });
-  expect(view({ savedOffsetMs: null, enabled: false, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false, hasCorrespondence: false }))
-    .toEqual({ toggle: 'Offset: Off', on: false, stateDescription: 'Offset off', action: undefined, text: 'No offset value to apply.\nNo offset applied.' });
-  expect(view({ savedOffsetMs: 1500, enabled: true, appliedOffsetMs: 1500, busy: false, available: true, offsetActive: true, hasCorrespondence: false,
-    message: 'Pair offset saved.' })).toEqual({ toggle: 'Offset: On', on: true, stateDescription: 'Offset applied', action: false,
+  const none = { offsetActive: null, hasCorrespondence: false, timeline: null, message: null };
+  const view = (value: Parameters<typeof pairOffsetView>[1]) => pairOffsetView(core, value);
+  expect(view({ ...none, savedOffsetMs: null, enabled: false, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false }))
+    .toEqual({ toggle: 'Offset: Off', on: false, stateDescription: 'Offset off', text: 'No offset value to apply.\nNo offset applied.' });
+  expect(view({ ...none, savedOffsetMs: 1500, enabled: true, appliedOffsetMs: 1500, busy: false, available: true, offsetActive: true,
+    message: { kind: 'host' }, hostText: 'Pair offset saved.' })).toEqual({ toggle: 'Offset: On', on: true, stateDescription: 'Offset applied', action: false,
     text: 'Offset value: advance A by 1.5 s relative to B.\nApplied offset: advance A by 1.5 s relative to B.\nPair offset saved.' });
-  expect(view({ savedOffsetMs: -250, enabled: false, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false, hasCorrespondence: false }))
+  expect(view({ ...none, savedOffsetMs: -250, enabled: false, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false }))
     .toEqual({ toggle: 'Offset: Off', on: false, stateDescription: 'Offset off', action: true,
       text: 'Offset value: advance B by 0.25 s relative to A.\nNo offset applied.\nOffset value is retained.' });
-  expect(view({ savedOffsetMs: 5000, enabled: true, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false, hasCorrespondence: false }).toggle)
+  expect(view({ ...none, savedOffsetMs: 5000, enabled: true, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false }).toggle)
     .toBe('Apply offset');
-  expect(view({ savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: true, available: false, hasCorrespondence: false,
-    message: 'Loading pair offset…' })).toMatchObject({ action: undefined, stateDescription: 'Current offset unknown',
-    text: 'No offset value to apply.\nCurrent offset is unknown.\nUpdating offset…\nLoading pair offset…' });
-  expect(view({ savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: false, available: false, hasCorrespondence: false,
-    message: 'Pair offset could not be read; saved data was not replaced.' }).text)
+  expect(view({ ...none, savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: true, available: false, message: { kind: 'loading' } }))
+    .toEqual({ toggle: 'Offset: Off', on: false, stateDescription: 'Current offset unknown',
+      text: 'No offset value to apply.\nCurrent offset is unknown.\nUpdating offset…\nLoading pair offset…' });
+  expect(view({ ...none, savedOffsetMs: null, enabled: false, appliedOffsetMs: null, busy: false, available: false, message: { kind: 'readFailed' } }).text)
     .toBe('No offset value to apply.\nCurrent offset is unknown.\nOffset changes are unavailable right now.\nPair offset could not be read; saved data was not replaced.');
+  // The browser has no timeline evidence, so marked timestamps read as unverified.
+  expect(view({ ...none, savedOffsetMs: 1000, enabled: false, appliedOffsetMs: 0, busy: false, available: true, hasCorrespondence: true, timeline: 'unknown',
+    message: { kind: 'host' }, hostText: '  ' }).text).toBe('Offset value: advance A by 1 s relative to B.\nNo offset applied.\nOffset value is retained.\n' +
+      'Marked timestamps saved. Timeline continuity is unverified. The seconds offset remains a fallback estimate.');
 });
 
 test('the desktop bridge adapter accepts only valid records and reports every failure as unsaved', async () => {

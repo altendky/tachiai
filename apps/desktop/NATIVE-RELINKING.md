@@ -38,25 +38,24 @@ and a compatible ABI is used in place of the shipped one.
 
 ## Rebuilding
 
-Each release carries `tachiai-<target>-native-source.tar.xz` for each desktop
-target. It holds:
+Tachiai does not re-host the sources. `THIRD-PARTY-NOTICES.md` lists each
+pinned upstream archive, where its project publishes it, and its SHA-256.
+Tachiai's patches, adapters and build recipe are in its public repository at the commit this package was built from.
+`BUILD-INPUTS.txt` records the recipe's exact inputs, including the build
+container's digest and the Go and compiler versions, and `ARTIFACTS.sha256`
+the SHA-256 of each shipped native file.
 
-- the pinned upstream archives;
-- this repository's patches, adapters and build recipe
-  (`scripts/build-desktop-natives.sh`);
-- the recipe's exact inputs, including the build container's digest and the
-  Go and GCC versions;
-- the SHA-256 of each shipped artifact.
-
-To rebuild, check out this repository at the release's commit, then copy the
-archives into `apps/desktop/build/native-work/<target>/downloads/` and run:
+To rebuild, check out this repository at that commit and run:
 
 ```sh
 scripts/build-desktop-natives.sh <target>
 ```
 
+The script downloads each pinned archive into
+`apps/desktop/build/native-work/<target>/downloads/` (or uses one already
+there) and verifies its SHA-256 before use.
+
 Linux builds run in the pinned `manylinux_2_28` container and need Docker;
 macOS builds run on Apple silicon with Xcode's command-line tools, CMake and
 GNU patch. Windows builds cross-compile on x86_64 Linux; the script downloads
 and verifies the pinned llvm-mingw toolchain it uses.
-The script verifies every archive's pinned hash before use.

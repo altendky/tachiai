@@ -2,18 +2,6 @@
  "description": "Known disagreements between the model's conformance vectors and the existing web/desktop TypeScript (scripts/tests/web-model-differential.test.mjs). Each reason cites the design's drift item or decision (docs core-data-model.md); the adopted rule is the design's.",
  "disagreements": [
   {
-   "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: no grant with an invalid new generation",
-   "reason": "Model-only input: the migration's cleared_generation parameter has no web equivalent."
-  },
-  {
-   "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: duplicate key",
-   "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key; the model refuses duplicates. Not a numbered drift item."
-  },
-  {
-   "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: lifetime beyond 2^31-1 seconds (the web did not check)",
-   "reason": "Twitch grant rule: providerExpiresAtMs - savedAtMs is at most 2^31-1 s in the shared record; the web store did not bound it (drift 30 area)."
-  },
-  {
    "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE (W/app-playback.ts:166); the shared key uses REPLAY (Android). Migration reads the legacy web key as a fallback."
   },
@@ -66,10 +54,6 @@
    "reason": "Strict JSON: JSON.parse keeps the last duplicate key; the model refuses duplicates in provider responses. Not a numbered drift item (see the report: confirm against Android's parser)."
   },
   {
-   "case": "twitch-token-response/parse-twitch-token-response.json :: body above 16 KiB",
-   "reason": "Drift 36 area: the web reads Twitch OAuth responses up to 64 KiB; Android and the shared rule refuse bodies above 16 KiB."
-  },
-  {
    "case": "twitch-validate-response/parse-twitch-validate-response.json :: fractional lifetime refused",
    "reason": "Drift 34: JSON.parse turns a fractional-looking integer lifetime into a safe integer, which the web accepts; the shared rule refuses it."
   }
@@ -89,7 +73,7 @@
   },
   {
    "suites": "grant-twitch/",
-   "reason": "The canonical Twitch grant record and its transitions; the web's stored record is run through migrate-web-grants and its responses through the token and validate suites."
+   "reason": "The canonical Twitch grant record and its transitions: the web and desktop Twitch stores keep it and call these themselves (#991); its responses are run through the token and validate suites."
   },
   {
    "suites": "ids/",
@@ -110,6 +94,10 @@
   {
    "suites": "migrate-desktop-grants/",
    "reason": "Desktop's ABEMA account store calls migrate_from_desktop_abema_grant itself (#991); its former files are run in apps/desktop/tests/abema-account.test.mjs."
+  },
+  {
+   "suites": "migrate-web-grants/migrate-from-web-twitch-grant",
+   "reason": "The web and desktop Twitch grant stores call migrate_from_web_twitch_grant themselves (#991); their former records are run in apps/web/tests/twitch-app-account.spec.ts and apps/desktop/tests/twitch-account.test.mjs."
   },
   {
    "suites": "migrate-web-grants/migrated-",

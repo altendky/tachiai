@@ -1,0 +1,111 @@
+{
+  "function": "twitch_helix_exact_video",
+  "description": "A videos page as a video lookup's answer (Android TwitchProviderCatalog.exactVideo).",
+  "cases": [
+    {
+      "name": "the video",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "789",
+              "broadcasterId": "123",
+              "title": "Day one",
+              "durationSeconds": 3723
+            }
+          ],
+          "nextCursor": null
+        },
+        "id": "789"
+      },
+      "expected": {
+        "kind": "found",
+        "video": {
+          "id": "789",
+          "broadcasterId": "123",
+          "title": "Day one",
+          "durationSeconds": 3723
+        }
+      }
+    },
+    {
+      "name": "no row: no such video",
+      "input": {
+        "page": {
+          "items": [],
+          "nextCursor": null
+        },
+        "id": "789"
+      },
+      "expected": {
+        "kind": "missing"
+      }
+    },
+    {
+      "name": "another video is refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "790",
+              "broadcasterId": "456",
+              "title": "Other",
+              "durationSeconds": null
+            }
+          ],
+          "nextCursor": null
+        },
+        "id": "789"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "two rows are refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "789",
+              "broadcasterId": "123",
+              "title": "Day one",
+              "durationSeconds": 3723
+            },
+            {
+              "id": "789",
+              "broadcasterId": "123",
+              "title": "Day one",
+              "durationSeconds": 3723
+            }
+          ],
+          "nextCursor": null
+        },
+        "id": "789"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a next page is refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "789",
+              "broadcasterId": "123",
+              "title": "Day one",
+              "durationSeconds": 3723
+            }
+          ],
+          "nextCursor": "cursor-one"
+        },
+        "id": "789"
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    }
+  ]
+}

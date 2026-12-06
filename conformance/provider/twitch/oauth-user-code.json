@@ -1,0 +1,90 @@
+{
+  "function": "twitch_user_code_valid",
+  "description": "A user code Twitch may show (parseDeviceActivation; the web accepted only [A-Z0-9]{4,16}).",
+  "cases": [
+    {
+      "name": "Twitch's eight letters",
+      "input": {
+        "userCode": "ABCDEFGH"
+      },
+      "expected": true
+    },
+    {
+      "name": "lower case",
+      "input": {
+        "userCode": "abcdefgh"
+      },
+      "expected": true
+    },
+    {
+      "name": "digits and hyphens",
+      "input": {
+        "userCode": "1234-ABCD"
+      },
+      "expected": true
+    },
+    {
+      "name": "four characters",
+      "input": {
+        "userCode": "ABCD"
+      },
+      "expected": true
+    },
+    {
+      "name": "sixty-four characters",
+      "input": {
+        "userCode": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "expected": true
+    },
+    {
+      "name": "three characters",
+      "input": {
+        "userCode": "ABC"
+      },
+      "expected": false
+    },
+    {
+      "name": "sixty-five characters",
+      "input": {
+        "userCode": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "expected": false
+    },
+    {
+      "name": "an underscore",
+      "input": {
+        "userCode": "ABCD_EFG"
+      },
+      "expected": false
+    },
+    {
+      "name": "a space",
+      "input": {
+        "userCode": "ABCD EFG"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-ASCII letter",
+      "input": {
+        "userCode": "ABCDÉFGH"
+      },
+      "expected": false
+    },
+    {
+      "name": "full-width letters",
+      "input": {
+        "userCode": "ＡＢＣＤ"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "userCode": ""
+      },
+      "expected": false
+    }
+  ]
+}

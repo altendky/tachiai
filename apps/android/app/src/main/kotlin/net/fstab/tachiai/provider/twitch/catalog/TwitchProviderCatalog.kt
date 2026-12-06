@@ -1,9 +1,25 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.TwitchHelixCursorStep
+import net.fstab.tachiai.core.TwitchHelixExactUser
+import net.fstab.tachiai.core.TwitchHelixExactVideo
+import net.fstab.tachiai.core.TwitchHelixLiveCheck
+import net.fstab.tachiai.core.TwitchHelixRetries
+import net.fstab.tachiai.core.TwitchHelixStatusPlan
+import net.fstab.tachiai.core.TwitchHelixUserKey
+import net.fstab.tachiai.core.TwitchLiveIdsState
+import net.fstab.tachiai.core.TwitchLiveIdsStep
+import net.fstab.tachiai.core.catalogSearchQuery
+import net.fstab.tachiai.core.twitchHelixCursorStep
+import net.fstab.tachiai.core.twitchHelixExactUser
+import net.fstab.tachiai.core.twitchHelixExactVideo
+import net.fstab.tachiai.core.twitchHelixLiveCheck
+import net.fstab.tachiai.core.twitchHelixStatusPlan
+import net.fstab.tachiai.core.twitchHelixVideosOwned
+import net.fstab.tachiai.core.twitchLiveIdsStep
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
@@ -16,6 +32,9 @@ import net.fstab.tachiai.provider.twitch.validTwitchPlaybackResource
 
 // Supported, account-backed discovery and transient live identity preparation.
 // Native entitlement stays separate; no login, cursor or provider URL is saved.
+// The shared core decides what each answer's status means, when a listing may
+// continue and whether a page answers its request (#991); this adapter keeps
+// the grant, the continuations and the requests.
 internal class TwitchProviderCatalog(
     override val instanceId: String,
     private val session: TwitchCatalogSession,
@@ -43,7 +62,7 @@ internal class TwitchProviderCatalog(
     private val cursors = linkedMapOf<String, Cursor>()
     private data class QueryScope(val collection: String?, val search: String?, val parent: CatalogResource?)
     private class Cursor(val instance: String, val generation: String, val scope: QueryScope,
-        val raw: String, val visited: Set<String>) {
+        val raw: String, val visited: List<String>) {
         override fun toString() = "TwitchCatalogCursor(redacted)"
     }
     private class Abort(val failure: CatalogFailure, val retryAt: Long? = null,
@@ -54,7 +73,6 @@ internal class TwitchProviderCatalog(
     private class LiveHandle(val context: Context, var confirming: Boolean = false, var confirmed: Boolean = false)
     private companion object {
         const val MAX_CURSOR_HANDLES = 32
-        const val MAX_CURSOR_HOPS = 256
         const val MAX_LIVE_HANDLES = 32
         val publicId = Regex("[1-9][0-9]{0,31}")
     }
@@ -178,12 +196,11 @@ internal class TwitchProviderCatalog(
                 transport.close()
             }
             requireCurrent(context)
-            when (response.status) {
-                200 -> return response
-                404 -> if (request.operation == TwitchHelixOperation.SCHEDULE) return response
-                    else throw Abort(CatalogFailure.TEMPORARY)
-                401 -> {
-                    if (context.budget.refreshed) throw Abort(CatalogFailure.ACCESS_REQUIRED)
+            val plan = twitchHelixStatusPlan(request.operation, response.status, response.retryAtEpochMs,
+                TwitchHelixRetries(context.budget.refreshed, context.budget.retriedService), wallMs())
+            when (plan) {
+                is TwitchHelixStatusPlan.Read -> return response
+                is TwitchHelixStatusPlan.Refresh -> {
                     context.budget.refreshed = true
                     val refreshed = session.onUnauthorized(context.lease)
                     val lease = refreshed.lease ?: throw accessAbort(refreshed)
@@ -193,35 +210,22 @@ internal class TwitchProviderCatalog(
                     // Following/user page with a new grant's status metadata.
                     throw Restart(lease)
                 }
-                429 -> {
-                    val now = wallMs().coerceAtLeast(0)
-                    val maximum = if (now > Long.MAX_VALUE - 86_400_000) Long.MAX_VALUE else now + 86_400_000
-                    val fallback = minOf(maximum, if (now > Long.MAX_VALUE - 60_000) Long.MAX_VALUE else now + 60_000)
-                    throw Abort(CatalogFailure.RATE_LIMITED, (response.retryAtEpochMs ?: fallback).coerceIn(now, maximum))
-                }
-                503 -> {
-                    if (context.budget.retriedService) throw Abort(CatalogFailure.TEMPORARY)
+                is TwitchHelixStatusPlan.Retry -> {
                     context.budget.retriedService = true
-                    requireCurrent(context); waitMs(250); requireCurrent(context)
+                    requireCurrent(context); waitMs(plan.afterMs); requireCurrent(context)
                 }
-                403 -> throw Abort(CatalogFailure.ACCESS_REQUIRED)
-                else -> throw Abort(CatalogFailure.TEMPORARY)
+                is TwitchHelixStatusPlan.Failed -> throw Abort(plan.failure.catalog(), plan.retryAtMs)
             }
         }
     }
 
     private fun scope(query: CatalogQuery): QueryScope {
-        val search = query.search?.trim()?.also {
-            if (it.isEmpty() || it.any { char -> Character.getType(char) == Character.FORMAT.toInt() })
-                throw Abort(CatalogFailure.INVALID_INPUT)
-        }
+        val search = query.search?.let { catalogSearchQuery(it) ?: throw Abort(CatalogFailure.INVALID_INPUT) }
         if (search != null && (query.collectionId != null || query.parent != null)) throw Abort(CatalogFailure.INVALID_INPUT)
         if (query.collectionId != null && query.collectionId != "following") throw Abort(CatalogFailure.INVALID_INPUT)
         query.parent?.let { if (!broadcaster(it)) throw Abort(CatalogFailure.UNSUPPORTED) }
         return QueryScope(query.collectionId, search, query.parent)
     }
-    private fun digest(value: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
     private fun cursor(context: Context, scope: QueryScope, handle: String?): Cursor? = synchronized(cursorLock) {
         if (closed || context.localRevision != revision.get()) throw Abort(CatalogFailure.ACCESS_REQUIRED)
         if (handle == null) return@synchronized null
@@ -233,17 +237,18 @@ internal class TwitchProviderCatalog(
     }
     private fun page(context: Context, scope: QueryScope, previous: Cursor?, entries: List<CatalogEntry>, rawNext: String?): CatalogPage {
         requireCurrent(context)
-        val next = rawNext?.let { raw ->
-            val seen = previous?.visited ?: emptySet()
-            val hash = digest(raw)
-            if (hash in seen || seen.size >= MAX_CURSOR_HOPS) throw Abort(CatalogFailure.TEMPORARY)
-            val handle = UUID.randomUUID().toString()
-            synchronized(cursorLock) {
-                if (closed || context.localRevision != revision.get()) throw Abort(CatalogFailure.ACCESS_REQUIRED)
-                cursors[handle] = Cursor(instanceId, context.lease.grant.generation, scope, raw, seen + hash)
-                while (cursors.size > MAX_CURSOR_HANDLES) cursors.remove(cursors.keys.first())
+        val next = when (val step = twitchHelixCursorStep(previous?.visited ?: emptyList(), rawNext)) {
+            is TwitchHelixCursorStep.End -> null
+            is TwitchHelixCursorStep.Refused -> throw Abort(CatalogFailure.TEMPORARY)
+            is TwitchHelixCursorStep.Next -> {
+                val handle = UUID.randomUUID().toString()
+                synchronized(cursorLock) {
+                    if (closed || context.localRevision != revision.get()) throw Abort(CatalogFailure.ACCESS_REQUIRED)
+                    cursors[handle] = Cursor(instanceId, context.lease.grant.generation, scope, checkNotNull(rawNext), step.visited)
+                    while (cursors.size > MAX_CURSOR_HANDLES) cursors.remove(cursors.keys.first())
+                }
+                handle
             }
-            handle
         }
         return CatalogPage(entries.distinctBy { it.resource }, next)
     }
@@ -257,7 +262,7 @@ internal class TwitchProviderCatalog(
         when {
             scope.parent != null -> {
                 val videos = parseTwitchVideos(execute(context, TwitchHelixRequest.videos(scope.parent.identity, cursor?.raw)))
-                if (videos.items.any { it.broadcasterId != scope.parent.identity }) throw Abort(CatalogFailure.TEMPORARY)
+                if (!twitchHelixVideosOwned(videos.videoPage(), scope.parent.identity)) throw Abort(CatalogFailure.TEMPORARY)
                 page(context, scope, cursor, videos.items.map(::videoEntry), videos.nextCursor)
             }
             scope.collection == "following" -> {
@@ -286,19 +291,16 @@ internal class TwitchProviderCatalog(
 
     private fun liveIds(context: Context, ids: List<String>): Set<String> {
         if (ids.isEmpty()) return emptySet()
-        val found = mutableSetOf<String>()
-        val seen = mutableSetOf<String>()
+        var state: TwitchLiveIdsState? = null
         var after: String? = null
-        repeat(16) {
+        while (true) {
             val streams = parseTwitchStreams(execute(context, TwitchHelixRequest.streams(userIds = ids, after = after)))
-            if (streams.items.any { it.broadcaster.id !in ids }) throw Abort(CatalogFailure.TEMPORARY)
-            found.addAll(streams.items.map { it.broadcaster.id })
-            if (found.size == ids.size || streams.nextCursor == null) return found
-            val raw = checkNotNull(streams.nextCursor)
-            if (!seen.add(digest(raw))) throw Abort(CatalogFailure.TEMPORARY)
-            after = raw
+            when (val step = twitchLiveIdsStep(ids, state, streams.streamPage())) {
+                is TwitchLiveIdsStep.Done -> return step.found.toSet()
+                is TwitchLiveIdsStep.Refused -> throw Abort(CatalogFailure.TEMPORARY)
+                is TwitchLiveIdsStep.Next -> { state = step.state; after = step.after }
+            }
         }
-        throw Abort(CatalogFailure.TEMPORARY)
     }
     private fun broadcasterEntry(value: TwitchCatalogBroadcaster, availability: CatalogAvailability) =
         CatalogEntry(CatalogResource(providerId, "broadcaster", value.id, CatalogIntent.CHANNEL), value.name, availability)
@@ -306,22 +308,26 @@ internal class TwitchProviderCatalog(
         CatalogEntry(CatalogResource(providerId, "video", value.id, CatalogIntent.VIDEO), value.title, CatalogAvailability.AVAILABLE,
             durationSeconds = value.durationSeconds)
     private fun exactUser(context: Context, input: TwitchCatalogPublicInput): TwitchCatalogBroadcaster? {
-        val request = when (input) {
-            is TwitchCatalogPublicInput.BroadcasterId -> TwitchHelixRequest.usersById(listOf(input.id))
-            is TwitchCatalogPublicInput.Login -> TwitchHelixRequest.userByLogin(input.login)
+        val (request, key) = when (input) {
+            is TwitchCatalogPublicInput.BroadcasterId ->
+                TwitchHelixRequest.usersById(listOf(input.id)) to TwitchHelixUserKey.Id(input.id)
+            is TwitchCatalogPublicInput.Login -> TwitchHelixRequest.userByLogin(input.login) to TwitchHelixUserKey.Login(input.login)
             else -> throw Abort(CatalogFailure.INVALID_INPUT)
         }
         val users = parseTwitchUsers(execute(context, request))
-        if (users.nextCursor != null || users.items.size > 1) throw Abort(CatalogFailure.TEMPORARY)
-        return users.items.singleOrNull()?.also {
-            if (input is TwitchCatalogPublicInput.BroadcasterId && it.id != input.id ||
-                input is TwitchCatalogPublicInput.Login && it.login != input.login) throw Abort(CatalogFailure.TEMPORARY)
+        return when (twitchHelixExactUser(users.broadcasterPage(), key)) {
+            is TwitchHelixExactUser.Found -> users.items.single()
+            is TwitchHelixExactUser.Missing -> null
+            is TwitchHelixExactUser.Refused -> throw Abort(CatalogFailure.TEMPORARY)
         }
     }
     private fun exactVideo(context: Context, id: String): TwitchCatalogVideo? {
         val videos = parseTwitchVideos(execute(context, TwitchHelixRequest.video(id)))
-        if (videos.nextCursor != null || videos.items.size > 1 || videos.items.any { it.id != id }) throw Abort(CatalogFailure.TEMPORARY)
-        return videos.items.singleOrNull()
+        return when (twitchHelixExactVideo(videos.videoPage(), id)) {
+            is TwitchHelixExactVideo.Found -> videos.items.single()
+            is TwitchHelixExactVideo.Missing -> null
+            is TwitchHelixExactVideo.Refused -> throw Abort(CatalogFailure.TEMPORARY)
+        }
     }
 
     private fun exactBroadcasterEntry(context: Context, user: TwitchCatalogBroadcaster): CatalogEntry {
@@ -378,10 +384,11 @@ internal class TwitchProviderCatalog(
             if (!validTwitchPlaybackResource(TwitchAccessCase.LIVE, user.login)) throw Abort(CatalogFailure.UNSUPPORTED)
             val streams = parseTwitchStreams(execute(context, TwitchHelixRequest.streams(listOf(user.id))))
             // One exact live row proves presence; an empty page with a cursor cannot prove absence.
-            if ((streams.items.isEmpty() && streams.nextCursor != null) || streams.items.size > 1 || streams.items.any {
-                    it.broadcaster.id != user.id || it.broadcaster.login != user.login
-                }) throw Abort(CatalogFailure.TEMPORARY)
-            if (streams.items.isEmpty()) throw Abort(CatalogFailure.NOT_FOUND)
+            when (twitchHelixLiveCheck(streams.streamPage(), user.id, user.login)) {
+                TwitchHelixLiveCheck.LIVE -> Unit
+                TwitchHelixLiveCheck.OFFLINE -> throw Abort(CatalogFailure.NOT_FOUND)
+                TwitchHelixLiveCheck.REFUSED -> throw Abort(CatalogFailure.TEMPORARY)
+            }
             requireCurrent(context)
             val identity = TwitchLiveIdentity(resource, user.login)
             if (!locallyCurrent(context)) throw Abort(CatalogFailure.ACCESS_REQUIRED)
@@ -409,8 +416,8 @@ internal class TwitchProviderCatalog(
                     // A repaired catalog grant cannot admit the old native source.
                     throw Abort(CatalogFailure.ACCESS_REQUIRED)
                 }
-                if (users.nextCursor != null || users.items.size != 1 || users.items.single().id != identity.resource.identity ||
-                    users.items.single().login != identity.login) throw Abort(CatalogFailure.NOT_FOUND)
+                val user = twitchHelixExactUser(users.broadcasterPage(), TwitchHelixUserKey.Login(identity.login))
+                if (user !is TwitchHelixExactUser.Found || user.user.id != identity.resource.identity) throw Abort(CatalogFailure.NOT_FOUND)
                 requireCurrent(handle.context)
                 if (!locallyCurrent(handle.context)) throw Abort(CatalogFailure.ACCESS_REQUIRED)
                 synchronized(identityLock) {

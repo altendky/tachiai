@@ -1,0 +1,276 @@
+{
+  "function": "abema_approval_request_allowed",
+  "description": "A main-frame request follows the navigation rule, any other the resource rule.",
+  "cases": [
+    {
+      "name": "the account page, main frame",
+      "input": {
+        "url": "https://abema.tv/account",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": true
+    },
+    {
+      "name": "the account page, subresource",
+      "input": {
+        "url": "https://abema.tv/account",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an explicit default port, main frame",
+      "input": {
+        "url": "https://abema.tv:443/account",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": true
+    },
+    {
+      "name": "an explicit default port, subresource",
+      "input": {
+        "url": "https://abema.tv:443/account",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the sign-in origin, main frame",
+      "input": {
+        "url": "https://auth.abema.tv/",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": true
+    },
+    {
+      "name": "the sign-in origin, subresource",
+      "input": {
+        "url": "https://auth.abema.tv/",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": true
+    },
+    {
+      "name": "a provider API host, main frame",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/fixture?include=profile",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a provider API host, subresource",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/fixture?include=profile",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the gateway, main frame",
+      "input": {
+        "url": "https://gateway.p-c2-x.abema-tv.com/web",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "the gateway, subresource",
+      "input": {
+        "url": "https://gateway.p-c2-x.abema-tv.com/web",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the global region resource, main frame",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "the global region resource, subresource",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the linear region resource, main frame",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "the linear region resource, subresource",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an uppercase host, main frame",
+      "input": {
+        "url": "https://ABEMA.tv/",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase host, subresource",
+      "input": {
+        "url": "https://ABEMA.tv/",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": false
+    },
+    {
+      "name": "user info, main frame",
+      "input": {
+        "url": "https://user@abema.tv/",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "user info, subresource",
+      "input": {
+        "url": "https://user@abema.tv/",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike suffix, main frame",
+      "input": {
+        "url": "https://abema.tv.evil.invalid/",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike suffix, subresource",
+      "input": {
+        "url": "https://abema.tv.evil.invalid/",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": false
+    },
+    {
+      "name": "the bare provider domain, main frame",
+      "input": {
+        "url": "https://abema-tv.com/web",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "the bare provider domain, subresource",
+      "input": {
+        "url": "https://abema-tv.com/web",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot-dot segment, main frame",
+      "input": {
+        "url": "https://abema.tv/a/../account",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot-dot segment, subresource",
+      "input": {
+        "url": "https://abema.tv/a/../account",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": false
+    },
+    {
+      "name": "the global region resource with an explicit default port, main frame",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net:443/region",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "the global region resource with an explicit default port, subresource",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net:443/region",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a linear region query, main frame",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region?fixture=value",
+        "method": "GET",
+        "mainFrame": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a linear region query, subresource",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region?fixture=value",
+        "method": "GET",
+        "mainFrame": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a region resource POST, subresource",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region",
+        "method": "POST",
+        "mainFrame": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a provider POST, subresource",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/x",
+        "method": "POST",
+        "mainFrame": false
+      },
+      "expected": true
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "function": "abema_readiness_cooldown_ms",
+  "description": "How long a finished renewal's result is remembered (AbemaRenewalReadinessCoordinator.prune).",
+  "cases": [
+    {
+      "name": "temporary, cleanup refused",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "temporary": true,
+        "cleanupRefused": true
+      },
+      "expected": 60000
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "temporary": true,
+        "cleanupRefused": false
+      },
+      "expected": 10000
+    },
+    {
+      "name": "other, cleanup refused",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "temporary": false,
+        "cleanupRefused": true
+      },
+      "expected": 60000
+    },
+    {
+      "name": "other",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 10000,
+          "capacity": 32
+        },
+        "temporary": false,
+        "cleanupRefused": false
+      },
+      "expected": 60000
+    },
+    {
+      "name": "temporary, cleanup refused, long temporary",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 90000,
+          "capacity": 32
+        },
+        "temporary": true,
+        "cleanupRefused": true
+      },
+      "expected": 60000
+    },
+    {
+      "name": "temporary, long temporary",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 90000,
+          "capacity": 32
+        },
+        "temporary": true,
+        "cleanupRefused": false
+      },
+      "expected": 60000
+    },
+    {
+      "name": "other, cleanup refused, long temporary",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 90000,
+          "capacity": 32
+        },
+        "temporary": false,
+        "cleanupRefused": true
+      },
+      "expected": 60000
+    },
+    {
+      "name": "other, long temporary",
+      "input": {
+        "config": {
+          "lifetimeMs": 90000,
+          "cooldownMs": 60000,
+          "temporaryCooldownMs": 90000,
+          "capacity": 32
+        },
+        "temporary": false,
+        "cleanupRefused": false
+      },
+      "expected": 60000
+    }
+  ]
+}

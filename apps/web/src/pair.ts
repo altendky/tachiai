@@ -16,6 +16,9 @@ export const SIDES: readonly Side[] = ['A', 'B'];
 export interface PairLifecycle {
   canWatch(selected: Readonly<Record<Side, string | undefined>>): boolean;
   retire(): Promise<void>;
+  // The user's Retry or a waiting check retries this feed, which ends its
+  // automatic retry burst (Android's requestFeedRetry).
+  retried?(sourceId: string): void;
 }
 export const TIMING_STEPS = [100, 250, 500, 1000, 5000] as const;
 export interface Mix { overall: number; balance: number; muteA: boolean; muteB: boolean }
@@ -308,6 +311,8 @@ export class PairFixture {
     if (request !== undefined && !validRequest(request, kind)) return 'invalid';
     if (request === undefined) delete this.overrides[side][kind];
     else this.overrides[side][kind] = copyRequest(request);
+    // As Android's, a new choice replaces the panel's message.
+    if (this.qualityMessage !== 'read-failed') this.qualityMessage = undefined;
     this.applyQuality(); this.publish(); return this.qualityApplication[side] ?? 'unavailable';
   }
 
@@ -432,7 +437,7 @@ export class PairFixture {
       const check = ++this.waitingChecks, [due] = this.applyWaiting(side, [{ kind: 'takeDue', nowElapsedMs: now, check }]);
       if (due?.kind !== 'check' || due.check === null) continue;
       if (!this.retryAvailable(side)) this.applyWaiting(side, [{ kind: 'deferred', check, nowElapsedMs: now }]);
-      else void this.retry(side, 'fresh');
+      else void this.retry(side, 'fresh', true);
     }
     this.syncWaiting();
     this.publish();
@@ -454,7 +459,7 @@ export class PairFixture {
     const failure = this.feedFailure(side), action = failure && this.core.feedRecoveryAction(failure);
     if (!action) return 'unavailable';
     // Go live reopens at the live edge; Play again from the replay's beginning.
-    return this.retry(side, action === 'retry' || action === 'checkConnection' ? 'restore' : 'fresh');
+    return this.retry(side, action === 'retry' || action === 'checkConnection' ? 'restore' : 'fresh', true);
   }
 
   private watchAvailable(): boolean {
@@ -1381,9 +1386,11 @@ export class PairFixture {
       this.slots[side].current?.observe().state !== 'failed' && this.results[side] !== 'failed');
   }
 
-  async retry(side: Side, reopen: FeedReopen = 'restore'): Promise<CommandResult> {
+  // manual: the user's or a waiting check's, not the route engine's.
+  async retry(side: Side, reopen: FeedReopen = 'restore', manual = false): Promise<CommandResult> {
     if (!this.retryAvailable(side)) return 'unavailable';
-    const generation = this.generation;
+    const generation = this.generation, id = this.selected[side];
+    if (manual && id !== undefined) this.lifecycle?.retried?.(id);
     // Play again starts a replay from its beginning and forgets its position.
     if (reopen === 'fresh') { this.forgetPositions([side]); this.positions[side] = undefined; }
     this.retrying[side] = true;

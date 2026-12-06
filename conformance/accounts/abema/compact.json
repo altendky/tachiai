@@ -1,0 +1,680 @@
+{
+  "function": "abema_account_compact",
+  "text": "abema_account_compact_text",
+  "description": "The account's one-line status beside its actions (AbemaAccountConnectionScreen compactAccountStatus; renewing is desktop's).",
+  "cases": [
+    {
+      "name": "idle, missing",
+      "input": {
+        "status": "missing",
+        "progress": "idle",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "missing"
+      },
+      "text": "Not connected"
+    },
+    {
+      "name": "idle, unverified",
+      "input": {
+        "status": "unverified",
+        "progress": "idle",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "unverified"
+      },
+      "text": "Check connection"
+    },
+    {
+      "name": "idle, paused",
+      "input": {
+        "status": "paused",
+        "progress": "idle",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "paused"
+      },
+      "text": "Paused"
+    },
+    {
+      "name": "idle, connected",
+      "input": {
+        "status": "connected",
+        "progress": "idle",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "connected"
+      },
+      "text": "Connected"
+    },
+    {
+      "name": "idle, reconnect required",
+      "input": {
+        "status": "reconnectRequired",
+        "progress": "idle",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "reconnectRequired"
+      },
+      "text": "Reconnect needed"
+    },
+    {
+      "name": "idle, not verified",
+      "input": {
+        "status": "notVerified",
+        "progress": "idle",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "notVerified"
+      },
+      "text": "Not verified"
+    },
+    {
+      "name": "idle, temporary",
+      "input": {
+        "status": "temporary",
+        "progress": "idle",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "temporary"
+      },
+      "text": "Connection unavailable"
+    },
+    {
+      "name": "idle, storage failed",
+      "input": {
+        "status": "storageFailed",
+        "progress": "idle",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "storageFailed"
+      },
+      "text": "Storage unavailable"
+    },
+    {
+      "name": "idle, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "idle",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "idle, busy",
+      "input": {
+        "status": "connected",
+        "progress": "idle",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "working"
+      },
+      "text": "Working…"
+    },
+    {
+      "name": "idle, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "idle",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "reading",
+      "input": {
+        "status": "connected",
+        "progress": "reading",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "reading"
+      },
+      "text": "Reading…"
+    },
+    {
+      "name": "reading, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "reading",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "reading"
+      },
+      "text": "Reading…"
+    },
+    {
+      "name": "reading, busy",
+      "input": {
+        "status": "connected",
+        "progress": "reading",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "reading"
+      },
+      "text": "Reading…"
+    },
+    {
+      "name": "reading, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "reading",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "reading"
+      },
+      "text": "Reading…"
+    },
+    {
+      "name": "preparing",
+      "input": {
+        "status": "connected",
+        "progress": "preparing",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "openingSignIn"
+      },
+      "text": "Opening sign-in…"
+    },
+    {
+      "name": "preparing, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "preparing",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "preparing, busy",
+      "input": {
+        "status": "connected",
+        "progress": "preparing",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "openingSignIn"
+      },
+      "text": "Opening sign-in…"
+    },
+    {
+      "name": "preparing, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "preparing",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "checking",
+      "input": {
+        "status": "connected",
+        "progress": "checking",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "checking"
+      },
+      "text": "Checking…"
+    },
+    {
+      "name": "checking, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "checking",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "checking, busy",
+      "input": {
+        "status": "connected",
+        "progress": "checking",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "checking"
+      },
+      "text": "Checking…"
+    },
+    {
+      "name": "checking, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "checking",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "renewing",
+      "input": {
+        "status": "connected",
+        "progress": "renewing",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "renewing"
+      },
+      "text": "Renewing the remembered ABEMA account…"
+    },
+    {
+      "name": "renewing, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "renewing",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "renewing, busy",
+      "input": {
+        "status": "connected",
+        "progress": "renewing",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "renewing"
+      },
+      "text": "Renewing the remembered ABEMA account…"
+    },
+    {
+      "name": "renewing, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "renewing",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "approval ready",
+      "input": {
+        "status": "connected",
+        "progress": "approvalReady",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "signInInProgress"
+      },
+      "text": "Sign-in in progress"
+    },
+    {
+      "name": "approval ready, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "approvalReady",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "approval ready, busy",
+      "input": {
+        "status": "connected",
+        "progress": "approvalReady",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "signInInProgress"
+      },
+      "text": "Sign-in in progress"
+    },
+    {
+      "name": "approval ready, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "approvalReady",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "waiting approval",
+      "input": {
+        "status": "connected",
+        "progress": "waitingApproval",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "signInInProgress"
+      },
+      "text": "Sign-in in progress"
+    },
+    {
+      "name": "waiting approval, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "waitingApproval",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "waiting approval, busy",
+      "input": {
+        "status": "connected",
+        "progress": "waitingApproval",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "signInInProgress"
+      },
+      "text": "Sign-in in progress"
+    },
+    {
+      "name": "waiting approval, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "waitingApproval",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "polling",
+      "input": {
+        "status": "connected",
+        "progress": "polling",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "checking"
+      },
+      "text": "Checking…"
+    },
+    {
+      "name": "polling, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "polling",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "polling, busy",
+      "input": {
+        "status": "connected",
+        "progress": "polling",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "checking"
+      },
+      "text": "Checking…"
+    },
+    {
+      "name": "polling, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "polling",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "forgetting",
+      "input": {
+        "status": "connected",
+        "progress": "forgetting",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "forgetting"
+      },
+      "text": "Forgetting…"
+    },
+    {
+      "name": "forgetting, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "forgetting",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "forgetting, busy",
+      "input": {
+        "status": "connected",
+        "progress": "forgetting",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "forgetting"
+      },
+      "text": "Forgetting…"
+    },
+    {
+      "name": "forgetting, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "forgetting",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "enforcement proven",
+      "input": {
+        "status": "connected",
+        "progress": "enforcementProven",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "connected"
+      },
+      "text": "Connected"
+    },
+    {
+      "name": "enforcement proven, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "enforcementProven",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "enforcement proven, busy",
+      "input": {
+        "status": "connected",
+        "progress": "enforcementProven",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "working"
+      },
+      "text": "Working…"
+    },
+    {
+      "name": "enforcement proven, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "enforcementProven",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "enforcement not proven",
+      "input": {
+        "status": "connected",
+        "progress": "enforcementNotProven",
+        "busy": false,
+        "ready": true
+      },
+      "expected": {
+        "kind": "status",
+        "status": "connected"
+      },
+      "text": "Connected"
+    },
+    {
+      "name": "enforcement not proven, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "enforcementNotProven",
+        "busy": false,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    },
+    {
+      "name": "enforcement not proven, busy",
+      "input": {
+        "status": "connected",
+        "progress": "enforcementNotProven",
+        "busy": true,
+        "ready": true
+      },
+      "expected": {
+        "kind": "working"
+      },
+      "text": "Working…"
+    },
+    {
+      "name": "enforcement not proven, busy, not ready",
+      "input": {
+        "status": "connected",
+        "progress": "enforcementNotProven",
+        "busy": true,
+        "ready": false
+      },
+      "expected": {
+        "kind": "unavailable"
+      },
+      "text": "Unavailable"
+    }
+  ]
+}

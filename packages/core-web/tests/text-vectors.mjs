@@ -13,6 +13,7 @@ export const tokenFormats = Object.freeze({
   time: epochMs => `{time:${epochMs}}`,
   timeWithSeconds: epochMs => `{timeSeconds:${epochMs}}`,
   weekday: epochMs => `{weekday:${epochMs}}`,
+  dateTime: epochMs => `{dateTime:${epochMs}}`,
   sameDay: (epochMs, nowEpochMs) => Math.floor(epochMs / DAY_MS) === Math.floor(nowEpochMs / DAY_MS),
   tenths: tenths => `${Math.floor(tenths / 10)}.${tenths % 10}`,
 });

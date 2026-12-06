@@ -1,0 +1,202 @@
+{
+  "function": "abema_approval_text",
+  "description": "The approval browser's title, controls and status lines (AbemaApprovalBrowserActivity and AbemaApprovalBrowserRuntime).",
+  "cases": [
+    {
+      "name": "title",
+      "input": {
+        "line": "title"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA sign-in"
+          }
+        ]
+      }
+    },
+    {
+      "name": "return",
+      "input": {
+        "line": "return"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Return to Tachiai"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cancel automatic",
+      "input": {
+        "line": "cancelAutomatic"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Cancel ABEMA sign-in"
+          }
+        ]
+      }
+    },
+    {
+      "name": "preparing",
+      "input": {
+        "line": "preparing"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Preparing ABEMA’s browser through the selected connection…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "clearing",
+      "input": {
+        "line": "clearing"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Clearing ABEMA’s remembered browser login…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "instructions",
+      "input": {
+        "line": "instructions"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "If already signed in, stay on Account management and return to Tachiai. Otherwise choose Switch account → Email address and sign in, then return."
+          }
+        ]
+      }
+    },
+    {
+      "name": "instructions automatic",
+      "input": {
+        "line": "instructionsAutomatic"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA will return to Tachiai automatically after account confirmation. Sign in here if requested."
+          }
+        ]
+      }
+    },
+    {
+      "name": "instructions approval",
+      "input": {
+        "line": "instructionsApproval"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Complete approval on ABEMA’s pages, then return to Tachiai."
+          }
+        ]
+      }
+    },
+    {
+      "name": "destination",
+      "input": {
+        "line": "destination"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This destination is unavailable in ABEMA account approval."
+          }
+        ]
+      }
+    },
+    {
+      "name": "downloads",
+      "input": {
+        "line": "downloads"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloads are unavailable in account approval."
+          }
+        ]
+      }
+    },
+    {
+      "name": "network",
+      "input": {
+        "line": "network"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA’s page could not be loaded through this route. Return to Tachiai to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "http",
+      "input": {
+        "line": "http"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA returned an error page. Return to Tachiai to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "region",
+      "input": {
+        "line": "region"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA rejected this route’s region. Return to Tachiai."
+          }
+        ]
+      }
+    },
+    {
+      "name": "returning",
+      "input": {
+        "line": "returning"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Returning the protected ABEMA account connection…"
+          }
+        ]
+      }
+    }
+  ]
+}

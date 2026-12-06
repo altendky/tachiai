@@ -53,9 +53,21 @@ import net.fstab.tachiai.R
 import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.NativeQualityKind
 import net.fstab.tachiai.platform.media.NativeQualityRequest
+import net.fstab.tachiai.core.QualityChoiceKind
+import net.fstab.tachiai.core.QualityFieldInput
+import net.fstab.tachiai.core.qualityChoices
+import net.fstab.tachiai.core.qualityChoicesText
+import net.fstab.tachiai.core.qualityField
+import net.fstab.tachiai.core.qualityFieldCapabilityText
+import net.fstab.tachiai.core.qualityFieldChooseText
+import net.fstab.tachiai.core.qualityFieldReadbackText
+import net.fstab.tachiai.core.qualityScopeText
+import net.fstab.tachiai.platform.media.toCore
+import net.fstab.tachiai.platform.media.toNative
 import net.fstab.tachiai.presentation.ViewerQualityReadback
 import net.fstab.tachiai.presentation.viewerRouteStatus
 import net.fstab.tachiai.presentation.ViewerPairOffsetReadback
+import net.fstab.tachiai.presentation.view
 import net.fstab.tachiai.presentation.PairOffsetCorrespondence
 import net.fstab.tachiai.presentation.FloatingPosition
 import net.fstab.tachiai.presentation.FloatingFeedSize
@@ -999,11 +1011,7 @@ internal class NativePairViewer(
             pendingMarkAlignment = null
         }
     }
-    private fun pairOffsetAction(value: ViewerPairOffsetReadback): Boolean? {
-        if (!value.available || value.busy || value.appliedOffsetMs == null) return null
-        if (value.offsetActive ?: (value.appliedOffsetMs != 0L)) return false
-        return true.takeIf { value.hasCorrespondence || value.savedOffsetMs != null && value.savedOffsetMs != 0L }
-    }
+    private fun pairOffsetAction(value: ViewerPairOffsetReadback): Boolean? = value.view().action
     private fun requestPairOffset() {
         if (panel != "Timing" || !isAttachedToWindow || !isShown || !overlay.isShown) return
         val current = pair()
@@ -1026,41 +1034,13 @@ internal class NativePairViewer(
             pairOffsetReadback.text = ""
             return
         }
-        val on = value.offsetActive ?: (value.appliedOffsetMs != null && value.appliedOffsetMs != 0L)
-        pairOffsetToggle.text = when {
-            on -> "Offset: On"
-            !value.hasCorrespondence && (value.savedOffsetMs == null || value.savedOffsetMs == 0L) ||
-                !value.enabled && value.appliedOffsetMs == 0L -> "Offset: Off"
-            else -> "Apply offset"
-        }
-        pairOffsetToggle.isSelected = on
-        pairOffsetToggle.isEnabled = current != null && !current.busy && !playbackBusy() && pairOffsetAction(value) != null
-        ViewCompat.setStateDescription(pairOffsetToggle, when {
-            on -> "Offset applied"
-            value.appliedOffsetMs == null -> "Current offset unknown"
-            value.appliedOffsetMs == 0L -> "Offset off"
-            else -> "Offset not applied"
-        })
+        val view = value.view()
+        pairOffsetToggle.text = view.toggle
+        pairOffsetToggle.isSelected = view.on
+        pairOffsetToggle.isEnabled = current != null && !current.busy && !playbackBusy() && view.action != null
+        ViewCompat.setStateDescription(pairOffsetToggle, view.stateDescription)
         pairOffsetToggle.contentDescription = "Pair offset for $labelA and $labelB: ${pairOffsetToggle.text}"
-        fun describe(offset: Long): String {
-            if (offset == 0L) return "no relative advance"
-            val seconds = java.math.BigDecimal.valueOf(offset).movePointLeft(3).abs().stripTrailingZeros().toPlainString()
-            return if (offset > 0) "advance A by $seconds s relative to B"
-                else "advance B by $seconds s relative to A"
-        }
-        pairOffsetReadback.text = buildList {
-            add(value.savedOffsetMs?.let { "Offset value: ${describe(it)}." } ?: "No offset value to apply.")
-            add(when (val applied = value.appliedOffsetMs) {
-                null -> "Current offset is unknown."
-                0L -> "No offset applied."
-                else -> "Applied offset: ${describe(applied)}."
-            })
-            if (value.savedOffsetMs != null && !on) add("Offset value is retained.")
-            value.timelineStatus?.let(::add)
-            if (value.busy) add("Updating offset…")
-            else if (!value.available) add("Offset changes are unavailable right now.")
-            value.message?.takeIf { it.isNotBlank() }?.let(::add)
-        }.joinToString("\n")
+        pairOffsetReadback.text = view.readback
         pairOffsetReadback.contentDescription = "Offset for $labelA and $labelB: ${pairOffsetReadback.text}"
     }
     private fun liveMember(side: NativeMixedSide): NativePairMember? {
@@ -1415,9 +1395,15 @@ internal class NativePairViewer(
                     }
                 }
             }
-            choice("Use stream default (${state.streamDefault.title})", null, state.feedOverride == null)
-            choice("Auto for this feed", NativeQualityRequest.auto, state.feedOverride == NativeQualityRequest.auto)
-            control?.options.orEmpty().forEach { option -> choice(option.title, option, state.feedOverride == option) }
+            // The shared core lists and words the choices (#991).
+            val choices = qualityChoices(state.core(kind), control?.toCore(kind))
+            choices.zip(qualityChoicesText(choices)).forEach { (entry, title) ->
+                choice(title.render(), when (val value = entry.choice) {
+                    is QualityChoiceKind.StreamDefault -> null
+                    is QualityChoiceKind.Auto -> NativeQualityRequest.auto
+                    is QualityChoiceKind.Track -> NativeQualityRequest(value.track.toNative())
+                }, entry.checked)
+            }
         }
     }
 
@@ -1529,16 +1515,17 @@ internal class NativePairViewer(
             val control = snapshot?.controls?.get(field.kind)
             val label = if (field.side == NativeMixedSide.A) labelA else labelB
             val kind = field.kind.name.lowercase().replaceFirstChar { it.uppercase() }
-            field.choose.text = "$kind · ${state?.effective?.title ?: "unavailable"} · choose"
-            field.choose.contentDescription = "$label $kind quality; ${state?.scope ?: "unavailable"}; requested ${state?.effective?.title ?: "unavailable"}; choose"
             val actual = if (field.kind == NativeQualityKind.VIDEO) snapshot?.video else snapshot?.audio
-            field.readback.text = "${state?.scope ?: "Unavailable"} · requested: ${state?.effective?.title ?: "unavailable"}\nActual $kind: ${actual?.summary() ?: "unavailable"}"
-            field.capability.text = (control?.let { "${it.explanation}. ${it.capability}." +
-                if (it.omitted > 0) " ${it.omitted} additional options omitted." else "" }
-                ?: "Waiting for this feed's supported tracks; no quality change confirmed.") +
-                (state?.message?.let { "\n$it" } ?: "")
-            val enabled = state != null && !state.saving && !playbackBusy()
-            field.choose.isEnabled = enabled; field.save.isEnabled = enabled; field.reset.isEnabled = enabled
+            // The shared core composes and words the field (#991).
+            val readback = state?.core(field.kind)
+            val view = qualityField(QualityFieldInput(field.kind.toCore(), readback, actual?.toCore(),
+                control?.toCore(field.kind), state?.message, state?.saving != false || playbackBusy()))
+            field.choose.text = qualityFieldChooseText(view).render()
+            field.choose.contentDescription = "$label $kind quality; ${readback?.let { qualityScopeText(it.scope).render() } ?: "unavailable"}; " +
+                "requested ${state?.effective?.title ?: "unavailable"}; choose"
+            field.readback.text = qualityFieldReadbackText(view).render()
+            field.capability.text = qualityFieldCapabilityText(view).render()
+            field.choose.isEnabled = view.enabled; field.save.isEnabled = view.enabled; field.reset.isEnabled = view.enabled
         }
         if (wasPlaying != requestedPlaying) showControls()
         // The viewer opens before its feeds are ready, while Play/Pause is

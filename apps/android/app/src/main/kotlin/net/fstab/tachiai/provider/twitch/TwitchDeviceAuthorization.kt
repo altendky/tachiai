@@ -1,7 +1,7 @@
 package net.fstab.tachiai.provider.twitch
 
 import java.net.URI
-import java.net.URLDecoder
+import java.nio.charset.CharacterCodingException
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -10,7 +10,9 @@ import kotlinx.coroutines.ensureActive
 import net.fstab.tachiai.core.TwitchDeviceBackoff
 import net.fstab.tachiai.core.TwitchDevicePoll
 import net.fstab.tachiai.core.TwitchDeviceWait
+import net.fstab.tachiai.core.twitchActivationLink
 import net.fstab.tachiai.core.twitchDeviceChallenge
+import net.fstab.tachiai.core.twitchDeviceCodeValid
 import net.fstab.tachiai.core.twitchDeviceDeadlineMs
 import net.fstab.tachiai.core.twitchDeviceNextIntervalMs
 import net.fstab.tachiai.core.twitchDevicePoll
@@ -78,48 +80,24 @@ private fun Map<String, Any?>.seconds(key: String, max: Long): Long {
     return seconds * 1000
 }
 
+// The shared core's checks (#991): a user code of 4 to 64 of A-Za-z0-9-, and
+// only Twitch's activation page with the documented parameters, binding any
+// URL code to the code shown by our native UI. Never a provider-supplied
+// arbitrary URL, redirect target, token or additional query parameter.
 internal fun parseDeviceActivation(code: String, verificationUri: String): DeviceActivation {
-    if (!Regex("[A-Za-z0-9-]{4,64}").matches(code)) throw InvalidDeviceResponse()
-    if (verificationUri.isEmpty() || verificationUri.length > 2048) throw InvalidDeviceResponse()
-    val uri = try { URI(verificationUri) }
-    catch (_: Exception) { throw InvalidDeviceResponse() }
-    if (uri.scheme != "https" || uri.host != "www.twitch.tv" ||
-        uri.rawUserInfo != null || uri.port !in setOf(-1, 443) ||
-        uri.rawPath != "/activate" || uri.rawFragment != null
-    ) throw InvalidDeviceResponse()
-    // Accept only the documented activation parameters, binding any URL code
-    // to the code shown by our native UI. Never accept a provider-supplied
-    // arbitrary URL, redirect target, token or additional query parameter.
-    val query = mutableMapOf<String, String>()
-    try {
-        uri.rawQuery?.split("&")?.forEach { part ->
-            val pair = part.split("=", limit = 2)
-            if (pair.size != 2) throw InvalidDeviceResponse()
-            val key = URLDecoder.decode(pair[0], "UTF-8")
-            val value = URLDecoder.decode(pair[1], "UTF-8")
-            if (key !in setOf("public", "device-code") || query.put(key, value) != null)
-                throw InvalidDeviceResponse()
-        }
-    } catch (_: Exception) { throw InvalidDeviceResponse() }
-    if ((query.containsKey("public") && query["public"] != "true") ||
-        (query.containsKey("device-code") && query["device-code"] != code)
-    ) throw InvalidDeviceResponse()
+    // The link is built again, with the same checks, where it is shown.
+    try { twitchActivationLink(verificationUri, code) } catch (_: CharacterCodingException) { null }
+        ?: throw InvalidDeviceResponse()
+    val uri = try { URI(verificationUri) } catch (_: Exception) { throw InvalidDeviceResponse() }
     return DeviceActivation(code, uri)
 }
 
 // QR and browser links carry the public user code using Twitch's documented
 // prefill parameter, preserving an already-prefilled provider URI exactly.
 internal fun twitchActivationUri(activation: DeviceActivation): URI {
-    val validated = parseDeviceActivation(activation.userCode, activation.verificationUri.toString())
-    val uri = validated.verificationUri
-    val hasCode = uri.rawQuery?.split("&")?.any {
-        URLDecoder.decode(it.substringBefore("="), "UTF-8") == "device-code"
-    } == true
-    if (hasCode) return uri
-    val separator = if (uri.rawQuery == null) "?" else "&"
-    // Validated user codes contain only URI-unreserved alphanumerics and hyphens.
-    return parseDeviceActivation(validated.userCode,
-        "$uri${separator}device-code=${validated.userCode}").verificationUri
+    val link = try { twitchActivationLink(activation.verificationUri.toString(), activation.userCode) }
+    catch (_: CharacterCodingException) { null }
+    return URI(link ?: throw InvalidDeviceResponse())
 }
 
 // The lifetime (1 to 3,600 s) and interval (1 to 300 s, 5 s when absent) are
@@ -129,6 +107,7 @@ internal fun parseDeviceChallenge(response: DeviceAuthResponse): DeviceChallenge
     val activation = parseDeviceActivation(fields.boundedString("user_code", 64),
         fields.boundedString("verification_uri", 2048))
     val deviceCode = fields.boundedString("device_code", 2048)
+    if (!twitchDeviceCodeValid(deviceCode)) throw InvalidDeviceResponse()
     val timing = twitchDeviceChallenge(fields.numberField("expires_in"), fields.numberField("interval"))
         ?: throw InvalidDeviceResponse()
     return DeviceChallenge(deviceCode, activation, timing.expiresMs, timing.intervalMs)

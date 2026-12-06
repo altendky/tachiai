@@ -3,21 +3,107 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Retain registry license/notice texts from the locked core dependency graph."""
+"""Retain registry license/notice texts from the locked core dependency graph.
 
+Collects the crates the given workspace packages depend on when built for the
+given platforms: the Android native library (tachiai-core-ffi for the Android
+ABIs), the Apple slices, or the WebAssembly modules the web interface and the
+desktop app ship (tachiai-core-web and tachiai-model-web for
+wasm32-unknown-unknown). Fails on a crate without a license text, or whose
+license the policy in scripts/license-policy.json does not allow (#879).
+"""
+
+import argparse
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 
+def license_allowed(expression: str | None, allowed: set[str]) -> bool:
+    """Whether some choice the SPDX expression offers uses only allowed licenses.
+
+    Cargo's legacy "A/B" means A OR B; "A WITH B" is one license. The same
+    rules as scripts/license-policy.mjs.
+    """
+    if not expression:
+        return False
+    tokens = re.findall(r"\(|\)|[^\s()]+", expression.replace("/", " OR "))
+    position = 0
+
+    def take() -> str:
+        nonlocal position
+        if position >= len(tokens):
+            raise ValueError("unexpected end")
+        position += 1
+        return tokens[position - 1]
+
+    def peek() -> str | None:
+        return tokens[position] if position < len(tokens) else None
+
+    def atom() -> bool:
+        if peek() == "(":
+            take()
+            value = either()
+            if take() != ")":
+                raise ValueError("unbalanced")
+            return value
+        name = take()
+        if name in {"AND", "OR", "WITH", ")"}:
+            raise ValueError(f"unexpected {name}")
+        if peek() == "WITH":
+            take()
+            name += " WITH " + take()
+        return name in allowed
+
+    def both() -> bool:
+        value = atom()
+        while peek() == "AND":
+            take()
+            value = atom() and value
+        return value
+
+    def either() -> bool:
+        value = both()
+        while peek() == "OR":
+            take()
+            value = both() or value
+        return value
+
+    try:
+        value = either()
+    except ValueError:
+        return False
+    return position == len(tokens) and value
+
+
 def main() -> None:
     root = Path(__file__).resolve().parents[2]
+    parser = argparse.ArgumentParser(description=__doc__)
+    # The defaults are the Android and web packaging, which share one tree.
+    parser.add_argument(
+        "--platform", action="append",
+        help="Rust target triple whose dependencies ship (repeatable; default aarch64-linux-android)",
+    )
+    parser.add_argument(
+        "--package", action="append",
+        help="Workspace package the application links (repeatable; default the FFI and web packages)",
+    )
+    parser.add_argument(
+        "--output", type=Path, default=root / "build/core/licenses",
+        help="Directory to hold tachiai-core-licenses/ (default build/core/licenses)",
+    )
+    arguments = parser.parse_args()
+    policy = json.loads((root / "scripts/license-policy.json").read_text())
+    allowed = set(policy["anywhere"])
+    platforms = arguments.platform or ["aarch64-linux-android"]
+    roots = set(arguments.package or ["tachiai-core-ffi", "tachiai-core-web", "tachiai-model-web"])
     metadata = json.loads(
         subprocess.check_output(
             [
                 "cargo", "metadata", "--locked", "--format-version", "1",
-                "--filter-platform", "aarch64-linux-android",
+                *(argument for platform in platforms for argument in ("--filter-platform", platform)),
             ],
             cwd=root,
             text=True,
@@ -25,10 +111,10 @@ def main() -> None:
     )
     packages = {package["id"]: package for package in metadata["packages"]}
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-    pending = [
-        package["id"] for package in packages.values()
-        if package["name"] in {"tachiai-core-ffi", "tachiai-core-web", "tachiai-model-web"}
-    ]
+    pending = [package["id"] for package in packages.values() if package["name"] in roots]
+    missing = roots - {packages[identity]["name"] for identity in pending}
+    if missing:
+        raise RuntimeError(f"Unknown packages: {', '.join(sorted(missing))}")
     selected = set()
     while pending:
         identity = pending.pop()
@@ -42,13 +128,14 @@ def main() -> None:
             if any(kind["kind"] is None for kind in dependency["dep_kinds"]):
                 pending.append(dependency["pkg"])
 
-    output = root / "build/core/licenses/tachiai-core-licenses/rust"
+    output = arguments.output.resolve() / "tachiai-core-licenses/rust"
     # Replace only this generator's directory, never another component's assets.
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True)
     notices = [
         "Tachiai Rust core dependency notices", "",
+        f"Shipped packages: {', '.join(sorted(roots))}, built for {', '.join(sorted(set(platforms)))}.",
         "Versions come from Cargo.lock. Upstream dependency sources are unmodified.",
         "The conservative dependency set may include build-tool code eliminated",
         "from a final native binary. The listed upstream sources and retained",
@@ -60,6 +147,11 @@ def main() -> None:
             continue
         if not package["source"].startswith("registry+"):
             raise RuntimeError(f"Review source and notices for {package['name']}")
+        if not license_allowed(package["license"], allowed):
+            raise RuntimeError(
+                f"{package['name']} {package['version']} is licensed {package['license']!r}, "
+                "which scripts/license-policy.json does not allow"
+            )
         source = Path(package["manifest_path"]).parent
         texts = {
             path for path in source.iterdir()
@@ -86,12 +178,14 @@ def main() -> None:
             f"Repository: {package['repository'] or 'See source archive'}",
             "License and notice texts: " + target.name + "/", "",
         ])
-    notices.extend([
-        "UniFFI's unmodified MPL-2.0 source is available from the exact crate",
-        "source archive links above and https://github.com/mozilla/uniffi-rs/tree/v0.32.2.",
-        "The full MPL-2.0 text retained for UniFFI comes from:",
-        "https://github.com/mozilla/uniffi-rs/blob/v0.32.2/LICENSE", "",
-    ])
+    uniffi = sorted({packages[key]["version"] for key in selected if packages[key]["name"] == "uniffi"})
+    if uniffi:
+        notices.extend([
+            "UniFFI's unmodified MPL-2.0 source is available from the exact crate",
+            f"source archive links above and https://github.com/mozilla/uniffi-rs/tree/v{uniffi[0]}.",
+            "The full MPL-2.0 text retained for UniFFI comes from:",
+            "https://github.com/mozilla/uniffi-rs/blob/v0.32.2/LICENSE", "",
+        ])
     (output / "THIRD-PARTY-NOTICES.txt").write_text("\n".join(notices))
     own_output = output.parent / "tachiai"
     own_output.mkdir(exist_ok=True)

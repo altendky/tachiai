@@ -1,0 +1,81 @@
+{
+  "function": "viewer_transport_shown_ms",
+  "description": "The position the transport bar shows (Android's NativePairViewer refresh).",
+  "cases": [
+    {
+      "name": "the target's own position",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "holding": false,
+        "scrubbingMs": null,
+        "positionMs": 60000
+      },
+      "expected": 60000
+    },
+    {
+      "name": "a pending scrub wins",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "holding": true,
+        "scrubbingMs": 90000,
+        "positionMs": 60000
+      },
+      "expected": 90000
+    },
+    {
+      "name": "where a held move lands",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "holding": true,
+        "scrubbingMs": null,
+        "positionMs": 60000
+      },
+      "expected": 70000
+    },
+    {
+      "name": "a move no longer held shows the target's position",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "holding": false,
+        "scrubbingMs": null,
+        "positionMs": 60000
+      },
+      "expected": 60000
+    },
+    {
+      "name": "a held move without a landing point",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "holding": true,
+        "scrubbingMs": null,
+        "positionMs": 60000
+      },
+      "expected": 60000
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 //! The picker's selection and status lines, and its cleanup recovery.
 
 use super::Text;
-use crate::{CleanupRecovery, PickerSelectionFailure, PickerStatus, export};
+use crate::{CleanupRecovery, PickerLiveStatus, PickerSelectionFailure, PickerStatus, export};
 
 /// Why a selection cannot play.
 #[export]
@@ -19,6 +19,19 @@ pub fn picker_selection_failure_text(failure: PickerSelectionFailure) -> Text {
         F::Collection => "A collection is selected. Choose a playable item in Providers.",
         F::EpisodeRequired => "Choose an episode for the selected collection with Episodes ›.",
         F::Unsupported => "Playback for a selected item is not supported yet. It stays configured.",
+    })
+}
+
+/// A live channel's label under its title in the picker (#1223), lower case
+/// like the saved availability labels it replaces. While its check runs the
+/// label is a quiet placeholder.
+#[export]
+pub fn picker_live_status_text(status: PickerLiveStatus) -> Text {
+    Text::from(match status {
+        PickerLiveStatus::Checking => "checking\u{2026}",
+        PickerLiveStatus::Live => "live",
+        PickerLiveStatus::Offline => "offline",
+        PickerLiveStatus::Unknown => "status unknown",
     })
 }
 

@@ -2254,6 +2254,40 @@ The first provider request came 4.2–4.9 s after preparation began, instead of
 about 12–13 s on the same emulator before it (and about 34 s in the original
 report).
 
+### Live status on the picker — December 6, 2026
+
+The picker shows each Twitch channel's current live status instead of the
+availability saved when it was added or refreshed
+([#1223](https://github.com/altendky/tachiai/issues/1223); user decision
+2026-12-06: "it should show a placeholder until it has accurate live or
+offline status"). On Android and on the web and desktop app:
+
+- One rule decides when to check, in the shared core and the same on every
+  platform (user decision, 2026-12-06): the picker checks whenever it becomes
+  visible — when it opens, when the viewer closes back to it, and when the app
+  or tab comes back to the front — and never while Watch is starting or
+  playing, paused included. Leaving the picker abandons a check still
+  running. A setup read while the picker is visible checks only channels it
+  has not shown yet (its first read, or one just added).
+- Each Twitch channel under its title reads **checking…** until a fresh
+  result arrives, then **live** or **offline**. A check that fails, or a
+  channel that cannot be checked (no connected account), reads **status
+  unknown** (user decision, 2026-12-06). The saved availability is never
+  shown for these channels.
+- Each instance reads all of its channels together, one Helix streams request
+  for up to 100 broadcasters, through its own Twitch account. A saved login
+  alias is first resolved to its broadcaster with the exact user lookup; one
+  that cannot be resolved is unknown (user decision, 2026-12-06: keep labels
+  for login-name streams).
+- A live or offline result stays current for a minute: the picker becoming
+  visible again within that time does not read it again. When the viewer's
+  own check finds a channel live or not live, the picker shows that.
+- Fresh results are kept for the app session only; Refresh remains the only
+  way the saved availability changes. Other streams keep their saved labels,
+  and a channel Refresh found unavailable keeps "unavailable".
+
+The rules are the shared core's ([picker](shared-rust-core.md#picker)).
+
 ### ABEMA channel between broadcasts — November 19, 2026
 
 [#557](https://github.com/altendky/tachiai/issues/557) replaces the generic

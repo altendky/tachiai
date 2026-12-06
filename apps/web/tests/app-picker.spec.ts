@@ -129,8 +129,10 @@ test('known availability shows on rows, and an unavailable item blocks Watch wit
     config.providers[0].streams[1].availability = 'OFFLINE'; config.providers[1].streams[3].availability = 'AVAILABLE'; config.assignments.B = null;` });
   const small = (title: string) => page.locator('.source-row').filter({ hasText: title }).locator('small');
   await expect(small('News · Live')).toHaveText('upcoming'); await expect(small('Sumo · Replay')).toHaveText('offline');
-  await expect(small('Izgonnabemei · Live')).toHaveText('offline'); await expect(small('Rocket League · Replay')).toHaveText('available');
-  await expect(small('Chillhop Radio · Live')).toHaveCount(0);
+  await expect(small('Rocket League · Replay')).toHaveText('available');
+  // A Twitch channel shows its live status checked now, never the saved one
+  // (#1223); without an account to check it, that is unknown.
+  await expect(small('Izgonnabemei · Live')).toHaveText('status unknown'); await expect(small('Chillhop Radio · Live')).toHaveText('status unknown');
   await expect(selection(page)).toHaveText('A selected item is not available now. It stays configured for later.'); await expect(watch(page)).toBeDisabled();
   // An offline replay is unavailable; an offline Twitch channel may come online.
   await page.getByRole('checkbox', { name: 'Assign Sumo · Replay to feed A', exact: true }).check();
@@ -138,6 +140,100 @@ test('known availability shows on rows, and an unavailable item blocks Watch wit
   await page.getByRole('checkbox', { name: 'Assign Sumo · Replay to feed A', exact: true }).uncheck();
   await page.getByRole('checkbox', { name: 'Assign Izgonnabemei · Live to feed B', exact: true }).check();
   await expect(selection(page)).toHaveText(''); await expect(watch(page)).toBeEnabled();
+});
+
+// A picker whose Twitch account the test drives: its live reads wait for
+// the test to answer them (#1223).
+async function bootLive(page: Page, change = '') {
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const fake = window.liveFake = { reads: [], logins: [], pending: [], hidden: false };
+    // The tab's visibility, which the test switches.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => fake.hidden ? 'hidden' : 'visible' });
+    const store = new AppConfigStore();
+    if (!(await store.read()).providers[1].streams.length) await store.changeConfig(config => { ${withSavedStreams('config')} ${change} return config; });
+    const accounts = { sync() {}, observe() { return undefined; }, connect: async () => {}, validate: async () => {}, cancel() {},
+      forget: async () => {}, subscribe: () => () => {},
+      liveIds: (provider, ids) => new Promise((resolve, reject) => { fake.reads.push(ids); fake.pending.push({ resolve, reject }); }),
+      liveLogin: async (provider, login) => { fake.logins.push(login); return login === 'alias' ? '104' : undefined; } };
+    void bootApp({ recovery: () => undefined, subscribe: () => () => {},
+      watch: (selection, sources, startup) => new Promise(resolve => { fake.startup = startup; fake.resolve = resolve; }) }, accounts);
+  ` }));
+  await page.goto('app.html');
+}
+
+test('Twitch channels show a placeholder until their live status is checked, then the fresh status (#1223)', async ({ page }) => {
+  // Saved availability that is no longer true, and a login alias that is
+  // resolved to its broadcaster first.
+  await bootLive(page, `config.providers[1].streams[0].availability = 'LIVE'; config.providers[1].streams[1].availability = 'OFFLINE';
+    config.providers[1].streams.push({ id: '9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c9c', title: 'Alias · Live',
+      resource: { kind: 'channel', identity: 'alias', intent: 'CHANNEL' }, availability: 'UNKNOWN' });`);
+  const small = (title: string) => page.locator('.source-row').filter({ hasText: title }).locator('small');
+  const twitch = ['Izgonnabemei · Live', 'Chillhop Radio · Live', 'Virtual Japan · Live', 'Alias · Live'];
+  for (const title of twitch) await expect(small(title)).toHaveText('checking…');
+  await expect(small('Rocket League · Replay')).toHaveCount(0);
+  // One read for every broadcaster, after the alias was resolved.
+  await expect.poll(() => drive(page, 'window.liveFake.reads')).toEqual([['100000001', '100000002', '123', '104']]);
+  expect(await drive(page, 'window.liveFake.logins')).toEqual(['alias']);
+  await drive(page, "window.liveFake.pending[0].resolve(['100000002', '104'])");
+  for (const [title, text] of [[twitch[0], 'offline'], [twitch[1], 'live'], [twitch[2], 'offline'], [twitch[3], 'live']])
+    await expect(small(title)).toHaveText(text);
+  // The viewer's live check updates the picker.
+  await watch(page).click();
+  const instance = (await setup(page)).providers[1].id;
+  await drive(page, `window.liveFake.startup.liveChecked(${JSON.stringify(instance)}, { kind: 'broadcaster', identity: '100000001', intent: 'CHANNEL' }, true)`);
+  await expect(small(twitch[0])).toHaveText('live');
+  // Back at the picker within a minute, the fresh results stay current.
+  await drive(page, 'window.liveFake.resolve()');
+  await expect(watch(page)).toBeEnabled();
+  await expect(small(twitch[0])).toHaveText('live');
+  expect(await drive(page, 'window.liveFake.reads.length')).toBe(1);
+  // Nothing fresh was written to the saved setup.
+  expect((await setup(page)).providers[1].streams.map((stream: any) => stream.availability)).toEqual(['LIVE', 'OFFLINE', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN']);
+});
+
+test('a failed live check shows the unknown state, never the saved status (#1223)', async ({ page }) => {
+  await bootLive(page, `config.providers[1].streams[0].availability = 'LIVE';`);
+  const small = (title: string) => page.locator('.source-row').filter({ hasText: title }).locator('small');
+  await expect(small('Izgonnabemei · Live')).toHaveText('checking…');
+  await expect.poll(() => drive(page, 'window.liveFake.pending.length')).toBe(1);
+  await drive(page, "window.liveFake.pending[0].reject(Error('Rate limited'))");
+  for (const title of ['Izgonnabemei · Live', 'Chillhop Radio · Live', 'Virtual Japan · Live']) await expect(small(title)).toHaveText('status unknown');
+});
+
+test('the picker checks again whenever it becomes visible, never while Watch is active (#1223)', async ({ page }) => {
+  // The shared core's rule: the tab returning to the front, or Watch ending,
+  // checks what is not current; results stay current for a minute.
+  await page.clock.install();
+  await bootLive(page);
+  const small = (title: string) => page.locator('.source-row').filter({ hasText: title }).locator('small');
+  const reads = () => drive(page, 'window.liveFake.reads.length');
+  const tab = (hidden: boolean) => drive(page, `window.liveFake.hidden = ${hidden}; document.dispatchEvent(new Event('visibilitychange'))`);
+  await expect.poll(reads).toBe(1);
+  await drive(page, "window.liveFake.pending[0].resolve(['100000002'])");
+  await expect(small('Chillhop Radio · Live')).toHaveText('live');
+  // Back to the front within a minute: still current.
+  await tab(true); await tab(false);
+  expect(await reads()).toBe(1);
+  // A minute later the tab's return checks again, with the placeholder.
+  await page.clock.fastForward(61_000);
+  await tab(true); await tab(false);
+  await expect.poll(reads).toBe(2);
+  await expect(small('Chillhop Radio · Live')).toHaveText('checking…');
+  // Watch starting abandons that check: its late answer is ignored, and
+  // nothing is checked while Watch is active, even when the tab returns.
+  await watch(page).click();
+  await drive(page, "window.liveFake.pending[1].resolve(['100000002'])");
+  await page.clock.fastForward(61_000);
+  await tab(true); await tab(false);
+  expect(await reads()).toBe(2);
+  await expect(small('Chillhop Radio · Live')).toHaveText('checking…');
+  // Returning from the viewer checks again.
+  await drive(page, 'window.liveFake.resolve()');
+  await expect.poll(reads).toBe(3);
+  await drive(page, "window.liveFake.pending[2].resolve([])");
+  await expect(small('Chillhop Radio · Live')).toHaveText('offline');
 });
 
 test('Watch needs only a resolved selection; an unsupported item says Android\'s text', async ({ page }) => {

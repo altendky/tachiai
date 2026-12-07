@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -12,6 +13,10 @@ import { prepareRuntimeGlobals, installOpaqueAdapter } from '../../apps/web/scri
 import { launchOwnedBrowser } from '../../apps/web/scripts/abema-browser-manifest.mjs';
 
 const nonce = 'a'.repeat(32), privateValue = 'PRIVATE_SYNTHETIC_PLAYBACK_TOKEN';
+// The core's limits for the proof page, from its conformance vector.
+const vector = name => JSON.parse(readFileSync(fileURLToPath(new URL('../../conformance/' + name, import.meta.url)), 'utf8')).cases[0].expected;
+const media = vector('feed/media-request-limits.json');
+const limits = { requestMs: vector('provider/abema/request-limits.json').requestMs, media: { headersMs: media.headersMs, stallMs: media.stallMs } };
 const episode = '394-72_s10_p8529';
 const packet = () => {
   const now = process.hrtime.bigint(), advertisement = 'https://owned-fixture-abematv.akamaized.net/program/' + episode + '/manifest.mpd';
@@ -72,16 +77,17 @@ function pageFixture({ lost = false, closeLost = false, badAfter = false, afterC
       assert.equal(role, 'button'); assert.deepEqual(options, { name: 'Play diagnostic', exact: true });
       return { async click() { clicks++; } };
     },
-    async evaluate(fn) {
+    async evaluate(fn, value) {
       if (lost) throw Error(privateValue);
       const text = fn.toString();
-      if (text.includes('.prepare(')) { prepareCalls++; return 'ready'; }
+      // The page receives the binding and exactly the core's limits.
+      if (text.includes('.prepare(')) { assert.deepEqual(value[1], limits); prepareCalls++; return 'ready'; }
       if (text.includes('.close()')) { closed = true; if (closeLost) throw Error(privateValue); return close; }
       return closed ? badAfter ? { private: privateValue } : evidence(true, afterChanges) : evidence();
     },
   };
 }
-const input = () => ({ request: packet().request, userId: 'fresh_synthetic_user', licenseUri: packet().licenseUri,
+const input = () => ({ request: packet().request, userId: 'fresh_synthetic_user', licenseUri: packet().licenseUri, limits,
   deadlineMs: 20000, rendererNow: () => 1000 });
 const auth = { assertHealthy() {} };
 
@@ -232,7 +238,7 @@ test('built proof, frozen runtime globals and exact private packet decode five o
       { blocked: true, adapter: true, api: true });
       const sample = await page.evaluate(() => performance.now()), host = performance.now();
       const result = await evaluatePlaybackProbe(page, { request: inputPacket.request, userId: inputPacket.userId,
-        licenseUri: inputPacket.licenseUri, deadlineMs: sample + 30000, rendererNow: () => sample + performance.now() - host }, auth, browser.version());
+        licenseUri: inputPacket.licenseUri, limits, deadlineMs: sample + 30000, rendererNow: () => sample + performance.now() - host }, auth, browser.version());
       assert.equal(result.outcome, 'DECODE_OBSERVED', JSON.stringify(result));
       validatePlaybackReceipt(result, nonce, true);
       assert.ok(result.before.advancedMs >= 5000); assert.ok(result.before.frames > 0);

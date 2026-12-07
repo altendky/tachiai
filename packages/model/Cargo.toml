@@ -26,7 +26,7 @@ sha2 = { version = "=0.11.1", default-features = false }
 # and replay-position key derivations are the core's: the model validates
 # records and uses them.
 tachiai-core = { workspace = true }
-zeroize = { version = "=1.9.1", features = ["alloc"] }
+zeroize = { version = "=1.9.2", features = ["alloc"] }
 tachiai-core-macros = { path = "../core-macros", version = "0.1.0" }
 uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 wasm-bindgen = { workspace = true, optional = true }

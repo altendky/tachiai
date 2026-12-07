@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerSaveBlocker, protocol, safeStorage, session, shell, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerSaveBlocker, protocol, safeStorage, session, shell, systemPreferences, type Session, type WebContents } from 'electron';
 import { AbemaAccounts } from './abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from './abema-account-ipc.js';
 import { AbemaAccountStore } from './abema-account-store.js';
@@ -24,7 +24,7 @@ import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
 import { installRecoveryIpc } from './recovery-ipc.js';
-import { installWindowIpc, WindowShown, WINDOW_CHANNELS } from './window-lifecycle.js';
+import { installWindowIpc, WindowShown, WINDOW_CHANNELS, type AppHidden } from './window-lifecycle.js';
 import { installTwitchAccountIpc } from './twitch-account-ipc.js';
 import { TwitchAccountStore } from './twitch-account-store.js';
 import { installUpdateIpc } from './update-ipc.js';
@@ -125,6 +125,17 @@ const closeAccounts = () => { accounts?.close(); approvals?.close(); };
 const windowIcon = () => process.platform === 'linux'
   ? app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(here, '..', 'packaging', 'icon.png') : undefined;
 
+// macOS's app hidden, as Command-H does (#1249), and AppKit's notices once
+// the app is hidden or unhidden (#1292).
+const macAppHidden: AppHidden = {
+  isHidden: () => app.isHidden(),
+  subscribe: changed => {
+    const ids = ['NSApplicationDidHideNotification', 'NSApplicationDidUnhideNotification']
+      .map(name => systemPreferences.subscribeLocalNotification(name, () => changed()));
+    return () => { for (const id of ids) systemPreferences.unsubscribeLocalNotification(id); };
+  },
+};
+
 function createWindow(target: Session): BrowserWindow {
   const icon = windowIcon();
   const window = new BrowserWindow({
@@ -161,13 +172,14 @@ function createWindow(target: Session): BrowserWindow {
   window.once('ready-to-show', () => window.show());
   const contents = window.webContents;
   appWindows.add(contents);
-  windowsShown.set(contents, new WindowShown(window, shown => { if (!contents.isDestroyed()) contents.send(WINDOW_CHANNELS.changed, shown); },
-    process.platform === 'darwin' ? () => app.isHidden() : undefined));
+  const shown = new WindowShown(window, value => { if (!contents.isDestroyed()) contents.send(WINDOW_CHANNELS.changed, value); },
+    process.platform === 'darwin' ? macAppHidden : undefined);
+  windowsShown.set(contents, shown);
   // The default menu's DevTools shortcut, kept for unpackaged runs (app-menu.ts).
   if (development) contents.on('before-input-event', (event, input) => {
     if (devToolsShortcut(input, process.platform)) { event.preventDefault(); contents.toggleDevTools(); }
   });
-  contents.once('destroyed', () => { appWindows.delete(contents); if (appWindows.size === 0) closeAccounts(); });
+  contents.once('destroyed', () => { shown.close(); appWindows.delete(contents); if (appWindows.size === 0) closeAccounts(); });
   void window.loadURL(APP_ENTRY);
   return window;
 }

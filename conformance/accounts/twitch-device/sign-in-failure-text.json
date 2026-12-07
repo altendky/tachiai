@@ -1,0 +1,173 @@
+{
+  "function": "twitch_sign_in_failure_text",
+  "description": "The second of a failed Twitch sign-in's two lines (#1240; Android's catalogFailureMessage, or catalogFailedPhaseMessage without an authorization failure), on every platform.",
+  "cases": [
+    {
+      "name": "denied",
+      "input": {
+        "failure": {
+          "kind": "denied"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization was declined. Connect again when ready."
+          }
+        ]
+      }
+    },
+    {
+      "name": "activationExpired",
+      "input": {
+        "failure": {
+          "kind": "activationExpired"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch activation expired. Connect again for a new code."
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalidCode",
+      "input": {
+        "failure": {
+          "kind": "invalidCode"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch activation code was rejected. Connect again for a new code."
+          }
+        ]
+      }
+    },
+    {
+      "name": "auth invalidResponse",
+      "input": {
+        "failure": {
+          "kind": "auth",
+          "failure": "invalidResponse"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch returned an authorization response Tachiai could not validate. Reconnect to try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "auth rejected",
+      "input": {
+        "failure": {
+          "kind": "auth",
+          "failure": "rejected"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch rejected the authorization request. Reconnect to try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "auth clientMismatch",
+      "input": {
+        "failure": {
+          "kind": "auth",
+          "failure": "clientMismatch"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization belongs to a different application. Reconnect this account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "auth userMismatch",
+      "input": {
+        "failure": {
+          "kind": "auth",
+          "failure": "userMismatch"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization belongs to a different account. Reconnect this account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "auth scopeMismatch",
+      "input": {
+        "failure": {
+          "kind": "auth",
+          "failure": "scopeMismatch"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch did not grant exactly the required Following permission. Reconnect this account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "auth expired",
+      "input": {
+        "failure": {
+          "kind": "auth",
+          "failure": "expired"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization expired. Reconnect this account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "auth network",
+      "input": {
+        "failure": {
+          "kind": "auth",
+          "failure": "network"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization could not be checked. Check the saved route and retry."
+          }
+        ]
+      }
+    }
+  ]
+}

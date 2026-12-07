@@ -16,7 +16,8 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
       const url = new URL(String(raw));
       if (init.credentials !== 'omit' || init.redirect !== 'error' || init.cache !== 'no-store') throw Error('Owned transport contract');
       if (url.pathname === '/oauth2/device') {
-        counts.device++; return json({ device_code: 'SYNTHETIC_DEVICE', user_code: 'OWNED1234', verification_uri: flags.uri ?? 'https://www.twitch.tv/activate',
+        counts.device++; if (flags.deviceStatus) return json({ status: flags.deviceStatus, message: 'refused' }, flags.deviceStatus as number);
+        return json({ device_code: 'SYNTHETIC_DEVICE', user_code: 'OWNED1234', verification_uri: flags.uri ?? 'https://www.twitch.tv/activate',
           ...(flags.fullUri === undefined ? {} : { verification_uri_complete: flags.fullUri }), expires_in: flags.challengeExpiry ?? 300,
           ...(flags.interval === 'omit' ? {} : { interval: flags.interval ?? 1 }) });
       }
@@ -825,6 +826,56 @@ test('a rejected device code fails with the invalid-code reason', async ({ page 
     expect(result, JSON.stringify(body)).toEqual({ answer: 'failed', reason: 'invalid-code' });
     await page.evaluate(() => (window as any).accountTest.account.dispose());
   }
+});
+
+// A Connect that ends without a grant has the shared core's sign-in failure,
+// as Android classifies it (#1240).
+test('a failed sign-in has Android\'s classification', async ({ page }) => {
+  await fixture(page, { deviceStatus: 503 });
+  const refused = await page.evaluate(async () => {
+    const f = (window as any).accountTest; const answer = await f.account.connect(); return { answer, ended: f.account.observe().signInFailure };
+  });
+  expect(refused).toEqual({ answer: 'failed', ended: { kind: 'auth', failure: 'rejected' } });
+  await page.evaluate(() => (window as any).accountTest.account.dispose());
+  for (const [body, ended] of [[{ error: 'access_denied' }, { kind: 'denied' }], [{ message: 'expired_token' }, { kind: 'activationExpired' }],
+    [{ error: 'invalid_device_code' }, { kind: 'invalidCode' }], [{ error: 'unknown_error' }, { kind: 'auth', failure: 'rejected' }],
+    [{ error: 'authorization_pending', message: 'slow_down' }, { kind: 'auth', failure: 'invalidResponse' }]] as const) {
+    await fixture(page, { pollBody: body });
+    const result = await page.evaluate(async () => {
+      const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000; await f.account.poll();
+      return f.account.observe().signInFailure;
+    });
+    expect(result, JSON.stringify(body)).toEqual(ended);
+    await page.evaluate(() => (window as any).accountTest.account.dispose());
+  }
+  await fixture(page, { pollBody: { error: 'access_denied' } });
+  const cleared = await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000; await f.account.poll();
+    await f.account.connect(); return f.account.observe().signInFailure ?? null;
+  });
+  expect(cleared).toBeNull();
+});
+
+test('a failed sign-in shows the core\'s two lines, as Android does', async ({ page }) => {
+  await fixture(page, { deviceStatus: 503 });
+  const view = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose();
+    const route = crypto.randomUUID(), current = { route, name: { kind: 'imported', title: 'Japan' } };
+    const routes = { runsSavedRoutes: true, configured: (provider: { routes: string[] }) => provider.routes.length > 0, name: () => 'Japan',
+      current: () => current, walk: () => undefined, subscribe: () => () => {}, evidence: async () => undefined, advance: async () => true,
+      ready: async () => true, admission: () => ({ admit: async () => true, close() {} }) };
+    const manager = new BrowserAppAccounts({ routes, createAccount: (id: string, store: unknown, wrap?: (transport: typeof fetch) => typeof fetch) =>
+      new TwitchAppAccount(id, { ...f.options, store, fetch: wrap ? wrap(f.options.fetch) : f.options.fetch }) });
+    const provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [route] };
+    manager.sync([provider]);
+    for (let wait = 0; wait < 50 && manager.observe(provider)?.busy; wait++) await new Promise(resolve => setTimeout(resolve, 20));
+    await manager.connect(provider).catch(() => {});
+    const { status, detail } = manager.observe(provider)!; manager.sync([]); return { status, detail };
+  });
+  expect(view).toEqual({ status: 'Twitch authorization could not be accepted. Reconnect to retry.',
+    detail: 'Twitch rejected the authorization request. Reconnect to try again.' });
 });
 
 // Android's 10-second connect and 15-second read timeouts and 30-second

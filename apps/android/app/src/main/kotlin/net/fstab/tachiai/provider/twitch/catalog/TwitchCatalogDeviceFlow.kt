@@ -5,8 +5,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import net.fstab.tachiai.core.TwitchAuthFailure
 import net.fstab.tachiai.core.TwitchDevicePoll
+import net.fstab.tachiai.core.TwitchSignInFailure
 import net.fstab.tachiai.core.twitchDeviceAcceptance
+import net.fstab.tachiai.core.twitchDeviceCodeFailure
+import net.fstab.tachiai.core.twitchDevicePollFailure
 import net.fstab.tachiai.provider.twitch.*
 
 internal sealed interface TwitchCatalogAuthorizationResult {
@@ -20,6 +24,34 @@ internal sealed interface TwitchCatalogAuthorizationResult {
 }
 
 private val catalogPollWait: suspend (Long) -> Unit = { delay(it) }
+
+// The phase a sign-in authorization failure ends in.
+private fun authFailurePhase(failure: TwitchCatalogAuthFailure) = when (failure) {
+    TwitchCatalogAuthFailure.CLIENT_MISMATCH, TwitchCatalogAuthFailure.USER_MISMATCH -> DeviceAuthPhase.CLIENT_MISMATCH
+    TwitchCatalogAuthFailure.SCOPE_MISMATCH -> DeviceAuthPhase.SCOPE_MISMATCH
+    TwitchCatalogAuthFailure.EXPIRED -> DeviceAuthPhase.EXPIRED
+    TwitchCatalogAuthFailure.REJECTED -> DeviceAuthPhase.REJECTED
+    TwitchCatalogAuthFailure.NETWORK -> DeviceAuthPhase.NETWORK_ERROR
+    TwitchCatalogAuthFailure.INVALID_RESPONSE -> DeviceAuthPhase.INVALID_RESPONSE
+}
+
+// The shared core's sign-in failure (#1240) for a failed phase and its
+// authorization failure: what both platforms show for it.
+internal fun twitchSignInFailure(phase: DeviceAuthPhase, failure: TwitchCatalogAuthFailure?): TwitchSignInFailure? {
+    fun auth(value: TwitchAuthFailure) = TwitchSignInFailure.Auth(value)
+    failure?.let { return auth(TwitchAuthFailure.valueOf(it.name)) }
+    return when (phase) {
+        DeviceAuthPhase.DENIED -> TwitchSignInFailure.Denied
+        DeviceAuthPhase.EXPIRED -> TwitchSignInFailure.ActivationExpired
+        DeviceAuthPhase.INVALID_CODE -> TwitchSignInFailure.InvalidCode
+        DeviceAuthPhase.NETWORK_ERROR -> auth(TwitchAuthFailure.NETWORK)
+        DeviceAuthPhase.CLIENT_MISMATCH -> auth(TwitchAuthFailure.CLIENT_MISMATCH)
+        DeviceAuthPhase.SCOPE_MISMATCH -> auth(TwitchAuthFailure.SCOPE_MISMATCH)
+        DeviceAuthPhase.INVALID_RESPONSE, DeviceAuthPhase.INVALID_CLIENT_ID -> auth(TwitchAuthFailure.INVALID_RESPONSE)
+        DeviceAuthPhase.REJECTED -> auth(TwitchAuthFailure.REJECTED)
+        else -> null
+    }
+}
 
 // Worker-only result: only phase and allowlisted activation instructions may enter UI.
 // The transport belongs to this attempt and is always closed, including cancellation.
@@ -40,6 +72,13 @@ internal suspend fun requestTwitchCatalogAuthorization(
         publish(phase)
         return TwitchCatalogAuthorizationResult.Failed(phase, failure)
     }
+    // The core's classification of a device code or poll answer (#1240).
+    suspend fun failed(failure: TwitchSignInFailure) = when (failure) {
+        TwitchSignInFailure.Denied -> failed(DeviceAuthPhase.DENIED)
+        TwitchSignInFailure.ActivationExpired -> failed(DeviceAuthPhase.EXPIRED)
+        TwitchSignInFailure.InvalidCode -> failed(DeviceAuthPhase.INVALID_CODE)
+        is TwitchSignInFailure.Auth -> TwitchCatalogAuthFailure.valueOf(failure.failure.name).let { failed(authFailurePhase(it), it) }
+    }
     suspend fun ready(deadline: Long, phase: DeviceAuthPhase): Boolean {
         currentCoroutineContext().ensureActive()
         if (!foreground.isForeground) publish(DeviceAuthPhase.PAUSED)
@@ -55,7 +94,7 @@ internal suspend fun requestTwitchCatalogAuthorization(
         val requestedAt = clockMs()
         val device = transport.device()
         currentCoroutineContext().ensureActive()
-        if (device.status != 200) return failed(DeviceAuthPhase.REJECTED, TwitchCatalogAuthFailure.REJECTED)
+        twitchDeviceCodeFailure(device.status)?.let { return failed(it) }
         val challenge = parseDeviceChallenge(device)
         val challengeDeadline = deviceDeadlineMs(requestedAt, challenge.expiresMs)
         if (clockMs() >= challengeDeadline) return failed(DeviceAuthPhase.EXPIRED)
@@ -115,29 +154,16 @@ internal suspend fun requestTwitchCatalogAuthorization(
                         providerDeadline)
                 }
             }
-            when (devicePollResult(response)) {
+            when (val poll = devicePollResult(response)) {
                 TwitchDevicePoll.PENDING -> Unit
                 TwitchDevicePoll.SLOW_DOWN -> interval = deviceSlowDownMs(interval, challenge.expiresMs)
-                TwitchDevicePoll.DENIED -> return failed(DeviceAuthPhase.DENIED)
-                TwitchDevicePoll.EXPIRED -> return failed(DeviceAuthPhase.EXPIRED)
-                TwitchDevicePoll.INVALID_CODE -> return failed(DeviceAuthPhase.INVALID_CODE)
-                TwitchDevicePoll.INVALID_RESPONSE -> throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.INVALID_RESPONSE)
-                TwitchDevicePoll.GRANTED, TwitchDevicePoll.REJECTED ->
-                    return failed(DeviceAuthPhase.REJECTED, TwitchCatalogAuthFailure.REJECTED)
+                // A 200 answer was taken above; any other is the core's end.
+                else -> return failed(twitchDevicePollFailure(poll)
+                    ?: TwitchSignInFailure.Auth(TwitchAuthFailure.REJECTED))
             }
         }
     } catch (error: CancellationException) { throw error }
-    catch (error: TwitchCatalogAuthException) {
-        val phase = when (error.failure) {
-            TwitchCatalogAuthFailure.CLIENT_MISMATCH, TwitchCatalogAuthFailure.USER_MISMATCH -> DeviceAuthPhase.CLIENT_MISMATCH
-            TwitchCatalogAuthFailure.SCOPE_MISMATCH -> DeviceAuthPhase.SCOPE_MISMATCH
-            TwitchCatalogAuthFailure.EXPIRED -> DeviceAuthPhase.EXPIRED
-            TwitchCatalogAuthFailure.REJECTED -> DeviceAuthPhase.REJECTED
-            TwitchCatalogAuthFailure.NETWORK -> DeviceAuthPhase.NETWORK_ERROR
-            TwitchCatalogAuthFailure.INVALID_RESPONSE -> DeviceAuthPhase.INVALID_RESPONSE
-        }
-        return failed(phase, error.failure)
-    } catch (_: IOException) { return failed(DeviceAuthPhase.NETWORK_ERROR, TwitchCatalogAuthFailure.NETWORK) }
+    catch (error: TwitchCatalogAuthException) { return failed(authFailurePhase(error.failure), error.failure) } catch (_: IOException) { return failed(DeviceAuthPhase.NETWORK_ERROR, TwitchCatalogAuthFailure.NETWORK) }
     catch (_: Exception) { return failed(DeviceAuthPhase.INVALID_RESPONSE, TwitchCatalogAuthFailure.INVALID_RESPONSE) }
     finally { transport.close() }
 }

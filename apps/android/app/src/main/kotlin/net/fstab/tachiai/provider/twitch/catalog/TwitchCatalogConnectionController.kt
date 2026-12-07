@@ -7,9 +7,12 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import net.fstab.tachiai.core.TwitchAuthFailure
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.twitchAuthFailureText
 import net.fstab.tachiai.core.twitchForgetNotice
 import net.fstab.tachiai.core.twitchForgetNoticeText
+import net.fstab.tachiai.core.twitchSignInFailureText
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.platform.diagnostics.*
 
@@ -249,7 +252,8 @@ internal class TwitchCatalogConnectionController(
             if (current(token)) {
                 debugLog("phase=${result.phase.name} failure=${result.failure?.name ?: "NONE"}")
                 publish { it.copy(phase = result.phase,
-                    message = result.failure?.let(::catalogFailureMessage) ?: catalogFailedPhaseMessage(result.phase)) }
+                    message = twitchSignInFailure(result.phase, result.failure)?.let { twitchSignInFailureText(it).render() }
+                        ?: catalogFailedPhaseMessage(result.phase)) }
             }
         }
     }
@@ -333,20 +337,12 @@ internal class TwitchCatalogConnectionController(
     }
 }
 
-private fun catalogFailureMessage(failure: TwitchCatalogAuthFailure): String = when (failure) {
-    TwitchCatalogAuthFailure.INVALID_RESPONSE -> "Twitch returned an authorization response Tachiai could not validate. Reconnect to try again."
-    TwitchCatalogAuthFailure.REJECTED -> "Twitch rejected the authorization request. Reconnect to try again."
-    TwitchCatalogAuthFailure.CLIENT_MISMATCH -> "Twitch authorization belongs to a different application. Reconnect this account."
-    TwitchCatalogAuthFailure.USER_MISMATCH -> "Twitch authorization belongs to a different account. Reconnect this account."
-    TwitchCatalogAuthFailure.SCOPE_MISMATCH -> "Twitch did not grant exactly the required Following permission. Reconnect this account."
-    TwitchCatalogAuthFailure.EXPIRED -> "Twitch authorization expired. Reconnect this account."
-    TwitchCatalogAuthFailure.NETWORK -> "Twitch authorization could not be checked. Check the saved route and retry."
-}
+// The shared core's text for a validation failure (#1240).
+private fun catalogFailureMessage(failure: TwitchCatalogAuthFailure): String =
+    twitchAuthFailureText(TwitchAuthFailure.valueOf(failure.name)).render()
 
+// A sign-in that ended without one of the core's failures (#1240).
 private fun catalogFailedPhaseMessage(phase: DeviceAuthPhase): String = when (phase) {
-    DeviceAuthPhase.DENIED -> "Twitch authorization was declined. Connect again when ready."
-    DeviceAuthPhase.EXPIRED -> "Twitch activation expired. Connect again for a new code."
-    DeviceAuthPhase.INVALID_CODE -> "Twitch activation code was rejected. Connect again for a new code."
     DeviceAuthPhase.CANCELLED -> "Twitch connection cancelled."
     else -> "Twitch authorization could not be accepted. Reconnect to try again."
 }

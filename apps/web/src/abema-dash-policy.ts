@@ -11,14 +11,46 @@ export type AbemaUtcScheme = 'DIRECT' | 'HTTP_HEAD' | 'HTTP_XSDATE' | 'OTHER';
 // status (100 to 599, not 200 or 206) for REFUSED, else 0.
 export type AbemaMediaFailure = 'NONE' | 'NO_ANSWER' | 'REFUSED';
 export type AbemaMediaOutcome = { failure: AbemaMediaFailure; http: number };
-type Entry = { stream: shaka.extern.Stream; kind: 'init' | 'media'; uri: string; start: number; end: number | null };
-type Snapshot = { entries: Entry[]; streams: Set<shaka.extern.Stream> };
+// One publication's declared files (#1276): each file's URL with the
+// requests it may serve, one use or several, each `stream kind start end`
+// with the stream's number in this publication. A file is kept once however
+// many references repeat it, as Android's DeclaredDashMediaPolicy keeps it.
+type Uses = string | Set<string>;
+type Snapshot = { files: Map<string, Uses>; streams: Map<shaka.extern.Stream, number> };
+type Owner = { snapshot: Snapshot; uri: string; use: string };
 type Receipt = { kind: 'manifest' | 'init' | 'media'; uris: string; headers: string;
   wireHeaders: Readonly<Record<string, string>>; range?: { start: number; end: number | null };
-  owners: { snapshot: Snapshot; entry: Entry }[] };
+  owners: Owner[] };
 // These documented public reference properties are omitted by the pinned .d.ts.
 type InitReference = shaka.media.InitSegmentReference & { getUris(): string[] };
 type MediaReference = shaka.media.SegmentReference & { initSegmentReference?: InitReference | null };
+// The shared core's limits on what one manifest may declare (#1276), as
+// Android's player reads them: media segments of one representation in the
+// declared window, distinct files of the whole manifest and their URLs'
+// characters.
+export type DashAdmission = Readonly<{ segments: number; files: number; urlChars: number }>;
+
+export function dashAdmission(limits: { segments: number; files: number; urlChars: number }): DashAdmission {
+  const bounded = (value: unknown, maximum: number) => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= maximum;
+  if (!limits || !bounded(limits.segments, 1 << 20) || !bounded(limits.files, 1 << 20) || !bounded(limits.urlChars, 1 << 26))
+    throw new Error('DASH admission limits refused');
+  return Object.freeze({ segments: limits.segments, files: limits.files, urlChars: limits.urlChars });
+}
+
+type AdmissionCore = { default(): Promise<unknown>; dashAdmissionLimits(): { segments: number; files: number; urlChars: number } };
+
+// For a page without the core already loaded.
+export async function loadDashAdmission(): Promise<DashAdmission> {
+  const core: AdmissionCore = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+  await core.default(); return dashAdmission(core.dashAdmissionLimits());
+}
+
+const emptySnapshot = (): Snapshot => ({ files: new Map(), streams: new Map() });
+const declares = (snapshot: Snapshot, uri: string, use: string) => {
+  const uses = snapshot.files.get(uri);
+  return uses === use || typeof uses === 'object' && uses.has(use);
+};
+
 export function abemaMediaUri(raw: string): boolean {
   try {
     const uri = new URL(raw);
@@ -54,8 +86,8 @@ export class AbemaDashPolicy {
   publicationStage: 'IDLE' | 'STREAMS' | 'INDEX' | 'REFERENCES' | 'FILTER' | 'PUBLISH' = 'IDLE';
   readonly lifetime = new AbortController();
   private readonly deadline: number;
-  private current: Snapshot = { entries: [], streams: new Set() };
-  private previous: Snapshot = { entries: [], streams: new Set() };
+  private current = emptySnapshot();
+  private previous = emptySnapshot();
   private publication: Promise<void> = Promise.resolve();
   private indexing = false;
   private bytes = 0;
@@ -74,17 +106,21 @@ export class AbemaDashPolicy {
   // (Android's HTTP_REJECTED with that status) (#1263).
   private mediaEnd: AbemaMediaOutcome = { failure: 'NONE', http: 0 };
   private readonly mediaTiming?: MediaRequestTiming;
+  private readonly admission?: DashAdmission;
 
   // mediaLimits: the shared core's media request limits (#1263); a policy
-  // without them dispatches no media request.
+  // without them dispatches no media request. admission: the core's limits
+  // on what one manifest may declare (#1276); a policy without them admits
+  // no manifest.
   constructor(readonly manifest: string, readonly nonce: string, remainingMs: number,
     private readonly admitMedia = (uri: string) => abemaMediaUri(uri) && new URL(uri).origin === new URL(manifest).origin,
     private readonly now = () => performance.now(), private readonly providerLifetime = false,
-    private readonly dynamicSource = false, mediaLimits?: MediaRequestTiming) {
+    private readonly dynamicSource = false, mediaLimits?: MediaRequestTiming, admission?: DashAdmission) {
     if (typeof providerLifetime !== 'boolean' || typeof dynamicSource !== 'boolean' || dynamicSource && !providerLifetime || !/^[a-f0-9]{32}$/.test(nonce) || !Number.isSafeInteger(remainingMs) ||
       remainingMs < 1 || !providerLifetime && remainingMs > 120000) throw new Error('Input refused');
     this.deadline = this.now() + remainingMs;
     if (mediaLimits !== undefined) this.mediaTiming = mediaRequestTiming(mediaLimits);
+    if (admission !== undefined) this.admission = dashAdmission(admission);
   }
 
   mediaOutcome(): AbemaMediaOutcome { return { ...this.mediaEnd }; }
@@ -111,7 +147,7 @@ export class AbemaDashPolicy {
   close(): void {
     if (this.boundary === 'NONE') this.boundary = 'CANCELLED';
     this.lifetime.abort();
-    this.current = this.previous = { entries: [], streams: new Set() };
+    this.current = this.previous = emptySnapshot();
   }
 
   protected checkProtectionElement(element: Element): void {
@@ -141,9 +177,11 @@ export class AbemaDashPolicy {
       if (++count > 10000 || depth > 64 || element.attributes.length > 64) this.fail('LIMIT');
       const name = element.localName.toLowerCase();
       if (name === 's') {
-        const repeat = element.getAttribute('r') ?? '0', duration = element.getAttribute('d');
-        if (!/^[0-9]+$/.test(repeat) || Number(repeat) > 8191 || !duration || !/^[0-9]+$/.test(duration) ||
-            !Number.isSafeInteger(Number(duration)) || Number(duration) <= 0 || (timeline += Number(repeat) + 1) > 32768) this.fail('LIMIT');
+        // One entry covers at most one representation's segments, and all
+        // of them at most the manifest's files (the core's limits, #1276).
+        const repeat = element.getAttribute('r') ?? '0', duration = element.getAttribute('d'), limits = this.admission;
+        if (!limits || !/^[0-9]+$/.test(repeat) || Number(repeat) + 1 > limits.segments || !duration || !/^[0-9]+$/.test(duration) ||
+            !Number.isSafeInteger(Number(duration)) || Number(duration) <= 0 || (timeline += Number(repeat) + 1) > limits.files) this.fail('LIMIT');
       }
       this.checkProtectionElement(element);
       if (name === 'utctiming') {
@@ -185,24 +223,42 @@ export class AbemaDashPolicy {
     return new TextEncoder().encode(new XMLSerializer().serializeToString(document));
   }
 
-  private async snapshot(model: shaka.extern.Manifest): Promise<Snapshot> {
+  // `known` holds files an earlier snapshot already admitted: admitMedia
+  // depends on the URL alone, so each file is checked once.
+  private async snapshot(model: shaka.extern.Manifest, known?: Snapshot): Promise<Snapshot> {
     this.active();
     this.publicationStage = 'STREAMS';
+    const limits = this.admission;
+    if (!limits) this.fail('RESOURCE');
     if (!model.variants.length || model.variants.length > 64) this.fail('LIMIT');
-    const streams = new Set(model.variants.flatMap((v) => [v.audio, v.video]).filter((v): v is shaka.extern.Stream => Boolean(v)));
+    const streams = new Map([...new Set(model.variants.flatMap((v) => [v.audio, v.video])
+      .filter((v): v is shaka.extern.Stream => Boolean(v)))].map((stream, index) => [stream, index]));
     if (streams.size > 64) this.fail('LIMIT');
-    const entries: Entry[] = [];
-    const add = (stream: shaka.extern.Stream, ref: shaka.media.InitSegmentReference | shaka.media.SegmentReference, kind: 'init' | 'media') => {
+    // The core's limits (#1276): distinct files and their URLs' characters,
+    // as Android counts them; every use of a file (each stream and byte range
+    // it serves) counts toward twice the files, as Android's generated URLs.
+    const files = new Map<string, Uses>(), interned = new Map<string, string>();
+    let characters = 0, uses = 0;
+    const add = (index: number, ref: shaka.media.InitSegmentReference | shaka.media.SegmentReference, kind: 'init' | 'media') => {
       const start = ref.getStartByte(), end = ref.getEndByte();
       if (!Number.isSafeInteger(start) || start < 0 || end !== null && (!Number.isSafeInteger(end) || end < start || end - start + 1 > 32 * 1024 * 1024)) this.fail('RESOURCE');
       const uris = (ref as InitReference).getUris();
       if (!uris.length || uris.length > 16) this.fail('RESOURCE');
+      const text = `${index} ${kind} ${start} ${end ?? ''}`;
+      let use = interned.get(text);
+      if (use === undefined) interned.set(text, use = text);
       for (const uri of uris) {
-        if (!this.admitMedia(uri) || entries.length >= 32768) this.fail('RESOURCE');
-        entries.push({ stream, kind, uri, start, end });
+        const prior = files.get(uri);
+        if (prior === use || typeof prior === 'object' && prior.has(use)) continue;
+        if (++uses > 2 * limits.files) this.fail('RESOURCE');
+        if (prior === undefined) {
+          if (files.size >= limits.files || (characters += uri.length) > limits.urlChars ||
+              !known?.files.has(uri) && !this.current.files.has(uri) && !this.admitMedia(uri)) this.fail('RESOURCE');
+          files.set(uri, use);
+        } else if (typeof prior === 'object') prior.add(use); else files.set(uri, new Set([prior, use]));
       }
     };
-    for (const stream of streams) {
+    for (const [stream, index] of streams) {
       this.checkProtectionStream(stream);
       this.publicationStage = 'INDEX';
       this.indexing = true;
@@ -216,29 +272,30 @@ export class AbemaDashPolicy {
       if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) this.fail('RESOURCE');
       const iterator = stream.segmentIndex.getIteratorForTime(start);
       if (!iterator) this.fail('RESOURCE');
-      let count = 0;
+      let count = 0, lastInitialization: InitReference | undefined;
       for (let next = iterator.next(); !next.done; next = iterator.next()) {
         const ref = next.value;
         if (!ref || ref.getStartTime() > end) break;
-        if (++count > 8192 || !Number.isFinite(ref.getStartTime()) || !Number.isFinite(ref.getEndTime())) this.fail('LIMIT');
-        add(stream, ref, 'media');
+        if (++count > limits.segments || !Number.isFinite(ref.getStartTime()) || !Number.isFinite(ref.getEndTime())) this.fail('LIMIT');
+        add(index, ref, 'media');
+        // References usually share one initialization reference: declare it once.
         const initialization = (ref as MediaReference).initSegmentReference;
-        if (initialization) add(stream, initialization, 'init');
+        if (initialization && initialization !== lastInitialization) { add(index, initialization, 'init'); lastInitialization = initialization; }
       }
     }
     this.active();
-    if (!entries.length) this.fail('RESOURCE');
-    return { entries, streams };
+    if (!files.size) this.fail('RESOURCE');
+    return { files, streams };
   }
 
   publish(model: shaka.extern.Manifest, accept: () => Promise<unknown> = async () => {}): Promise<void> {
     this.publication = this.publication.then(async () => {
       // Inspect before the SDK filter, which may pass init data to DrmEngine.
       // The accepted model can be filtered/mutated, so bind its final shape too.
-      await this.snapshot(model);
+      const inspected = await this.snapshot(model);
       this.publicationStage = 'FILTER';
       await accept();
-      const candidate = await this.snapshot(model);
+      const candidate = await this.snapshot(model, inspected);
       this.active();
       for (const receipt of this.inflight) this.retained(receipt, candidate, this.current);
       this.previous = this.current;
@@ -263,8 +320,8 @@ export class AbemaDashPolicy {
   }
 
   private retained(receipt: Receipt, current = this.current, previous = this.previous): void {
-    if (receipt.owners.some(({ snapshot, entry }) =>
-      snapshot !== current && snapshot !== previous || !snapshot.streams.has(entry.stream) || !snapshot.entries.includes(entry))) this.fail('UNDECLARED');
+    if (receipt.owners.some(({ snapshot, uri, use }) =>
+      snapshot !== current && snapshot !== previous || !declares(snapshot, uri, use))) this.fail('UNDECLARED');
   }
 
   private unchanged(request: shaka.extern.Request, receipt: Receipt, uri: string): void {
@@ -319,11 +376,11 @@ export class AbemaDashPolicy {
       start = Number(range[1]); end = range[2] ? Number(range[2]) : null;
     }
     if (!Number.isSafeInteger(start) || start < 0 || end !== null && (!Number.isSafeInteger(end) || end < start)) this.fail('RESOURCE');
-    const owners = request.uris.map((uri) => {
+    const owners = request.uris.map((uri): Owner => {
       for (const snapshot of [this.current, this.previous]) {
-        const entry = snapshot.entries.find((entry) => entry.stream === context.stream && entry.kind === kind &&
-          entry.uri === uri && entry.start === start && entry.end === end);
-        if (entry) return { snapshot, entry };
+        const index = snapshot.streams.get(context.stream!);
+        const use = `${index} ${kind} ${start} ${end ?? ''}`;
+        if (index !== undefined && declares(snapshot, uri, use)) return { snapshot, uri, use };
       }
       return this.fail('UNDECLARED');
     });

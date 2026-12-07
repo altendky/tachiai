@@ -74,8 +74,9 @@ test('XML preflight, auxiliary request types and source expiry fail before netwo
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
-    const audit = (body: string) => { const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000);
+    const audit = (body: string) => { const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       try { policy.audit(new TextEncoder().encode(body)); } catch {} return policy.boundary; };
     const root = (body: string) => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>';
     const boundaries = [audit(root('<Period><ContentProtection/></Period>')), audit(root('<UTCTiming/>')),
@@ -83,7 +84,7 @@ test('XML preflight, auxiliary request types and source expiry fail before netwo
       audit('<!DOCTYPE MPD><MPD/>')];
     const types = [2, 6, 5, 4]; // Pinned LICENSE, KEY, SERVER_CERTIFICATE, TIMING.
     const denied = [];
-    for (const type of types) { const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000);
+    for (const type of types) { const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       try { await policy.admit(type as any, { method: 'GET', body: null, uris: [uri], headers: {} } as any); } catch {}
       denied.push(policy.boundary); }
     let clock = 0;
@@ -134,11 +135,12 @@ test('direct UTC admits only bounded explicit-zone calendar values and still sca
   await page.goto('./');
   const results = await page.evaluate(async () => {
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const timing = (value: string, extra = '', scheme = 'direct:2014') =>
       '<UTCTiming schemeIdUri="urn:mpeg:dash:utc:' + scheme + '" value="' + value + '" ' + extra + '/>';
     const audit = (body: string) => {
-      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000);
+      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       const bytes = new TextEncoder().encode('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>'), before = bytes.slice();
       try { policy.audit(bytes); } catch {}
       return { boundary: policy.boundary, reason: policy.auxiliaryReason, scheme: policy.utcScheme,
@@ -175,9 +177,10 @@ test('pinned SDK uses direct clock offset without timing requests and invalid re
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { AbemaDashPolicy, guardedDashFactory } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
     const source = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
-    const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000);
+    const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
     const parser = guardedDashFactory(policy)();
     const configuration = shaka.util.PlayerConfiguration.createDefault().manifest;
     configuration.dash.clockSyncUri = ''; parser.configure(configuration, () => false);
@@ -216,9 +219,10 @@ test('pinned direct parsing never falls back to HTTP; a configured missing-clock
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
     const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
-    const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000), parser = new shaka.dash.DashParser() as any;
+    const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits), parser = new shaka.dash.DashParser() as any;
     const configuration = shaka.util.PlayerConfiguration.createDefault().manifest;
     configuration.dash.clockSyncUri = ''; parser.configure(configuration, () => false);
     const requested: { type: number; method: string }[] = [];
@@ -291,13 +295,14 @@ test('non-XML auxiliary admission and dispatch mismatch are distinguished before
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
     const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
     const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const request = () => ({ method: 'GET', body: null, uris: [uri], headers: {} });
-    const admission = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, limits);
+    const admission = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, limits, admissionLimits);
     try { await admission.admit(shaka.net.NetworkingEngine.RequestType.TIMING, request() as any); } catch {}
-    const dispatch = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, limits), pending = request();
+    const dispatch = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, limits, admissionLimits), pending = request();
     await dispatch.admit(shaka.net.NetworkingEngine.RequestType.MANIFEST, pending as any);
     const register = shaka.net.NetworkingEngine.registerScheme, fetch = window.fetch;
     let plugin: any, fetches = 0;
@@ -344,10 +349,11 @@ test('exact SDK reference/range/stream ownership, two snapshots and early index 
   await page.goto('./');
   const observed = await page.evaluate(async () => {
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const source = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const media = (name: string) => 'https://linear-abematv.akamaized.net/media/' + name;
     const make = () => {
-      const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000);
+      const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       let file = 'one', wait = Promise.resolve();
       const stream = { encrypted: false, drmInfos: [], keyIds: new Set(), createSegmentIndex: () => wait,
         segmentIndex: { getIteratorForTime: () => { let sent = false; return { next: () => {
@@ -424,11 +430,12 @@ test('template/BaseURL resolution is admitted only after the SDK publishes exact
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { AbemaDashPolicy, guardedDashFactory } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
     const source = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const cases = [];
     for (const base of ['https://linear-abematv.akamaized.net/exact/', 'https://foreign.invalid/exact/', 'https://linear-abematv.akamaized.net/exact/?unexpected=query']) {
-      const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000);
+      const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       const suffix = base.includes('?') ? '?unverified=value' : '';
       const xml = `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT4S" minBufferTime="PT1S"><BaseURL>${base.replace('&', '&amp;')}</BaseURL><Period><AdaptationSet mimeType="video/mp4" codecs="avc1.42c01e"><SegmentTemplate timescale="1" duration="2" startNumber="1" initialization="init-$RepresentationID$.mp4" media="segment-$Number$.m4s${suffix}"/><Representation id="v" bandwidth="100000" width="640" height="360"/></AdaptationSet></Period></MPD>`;
       const parser = guardedDashFactory(policy)();
@@ -504,12 +511,13 @@ test('actual ranged media transport requires exact 206 range/length and an uncha
     await page.goto('./');
     const outcomes = await page.evaluate(async origin => {
       const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
       const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
       const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
       const outcomes = [];
       for (const path of ['/good', '/ignored-range', '/bad-range', '/short', '/forbidden']) {
         const uri = origin + path;
-        const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw === uri, undefined, false, false, limits);
+        const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw === uri, undefined, false, false, limits, admissionLimits);
         const stream = { encrypted: false, drmInfos: [], keyIds: new Set(), createSegmentIndex: async () => {}, segmentIndex: {
           getIteratorForTime: () => { let done = false; return { next: () => done ? { done: true } : (done = true, { done: false,
             value: { getUris: () => [uri], getStartByte: () => 10, getEndByte: () => 19, getStartTime: () => 0, getEndTime: () => 2 } }) }; } } };
@@ -538,10 +546,11 @@ test('publication waits for SDK acceptance and never commits a rejected or prote
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const { declaredModel } = await import('/harness/tests/abema-sdk.ts');
     const source = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const media = 'https://linear-abematv.akamaized.net/exact/one';
-    const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000);
+    const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
     const { stream, model } = declaredModel(() => media);
     await policy.publish(model as any);
     const previous = (policy as any).current;
@@ -557,12 +566,12 @@ test('publication waits for SDK acceptance and never commits a rejected or prote
     const held = !settled, hidden = (policy as any).current === previous;
     reject(); try { await publishing; } catch {} await request;
     let acceptedProtected = false;
-    const protectedPolicy = new AbemaDashPolicy(source, 'b'.repeat(32), 10000);
+    const protectedPolicy = new AbemaDashPolicy(source, 'b'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
     const protectedModel = declaredModel(() => media); protectedModel.stream.encrypted = true;
     try { await protectedPolicy.publish(protectedModel.model as any, async () => { acceptedProtected = true; }); } catch {}
     return { held, hidden, unchanged: (policy as any).current === previous, boundary: policy.boundary,
       ended: policy.lifetime.signal.aborted, acceptedProtected, protectedBoundary: protectedPolicy.boundary,
-      protectedEntries: (protectedPolicy as any).current.entries.length };
+      protectedEntries: (protectedPolicy as any).current.files.size };
   });
   expect(result).toEqual({ held: true, hidden: true, unchanged: true, boundary: 'MANIFEST', ended: true,
     acceptedProtected: false, protectedBoundary: 'PROTECTION', protectedEntries: 0 });
@@ -572,11 +581,12 @@ test('pinned parser initial and refresh paths wait for host.filter and report re
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { AbemaDashPolicy, guardedDashFactory } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
     const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
     const source = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const start = new Date(Date.now() - 20000).toISOString();
     const xml = `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="dynamic" availabilityStartTime="${start}" minimumUpdatePeriod="PT60S" timeShiftBufferDepth="PT30S" minBufferTime="PT1S"><BaseURL>https://linear-abematv.akamaized.net/exact/</BaseURL><Period start="PT0S"><AdaptationSet mimeType="video/mp4" codecs="avc1.42c01e"><SegmentTemplate timescale="1" duration="2" startNumber="1" initialization="init-$RepresentationID$.mp4" media="segment-$Number$.m4s"/><Representation id="v" bandwidth="100000" width="640" height="360"/></AdaptationSet></Period></MPD>`;
-    const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000);
+    const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
     const parser = guardedDashFactory(policy)(); parser.configure(shaka.util.PlayerConfiguration.createDefault().manifest, () => false);
     let called = 0, errors = 0, release!: () => void, reject!: () => void;
     const host = { networkingEngine: { request: () => {
@@ -593,7 +603,7 @@ test('pinned parser initial and refresh paths wait for host.filter and report re
     const starting = parser.start(source, host as any).then(model => { initialSettled = true; return model; });
     for (let spin = 0; called < 1 && spin < 1000; spin++) await Promise.resolve();
     if (called < 1) throw new Error('Controlled initial filter not reached');
-    const initialHeld = !initialSettled, initialEmpty = (policy as any).current.entries.length === 0;
+    const initialHeld = !initialSettled, initialEmpty = (policy as any).current.files.size === 0;
     release(); await starting;
     const accepted = (policy as any).current;
     let refreshSettled = false;
@@ -645,12 +655,13 @@ test('dispatch consumes receipts, retains snapshot ownership and refuses Range a
     await page.goto('./');
     const outcomes = await page.evaluate(async origin => {
       const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
       const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
       const { default: shaka, declaredModel } = await import('/harness/tests/abema-sdk.ts');
       const outcomes = [];
       for (const path of ['/previous', '/evicted', '/duplicate', '/alias-after', '/mutated', '/recase', '/undefined-after', '/replay']) {
         const uri = origin + path; let declared = uri;
-        const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw.startsWith(origin + '/'), undefined, false, false, limits);
+        const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw.startsWith(origin + '/'), undefined, false, false, limits, admissionLimits);
         const { stream, model } = declaredModel(() => declared, 10, 19);
         await policy.publish(model as any); policy.install();
         const engine = new shaka.net.NetworkingEngine(); engine.configure(shaka.util.PlayerConfiguration.createDefault().networking);
@@ -701,10 +712,11 @@ test('publication cannot evict an in-flight receipt and deliver its stale body t
     await page.goto('./');
     await page.evaluate(async origin => {
       const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
       const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
       const { default: shaka, declaredModel } = await import('/harness/tests/abema-sdk.ts');
       let declared = origin + '/inflight', delivered = 0;
-      const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw.startsWith(origin + '/'), undefined, false, false, limits);
+      const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw.startsWith(origin + '/'), undefined, false, false, limits, admissionLimits);
       const { stream, model } = declaredModel(() => declared, 10, 19);
       await policy.publish(model as any); policy.install();
       const engine = new shaka.net.NetworkingEngine(); engine.configure(shaka.util.PlayerConfiguration.createDefault().networking);
@@ -727,4 +739,105 @@ test('publication cannot evict an in-flight receipt and deliver its stale body t
     expect(result).toEqual({ resolved: false, boundary: 'UNDECLARED', delivered: 0, segments: 0 });
     expect(hits).toBe(1);
   } finally { server.closeAllConnections(); await new Promise<void>(yes => server.close(() => yes())); }
+});
+
+// #1276: a long replay's manifest, as the owned fixture. 8 h of 2 s segments
+// (timescale 12288) in `videos` video representations and one audio, every
+// segment served from the fixture's own first minute.
+function longManifest(videos: number, hours = 8, timeline = true) {
+  const segments = hours * 1800, seconds = hours * 3600;
+  const video = Array.from({ length: videos }, (_, index) =>
+    `<Representation id="v${index}" mimeType="video/mp4" codecs="avc1.42c01e" bandwidth="${358514 + index}" width="640" height="360" sar="1:1"/>`).join('');
+  const template = timeline ? `<SegmentTimeline><S t="0" d="24576" r="${segments - 1}"/></SegmentTimeline></SegmentTemplate>` :
+    '</SegmentTemplate>';
+  return `<?xml version="1.0" encoding="utf-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-live:2011" type="static" mediaPresentationDuration="PT${seconds}S" maxSegmentDuration="PT2S" minBufferTime="PT4S"><Period id="0" start="PT0S">` +
+    `<AdaptationSet id="0" contentType="video" segmentAlignment="true"><SegmentTemplate timescale="12288" ${timeline ? '' : 'duration="24576" '}initialization="init-$RepresentationID$.m4s" media="chunk-$RepresentationID$-$Number%05d$.m4s" startNumber="1">${template}${video}</AdaptationSet>` +
+    `<AdaptationSet id="1" contentType="audio" segmentAlignment="true"><Representation id="a" mimeType="audio/mp4" codecs="mp4a.40.2" bandwidth="20196" audioSamplingRate="48000"><SegmentTemplate timescale="48000" duration="96000" initialization="init-$RepresentationID$.m4s" media="chunk-$RepresentationID$-$Number%05d$.m4s" startNumber="1"/></Representation></AdaptationSet>` +
+    '</Period></MPD>';
+}
+
+async function longServer(manifest: () => string) {
+  const hits = { manifest: 0, media: 0, denied: 0 };
+  const server = createServer(async (request, response) => {
+    try {
+      const name = (request.url ?? '').slice(1);
+      if (name === 'manifest.mpd') {
+        hits.manifest++;
+        response.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/dash+xml' }); response.end(manifest()); return;
+      }
+      const file = /^init-(v[0-9]+|a)\.m4s$/.exec(name) ?? /^chunk-(v[0-9]+|a)-([0-9]{5})\.m4s$/.exec(name);
+      if (!file) { hits.denied++; throw new Error(); }
+      const stream = file[1] === 'a' ? 1 : 0, number = file[2] === undefined ? undefined : (Number(file[2]) - 1) % 30 + 1;
+      const bytes = await readFile(new URL('../build/public/media/a/' + (number === undefined ? `init-stream${stream}.m4s` :
+        `chunk-stream${stream}-${String(number).padStart(5, '0')}.m4s`), import.meta.url));
+      hits.media++;
+      response.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'video/mp4' }); response.end(bytes);
+    } catch { response.writeHead(404); response.end(); }
+  });
+  await new Promise<void>(yes => server.listen(0, '127.0.0.1', yes));
+  const address = server.address(); if (!address || typeof address === 'string') throw new Error();
+  return { hits, origin: 'http://127.0.0.1:' + address.port,
+    close: async () => { server.closeAllConnections(); await new Promise<void>(yes => server.close(() => yes())); } };
+}
+
+test('a long replay within the core limits is admitted and plays, declaring each initialization once', async ({ page }) => {
+  const xml = longManifest(5), served = await longServer(() => xml);
+  try {
+    await page.goto('./');
+    const prepared = await page.evaluate(async origin => {
+      const { AbemaPlayback } = await import('/harness/src/abema-playback.ts');
+      const proof = (window as any).longFixture = new AbemaPlayback(document.body, {
+        manifest: origin + '/manifest.mpd', media: uri => new URL(uri).origin === origin && !new URL(uri).search });
+      const button = document.createElement('button'); button.textContent = 'Long fixture'; button.onclick = () => { void proof.play(); }; document.body.append(button);
+      const started = performance.now(), ready = await proof.prepare(origin + '/manifest.mpd', 'a'.repeat(32), 60000);
+      const policy = (proof as any).policy;
+      if (!policy) return { ready, evidence: proof.evidence() };
+      const files: Map<string, string | Set<string>> = policy.current.files;
+      const inits = [...files.keys()].filter(uri => uri.includes('/init-'));
+      return { ready, preparedMs: performance.now() - started, files: files.size, inits: inits.length,
+        initUses: inits.map(uri => files.get(uri)).every(uses => typeof uses === 'string'), boundary: policy.boundary };
+    }, served.origin);
+    // 5 video and 1 audio representation: 14400 segments each, and each initialization once.
+    expect(prepared).toMatchObject({ ready: 'ready', files: 6 * 14400 + 6, inits: 6, initUses: true, boundary: 'NONE' });
+    console.log(`long replay admission: ${prepared.files} files prepared in ${Math.round(prepared.preparedMs)} ms`);
+    await page.getByRole('button', { name: 'Long fixture' }).click();
+    await expect.poll(() => page.evaluate(() => (window as any).longFixture.evidence().advancedMs)).toBeGreaterThan(1000);
+    const result = await page.evaluate(async () => {
+      const proof = (window as any).longFixture, evidence = proof.evidence();
+      return { evidence, cleanup: await Promise.all([proof.close(), proof.close()]) };
+    });
+    expect(result.evidence).toMatchObject({ boundary: 'NONE', width: 640, height: 360 });
+    expect(result.evidence.counts.initialization).toBeGreaterThan(0); expect(result.evidence.counts.segment).toBeGreaterThan(0);
+    expect(result.cleanup).toEqual(['confirmed', 'confirmed']);
+    expect(served.hits.manifest).toBe(1); expect(served.hits.media).toBeGreaterThan(0); expect(served.hits.denied).toBe(0);
+  } finally { await served.close(); }
+});
+
+test('a manifest over the core limits is refused before any media request', async ({ page }) => {
+  await page.goto('./');
+  const limits = await page.evaluate(async () => (await import('/harness/tests/abema-sdk.ts')).declaredLimits());
+  // Too many files: 8 h of 2 s segments in 12 video representations and one audio.
+  // One representation longer than 24 h, with and without a timeline.
+  const cases: [string, string][] = [['files', longManifest(12)], ['segments', longManifest(1, 24.5, false)],
+    ['timeline', longManifest(1, 24.5)]];
+  const outcomes: Record<string, unknown> = {};
+  for (const [name, xml] of cases) {
+    const served = await longServer(() => xml);
+    try {
+      outcomes[name] = await page.evaluate(async origin => {
+        const { AbemaPlayback } = await import('/harness/src/abema-playback.ts');
+        const proof = new AbemaPlayback(document.body, { manifest: origin + '/manifest.mpd', media: uri => new URL(uri).origin === origin && !new URL(uri).search });
+        const ready = await proof.prepare(origin + '/manifest.mpd', 'a'.repeat(32), 60000), evidence = proof.evidence();
+        await proof.close();
+        return { ready, boundary: evidence.boundary, segments: evidence.counts.segment, initialization: evidence.counts.initialization };
+      }, served.origin);
+      expect(served.hits.media, name).toBe(0); expect(served.hits.denied, name).toBe(0);
+    } finally { await served.close(); }
+  }
+  const vector = JSON.parse(await readFile(new URL('../../../conformance/feed/dash-admission-limits.json', import.meta.url), 'utf8'));
+  expect(limits).toEqual(vector.cases[0].expected);
+  expect(outcomes).toEqual({
+    files: { ready: 'refused', boundary: 'RESOURCE', segments: 0, initialization: 0 },
+    segments: { ready: 'refused', boundary: 'LIMIT', segments: 0, initialization: 0 },
+    timeline: { ready: 'refused', boundary: 'LIMIT', segments: 0, initialization: 0 } });
 });

@@ -3,25 +3,40 @@ package net.fstab.tachiai.platform.media
 import java.io.IOException
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.dashAdmissionLimits
+
+// The shared core's limits on what one manifest may declare (#1276): media
+// segments of one representation, distinct files of the whole manifest and
+// their URLs' characters. The browser's player reads the same limits.
+internal val DASH_ADMISSION = dashAdmissionLimits()
 
 // Exact declared files, not a CDN/directory wildcard. Keep one prior snapshot
-// for chunks already selected when a live manifest refresh arrives.
+// for chunks already selected when a live manifest refresh arrives. Files are
+// kept as their URL text, which costs a third of a URI's memory; a request
+// matches only the exact text its manifest declared.
 internal class DeclaredDashMediaPolicy(
     private val manifest: URI,
     private val allowedMedia: (URI) -> Boolean,
 ) : AutoCloseable {
-    private class Snapshot(val current: Set<URI>, val previous: Set<URI>, val closed: Boolean = false)
+    private class Snapshot(val current: Set<String>, val previous: Set<String>, val closed: Boolean = false)
     private val snapshot = AtomicReference(Snapshot(emptySet(), emptySet()))
 
     fun allows(uri: URI): Boolean {
         val state = snapshot.get()
-        return !state.closed && (uri == manifest || uri in state.current || uri in state.previous)
+        if (state.closed) return false
+        if (uri == manifest) return true
+        val text = uri.toString()
+        return text in state.current || text in state.previous
     }
 
-    fun publish(uris: Collection<URI>) {
-        if (uris.size !in 1..MAX_DECLARED_DASH_URIS || uris.any { it.toString().length > 2048 || !allowedMedia(it) })
+    fun publish(uris: Collection<URI>) = publishDeclared(uris.map(URI::toString))
+
+    // The declared files' URL text, each checked as a URI before any is published.
+    fun publishDeclared(uris: Collection<String>) {
+        if (uris.size !in 1..DASH_ADMISSION.files || uris.sumOf { it.length.toLong() } > DASH_ADMISSION.urlChars ||
+            uris.any { it.length > 2048 || !allowedMedia(URI(it)) })
             throw IOException("Declared media refused")
-        val next = uris.toSet()
+        val next = uris.toHashSet()
         while (true) {
             val prior = snapshot.get()
             if (prior.closed) throw IOException("Declared media ended")
@@ -32,12 +47,10 @@ internal class DeclaredDashMediaPolicy(
     override fun close() { snapshot.set(Snapshot(emptySet(), emptySet(), true)) }
 }
 
-internal const val MAX_DECLARED_DASH_URIS = 32768
-
 // Android-free range seam. Checked arithmetic prevents a hostile index from
 // wrapping a range or allocating an unbounded set of URLs.
 internal fun declaredDashSegmentNumbers(first: Long, count: Long): LongRange {
-    if (first < 0 || count !in 0..8192) throw IOException("Segment window refused")
+    if (first < 0 || count !in 0..DASH_ADMISSION.segments.toLong()) throw IOException("Segment window refused")
     if (count == 0L) return LongRange.EMPTY
     val last = try { Math.addExact(first, count - 1) } catch (_: ArithmeticException) {
         throw IOException("Segment window refused")

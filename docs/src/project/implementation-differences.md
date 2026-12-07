@@ -562,6 +562,17 @@ differ:
   type, so the Twitch player takes the advanced type (initialization or media
   segment) from its request filter. The plain web build has no routes and so
   neither limit, as Android on the System network.
+- What one DASH manifest may declare comes from the shared core
+  (`dash_admission_limits`, [#1276](https://github.com/altendky/tachiai/issues/1276)):
+  segments of one representation (24 h of 2 s segments), distinct files of
+  the manifest (8 h of 2 s segments in 12 representations) and their URLs'
+  characters. Both players count each file once, however many segment
+  references repeat it, and refuse a manifest over a limit before any of its
+  media is requested. Android keeps the declared files as URL text. ABEMA's
+  player frame also binds each file to the stream and byte range it serves
+  and counts those uses up to twice the files, as Android bounds the URLs it
+  generates. The frame has no core, so the app sends the limits with the
+  others.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

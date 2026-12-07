@@ -84,7 +84,7 @@ internal class BoundedDashManifestParser(
                 private var periodKey: String? = null
                 private var adaptationIndex = -1
                 override fun buildSegmentTimelineElement(startTime: Long, duration: Long): SegmentBase.SegmentTimelineElement {
-                    require(++timelineElements <= 32768 && duration > 0 && canRun())
+                    require(++timelineElements <= DASH_ADMISSION.files && duration > 0 && canRun())
                     return super.buildSegmentTimelineElement(startTime, duration)
                         .also { elementTimes[it] = longArrayOf(startTime, duration) }
                 }
@@ -166,14 +166,14 @@ internal class BoundedDashManifestParser(
             // Retained periods were bounded when the provider declared them.
             val firstServerPeriod = periods.size - serverPeriods.size
             val windowMs = if (parsed.dynamic) widened(parsed.timeShiftBufferDepthMs) else parsed.timeShiftBufferDepthMs
-            val paths = linkedSetOf<URI>()
+            val paths = linkedSetOf<String>()
             val cacheSegments = HashMap<URI, NativeLiveSegmentCache.Segment>()
             var generated = 0
             fun add(reference: RangedUri?, base: String) {
                 if (reference == null) return
                 stage = DashManifestPolicyStage.RANGED_URI
-                require(canRun() && ++generated <= MAX_DECLARED_DASH_URIS * 2 && paths.size < MAX_DECLARED_DASH_URIS)
-                paths.add(URI(reference.resolveUriString(base)))
+                require(canRun() && ++generated <= DASH_ADMISSION.files * 2 && paths.size < DASH_ADMISSION.files)
+                paths.add(reference.resolveUriString(base))
             }
             val nowMs = wallMs()
             val nowUs = Math.multiplyExact(nowMs, 1000)
@@ -228,7 +228,7 @@ internal class BoundedDashManifestParser(
             require(validateModel(parsed)) // Before publishing any newly declared files.
             require(canRun())
             stage = DashManifestPolicyStage.PUBLISH
-            policy.publish(paths)
+            policy.publishDeclared(paths)
             if (liveCache != null && parsed.dynamic) {
                 liveCache.publish(cacheSegments, parsed.timeShiftBufferDepthMs)
                 lastPeriods = periods

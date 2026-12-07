@@ -61,14 +61,40 @@ class DeclaredDashMediaPolicyTest {
 
     @Test fun snapshotSizeAndUriLengthAreBounded() {
         assertThrows(IOException::class.java) { policy().publish(emptyList()) }
-        assertThrows(IOException::class.java) { policy().publish(List(MAX_DECLARED_DASH_URIS + 1) { media("x.m4s") }) }
+        assertThrows(IOException::class.java) { policy().publish(List(DASH_ADMISSION.files + 1) { media("x.m4s") }) }
         assertThrows(IOException::class.java) { policy().publish(listOf(media("a".repeat(2049)))) }
+    }
+
+    // #1276: the core's limits admit 8 h of 2 s segments in five video
+    // representations and one audio, each initialization file once.
+    @Test fun longReplayWithinTheCoreLimitsIsAdmitted() {
+        assertEquals(listOf(43_200, 172_812, 33_179_904), listOf(DASH_ADMISSION.segments, DASH_ADMISSION.files, DASH_ADMISSION.urlChars))
+        val files = (0 until 6).flatMap { representation ->
+            listOf(media("$representation/init.mp4")) + (1..14_400).map { media("$representation/$it.m4s") }
+        }
+        val policy = policy()
+        policy.publish(files)
+        assertTrue(policy.allows(media("5/14400.m4s")))
+        assertTrue(policy.allows(media("0/init.mp4")))
+        assertFalse(policy.allows(media("5/14401.m4s")))
+    }
+
+    @Test fun declaredFilesAndTheirUrlCharactersAreBoundedByTheCore() {
+        val files = (1..DASH_ADMISSION.files).map { "https://linear-abematv.akamaized.net/declared/news/$it.m4s" }
+        policy().publishDeclared(files)
+        assertThrows(IOException::class.java) { policy().publishDeclared(files + "https://linear-abematv.akamaized.net/declared/news/0.m4s") }
+        fun long(number: Int) = "https://linear-abematv.akamaized.net/declared/news/" + "a".repeat(1900) + "%05d.m4s".format(number)
+        val within = DASH_ADMISSION.urlChars / long(0).length
+        policy().publishDeclared((1..within).map(::long))
+        assertThrows(IOException::class.java) { policy().publishDeclared((1..within + 1).map(::long)) }
     }
 
     @Test fun declaredSegmentWindowsAreFiniteAndOverflowSafe() {
         assertEquals(7L..9L, declaredDashSegmentNumbers(7, 3))
         assertTrue(declaredDashSegmentNumbers(0, 0).isEmpty())
-        for ((first, count) in listOf(-1L to 1L, 0L to -1L, 0L to 8193L, Long.MAX_VALUE to 2L)) {
+        assertEquals(1L..14_400L, declaredDashSegmentNumbers(1, 14_400))
+        assertEquals(DASH_ADMISSION.segments.toLong(), declaredDashSegmentNumbers(0, DASH_ADMISSION.segments.toLong()).count().toLong())
+        for ((first, count) in listOf(-1L to 1L, 0L to -1L, 0L to DASH_ADMISSION.segments + 1L, Long.MAX_VALUE to 2L)) {
             assertThrows(IOException::class.java) { declaredDashSegmentNumbers(first, count) }
         }
     }

@@ -29,6 +29,7 @@ test.beforeEach(async ({ page }) => {
       const policy = new AbemaProtectedDashPolicy(binding, { fetch: nativeFetch, scope: options.scope,
         requestMs: 'requestMs' in options ? options.requestMs : requestMs,
         media: 'media' in options ? options.media : core.mediaRequestLimits(),
+        admission: 'admission' in options ? options.admission : core.dashAdmissionLimits(),
         transform: options.transform ?? (() => new TextEncoder().encode('{"owned":"transformed"}').buffer), cdm,
         fixture: options.production ? undefined : { manifest, licenseUri, media: (uri: string) => uri.startsWith(location.origin + '/owned/') && !new URL(uri).search, clock: options.clock } });
       let file = 'one', indexing = async () => {};

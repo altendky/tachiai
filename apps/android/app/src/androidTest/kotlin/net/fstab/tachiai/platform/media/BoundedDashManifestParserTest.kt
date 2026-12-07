@@ -119,6 +119,22 @@ class BoundedDashManifestParserTest {
         }
     }
 
+    // #1276: the shared core's limits admit an 8 h replay of 2 s segments,
+    // with or without a timeline, and refuse one representation over 24 h.
+    @Test fun longReplayWithinTheCoreLimitsIsAdmitted() {
+        val timeline = template(timeline = "<SegmentTimeline><S t=\"0\" d=\"2\" r=\"14399\"/></SegmentTimeline>")
+        for (segment in listOf(template(), timeline)) {
+            val policy = policy()
+            parse(mpd(segment, "PT28800S", rootBase = "<BaseURL>$root/declared/</BaseURL>"), policy)
+            assertTrue(policy.allows(URI("$root/declared/init-high.mp4")))
+            assertTrue(policy.allows(URI("$root/declared/segment-14400.m4s")))
+            assertFalse(policy.allows(URI("$root/declared/segment-14401.m4s")))
+        }
+        val over = template(timeline = "<SegmentTimeline><S t=\"0\" d=\"2\" r=\"${DASH_ADMISSION.segments}\"/></SegmentTimeline>")
+        for ((segment, duration) in listOf(template() to "PT${2 * DASH_ADMISSION.segments + 2}S", over to "PT${2 * DASH_ADMISSION.segments + 2}S"))
+            assertThrows(IOException::class.java) { parse(mpd(segment, duration, rootBase = "<BaseURL>$root/declared/</BaseURL>")) }
+    }
+
     @Test fun clockNormalizationDoesNotReturnAnExternalTimingEndpoint() {
         val parsed = parse(mpd(extra = """<UTCTiming schemeIdUri="urn:mpeg:dash:utc:http-xsdate:2014"
             value="https://evil.invalid/clock"/>"""))

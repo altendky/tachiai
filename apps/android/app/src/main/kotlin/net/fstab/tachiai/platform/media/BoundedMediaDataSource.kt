@@ -129,6 +129,13 @@ internal class BoundedMediaRequests(
             error is NativeMediaRequestException && error.failure in setOf(NativeMediaRequestFailure.CANCELLED,
                 NativeMediaRequestFailure.TRANSPORT_CANCELLED) ||
             error is ProviderTransportException && error.evidence.failure == ProviderTransportFailure.CANCELLED
+        // The closed category of a failure, for the retry rule (#1279); never
+        // the original exception, its text or the URI.
+        private fun loadFailure(message: String, error: Exception): NativeMediaLoadException {
+            if (requestCancelled(error)) return NativeMediaLoadException(message, NativeMediaRequestFailure.CANCELLED)
+            val classified = runCatching { nativeMediaRequestException(error) }.getOrNull()
+            return NativeMediaLoadException(message, classified?.failure ?: NativeMediaRequestFailure.OTHER, classified?.httpStatus)
+        }
         private fun checkActive() {
             if (Thread.currentThread().isInterrupted) throw NativeMediaRequestException(NativeMediaRequestFailure.CANCELLED)
             if (!budget.active) throw NativeMediaRequestException(NativeMediaRequestFailure.PLAYBACK_INACTIVE)
@@ -154,10 +161,10 @@ internal class BoundedMediaRequests(
                 if (requestCancelled(error)) report(NativeMediaEvent.REQUEST_CANCELLED)
                 else reportNativeFailure(NativeFailureStage.MEDIA_REQUEST_OPEN, failureObserver,
                     nativeMediaRequestException(error, NativeMediaOpenPhase.REQUEST_SETUP))
-                throw IOException("Native media request failed")
+                throw loadFailure("Native media request failed", error)
             }
             return try { openUri(uri, dataSpec.position, dataSpec.length, dataSpec) }
-            catch (_: Exception) { throw IOException("Native media request failed") }
+            catch (error: Exception) { throw error as? NativeMediaLoadException ?: loadFailure("Native media request failed", error) }
         }
 
         // Android-free seam for deterministic transport tests, not a public player API.
@@ -337,7 +344,7 @@ internal class BoundedMediaRequests(
                 if (!cancelled) runCatching { report(openFailureEvent, responseHttp) }
                 close(); report(if (cancelled) NativeMediaEvent.REQUEST_CANCELLED else NativeMediaEvent.REQUEST_FAILED)
                 // Neither URI nor provider exception is attached as a cause.
-                throw IOException("Native media request failed")
+                throw loadFailure("Native media request failed", error)
             }
         }
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -410,7 +417,7 @@ internal class BoundedMediaRequests(
                 if (!cancelled) reportNativeFailure(NativeFailureStage.MEDIA_REQUEST_READ, failureObserver, nativeMediaRequestException(error))
                 close()
                 report(if (cancelled) NativeMediaEvent.REQUEST_CANCELLED else NativeMediaEvent.REQUEST_FAILED)
-                throw IOException("Native media read failed")
+                throw loadFailure("Native media read failed", error)
             }
         }
 

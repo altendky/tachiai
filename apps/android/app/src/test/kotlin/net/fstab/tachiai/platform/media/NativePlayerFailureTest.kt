@@ -1,12 +1,10 @@
 package net.fstab.tachiai.platform.media
 
-import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.dash.DashManifestStaleException
 import androidx.media3.exoplayer.drm.DrmSession
-import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.io.IOException
 import org.junit.Assert.*
 import org.junit.Test
@@ -73,22 +71,5 @@ class NativePlayerFailureTest {
             deep as IOException, PlaybackException.ERROR_CODE_IO_UNSPECIFIED)).causeClasses.size)
     }
 
-    @Test fun `only live manifest refreshes are reloaded before the feed fails`() {
-        val policy = NativeDashLoadErrorHandlingPolicy()
-        assertEquals(NATIVE_DASH_MANIFEST_RELOADS, policy.getMinimumLoadableRetryCount(C.DATA_TYPE_MANIFEST))
-        for (type in listOf(C.DATA_TYPE_MEDIA, C.DATA_TYPE_MEDIA_INITIALIZATION, C.DATA_TYPE_DRM,
-            C.DATA_TYPE_TIME_SYNCHRONIZATION, C.DATA_TYPE_UNKNOWN))
-            assertEquals("type=$type", 0, policy.getMinimumLoadableRetryCount(type))
-        // Everything else, including which errors are retried at all (a manifest
-        // policy refusal never is), is the player's unchanged policy.
-        val delegate = object : LoadErrorHandlingPolicy {
-            override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo) = 1234L
-            override fun getMinimumLoadableRetryCount(dataType: Int) = 7
-            override fun getFallbackSelectionFor(options: LoadErrorHandlingPolicy.FallbackOptions,
-                info: LoadErrorHandlingPolicy.LoadErrorInfo): LoadErrorHandlingPolicy.FallbackSelection? = null
-        }
-        val wrapped = NativeDashLoadErrorHandlingPolicy(delegate)
-        assertEquals(NATIVE_DASH_MANIFEST_RELOADS, wrapped.getMinimumLoadableRetryCount(C.DATA_TYPE_MANIFEST))
-        assertEquals(7, wrapped.getMinimumLoadableRetryCount(C.DATA_TYPE_MEDIA))
-    }
+
 }

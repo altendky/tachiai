@@ -1,6 +1,7 @@
 import { AbemaProtectedPlayback } from './abema-protected-playback';
 import { mediaRequestTiming } from './media-request-timer';
 import { coreDashAdmission } from './abema-dash-policy';
+import { mediaRetryTable } from './media-retry';
 import type { OwnedProtectedFrameBridge } from './owned-protected-frame';
 import type { Observation, PlayerSession, Source, TimingCore } from './player';
 
@@ -61,7 +62,7 @@ const api = Object.freeze<OwnedProtectedFrameBridge>({
         // Its standard serializer executes here, producing a child ArrayBuffer.
         transform: fresh => new TextEncoder().encode(JSON.stringify(fresh)).buffer,
         requestMs: core.abemaRequestLimits().requestMs, media: mediaRequestTiming(core.mediaRequestLimits()),
-        admission: coreDashAdmission(core),
+        admission: coreDashAdmission(core), retry: mediaRetryTable(core),
         fixture: { manifest, licenseUri, media: uri => {
           const parsed = new URL(uri); return parsed.origin === location.origin &&
             parsed.pathname.startsWith(base + 'media/encrypted/') && !parsed.search && !parsed.hash;

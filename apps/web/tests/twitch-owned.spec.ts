@@ -37,7 +37,9 @@ for (const refusal of ['fetch-rejected', 'http-status', 'sdk'] as const) test(`o
   expect(await page.evaluate(() => (window as any).twitchProof.close())).toEqual({media: 'destroyed', grant: 'revoked'});
   expect(await page.evaluate(() => (window as any).twitchProof.diagnostic())).toEqual(diagnostic);
   await expect(page.locator('video')).toHaveCount(0);
-  expect(masters).toBe(1); expect(children).toBe(refusal === 'sdk' ? 0 : 1);
+  // A playlist without an answer is tried again six times, as the core's
+  // retry rule says (#1279); a 403 is not.
+  expect(masters).toBe(1); expect(children).toBe(refusal === 'sdk' ? 0 : refusal === 'fetch-rejected' ? 7 : 1);
   expect(revocations).toBe(1); expect(unexpected).toBe(0);
 });
 

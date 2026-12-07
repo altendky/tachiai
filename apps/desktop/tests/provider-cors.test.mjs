@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { APP_ORIGIN, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns } from '../dist/policy.js';
+import { APP_ORIGIN, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, providerFrameOrigin } from '../dist/policy.js';
 import { installProviderCors } from '../dist/provider-cors.js';
 
 // A session stand-in that keeps the installer's listeners so a test can play
@@ -75,5 +75,24 @@ test('an admitted preflight is still answered as allowed whatever the server say
     const { received } = await fake.request(PROGRAM, { method: 'OPTIONS', headers, statusCode, responseHeaders: {} });
     assert.deepEqual(received, { responseHeaders: { 'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Allow-Methods': ['GET'],
       'Access-Control-Allow-Headers': ['authorization'] }, ...(statusCode === 204 ? {} : { statusLine: 'HTTP/1.1 204 No Content' }) });
+  }
+});
+
+// #1279: ABEMA's player frame reads its media's status, an error one too, as
+// Android's player does, so the shared core's retry rule and failure reason
+// see the same answer. The grant names the frame's origin, never the app's.
+test('an ABEMA media answer from the frame origin is granted to that origin at every status', async () => {
+  const fake = install(), frame = providerFrameOrigin('abema');
+  const segment = 'https://vod-abematv.akamaized.net/program/OWNED/video/1080/00001.m4s';
+  for (const statusCode of [200, 206, 403, 404, 500, 503]) {
+    const { sent, received } = await fake.request(segment, { headers: { Origin: frame, Range: 'bytes=0-99' }, statusCode,
+      responseHeaders: { 'Content-Type': ['video/mp4'], 'Access-Control-Allow-Origin': ['*'] } });
+    assert.deepEqual(sent, { requestHeaders: { Range: 'bytes=0-99' } }, String(statusCode));
+    assert.deepEqual(received, { responseHeaders: { 'Content-Type': ['video/mp4'], 'Access-Control-Allow-Origin': [frame] } }, String(statusCode));
+  }
+  // The app's own origin, or any other, gets nothing for ABEMA media.
+  for (const origin of [APP_ORIGIN, 'https://abema.tv']) {
+    const { sent, received } = await fake.request(segment, { headers: { Origin: origin }, statusCode: 403, responseHeaders: {} });
+    assert.deepEqual(sent, {}, origin); assert.deepEqual(received, {}, origin);
   }
 });

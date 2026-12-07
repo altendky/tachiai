@@ -137,6 +137,8 @@ functions! {
     media_request_limits();
     dash_admission_limits();
     dash_manifest_limits();
+    media_retry_limits();
+    media_retry_delay_ms(request, outcome, failed_attempts);
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     provider_startup_failure_reason(provider, startup);

@@ -496,3 +496,72 @@ test('through a route an initialization segment has the call limit and a media s
   expect(init.waited).toBeGreaterThanOrEqual(290); expect(init.waited).toBeLessThan(900);
   expect(media).toMatchObject({ outcome: 'completed', refusal: null }); expect(media.waited).toBeGreaterThanOrEqual(900);
 });
+
+// #1279: the plugin applies the shared core's retry rule. The rule's table is
+// the core's (checked against its vectors); the waits are scaled down here so
+// six retries fit in a test.
+test('failed attempts are retried as the core rule says and only the last refusal is observed', async ({ page }) => {
+  const hits: Record<string, number> = {};
+  const server = createServer((request, response) => {
+    const path = request.url ?? 'unknown', hit = hits[path] = (hits[path] ?? 0) + 1;
+    response.setHeader('Access-Control-Allow-Origin', '*');
+    if (path === '/flaky' && hit <= 2) { response.writeHead(503); response.end(); }
+    else if (path === '/drop' && hit <= 1) request.socket.destroy();
+    else if (path === '/down') { response.writeHead(500); response.end(); }
+    else if (path === '/gone') { response.writeHead(404); response.end(); }
+    else { response.writeHead(200); response.end('owned fixture'); }
+  });
+  const origin = await listen(server);
+  try {
+    const result = await page.evaluate(async origin => {
+      const { createTwitchMediaPlugin } = await import('/harness/src/twitch-shaka-transport.ts');
+      const { mediaRetryTable, mediaRetryDelay } = await import('/harness/src/media-retry.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
+      const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
+      const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
+      const table = mediaRetryTable(core);
+      const scaled = Object.fromEntries(Object.entries(table).map(([request, rule]) =>
+        [request, { ...rule, delaysMs: rule.delaysMs.map(ms => ms / 100) }])) as typeof table;
+      const outcomes = [];
+      for (const path of ['/flaky', '/drop', '/down', '/gone']) {
+        const evidence = new TwitchMediaDiagnostics(); const refusals: (number | undefined)[] = [];
+        const observe = ownedMediaObserver(() => true, evidence, () => {}, http => { refusals.push(http); });
+        const plugin = createTwitchMediaPlugin(() => true, () => observe, limits, undefined, scaled);
+        const request = shaka.net.NetworkingEngine.makeRequest([origin + path], shaka.net.NetworkingEngine.defaultRetryParameters());
+        let ok = false;
+        try { await plugin(origin + path, request, 1, () => {}, () => {}).promise; ok = true; } catch { /* given up */ }
+        outcomes.push({ path, ok, refusals, refusal: evidence.snapshot().refusal });
+      }
+      const delays = [1, 2, 3, 4, 5, 6, 7].map(failed => mediaRetryDelay(table, 'media', { kind: 'noAnswer' }, failed));
+      return { outcomes, table, delays };
+    }, origin);
+    expect(result.outcomes).toEqual([
+      { path: '/flaky', ok: true, refusals: [], refusal: undefined },
+      { path: '/drop', ok: true, refusals: [], refusal: undefined },
+      { path: '/down', ok: false, refusals: [500], refusal: 'http-status' },
+      { path: '/gone', ok: false, refusals: [404], refusal: 'http-status' },
+    ]);
+    // Two refused attempts then one served; one dropped then one served; the
+    // first attempt and six retries; one attempt at a permanent refusal.
+    expect(hits).toEqual({ '/flaky': 3, '/drop': 2, '/down': 7, '/gone': 1 });
+    expect(result.delays).toEqual([0, 1000, 2000, 3000, 4000, 5000, undefined]);
+    expect(result.table.license).toEqual({ outcomes: [], statuses: [], delaysMs: [] });
+    expect(result.table.manifest.outcomes).toEqual(['noAnswer', 'stale']);
+    expect(result.table.media.statuses).toEqual([[408, 408], [429, 429], [500, 599]]);
+  } finally { await close(server); }
+});
+
+// The table any page uses answers every vector case as the core does.
+test('the retry table answers the core retry vectors', async ({ page }) => {
+  const vector = JSON.parse((await import('node:fs')).readFileSync(new URL('../../../conformance/feed/media-retry-delay.json', import.meta.url), 'utf8'));
+  const answers = await page.evaluate(async cases => {
+    const { mediaRetryTable, mediaRetryDelay, mediaRetry } = await import('/harness/src/media-retry.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const table = mediaRetry(JSON.parse(JSON.stringify(mediaRetryTable(core))));
+    return cases.map((item: { input: { request: any; outcome: any; failedAttempts: number } }) => ({
+      table: mediaRetryDelay(table, item.input.request, item.input.outcome, item.input.failedAttempts) ?? null,
+      core: core.mediaRetryDelayMs(item.input.request, item.input.outcome, item.input.failedAttempts) ?? null }));
+  }, vector.cases);
+  expect(answers.map(answer => answer.table)).toEqual(vector.cases.map((item: { expected: number | null }) => item.expected));
+  expect(answers.map(answer => answer.core)).toEqual(vector.cases.map((item: { expected: number | null }) => item.expected));
+});

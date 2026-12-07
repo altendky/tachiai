@@ -150,12 +150,7 @@ internal class BoundedNativePlayer(
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) playedSinceSeek = false
                 timingSnapshot()?.let { onTimingDiscontinuity(it, reason) }
             }
-            override fun onPlayerError(error: PlaybackException) {
-                diagnostics.recordPlayerError(error.errorCode)
-                if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, observedFailure, error)
-                // Never report error.message, cause, MediaItem or signed source.
-                if (!released) { onEvent(NativeMediaEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(observedFailure, ::close) }
-            }
+            override fun onPlayerError(error: PlaybackException) = failed(error)
         })
         } catch (error: Throwable) {
             released = true
@@ -221,7 +216,8 @@ internal class BoundedNativePlayer(
             .createMediaSource(MediaItem.fromUri(uri.toString()))
         else HlsMediaSource.Factory(HlsDataSourceFactory { requests.create(it) })
             .setPlaylistParserFactory(UnencryptedPlaylistParserFactory())
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
+            // #1279: the core's retry rule; a load it gives up on ends the feed now.
+            .setLoadErrorHandlingPolicy(CoreMediaRetryPolicy { error -> handler.post { if (!released) failed(mediaRetryGaveUp(error)) } })
             .createMediaSource(MediaItem.Builder().setUri(uri.toString())
                 .setMimeType(MimeTypes.APPLICATION_M3U8)
                 .apply { liveTargetOffsetMs?.let { target ->
@@ -313,6 +309,14 @@ internal class BoundedNativePlayer(
     override fun qualitySnapshot(): NativeQualitySnapshot? = if (timingActive()) quality.snapshot(player) else null
     override fun setQualityPreferences(preferences: NativeQualityPreferences): Boolean =
         Looper.myLooper() == player.applicationLooper && timingActive() && quality.request(player, preferences)
+
+    // A player error, or a load the core's retry rule gave up on (#1279).
+    private fun failed(error: PlaybackException) {
+        diagnostics.recordPlayerError(error.errorCode)
+        if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, observedFailure, error)
+        // Never report error.message, cause, MediaItem or signed source.
+        if (!released) { onEvent(NativeMediaEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(observedFailure, ::close) }
+    }
 
     override fun close() {
         if (released) { if (!cleanup.pending) cleanup.close(); return }

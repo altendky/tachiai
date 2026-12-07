@@ -23,6 +23,17 @@ async function launch(main: string, env: Record<string, string>): Promise<Electr
   return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', ...gpu, main], cwd: desktop, env: { ...process.env, ...env } as Record<string, string> });
 }
 
+// Takes the app to the background and back as its user would (#1249): on
+// macOS by hiding the app, as Command-H does, since a window's own
+// visibility there also follows it being covered and main ignores it
+// (window-lifecycle.ts); elsewhere by hiding the window.
+const toBackground = (app: ElectronApplication) => app.evaluate(({ app, BrowserWindow }) => {
+  if (process.platform === 'darwin') app.hide(); else BrowserWindow.getAllWindows()[0].hide();
+});
+const toForeground = (app: ElectronApplication) => app.evaluate(({ app, BrowserWindow }) => {
+  if (process.platform === 'darwin') app.show(); else BrowserWindow.getAllWindows()[0].show();
+});
+
 test.describe('product shell', () => {
   let userData: string;
   test.beforeAll(() => { test.skip(!existsSync(join(webRoot, 'app.html')), `Build apps/web first; ${webRoot} has no app.html`); });
@@ -62,10 +73,10 @@ test.describe('product shell', () => {
       await expect.poll(status).toBe('MISSING');
       // The window is shown once its page has painted; hide it only after that.
       await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true);
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+      await toBackground(app);
       await expect.poll(() => page.evaluate(() => (globalThis as any).tachiaiDesktop.window.shown())).toBe(false);
       await expect.poll(status).toBe('PAUSED');
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+      await toForeground(app);
       await expect.poll(status).toBe('MISSING');
     } finally { await app.close(); }
   });
@@ -103,11 +114,11 @@ test.describe('product shell', () => {
       await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
       await expect(page.locator('#viewer')).toBeVisible(); await expect(page.locator('#message-A')).toBeVisible();
       await expect.poll(held).toBe(1);
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+      await toBackground(app);
       await expect(page.locator('#viewer')).toBeHidden();
       await expect(status).toHaveText('Playback stopped while the app was in the background.');
       await expect.poll(held).toBe(0);
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+      await toForeground(app);
       await expect.poll(() => page.evaluate(() => (globalThis as any).tachiaiDesktop.window.shown())).toBe(true);
       await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('#watch')).toBeEnabled();
       await expect(status).toHaveText('Playback stopped while the app was in the background.');

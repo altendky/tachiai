@@ -19,7 +19,12 @@ import java.util.concurrent.atomic.AtomicReference
 import java.security.cert.Certificate
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLHandshakeException
+import net.fstab.tachiai.core.ProviderMediaEvent
+import net.fstab.tachiai.core.mediaRequestLimits
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
+import net.fstab.tachiai.presentation.PrototypeFailureReason
+import net.fstab.tachiai.presentation.feedReason
+import net.fstab.tachiai.presentation.providerMedia
 import net.fstab.tachiai.platform.network.ProviderTransportException
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
 import net.fstab.tachiai.platform.network.ProviderTransportPhase
@@ -230,7 +235,7 @@ class BoundedMediaRequestsTest {
                 assertThrows(IOException::class.java) { source.read(ByteArray(1), 0, 1) }
             }
             source.close(); assertTrue(connection.disconnected)
-            assertEquals(5_000, connection.connectTimeout); assertEquals(10_000, connection.readTimeout)
+            assertEquals(mediaRequestLimits().connectMs, connection.connectTimeout); assertEquals(mediaRequestLimits().readMs, connection.readTimeout)
         }
     }
 
@@ -472,6 +477,30 @@ class BoundedMediaRequestsTest {
         assertEquals(listOf(NativeFailureStage.MEDIA_DISCONNECT to error), seen)
     }
 
+    // The connect and read limits are the shared core's (#1263). Running out,
+    // waiting for the answer or in its body, is a request that failed, which
+    // the core's rule shows as a network failure, as on the web players.
+    @Test fun `a request that times out fails as the core's network failure`() {
+        val limits = mediaRequestLimits()
+        assertEquals(5_000, limits.connectMs); assertEquals(10_000, limits.readMs)
+        for (type in listOf(C.DATA_TYPE_MANIFEST, C.DATA_TYPE_MEDIA)) for (opening in listOf(true, false)) {
+            val timeout = SocketTimeoutException("Synthetic read timed out")
+            val connection = Connection(uri.toURL(), beforeResponse = { if (opening) throw timeout },
+                stream = object : InputStream() {
+                    override fun read(): Int = throw timeout
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = read()
+                })
+            val events = mutableListOf<NativeMediaEvent>()
+            val source = requests(connection, events = events).create(type)
+            assertThrows(IOException::class.java) { source.openUri(uri); source.read(ByteArray(1), 0, 1) }
+            assertEquals(limits.connectMs, connection.connectTimeout); assertEquals(limits.readMs, connection.readTimeout)
+            assertEquals(NativeMediaEvent.REQUEST_FAILED, events.last())
+            assertEquals(ProviderMediaEvent.REQUEST_FAILED, events.last().providerMedia())
+            assertEquals(PrototypeFailureReason.NETWORK_FAILED, events.last().providerMedia()!!.feedReason(0))
+            assertTrue(connection.disconnected)
+        }
+    }
+
     @Test fun `media sends no authorization client or cookie headers`() {
         val connection = Connection(uri.toURL())
         val requests = requests(connection)
@@ -482,8 +511,8 @@ class BoundedMediaRequestsTest {
         assertEquals("identity", connection.getRequestProperty("Accept-Encoding"))
         assertFalse(connection.instanceFollowRedirects)
         assertFalse(connection.useCaches)
-        assertEquals(5_000, connection.connectTimeout)
-        assertEquals(10_000, connection.readTimeout)
+        assertEquals(mediaRequestLimits().connectMs, connection.connectTimeout)
+        assertEquals(mediaRequestLimits().readMs, connection.readTimeout)
         source.close()
         assertTrue(connection.disconnected)
     }

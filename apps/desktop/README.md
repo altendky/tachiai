@@ -57,16 +57,24 @@ run against real providers yet.
 - **Provider request rules.** Some provider servers refuse or do not grant
   this app's origin. For an exact list of requests, the main process removes
   the request `Origin` (also on the CORS preflight) and grants the app origin
-  on the response, so they behave as they would from a native client.
-  Everything else keeps ordinary CORS. The rules are in `src/policy.ts`:
+  on the response, so they behave as they would from a native client. An
+  error status is granted too, so the app sees a provider's 403, 404 or 429
+  rather than a CORS failure (#1185). Everything else keeps ordinary CORS. The rules are in `src/policy.ts`:
   - Twitch media: GET/HEAD to `ttvnw.net`, `twitchcdn.net` (and subdomains)
     and the replay CloudFront host, the rule the browser trials used through
     Headerly and the trial driver. OAuth, Helix and GraphQL are unchanged.
   - ABEMA setup and metadata: the guest login POST, profile, media-token and
     program GETs, playback resources and the channel list, each matched by
     exact host, path shape and method. ABEMA refused the guest and token
-    requests from other origins in the browser trials. Media segments and the
-    license endpoint already answered foreign origins and are not listed.
+    requests from other origins in the browser trials. The media CDN
+    answered the ABEMA frame origin too, so media is not listed.
+  - ABEMA license (#1256): the ClearKey JSON POST to
+    `license.p-c3-e.abema-tv.com/abematv-dash`, with only `Content-Type`, and
+    only from the ABEMA frame origin `tachiai://abema`, where the player runs.
+    Its query names the token, content type and content ID. The license
+    server answered localhost origins but refuses `tachiai://abema`. This rule
+    grants the frame origin, not the app origin; every other rule admits only
+    the app origin.
   - A preflight is admitted only for a rule's method and listed headers. The
     server no longer sees an Origin on it, so an admitted preflight answered
     outside 2xx is answered as allowed; the request itself still goes to the
@@ -259,7 +267,7 @@ run against real providers yet.
   provider frames never see it. Main checks every bridge call's sender (the
   main frame of an app window showing the app page) and the shape and size
   of its arguments; the preload also carries the ABEMA account, Twitch
-  account, pair offsets, updates and keep-awake bridges. ABEMA's frames are sandboxed (`allow-scripts
+  account, pair offsets, updates, keep-awake and diagnostics bridges. ABEMA's frames are sandboxed (`allow-scripts
   allow-same-origin`: they keep their own `tachiai://abema` origin, which is
   already separate from the app's, and cannot navigate, open windows or
   submit forms). Navigation away from the app,
@@ -290,6 +298,52 @@ run against real providers yet.
     through its transport (`apps/web/src/viewer-media-keys.ts`), rather than
     Chromium pausing each video itself. Stop does nothing, as on Android, and
     seeking does nothing until the viewer can skip (#956).
+- **Diagnostics file** (#1206). Every build writes redacted diagnostic lines,
+  Android's logcat lines for the same events, to `logs/diagnostics.log` in
+  the profile directory (Electron's `userData`: for installed builds
+  `~/.config/Tachiai` on Linux, `~/Library/Application Support/Tachiai` on
+  macOS and `%APPDATA%\Tachiai` on Windows). Each file stays under 1 MiB;
+  older lines move to `diagnostics.1.log` and `diagnostics.2.log`, so at most
+  3 MiB is kept. Nothing is uploaded or sent anywhere. Each line is a UTC
+  time, Android's tag and `key=value` fields, such as
+  `2026-12-06T01:02:03.004Z TachiaiPrototypeTwitch kind=LIVE phase=ACCESS http=200`:
+  - `TachiaiCatalog`: each catalog read (`provider`, `read`: `LIST`, `PAGE`,
+    `REBUILD` or `REFRESH`, `outcome`: `OK` or its failure, `count` of
+    entries, `elapsedMs`), and ABEMA's metadata guest steps (`phase`, `http`).
+  - `TachiaiAbemaAccount`: the saved ABEMA account's profile, email and
+    renewal checks (`phase`, `http`, `outcome`) and failures (`state`,
+    `failure`). `TachiaiTwitchAuth`: each Twitch OAuth request (`phase`:
+    `device`, `token`, `validate` or `revoke`, `http`) and failed operations
+    (`state`, `failure`).
+  - `TachiaiCachedAbema` and `TachiaiPrototypeTwitch`: playback preparation.
+    ABEMA's guest, profile, media token, program, gateway, region, channel and
+    slot reads and Twitch's identity, stream, playback access (`ACCESS`) and
+    confirmation requests (`kind`, `phase`, `http`); ABEMA's license exchange
+    (`license`: `SESSION_CREATED`, `ACCEPTED`, `CLOSED`, `VIOLATION`); and a
+    failed feed (`helper=FAILED`, `stage`, `phase`, the step ABEMA's provider
+    worker refused in as `worker`, `http`, `failure`, the player's
+    `category`, the media request's kind as `manifest` and its refusal as
+    `media`, the account's `reason`).
+  - `TachiaiRouteEngine`: each walk step (`provider`, `phase`, the route's
+    1-based ordinal as `route`, `count`, `failure`, `exhausted`), each
+    attempt on desktop (`attempt`, `outcome`, `reason`, transport `failure`
+    and `phase`), route switches (`routeSwitch`, `from`, `to`, `count` of
+    feeds, `reason`, `failure`) and the route processes (`process`:
+    `SIDECAR` with its route `kind`, or `DISPATCHER`; `event`: `STARTED`,
+    `START_FAILED`, `TABLE_FAILED`, `PROXY_FAILED`, `STOPPED` or `EXITED`).
+  - `TachiaiPrototype`: each feed's state (`slot`, `provider`, `event`:
+    `READY` or `SUSTAINED`, or `failure` with `http`; `attempt`) and a viewer
+    stop (`reason`).
+
+  The shared core formats every line (`diagnostic_line`) from a closed tag,
+  closed keys and values: enum-like names, bounded numbers and flags. Any
+  other value is written `REDACTED`, so URLs (with or without a query),
+  hosts, paths, tokens, cookies, keys, account identifiers, passwords,
+  license payloads, titles, route names and frame- or audio-derived text never
+  reach the file. Main writes its own events; the app page sends only
+  structured events through the preload's diagnostics bridge, which main
+  checks and formats again. The web app writes the same lines to the browser
+  console (`console.info`).
 
 ## Not done yet
 
@@ -352,7 +406,68 @@ unpackaged runs otherwise never do, so tests never reach ABEMA; never with the
 route fixture) and, for tests
 without a keyring, `TACHIAI_DESKTOP_TEST_ROUTE_STORAGE=basic_text` (accept
 Linux's fixed-key storage). Packaged builds ignore all of them and use the
-route binaries under `process.resourcesPath`.
+route binaries under `process.resourcesPath`. `TACHIAI_DESKTOP_INSPECT_PORT`
+is the local inspection build's switch, below.
+
+## Local inspection build
+
+For deep debugging sessions (#1207), `scripts/inspect.sh` runs this
+checkout's unpackaged app on your own Tachiai profile, with DevTools and
+Chromium's remote debugging on `127.0.0.1`. An agent can then drive the UI
+and watch its console and network activity. It is never shipped: only an
+unpackaged run reads the switch, so installed and CI-published builds keep
+their fuses and their DevTools and inspector restrictions. See the
+[approval and its limits](../../docs/src/project/security-and-privacy.md#local-desktop-inspection-build-approval--2026-12-06).
+
+```sh
+apps/desktop/scripts/inspect.sh                  # build, check, then start
+node apps/desktop/scripts/inspect-watch.mjs      # in another terminal
+```
+
+- **Linux only for now.** The script refuses under `CI` or `GITHUB_ACTIONS`.
+- **Your profile.** It runs as `Tachiai`, the installed app's product name,
+  so Electron uses the same profile directory
+  (`~/.config/Tachiai`) and OS keyring entry, and saved routes and accounts
+  decrypt. A staged `build/inspect/package.json` carries the name and points
+  at `dist/main.js`; nothing tracked changes. Its version ends in `-inspect`.
+  `--profile DIR` runs on a scratch profile instead.
+- **One app at a time.** It refuses to start while the installed app
+  (`/opt/Tachiai/tachiai`) runs, while any process holds the profile's
+  `SingletonLock`, or while something listens on the port. It checks again
+  after building. Starting the installed app during a session only brings the
+  inspection window forward, as a second instance would.
+- **Remote debugging** listens on `127.0.0.1:9222` (`--port PORT` for
+  another). The script prints `http://127.0.0.1:PORT/json/list`; any
+  DevTools protocol client on this machine can attach, and DevTools also
+  opens from the window (Ctrl+Shift+I). The port file Chromium writes into
+  the profile is removed when the run ends.
+- **The sandbox stays on.** The run refuses `--no-sandbox` and
+  `ELECTRON_DISABLE_SANDBOX`, as installed builds do. Where Ubuntu restricts
+  user namespaces, the checkout's Electron needs an AppArmor profile like the
+  one the deb installs, and the script prints the commands to add one; or
+  make `node_modules/electron/dist/chrome-sandbox` root-owned with mode 4755.
+  Either has to be redone if the checkout's Electron moves.
+- **Like an installed build** otherwise: ABEMA's runtime files are fetched
+  (`TACHIAI_DESKTOP_ABEMA_RUNTIME_FETCH=1`), no other `TACHIAI_DESKTOP_*`
+  override reaches the run, and routes use the route binaries `build:sidecar`
+  builds. OpenVPN and OpenConnect routes need the native sidecar from
+  `scripts/build-desktop-natives.sh linux-x86_64` first; without it they are
+  unavailable for the session, not removed.
+- `--no-build` reuses the last build; `--check` runs the start checks only.
+
+`scripts/inspect-watch.mjs` attaches to the port and prints each page's,
+frame's and worker's console messages and network events. A request prints
+as its method, scheme, host and path without the query, then its status or
+error code; token-shaped path segments are replaced. It never reads headers,
+cookies or request or response bodies, so license payloads and media never
+appear, and console text loses URL queries, authorization values,
+secret-named fields and token-shaped runs. Its output still describes a
+signed-in session: keep it out of issues and commits, and delete any saved
+copy when the session ends.
+
+Provider sign-in stays yours: enter credentials yourself, on the provider's
+page. The inspection build adds no login scripts or JavaScript bridges to
+provider pages and changes no TLS, route or account checks.
 
 ## OpenVPN and OpenConnect
 
@@ -523,10 +638,22 @@ npm test --prefix apps/desktop
   interrupted body and a route that is not ready, one shared fetch for
   concurrent requests, the cache's re-verification and refetch, a preferred
   bundled copy, and that the protocol serves only verified files.
+- `tests/diagnostic-log.test.mjs` checks the diagnostics file: its lines,
+  that secret-shaped values (URLs, hosts, tokens, keys, cookies, account
+  identifiers, a password, a license payload and frame text) under every key
+  never reach it, its rotation and size bound, and that the bridge takes only
+  structured events from the app's top frame.
 - `tests/keep-awake.test.mjs` checks that the keep-awake bridge answers only
   the app's top frame with one boolean, holds one blocker per window and
   ends it with the window's page, renderer or window, and the application
   menu for each platform.
+- `tests/inspection.test.mjs` checks that a packaged build ignores the
+  inspection switch, that an unpackaged run turns on remote debugging only
+  for a valid port and then refuses to run without the sandbox, and that
+  packaged builds keep their fuses.
+- `tests/inspect-watch.test.mjs` checks that the inspection watcher prints
+  requests as method, host, path, status and error code, and strips queries,
+  headers, cookies, bodies and token-shaped values from what it prints.
 - `tests/updates.test.mjs` checks that the updates bridge answers only the
   app's top frame, that a pre-release opens its own release page, and which
   installs update in the app.

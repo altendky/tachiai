@@ -8,6 +8,7 @@ import { abemaAppScope, abemaAppTimer } from './abema-app-scope';
 import { loadAbemaAppOpaqueRuntime } from './abema-app-opaque';
 import { ABEMA_APP_STATIC_PINS as pins } from './abema-bundles';
 import { serveProviderFrame, type ProviderFrameService } from './provider-frame-channel';
+import { mediaRequestTiming } from './media-request-timer';
 
 for (const name of ['log', 'debug', 'info', 'warn', 'error', 'assert'] as const) console[name] = () => {};
 const nativeFetch = fetch.bind(window), base = import.meta.env.BASE_URL;
@@ -34,9 +35,11 @@ type Runtime = Window & { __episodeTakeFetch?: () => typeof fetch; __episodeOpaq
 let used = false, retired = false, failed = false, session: PlayerSession | undefined, owner: AbemaProtectedPlayback | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined, closure: Promise<'confirmed' | 'unconfirmed'> | undefined;
 let changed = () => {};
-let sourceId = ABEMA_SOURCE_ID;
+// The source is the app's, known only once initialize names it. Before then
+// this frame has nothing to observe and reports no source at all (#1227).
+let sourceId: string | undefined;
 const lifetime = new AbortController();
-const empty = (): Observation => ({ id: sourceId, state: failed ? 'failed' : retired ? 'disposed' : 'loading',
+const empty = (id: string): Observation => ({ id, state: failed ? 'failed' : retired ? 'disposed' : 'loading',
   paused: true, seeking: false, width: 0, height: 0, volume: 1, muted: true, seekable: false, qualities: [],
   quality: new ProviderDefaultQuality().snapshot(), playheadFormats: { basis: 'last-sdk-buffered-playhead' }, decodedFrames: 0, mediaAdvanceMs: 0 });
 const parse = (wire: string) => {
@@ -92,8 +95,16 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     used = true;
     try {
       const input: unknown = parse(wire);
-      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'scope'] : ['source', 'packet', 'remainingMs']) || !exact(input.source, ['id', 'kind']) ||
-        !Number.isSafeInteger(input.remainingMs) || (input.remainingMs as number) < 1 || !exact(input.packet, ['request', 'userId', 'licenseUri'])) throw Error();
+      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'scope'] : ['source', 'packet', 'remainingMs', 'requestMs', 'media']) ||
+        !exact(input.media, ['headersMs', 'stallMs']) && !exact(input.media, ['headersMs', 'stallMs', 'callMs', 'setupMs']) ||
+        !exact(input.source, ['id', 'kind']) || !Number.isSafeInteger(input.remainingMs) || (input.remainingMs as number) < 1 ||
+        !Number.isSafeInteger(input.requestMs) || (input.requestMs as number) < 1 || (input.requestMs as number) > 120000 ||
+        !exact(input.packet, ['request', 'userId', 'licenseUri'])) throw Error();
+      // The shared core's limit for one ABEMA request, as the app read it (#1258).
+      const requestMs = input.requestMs as number;
+      // The shared core's media request limits, as the app read them, with its
+      // routed limits when ABEMA goes through a configured route (#1263).
+      const media = mediaRequestTiming(input.media as { headersMs: number; stallMs: number; callMs?: number; setupMs?: number });
       // The app sends the time left; this document's own clock sets the deadline.
       input.packet.deadlineMs = performance.now() + (input.remainingMs as number);
       const scope = app ? abemaAppScope(input.scope) : undefined;
@@ -131,18 +142,22 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
           } };
       } else options = app ? await loadAbemaAppOpaqueRuntime(current, lifetime.signal) : await runtime(current);
       if (!current()) return 'cancelled';
-      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, ...(scope ? { scope } : {}) });
+      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, media, ...(scope ? { scope } : {}) });
       session = owner.providerViewer(scope ? { id: scope.sourceId, kind: 'provider' } : { id: ABEMA_SOURCE_ID, kind: 'provider-diagnostic' }, input.packet, notify);
       const result = await session.load();
       if (!current()) return 'cancelled'; notify(); return result;
     } catch { failed = true; await api.close(); return 'failed'; }
   },
-  observe: () => JSON.stringify(session?.observe() ?? empty()),
+  observe: () => {
+    if (sourceId === undefined) throw Error();
+    return JSON.stringify(session?.observe() ?? empty(sourceId));
+  },
   diagnostic: () => {
     const value = owner?.evidence();
     return JSON.stringify({ sessionCreated: value?.cdm.sessions === 1, updateAccepted: value?.cdm.updateAccepted ?? false,
       sessionClosed: value?.cdm.sessionClosed ?? false, mediaKeysDetached: owner?.providerMediaKeysDetached() ?? false,
-      violation: value?.cdm.violation ?? false,
+      violation: value?.cdm.violation ?? false, license: owner?.licenseOutcome() ?? { failure: 'NONE', http: 0 },
+      media: owner?.mediaOutcome() ?? { failure: 'NONE', http: 0 },
       decodedFrames: Math.min(1000000, value?.frames ?? 0), mediaAdvanceMs: value?.advancedMs ?? 0 });
   },
   play: () => !retired && session ? session.play() : Promise.resolve('unavailable'),
@@ -162,7 +177,10 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
 });
 Object.defineProperty(window, 'abemaProviderFrame', { value: api });
 let service: ProviderFrameService | undefined, snapshots: ReturnType<typeof setInterval> | undefined, acknowledged = 0;
-const publish = (changed: boolean) => service?.emit('snapshot', { observation: api.observe(), diagnostic: api.diagnostic(), changed, acknowledged });
+// Snapshots begin once initialize has named the source; every one is the app's.
+const publish = (changed: boolean) => {
+  if (sourceId !== undefined) service?.emit('snapshot', { observation: api.observe(), diagnostic: api.diagnostic(), changed, acknowledged });
+};
 // Commands carry the app's sequence number; snapshots report the last applied.
 const command = (apply: (value: unknown) => void) => (message: unknown) => {
   if (!exact(message, ['sequence', 'value']) || !Number.isSafeInteger(message.sequence) || (message.sequence as number) <= acknowledged) return;

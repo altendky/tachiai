@@ -1,0 +1,114 @@
+{
+  "function": "abema_renewal_recovered",
+  "description": "A stored plan as a new process finds it (Android AbemaRenewalJobLedger.recoverCold).",
+  "cases": [
+    {
+      "name": "a running attempt was interrupted",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 1,
+          "disposition": "running"
+        }
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 3700000,
+        "attempts": 0,
+        "earlyAttempts": 1,
+        "disposition": "deferredInterrupted"
+      }
+    },
+    {
+      "name": "a waiting plan is unchanged",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 0,
+          "disposition": "due"
+        }
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 3700000,
+        "attempts": 0,
+        "earlyAttempts": 0,
+        "disposition": "due"
+      }
+    },
+    {
+      "name": "a retry is unchanged",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 4700000,
+          "attempts": 1,
+          "earlyAttempts": 0,
+          "disposition": "retry"
+        }
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 4700000,
+        "attempts": 1,
+        "earlyAttempts": 0,
+        "disposition": "retry"
+      }
+    },
+    {
+      "name": "a completed plan is unchanged",
+      "input": {
+        "plan": {
+          "generation": {
+            "generation": 7,
+            "acceptedWallMs": 1000000,
+            "expiresWallMs": 4600000
+          },
+          "dueWallMs": 3700000,
+          "attempts": 0,
+          "earlyAttempts": 1,
+          "disposition": "completed"
+        }
+      },
+      "expected": {
+        "generation": {
+          "generation": 7,
+          "acceptedWallMs": 1000000,
+          "expiresWallMs": 4600000
+        },
+        "dueWallMs": 3700000,
+        "attempts": 0,
+        "earlyAttempts": 1,
+        "disposition": "completed"
+      }
+    }
+  ]
+}

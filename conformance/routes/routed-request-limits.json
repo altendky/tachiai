@@ -1,0 +1,14 @@
+{
+  "function": "routed_request_limits",
+  "description": "The time limits a configured route adds to each provider request, as Android's routed connection sets them: the whole request, except a media segment, which has a limit until its answer is accepted.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "callMs": 30000,
+        "mediaSetupMs": 30000
+      }
+    }
+  ]
+}

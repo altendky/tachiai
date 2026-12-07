@@ -9,9 +9,6 @@ internal enum class AbemaAutomaticRenewalResult {
 // The renewal job starts this long before natural expiry, so the replacement
 // is in place before the grant stops authorizing playback.
 internal val ABEMA_RENEWAL_LEAD_MS = ABEMA_RENEWAL_POLICY.leadMs
-// Early attempts before natural expiry, earliest first; natural expiry is the
-// last scheduled attempt.
-internal val ABEMA_RENEWAL_EARLY_STEPS_MS = ABEMA_RENEWAL_POLICY.earlyStepsMs
 
 // Debug builds only (#689): the renew-now trigger admits one saved grant
 // generation before its lead, so the automatic path runs now instead of at its

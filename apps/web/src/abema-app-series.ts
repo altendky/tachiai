@@ -1,6 +1,7 @@
 import type { AppResource } from './app-config';
 import { AppEpisodesError, type AppEpisodeEntry, type AppEpisodePage } from './app-services';
 import { AbemaAppGuest } from './abema-app-guest';
+import { loadAbemaChannelCore } from './abema-app-catalog';
 
 // A saved ABEMA series or exact season's episodes on the picker (#550), as
 // Android's AbemaSeriesChildrenCatalog: the content-list chain ABEMA's own
@@ -115,14 +116,20 @@ export function parseAbemaSeriesContents(reply: unknown): { entries: AppEpisodeE
 
 // One content-list GET: the parsed document, or a closed failure.
 export type AbemaAppContentList = (uri: string, maximum: number) => Promise<{ status?: number; value?: Record<string, unknown> }>;
-const failure = (status: number | undefined) => new AppEpisodesError(status === 404 || status === 410 ? 'NOT_FOUND' : status === 429 ? 'RATE_LIMITED' : 'TEMPORARY');
+// The shared core decides what a refusal's status means, as for Android's
+// metadata runtime (#1229).
+const failure = async (status: number | undefined) => {
+  const core = await loadAbemaChannelCore();
+  const kind = core.abemaMetadataReadFailure('series', status ?? null);
+  return new AppEpisodesError(kind === 'notFound' ? 'NOT_FOUND' : kind === 'rateLimited' ? 'RATE_LIMITED' : 'TEMPORARY');
+};
 
 // Only the reviewed chain, in order: on a first page the series structure and
 // the chosen group's sections, then that group's contents newest first.
 export async function fetchAbemaAppSeriesPage(request: AbemaAppSeriesRequest, get: AbemaAppContentList): Promise<AbemaAppSeriesPage> {
   const document = async <T>(uri: string, maximum: number, parse: (value: unknown) => T): Promise<T> => {
     const reply = await get(uri, maximum);
-    if (reply.status !== 200 || !reply.value) throw failure(reply.status);
+    if (reply.status !== 200 || !reply.value) throw await failure(reply.status);
     try { return parse(reply.value); } catch { throw new AppEpisodesError('TEMPORARY'); }
   };
   let { seasonId, groupId, viewingTypes } = request, groups: { id: string; name: string }[] | undefined;
@@ -143,7 +150,7 @@ export async function fetchAbemaAppSeriesPage(request: AbemaAppSeriesRequest, ge
 // One page through a fresh anonymous metadata guest, closed afterwards.
 export async function guestAbemaAppSeriesPage(request: AbemaAppSeriesRequest, signal: AbortSignal): Promise<AbemaAppSeriesPage> {
   let guest: AbemaAppGuest;
-  try { guest = await AbemaAppGuest.prepare({ signal, metadata: true }); }
+  try { guest = await AbemaAppGuest.prepare({ signal, metadata: true, requestMs: (await loadAbemaChannelCore()).abemaRequestLimits().requestMs }); }
   catch { throw new AppEpisodesError('TEMPORARY'); }
   try { return await fetchAbemaAppSeriesPage(request, (uri, maximum) => guest.contentList(uri, maximum)); }
   catch (error) { throw error instanceof AppEpisodesError ? error : new AppEpisodesError('TEMPORARY'); }

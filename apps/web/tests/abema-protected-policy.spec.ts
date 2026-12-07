@@ -5,6 +5,8 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(async () => {
     const { AbemaProtectedDashPolicy } = await import('/harness/src/abema-protected-dash-policy.ts');
     const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const requestMs = core.abemaRequestLimits().requestMs;
     const kid = '00112233-4455-6677-8899-aabbccddeeff', other = 'ffeeddcc-bbaa-9988-7766-554433221100';
     const common = (id = kid) => '<ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc" xmlns:cenc="urn:mpeg:cenc:2013" cenc:default_KID="' + id + '"/>';
     const xml = (protection = common(), extra = '') => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period><AdaptationSet>' + protection + '<Representation id="v"/>' + extra + '</AdaptationSet></Period></MPD>';
@@ -25,6 +27,8 @@ test.beforeEach(async ({ page }) => {
       const cdm = options.cdm ?? { bindInitialization: (kids: string[], pssh: Uint8Array) => { gate.binds++; gate.kids = [...kids]; gate.pssh = [...pssh]; },
         admitInitialRequest: () => { gate.requests++; }, expectResponse: () => { gate.responses++; } };
       const policy = new AbemaProtectedDashPolicy(binding, { fetch: nativeFetch, scope: options.scope,
+        requestMs: 'requestMs' in options ? options.requestMs : requestMs,
+        media: 'media' in options ? options.media : core.mediaRequestLimits(),
         transform: options.transform ?? (() => new TextEncoder().encode('{"owned":"transformed"}').buffer), cdm,
         fixture: options.production ? undefined : { manifest, licenseUri, media: (uri: string) => uri.startsWith(location.origin + '/owned/') && !new URL(uri).search, clock: options.clock } });
       let file = 'one', indexing = async () => {};
@@ -49,7 +53,7 @@ test.beforeEach(async ({ page }) => {
       };
       return { policy, binding, calls, gate, stream, model, media, request, audit, plugin, file: (name: string) => { file = name; }, index: (work: () => Promise<void>) => { indexing = work; } };
     };
-    (window as any).protectedPolicyTest = { make, xml, common, kid, other, response, shaka };
+    (window as any).protectedPolicyTest = { make, xml, common, kid, other, response, shaka, requestMs };
   });
 });
 
@@ -292,6 +296,148 @@ test('license HTTP/MIME/size/transform refusals retain only bounded status and n
   expect(results.map(x => x.boundary)).toEqual(['HTTP', 'PROTECTION', 'LIMIT', 'LIMIT', 'PROTECTION', 'PROTECTION']);
   expect(results.map(x => x.licenseStatus)).toEqual([403, 200, 200, 200, 200, 200]);
   expect(results.every(x => x.gate === 0 && x.licenseResponses === 0 && !x.licenseTransformed)).toBe(true);
+});
+
+// How the license request ended, as Android's helper reports its license step
+// (#1258): no answer, a status other than 200, or a refused answer. A
+// cancelled or never-sent request reports nothing.
+test('the license outcome reports how the request ended, never its body', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { make, response } = (window as any).protectedPolicyTest, out: Record<string, unknown> = {};
+    const run = async (name: string, options?: any, cancel = false) => {
+      const f = make(options); f.audit(); const request = f.request();
+      try { await f.policy.admitPlayback(2, request); } catch {}
+      const operation = f.plugin()(f.binding.licenseUri, request, 2, () => {}, () => {});
+      if (cancel) await operation.abort();
+      try { const result = await operation.promise; f.policy.filterResponse(2, result); } catch {}
+      out[name] = f.policy.licenseOutcome();
+    };
+    const pending = async (_uri: string, init: RequestInit) => new Promise<Response>((_resolve, reject) =>
+      init.signal!.addEventListener('abort', () => reject(new DOMException('PRIVATE_ABORT', 'AbortError')), { once: true }));
+    await run('accepted');
+    await run('noAnswer', { fetch: async () => { throw new TypeError('PRIVATE_CORS_FAILURE'); } });
+    await run('forbidden', { fetch: async () => response('PRIVATE_BODY', 403) });
+    await run('missing', { fetch: async () => response(undefined, 404) });
+    await run('noContent', { fetch: async () => response(null, 204) });
+    await run('mime', { fetch: async () => response(undefined, 200, 'basic', { 'Content-Type': 'text/plain' }) });
+    await run('json', { fetch: async () => response('{') });
+    await run('transform', { transform: () => { throw Error('PRIVATE_HELPER_FAILURE'); } });
+    await run('opaque', { fetch: async () => response(undefined, 200, 'opaque') });
+    await run('cancelled', { fetch: pending }, true);
+    await run('neverSent', { cdm: { bindInitialization: () => {}, admitInitialRequest: () => { throw Error('Native mismatch'); }, expectResponse: () => {} } });
+    return out;
+  });
+  expect(results).toEqual({
+    accepted: { failure: 'NONE', http: 0 },
+    noAnswer: { failure: 'NO_ANSWER', http: 0 },
+    forbidden: { failure: 'REFUSED', http: 403 },
+    missing: { failure: 'REFUSED', http: 404 },
+    noContent: { failure: 'REFUSED', http: 204 },
+    mime: { failure: 'REFUSED', http: 200 },
+    json: { failure: 'REFUSED', http: 200 },
+    transform: { failure: 'REFUSED', http: 200 },
+    opaque: { failure: 'REFUSED', http: 0 },
+    cancelled: { failure: 'NONE', http: 0 },
+    neverSent: { failure: 'NONE', http: 0 },
+  });
+  expect(JSON.stringify(results)).not.toContain('PRIVATE');
+});
+
+// Android's helper timer ends its license step as a preparation timeout,
+// after the shared core's limit for one request (#1258).
+test('a license request that outlives the core limit reports the timeout, not a missing answer', async ({ page }) => {
+  test.setTimeout(60000);
+  const result = await page.evaluate(async () => {
+    const { make, requestMs } = (window as any).protectedPolicyTest;
+    let sent = 0;
+    const f = make({ fetch: async (_uri: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      sent = performance.now();
+      init.signal!.addEventListener('abort', () => reject(new DOMException('PRIVATE_TIMEOUT', 'TimeoutError')), { once: true });
+    }), binding: { deadlineMs: performance.now() + 40000 } });
+    f.audit(); const request = f.request(); await f.policy.admitPlayback(2, request);
+    try { await f.plugin()(f.binding.licenseUri, request, 2, () => {}, () => {}).promise; } catch {}
+    return { requestMs, waited: performance.now() - sent, outcome: f.policy.licenseOutcome(), boundary: f.policy.boundary };
+  });
+  expect(result.requestMs).toBe(15000);
+  expect(result.waited).toBeGreaterThanOrEqual(result.requestMs - 50);
+  expect(result.waited).toBeLessThan(result.requestMs + 5000);
+  expect({ outcome: result.outcome, boundary: result.boundary }).toEqual({ outcome: { failure: 'TIMEOUT', http: 0 }, boundary: 'NETWORK' });
+});
+
+test('the policy refuses a request limit that is not a bounded whole number of milliseconds', async ({ page }) => {
+  const refused = await page.evaluate(async () => {
+    const { make } = (window as any).protectedPolicyTest;
+    return [undefined, 0, -1, 1.5, 120001, Number.NaN, '15000'].map(requestMs => {
+      try { make({ requestMs }); return false; } catch { return true; }
+    });
+  });
+  expect(refused).toEqual([true, true, true, true, true, true, true]);
+});
+
+test('the policy refuses missing or unbounded media request limits', async ({ page }) => {
+  const refused = await page.evaluate(async () => {
+    const { make } = (window as any).protectedPolicyTest;
+    return [undefined, {}, { headersMs: 0, stallMs: 10000 }, { headersMs: 15000, stallMs: 120001 }, { headersMs: 1.5, stallMs: 10 }]
+      .map(media => { try { make({ media }); return false; } catch { return true; } });
+  });
+  expect(refused).toEqual([true, true, true, true, true]);
+});
+
+// The shared core's media limits (#1263): no headers in time, or a stalled
+// body, is a request without a usable answer (Android's REQUEST_FAILED); a
+// body that keeps arriving has no overall limit, and a cancelled request is
+// no failure of the media. A refused status is Android's HTTP_REJECTED with it.
+// Through a route an initialization segment's whole request ends at callMs, as
+// Android's routed call timeout, while a media segment's body keeps arriving.
+test('a media request without headers in time or with a stalled body ends without an answer; a slow steady body completes', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { make, shaka } = (window as any).protectedPolicyTest;
+    const results = [], size = 48;
+    for (const kind of ['silent', 'stall', 'steady', 'cancelled', 'refused', 'routed-segment', 'routed-init']) {
+      const routed = kind.startsWith('routed-'), init = kind === 'routed-init';
+      const scope = { mode: 'app', episodeId: '394-72_s10_p8529', sourceId: '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000001' };
+      const fetch = async (_uri: string, init: RequestInit) => {
+        const signal = init.signal!;
+        if (kind === 'refused') return new Response('PUBLIC_SYNTHETIC_REFUSAL', { status: 403 });
+        if (kind === 'silent' || kind === 'cancelled') return new Promise<Response>((_resolve, reject) =>
+          signal.addEventListener('abort', () => reject(new DOMException('Owned abort', 'AbortError')), { once: true }));
+        let parts = 0, timer: ReturnType<typeof setInterval>;
+        const body = new ReadableStream<Uint8Array>({ start(controller) {
+          signal.addEventListener('abort', () => { clearInterval(timer); controller.error(new DOMException('Owned abort', 'AbortError')); }, { once: true });
+          controller.enqueue(new Uint8Array(4)); parts++;
+          if (kind === 'steady' || routed) timer = setInterval(() => {
+            controller.enqueue(new Uint8Array(4)); if (++parts === size / 4) { clearInterval(timer); controller.close(); }
+          }, 100);
+        } });
+        return new Response(body, { status: 206, headers: { 'Content-Range': 'bytes 0-' + (size - 1) + '/' + size, 'Content-Length': String(size) } });
+      };
+      const f = make({ scope, segmentBytes: size, binding: { scope, deadlineMs: performance.now() + 60000, expiresAtMs: Date.now() + 60000 },
+        media: routed ? { headersMs: 400, stallMs: 300, callMs: 500, setupMs: 400 } : { headersMs: 400, stallMs: 300 }, fetch });
+      f.audit(); await f.policy.publish(f.model); const plugin = f.plugin();
+      const request = { uris: [f.media(init ? 'init' : 'one')], method: 'GET', body: null, headers: { Range: 'bytes=0-' + (init ? '' : size - 1) } };
+      await f.policy.admitPlayback(shaka.net.NetworkingEngine.RequestType.SEGMENT, request,
+        { stream: f.stream, type: init ? shaka.net.NetworkingEngine.AdvancedRequestType.INIT_SEGMENT : shaka.net.NetworkingEngine.AdvancedRequestType.MEDIA_SEGMENT });
+      const started = performance.now();
+      const operation = plugin(request.uris[0], request, shaka.net.NetworkingEngine.RequestType.SEGMENT, () => {}, () => {});
+      if (kind === 'cancelled') setTimeout(() => operation.abort(), 100);
+      let bytes = 0; try { bytes = (await operation.promise).data.byteLength; } catch {}
+      results.push({ kind, bytes, waited: performance.now() - started, media: f.policy.mediaOutcome(), boundary: f.policy.boundary });
+      f.policy.close();
+    }
+    return results;
+  });
+  const [silent, stall, steady, cancelled, refused, routedSegment, routedInit] = results;
+  const none = { failure: 'NONE', http: 0 }, unanswered = { failure: 'NO_ANSWER', http: 0 };
+  expect(silent).toMatchObject({ bytes: 0, media: unanswered, boundary: 'NETWORK' });
+  expect(silent.waited).toBeGreaterThanOrEqual(390); expect(silent.waited).toBeLessThan(2000);
+  expect(stall).toMatchObject({ bytes: 0, media: unanswered, boundary: 'NETWORK' });
+  expect(stall.waited).toBeGreaterThanOrEqual(290); expect(stall.waited).toBeLessThan(2000);
+  expect(steady).toMatchObject({ bytes: 48, media: none, boundary: 'NONE' }); expect(steady.waited).toBeGreaterThan(1000);
+  expect(cancelled).toMatchObject({ bytes: 0, media: none });
+  expect(refused).toMatchObject({ bytes: 0, media: { failure: 'REFUSED', http: 403 }, boundary: 'HTTP' });
+  expect(routedSegment).toMatchObject({ bytes: 48, media: none, boundary: 'NONE' }); expect(routedSegment.waited).toBeGreaterThan(1000);
+  expect(routedInit).toMatchObject({ bytes: 0, media: unanswered, boundary: 'NETWORK' });
+  expect(routedInit.waited).toBeGreaterThanOrEqual(490); expect(routedInit.waited).toBeLessThan(900);
 });
 
 test('forged or replaced response data cannot reach the transform callback', async ({ page }) => {

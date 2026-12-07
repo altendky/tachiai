@@ -1,0 +1,56 @@
+{
+  "function": "viewer_transport_offer",
+  "description": "What the transport offers: its statuses' scope, and Timing's steps, Mark and the requested adjustment, which only a pair with both feeds ready has (Android's NativePairViewer).",
+  "cases": [
+    {
+      "name": "a pair",
+      "input": {
+        "mode": {
+          "kind": "pair"
+        }
+      },
+      "expected": {
+        "scope": "pair",
+        "timing": true
+      }
+    },
+    {
+      "name": "a pair's one ready feed",
+      "input": {
+        "mode": {
+          "kind": "feed",
+          "single": false
+        }
+      },
+      "expected": {
+        "scope": "feed",
+        "timing": false
+      }
+    },
+    {
+      "name": "a single feed",
+      "input": {
+        "mode": {
+          "kind": "feed",
+          "single": true
+        }
+      },
+      "expected": {
+        "scope": "feed",
+        "timing": false
+      }
+    },
+    {
+      "name": "no ready feed",
+      "input": {
+        "mode": {
+          "kind": "noFeed"
+        }
+      },
+      "expected": {
+        "scope": "feed",
+        "timing": false
+      }
+    }
+  ]
+}

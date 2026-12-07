@@ -7,8 +7,10 @@ import { ProviderDefaultQuality } from './provider-quality';
 import { copyRequest, type QualityPreferences } from './quality';
 import { allowedTwitchMedia, TWITCH_CASES, type TwitchCase } from './twitch-proof';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
+import { playbackFailureDiagnostic } from './diagnostics';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
+import { coreMediaTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
 import { failureObservation, httpStatus, playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
 import type { FeedObservation } from './feed-failure';
@@ -28,6 +30,9 @@ export interface TwitchProviderPlayerOptions {
   signal: AbortSignal;
   createPlayer?: () => shaka.Player;
   createVideo?: () => HTMLVideoElement;
+  // Whether the provider's requests go through a configured route, which
+  // adds the core's routed limits to each media request (#1263).
+  routed?: () => boolean;
 }
 export interface ConfiguredTwitchPlayerOptions extends Omit<TwitchProviderPlayerOptions, 'twitchCase'> {
   resource: { kind: 'live' | 'replay'; identity: string };
@@ -124,7 +129,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         if (typeof MediaSource === 'undefined' || !shaka.Player.isBrowserSupported()) throw refused();
         const player = this.player = this.options.createPlayer?.() ?? new shaka.Player();
         const current = () => this.current() && this.player === player;
-        const route = this.route = new TwitchMediaRoute(current, replay);
+        const route = this.route = new TwitchMediaRoute(current, coreMediaTiming(this.core, this.options.routed?.() === true), replay);
         player.addEventListener('error', event => {
           if (!current()) return;
           this.evidence.sdk((event as Event & { detail?: unknown }).detail); this.fail(this.mediaFailure(this.behindLiveWindow()));
@@ -140,16 +145,16 @@ export class TwitchProviderPlayer implements PlayerSession {
             }
           } catch { /* Only the closed numeric format projection is retained. */ }
         });
-        if (player.configure({ manifest: { retryParameters: { maxAttempts: 1 } },
-          streaming: { retryParameters: { maxAttempts: 1 }, observeQualityChanges: true, preferNativeHls: false,
+        if (player.configure({ manifest: { retryParameters: SHAKA_MEDIA_RETRY },
+          streaming: { retryParameters: SHAKA_MEDIA_RETRY, observeQualityChanges: true, preferNativeHls: false,
             preferNativeDash: false, useNativeHlsForFairPlay: false, fallbackToNativeHlsOnMseError: false } }) === false) throw refused();
         await this.wait(player.attach(this.surface));
         if (!current()) throw refused();
-        player.getNetworkingEngine()!.registerRequestFilter((type, request) => {
+        player.getNetworkingEngine()!.registerRequestFilter((type, request, context) => {
           const identity = twitchMediaRequest(type, request.method);
           const observe = ownedMediaObserver(current, this.evidence, () => {},
             http => { this.mediaHttp ??= httpStatus(http); this.requestRefused(http); });
-          route.bind(request, observe); observe({ checkpoint: 'request-filter', ...identity });
+          route.bind(request, observe, context?.type); observe({ checkpoint: 'request-filter', ...identity });
           if (!current() || !request.uris.length || request.uris.some(value => !allowedTwitchMedia(value, replay))) throw refused();
           request.allowCrossSiteCredentials = false;
           request.headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => name.toLowerCase() === 'range'));
@@ -243,7 +248,7 @@ export class TwitchProviderPlayer implements PlayerSession {
   seekRelative(deltaMs: bigint, fullStep = false, dispatched?: () => void): Promise<CommandResult> {
     const player = this.player;
     return dispatchRelativeSeek(this.relativePlan(deltaMs), deltaMs, fullStep, (seconds, tolerance, accepted) => !player ? Promise.resolve('unavailable') :
-      seekTo(this.surface, player, this.lifetime.signal, () => this.ready() && this.player === player, seconds, tolerance, accepted), dispatched);
+      seekTo(this.core, this.surface, player, this.lifetime.signal, () => this.ready() && this.player === player, seconds, tolerance, accepted), dispatched);
   }
   setQuality(id?: number): CommandResult { return !this.ready() ? 'unavailable' : id === undefined ? this.quality.request({ video: null, audio: null }) : 'unsupported'; }
   setQualityPreferences(value: QualityPreferences): CommandResult { return this.ready() ? this.quality.request(value) : 'unavailable'; }
@@ -280,6 +285,7 @@ export class TwitchProviderPlayer implements PlayerSession {
   }
   private fail(cause: PlaybackFailure = { stage: 'unknown', phase: this.phase }): void {
     if (this.state === 'disposed' || this.state === 'failed') return;
+    playbackFailureDiagnostic('twitchPlayback', 'resource' in this.options ? this.options.resource.kind : undefined, cause);
     this.failed = cause; this.observations.push(failureObservation(cause));
     try { this.frozen = this.sample(); } catch {}
     this.state = 'failed'; this.wantsPlaying = false; ++this.playIntent;

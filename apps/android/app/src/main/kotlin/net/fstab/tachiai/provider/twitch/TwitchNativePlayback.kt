@@ -1,6 +1,8 @@
 package net.fstab.tachiai.provider.twitch
 
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.nio.charset.CharacterCodingException
 import net.fstab.tachiai.core.TwitchPlaybackAccessOutcome
@@ -52,17 +54,29 @@ internal fun twitchPlaybackAccess(kind: TwitchAccessCase, resource: String): Twi
     return checkNotNull(twitchPlaybackAccessRequest(kind.core, resource))
 }
 
+// Playback access that failed before Twitch answered (#1238): a connection,
+// timeout or TLS failure. Not a local cancellation or the exchange's own
+// deadline, which end as before.
+internal class TwitchAccessUnanswered(cause: IOException) : IOException("Playback access unanswered", cause)
+
 internal fun resolveTwitchPlayback(http: AccessProbeHttp, kind: TwitchAccessCase,
     resource: String, token: String, onHttpStatus: (Int) -> Unit = {}): TwitchPlaybackSource {
     val request = twitchPlaybackAccess(kind, resource)
-    return http.exchange(
-        AccessProbeEndpoint.TWITCH_ACCESS, URI(request.url),
-        request.body.toByteArray(), token, TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL.clientId,
-        inspectTwitchErrors = true, blankTwitchClientHeader = true,
-    ) { status, body ->
-        onHttpStatus(status)
-        if (status != 200) throw IOException("Playback access rejected")
-        twitchPlaybackSource(kind, resource, body)
+    var answered = false
+    try {
+        return http.exchange(
+            AccessProbeEndpoint.TWITCH_ACCESS, URI(request.url),
+            request.body.toByteArray(), token, TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL.clientId,
+            inspectTwitchErrors = true, blankTwitchClientHeader = true,
+        ) { status, body ->
+            answered = true
+            onHttpStatus(status)
+            if (status != 200) throw IOException("Playback access rejected")
+            twitchPlaybackSource(kind, resource, body)
+        }
+    } catch (error: IOException) {
+        if (answered || error is InterruptedIOException && error !is SocketTimeoutException) throw error
+        throw TwitchAccessUnanswered(error)
     }
 }
 

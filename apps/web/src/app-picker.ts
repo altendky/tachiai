@@ -1,5 +1,5 @@
 import type { CatalogResourceKey, PickerAssignmentEvent, PickerAssignments, PickerCapabilities, PickerEpisode, PickerSelection,
-  PickerSelectionFailure, PickerSlot, PickerStatus, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
+  PickerSelectionFailure, PickerSlot, PickerStatus, PlaybackNotice, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppChoice, AppConfig, AppEpisodeChoice, AppResource, AppService, AppSide } from './app-config';
 import { renderText } from './core-text';
 import type { AbemaAccountTextCore } from './app-abema-account-desktop';
@@ -13,11 +13,15 @@ import type { AbemaAccountTextCore } from './app-abema-account-desktop';
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // With the English the picker and Watch show: its status lines; the startup
 // status, route Status line and pane notices of a starting viewer; and
-// cleanup recovery's category, code and English.
+// cleanup recovery's category, code and English; and Find streams, Episodes
+// and playback notices (Android's StreamManagementScreen, CollectionEpisodes
+// and PrototypeActivity).
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
   'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
-  'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText'> & AbemaAccountTextCore;
-export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus };
+  'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText' | 'catalogFailureNotice' | 'catalogFailureText' |
+  'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice' |
+  'pickerLiveApply' | 'pickerLiveStatusText' | 'twitchLiveBatches'> & AbemaAccountTextCore;
+export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus, PlaybackNotice };
 
 let loading: Promise<PickerCore> | undefined;
 export function loadPickerCore(): Promise<PickerCore> {
@@ -37,7 +41,7 @@ export const pickerKey = (service: string, resource: AppResource): CatalogResour
 const resource = (key: CatalogResourceKey): AppResource => ({ kind: key.kind, identity: key.identity, intent: key.intent as AppResource['intent'] });
 
 // In configuredSources' order.
-const streams = (config: AppConfig) => config.providers.flatMap(provider => provider.streams.map(stream => ({ id: stream.id, instance: provider.id,
+export const pickerStreams = (config: AppConfig) => config.providers.flatMap(provider => provider.streams.map(stream => ({ id: stream.id, instance: provider.id,
   resource: pickerKey(provider.service, stream.resource), availability: stream.availability.toLowerCase() as StreamAvailability })));
 const instances = (config: AppConfig) => config.providers.map(provider => ({ id: provider.id, provider: provider.service, routeChosen: provider.routes.length > 0 }));
 // An episode's provider is the service of the instance its feed names; a
@@ -62,7 +66,7 @@ export const pickerAssignEpisode = (provider: AppService, feed: AppSide, item: A
   ({ kind: 'assignEpisode', side: side(feed), choice: { stream: item.itemId, instance: item.instanceId }, episode: episode(provider, value), checked });
 // The setup was read: a removed stream empties its feed, and an episode
 // stays only while its stream still holds that collection.
-export const pickerSetupRead = (config: AppConfig): PickerAssignmentEvent => ({ kind: 'setupRead', streams: streams(config) });
+export const pickerSetupRead = (config: AppConfig): PickerAssignmentEvent => ({ kind: 'setupRead', streams: pickerStreams(config) });
 
 // The setup with an event applied to its A/B choices, and whether they changed.
 export function pickerApply(core: PickerCore, config: AppConfig, event: PickerAssignmentEvent): { config: AppConfig; changed: boolean } {
@@ -74,7 +78,7 @@ export function pickerApply(core: PickerCore, config: AppConfig, event: PickerAs
 // Whether the feeds play, or why not. A ready feed names its stream by its
 // index in configuredSources(config).
 export const pickerSelection = (core: PickerCore, config: AppConfig, capabilities: PickerCapabilities): PickerSelection =>
-  core.pickerSelection(assignments(config), streams(config), instances(config), capabilities);
+  core.pickerSelection(assignments(config), pickerStreams(config), instances(config), capabilities);
 
 // Whether a saved collection offers episode choice (an ABEMA series or exact season).
 export const pickerCollectionEpisodes = (core: PickerCore, service: AppService, value: AppResource) =>

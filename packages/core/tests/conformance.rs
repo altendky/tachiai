@@ -107,13 +107,18 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    command_seek_step(reissues, report);
+    catalog_access_text(access);
     catalog_duration(seconds);
     catalog_failure_notice(failure, retry_at_epoch_ms);
     collection_episodes_failure(failure);
     catalog_limits();
+    catalog_metadata_refresh_text(access);
     catalog_navigation_apply(state, events);
+    catalog_notice_text(notice);
     catalog_page_apply(state, events);
     catalog_page_tail(state);
+    diagnostic_line(tag, fields);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);
@@ -127,7 +132,11 @@ functions! {
     feed_waiting_apply(state, events);
     feed_waiting_message(kind, start_epoch_ms, last_checked_epoch_ms, now_epoch_ms, program, not_open);
     feed_waiting_signal(failure, channel);
+    provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
+    media_request_limits();
+    abema_setup_request_event(request);
+    feed_failure_http_status(reason, http_status);
     provider_startup_failure_reason(provider, startup);
     twitch_preparation_failure_reason(step, http_status, access_reached);
     provider_startup_feed_failure(provider, startup, route);
@@ -153,6 +162,7 @@ functions! {
     route_transport_feed_failure(failure, transport);
     route_transport_retryable(evidence);
     route_walk_order(configured, skip);
+    routed_request_limits();
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
@@ -163,6 +173,12 @@ functions! {
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
+    picker_live_apply(state, events);
+    picker_live_visible(state);
+    picker_live_status_text(status);
+    playback_notice_text(notice);
+    playback_stopped_text(notice, cleanup_failed);
+    viewer_stop_notice(stop, playback_retiring);
     cleanup_recovery(route_cleanup_unconfirmed, playback_cleanup_unconfirmed);
     cleanup_recovery_code(recovery);
     cleanup_recovery_policy();
@@ -259,6 +275,7 @@ functions! {
     abema_account_failure_status(failure);
     abema_account_help_text(status, progress);
     abema_account_observed_status(status, usable);
+    abema_account_unopened_status(instance_valid);
     abema_account_progress_text(progress);
     abema_account_readiness_text(readiness);
     abema_account_status_text(status);
@@ -270,10 +287,13 @@ functions! {
     abema_readiness_evidence(memo, instance, matching);
     abema_joined_renewal_outcome(completion);
     abema_renewal_consume(plan, generation, wall_ms);
+    abema_renewal_defer(plan, disposition);
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
     abema_renewal_lead_reached(expires_wall_ms, now_wall_ms, lead_ms);
+    abema_renewal_plan_valid(plan);
     abema_renewal_policy();
+    abema_renewal_recovered(plan);
     abema_renewal_reconcile(plan, generation);
     abema_renewal_retry_apply(config, state, events);
     abema_renewal_retry_reason(outcome, owner_cancelled, clock_refused, admission_refused);
@@ -282,16 +302,26 @@ functions! {
     abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
     abema_renewal_verdict(outcome, attempt_current, transport_retryable);
     twitch_account_policy();
+    twitch_account_shows_failure(state);
+    twitch_account_status(route_usable, state);
+    twitch_account_status_text(status);
+    twitch_account_notice_text(notice);
     twitch_admission_deadline_ms(began_ms);
     twitch_auth_failure_reconnects(failure);
+    twitch_auth_failure_text(failure);
     twitch_device_acceptance(poll_started_ms, token_lifetime_ms);
     twitch_device_challenge(expires_in, interval);
+    twitch_device_code_failure(status);
     twitch_device_deadline_ms(requested_at_ms, expires_ms);
     twitch_device_next_interval_ms(interval_ms, expires_ms, backoff);
     twitch_device_poll(status, error, message);
+    twitch_device_poll_failure(poll);
     twitch_device_wait(deadline_ms, now_ms, interval_ms);
     twitch_forget_notice(cleared, revocation_confirmed);
     twitch_lifetime_shape(field);
+    twitch_sign_in_failure_text(failure);
+    twitch_sign_in_outcome_text(failure);
+    twitch_sign_in_progress_text(progress);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
     twitch_token_response(response);
@@ -354,6 +384,7 @@ functions! {
     abema_json_check(body_text);
     abema_json_content_type(value);
     abema_my_list(body_text) -> Result;
+    abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);
     twitch_following_order(channels);
@@ -373,6 +404,7 @@ functions! {
     reveal_twitch_playback_uri(kind, resource, body);
     catalog_retry_at_ms(retry_at_ms, now_wall_ms);
     catalog_search_query(search);
+    provider_http_redirect(http_status, has_location);
     twitch_helix_cursor_step(visited, next);
     twitch_helix_exact_user(page, key);
     twitch_helix_exact_video(page, id);
@@ -383,10 +415,12 @@ functions! {
     twitch_helix_url_valid(url);
     twitch_helix_videos_owned(page, broadcaster_id);
     twitch_live_ids_step(ids, state, page);
+    twitch_live_batches(ids);
     abema_channel_lookup_id(input, imported_channel_id);
     abema_channel_page(offset, total);
     abema_channel_search(channels, search);
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
+    abema_metadata_read_failure(read, http_status);
     twitch_access_token_valid(token);
     twitch_activation_link(verification_uri, user_code);
     twitch_device_code_valid(device_code);
@@ -424,6 +458,12 @@ functions! {
     relative_nudge_refusal(outcome, delay_limited);
     pair_adjustment(paired, valid, requested_ms);
     viewer_status_text(status);
+    viewer_transport_next(state, event);
+    viewer_transport_shown_ms(state, holding, scrubbing_ms, position_ms);
+    viewer_transport_mode(paired, ready_a, ready_b);
+    viewer_transport_offer(mode);
+    viewer_transport_mode_status(mode, playing);
+    viewer_transport_playing(mode);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -482,8 +522,10 @@ texts! {
     route_status_line_text(RouteStatusLine);
     picker_selection_failure_text(PickerSelectionFailure);
     picker_status_lines(PickerStatus);
+    playback_notice_text(PlaybackNotice);
     cleanup_recovery_text(CleanupRecovery);
     twitch_forget_notice_text(TwitchForgetNotice);
+    twitch_sign_in_failure_text(TwitchSignInFailure);
     countdown_clock_text(CountdownClock);
     event_mark_notice_text(EventMarkNotice);
     live_notice_text(LiveNotice);
@@ -514,6 +556,7 @@ texts! {
     skip_hold_refusal_text(SkipHoldRefusal);
     viewer_status_text(ViewerStatus);
     pair_adjustment_text(PairAdjustment);
+    viewer_transport_notice_text(ViewerTransportNotice);
 }
 
 const DAY_MS: i64 = 86_400_000;

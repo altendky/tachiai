@@ -291,12 +291,13 @@ test('non-XML auxiliary admission and dispatch mismatch are distinguished before
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
     const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
     const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const request = () => ({ method: 'GET', body: null, uris: [uri], headers: {} });
-    const admission = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000);
+    const admission = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, limits);
     try { await admission.admit(shaka.net.NetworkingEngine.RequestType.TIMING, request() as any); } catch {}
-    const dispatch = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000), pending = request();
+    const dispatch = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, limits), pending = request();
     await dispatch.admit(shaka.net.NetworkingEngine.RequestType.MANIFEST, pending as any);
     const register = shaka.net.NetworkingEngine.registerScheme, fetch = window.fetch;
     let plugin: any, fetches = 0;
@@ -503,11 +504,12 @@ test('actual ranged media transport requires exact 206 range/length and an uncha
     await page.goto('./');
     const outcomes = await page.evaluate(async origin => {
       const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
       const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
       const outcomes = [];
       for (const path of ['/good', '/ignored-range', '/bad-range', '/short', '/forbidden']) {
         const uri = origin + path;
-        const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw === uri);
+        const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw === uri, undefined, false, false, limits);
         const stream = { encrypted: false, drmInfos: [], keyIds: new Set(), createSegmentIndex: async () => {}, segmentIndex: {
           getIteratorForTime: () => { let done = false; return { next: () => done ? { done: true } : (done = true, { done: false,
             value: { getUris: () => [uri], getStartByte: () => 10, getEndByte: () => 19, getStartTime: () => 0, getEndTime: () => 2 } }) }; } } };
@@ -643,11 +645,12 @@ test('dispatch consumes receipts, retains snapshot ownership and refuses Range a
     await page.goto('./');
     const outcomes = await page.evaluate(async origin => {
       const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
       const { default: shaka, declaredModel } = await import('/harness/tests/abema-sdk.ts');
       const outcomes = [];
       for (const path of ['/previous', '/evicted', '/duplicate', '/alias-after', '/mutated', '/recase', '/undefined-after', '/replay']) {
         const uri = origin + path; let declared = uri;
-        const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw.startsWith(origin + '/'));
+        const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw.startsWith(origin + '/'), undefined, false, false, limits);
         const { stream, model } = declaredModel(() => declared, 10, 19);
         await policy.publish(model as any); policy.install();
         const engine = new shaka.net.NetworkingEngine(); engine.configure(shaka.util.PlayerConfiguration.createDefault().networking);
@@ -698,9 +701,10 @@ test('publication cannot evict an in-flight receipt and deliver its stale body t
     await page.goto('./');
     await page.evaluate(async origin => {
       const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
       const { default: shaka, declaredModel } = await import('/harness/tests/abema-sdk.ts');
       let declared = origin + '/inflight', delivered = 0;
-      const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw.startsWith(origin + '/'));
+      const policy = new AbemaDashPolicy(origin + '/manifest.mpd', 'a'.repeat(32), 10000, raw => raw.startsWith(origin + '/'), undefined, false, false, limits);
       const { stream, model } = declaredModel(() => declared, 10, 19);
       await policy.publish(model as any); policy.install();
       const engine = new shaka.net.NetworkingEngine(); engine.configure(shaka.util.PlayerConfiguration.createDefault().networking);

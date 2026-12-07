@@ -163,6 +163,68 @@ test('status changes, timing results and refusals show as brief notices that fad
   await page.waitForTimeout(500); await expect(notice).toHaveText('');
 });
 
+// UX-027 (user decision 2026-12-05, "match android"): while only one of a
+// pair's feeds is ready, the viewer runs Android's single-feed controller over
+// it, with its words and without Timing or Mark, and the pair's once both are
+// ready again.
+test('a pair with one feed ready words and offers the single-feed transport, and the pair\'s once the other rejoins', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  const status = () => page.evaluate(() => document.getElementById('observations')!.textContent!.split('\n').slice(0, 2));
+  const notice = page.locator('#viewer-notice');
+  const steps = page.locator('#advance-A button[data-step], #advance-B button[data-step]');
+  const marks = page.locator('#mark-A, #mark-B');
+  const disabled = (buttons: typeof steps) => buttons.evaluateAll(list => list.map(button => (button as HTMLButtonElement).disabled));
+  await expect.poll(status).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).']);
+  // B fails: A plays on alone under the feed's words, as on Android.
+  await page.evaluate(() => (window.pair.slots.B.current as any).player.dispatchEvent({ type: 'error' }));
+  await expect(notice).toHaveText('B unavailable\nOne feed playing; the other feed is unavailable.');
+  await expect.poll(status).toEqual(['One feed playing; the other feed is unavailable.', 'Relative timing requires two playable feeds.']);
+  expect(await page.evaluate(() => window.pair.observe().transportMode)).toEqual({ kind: 'feed', single: false });
+  await playing(page, ['A']);
+  // Timing stays in the bar, but its steps and Mark need both feeds.
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  expect(await disabled(steps)).not.toContain(false);
+  expect(await disabled(marks)).toEqual([true, true]);
+  await expect(page.locator('#adjustment')).toHaveText('Relative timing requires two playable feeds.');
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  // A skip does not move A alone, which would lose the pair's offset.
+  const before = await page.evaluate(() => window.pair.observe().feeds.A!.positionMs!);
+  await shownControls(page);
+  await page.getByRole('button', { name: 'Forward 10 seconds', exact: true }).click();
+  await expect(notice).toHaveText('Skipping waits for B; neither feed moved.');
+  expect(await page.evaluate(() => window.pair.observe().feeds.A!.positionMs!)).toBeLessThan(before + 5000);
+  // Pause and Play word the one feed.
+  await shownControls(page);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect.poll(status).toEqual(['Paused.', 'Relative timing requires two playable feeds.']);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(status).toEqual(['One feed playing; the other feed is unavailable.', 'Relative timing requires two playable feeds.']);
+  // B's Retry rejoins A, which played on: the pair's transport returns, with
+  // the earlier adjustment unknown as after Android's rejoin.
+  await page.getByRole('button', { name: 'B · Fixture B · HLS · Retry', exact: true }).click();
+  await playing(page);
+  await expect.poll(status).toEqual(['Retried feed playback requested; existing feed left playing.',
+    'Earlier adjustment total is unknown. Fresh marks can still align the feeds.']);
+  expect(await page.evaluate(() => window.pair.observe().transportMode)).toEqual({ kind: 'pair' });
+  await shownControls(page);
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  await expect.poll(() => disabled(steps)).not.toContain(true);
+  await shownControls(page);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(status).toEqual(['Play requested; no synchronization lock.',
+    'Earlier adjustment total is unknown. Fresh marks can still align the feeds.']);
+});
+
+// A single-feed viewer words its feed from the start, as Android's
+// single-feed controller does once its feed is ready.
+test('a single-feed viewer\'s status words its feed once it is ready', async ({ page }) => {
+  await open(page, null); await playing(page, ['A']); await shownControls(page);
+  const status = () => page.evaluate(() => document.getElementById('observations')!.textContent!.split('\n')[0]);
+  await expect.poll(status).toBe('Feed playing.');
+  expect(await page.evaluate(() => window.pair.observe().transportMode)).toEqual({ kind: 'feed', single: true });
+});
+
 test('Status is plain text with the play status, adjustment and per-feed quality, and Copy copies it with its note', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page); await playing(page); await shownControls(page);
@@ -235,11 +297,18 @@ test('status text and notices follow Android\'s words and rules', () => {
   expect(adjustmentText(core, true, true, 5000)).toBe('Requested A relative to B: 5.0 s (not measured).');
   expect(adjustmentText(core, true, false, 100)).toBe('Earlier adjustment total is unknown. Fresh marks can still align the feeds.');
   const text = (status: ViewerStatus | undefined) => status && statusText(core, status);
-  expect([playStatus('completed'), playStatus('cancelled'), pauseStatus(true), pauseStatus(false)].map(text))
+  const pairMode = core.viewerTransportMode(true, true, true), single = core.viewerTransportMode(false, true, false);
+  expect([playStatus(core, 'completed', pairMode), playStatus(core, 'cancelled', pairMode), pauseStatus(core, true, pairMode),
+    pauseStatus(core, false, pairMode)].map(text))
     .toEqual(['Play requested; no synchronization lock.', undefined, 'Paused.', 'Pause refused; Stop required.']);
   // A single-feed viewer words its transport as Android's.
-  expect([playStatus('completed', false), playStatus('unavailable', false), pauseStatus(false, false)].map(text))
+  expect([playStatus(core, 'completed', single), playStatus(core, 'unavailable', single), pauseStatus(core, false, single)].map(text))
     .toEqual(['Feed playing.', 'The available feed must be READY and outside an advertisement before Play.',
+      'Pause refused; return to sources.']);
+  // So does a pair with one feed ready (UX-027, "match android").
+  const one = core.viewerTransportMode(true, false, true);
+  expect([playStatus(core, 'completed', one), playStatus(core, 'failed', one), pauseStatus(core, false, one)].map(text))
+    .toEqual(['One feed playing; the other feed is unavailable.', 'Play refused; available feed paused.',
       'Pause refused; return to sources.']);
   expect(text(timingStatus(core, 'completed', 100))).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
   expect(text(timingStatus(core, 'completed', -100))).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');

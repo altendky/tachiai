@@ -4,38 +4,40 @@ import type { DesktopAbemaAccounts } from './app-abema-account-desktop';
 import { admittedTwitchAppApi, TwitchAppAccount, type TwitchAppAccountObservation } from './twitch-app-account';
 import { createClosedBrowserFetch } from './twitch-transport';
 import { TwitchAppAccountStore, type TwitchAppAccountStorage } from './twitch-app-account-store';
-import { TwitchAppCatalog, type TwitchAppQuery } from './twitch-app-catalog';
+import { TwitchAppCatalog, TwitchLiveUnavailable, type TwitchAppQuery } from './twitch-app-catalog';
 import { AbemaAppCatalog, AbemaAppChannelError, type AbemaAppChannelQuery } from './abema-app-catalog';
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
 import { localPublicLink } from './app-public-links';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
-import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence } from '../../../build/core/web/tachiai_core_web.js';
+import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, Text } from '../../../build/core/web/tachiai_core_web.js';
 
-const messages = {
-  disconnected: 'Not connected', restoring: 'Reading saved Twitch account…', requesting: 'Requesting Twitch activation…',
-  challenge: 'Waiting for Twitch approval.', polling: 'Waiting for Twitch approval.', checking: 'Validating Twitch authorization…',
-  connected: 'Twitch authorization validated.', forgetting: 'Forgetting Twitch account…', failed: 'Twitch connection could not be verified. Validate account or reconnect to retry.',
-} as const;
-// `revocationUnconfirmed` is the shared core's Forget notice
-// (twitch_forget_notice_text), as Android shows it (user decision, 2026-12-05).
-function status(value: TwitchAppAccountObservation, revocationUnconfirmed: string) {
-  if (value.reason === 'cleanup-unconfirmed') return value.hasSavedGrant ? 'Twitch revocation could not be confirmed. Validate account or Forget account to retry.' :
-    revocationUnconfirmed;
-  if (value.reason === 'storage-failed') return 'Saved Twitch account could not be read or changed. Nothing was replaced.';
-  if (value.reason === 'expired') return 'Saved authorization expired. Reconnect Twitch to continue.';
-  if (value.reason === 'denied') return 'Twitch authorization declined.';
-  // Android's INVALID_CODE (TwitchCatalogConnectionController).
-  if (value.reason === 'invalid-code') return 'Twitch activation code was rejected. Connect again for a new code.';
-  if (value.reason === 'network') return 'Twitch could not be reached. Check the connection and retry.';
-  return value.connected && value.displayName ? `Connected · ${value.displayName}` : messages[value.state];
+// The Twitch account section as Android's controller shows it, from the
+// shared core (#1244): the status line from the route and the saved
+// account's state, then below the actions the sign-in's progress line and
+// the last action's message, or else the account's failure when its state
+// shows one.
+function section(core: StartupCore, value: TwitchAppAccountObservation, route: boolean) {
+  const text = (value: Text) => renderText(value), notice = value.notice;
+  // A cancelled or failed Connect whose candidate token could not be
+  // revoked has no Android counterpart: Android revokes nothing there.
+  const status = value.reason === 'cleanup-unconfirmed' && notice?.kind !== 'forget' ?
+    value.hasSavedGrant ? 'Twitch revocation could not be confirmed. Validate account or Forget account to retry.' :
+      text(core.twitchForgetNoticeText('revocationUnconfirmed')) :
+    text(core.twitchAccountStatusText(value.read ? core.twitchAccountStatus(route, value.accountState) : 'reading'));
+  const message = notice?.kind === 'signIn' ? core.twitchSignInFailureText(notice.failure) :
+    notice?.kind === 'forget' ? core.twitchForgetNoticeText(notice.notice) : notice?.kind === 'actionFailed' ? core.twitchAccountNoticeText('actionFailed') :
+    value.accountFailure && core.twitchAccountShowsFailure(value.accountState) ? core.twitchAuthFailureText(value.accountFailure) : undefined;
+  return { status, ...(value.progress ? { progress: text(core.twitchSignInProgressText(value.progress)) } : {}),
+    ...(message ? { message: text(message) } : {}) };
 }
 
 // The shared core's startup status (route_startup_status), as Android's
 // providerStartupStatus reads it, and whether a rejection may try the next
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
-  'startupRejectionRetryable' | 'twitchForgetNoticeText'>;
+  'startupRejectionRetryable' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
+  'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
   const loading = loadingCore ??= (async () => {
@@ -303,14 +305,11 @@ export class BrowserAppAccounts implements AppAccounts {
   observe(provider: AppProvider): AppAccountView | undefined {
     if (provider.service !== 'twitch') return;
     const account = this.entries.get(provider.id)?.account;
-    if (!account) return { status: 'Reading saved Twitch account…', busy: true, connected: false, canForget: false };
-    const value = account.observe(), route = this.configured(provider);
+    if (!account || !this.core) return { status: BEFORE_CORE.twitchAccountReading, busy: true, connected: false, canForget: false };
     // A browser runs no imported route; the desktop app runs them, so there
     // only an instance without a route has none, as Android asks for one.
-    const unconfirmed = this.core ? renderText(this.core.twitchForgetNoticeText('revocationUnconfirmed')) : BEFORE_CORE.twitchRevocationUnconfirmed;
-    return { status: route || ['cleanup-unconfirmed', 'storage-failed'].includes(value.reason ?? '') ? status(value, unconfirmed) :
-      `${value.hasSavedGrant ? 'Saved Twitch account.' : 'Not connected.'} ${this.dependencies.routes?.runsSavedRoutes ? 'Choose a route to use this provider.' :
-        'The selected route is unavailable in this browser.'}`,
+    const value = account.observe(), route = this.configured(provider);
+    return { ...section(this.core, value, route),
       busy: !route || ['restoring', 'requesting', 'polling', 'checking', 'forgetting'].includes(value.state), connected: route && value.connected,
       saved: value.hasSavedGrant, canForget: (value.hasSavedGrant || value.localRecordUncertain === true) && value.state !== 'forgetting',
       canCancel: route && (!!value.challenge || ['restoring', 'requesting', 'polling', 'checking'].includes(value.state)),
@@ -444,6 +443,17 @@ export class BrowserAppAccounts implements AppAccounts {
   }
   refresh(provider: AppProvider, resource: AppResource, signal: AbortSignal) {
     return provider.service === 'abema' ? this.publicAbema(provider, catalog => catalog.refresh(resource, signal)) : new TwitchAppCatalog(this.owned(provider)).refresh(resource, signal);
+  }
+  // The picker's live status (#1223), with the instance's Twitch account as
+  // its other Helix reads; without one the check fails.
+  async liveIds(provider: AppProvider, ids: string[], signal: AbortSignal) {
+    if (provider.service !== 'twitch' || !this.canDiscover(provider)) throw Error('Catalogue unavailable.');
+    return [...await new TwitchAppCatalog(this.owned(provider)).liveIds(ids, signal)];
+  }
+  async liveLogin(provider: AppProvider, login: string, signal: AbortSignal) {
+    if (provider.service !== 'twitch' || !this.canDiscover(provider)) throw Error('Catalogue unavailable.');
+    try { return (await new TwitchAppCatalog(this.owned(provider)).user('login', login, signal)).id; }
+    catch (error) { if (error instanceof TwitchLiveUnavailable) return undefined; throw error; }
   }
   // A pair past Twitch's stated expiry stays discoverable: its next request refreshes it.
   canDiscover(provider: AppProvider) {

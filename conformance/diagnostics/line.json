@@ -1,0 +1,206 @@
+{
+  "function": "diagnostic_line",
+  "description": "A diagnostic line (#1206): Android's logcat tag and key=value fields, with every value that is not a closed name, a bounded number or a flag of its key's kind written REDACTED. Secret-shaped values hold CANARY and must never appear.",
+  "cases": [
+    {
+      "name": "a Twitch preparation phase and its HTTP status",
+      "input": {"tag":"twitchPlayback","fields":[{"key":"phase","value":{"kind":"name","value":"ACCESS"}},{"key":"http","value":{"kind":"number","value":200}}]},
+      "expected": "TachiaiPrototypeTwitch phase=ACCESS http=200"
+    },
+    {
+      "name": "an ABEMA replay's source decision",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"kind","value":{"kind":"name","value":"REPLAY"}},{"key":"source","value":{"kind":"name","value":"ALLOWED"}}]},
+      "expected": "TachiaiCachedAbema kind=REPLAY source=ALLOWED"
+    },
+    {
+      "name": "a camelCase core value is written as Android's enum name",
+      "input": {"tag":"viewer","fields":[{"key":"slot","value":{"kind":"name","value":"A"}},{"key":"failure","value":{"kind":"name","value":"httpRejected"}},{"key":"http","value":{"kind":"number","value":403}}]},
+      "expected": "TachiaiPrototype slot=A failure=HTTP_REJECTED http=403"
+    },
+    {
+      "name": "a route switch",
+      "input": {"tag":"viewer","fields":[{"key":"routeSwitch","value":{"kind":"name","value":"SWITCHED"}},{"key":"from","value":{"kind":"number","value":0}},{"key":"to","value":{"kind":"number","value":2}},{"key":"reason","value":{"kind":"name","value":"transportFailed"}}]},
+      "expected": "TachiaiPrototype routeSwitch=SWITCHED from=0 to=2 reason=TRANSPORT_FAILED"
+    },
+    {
+      "name": "an ABEMA account step",
+      "input": {"tag":"abemaAccount","fields":[{"key":"phase","value":{"kind":"name","value":"guestSession"}},{"key":"outcome","value":{"kind":"name","value":"OK"}}]},
+      "expected": "TachiaiAbemaAccount phase=GUEST_SESSION outcome=OK"
+    },
+    {
+      "name": "a Twitch account step",
+      "input": {"tag":"twitchAccount","fields":[{"key":"phase","value":{"kind":"name","value":"VALIDATE"}},{"key":"http","value":{"kind":"number","value":401}},{"key":"failure","value":{"kind":"name","value":"NONE"}}]},
+      "expected": "TachiaiTwitchAuth phase=VALIDATE http=401 failure=NONE"
+    },
+    {
+      "name": "a catalog read",
+      "input": {"tag":"catalog","fields":[{"key":"provider","value":{"kind":"name","value":"abema"}},{"key":"read","value":{"kind":"name","value":"SEARCH"}},{"key":"outcome","value":{"kind":"name","value":"rateLimited"}},{"key":"elapsedMs","value":{"kind":"number","value":812}}]},
+      "expected": "TachiaiCatalog provider=ABEMA read=SEARCH outcome=RATE_LIMITED elapsedMs=812"
+    },
+    {
+      "name": "a route process event with a flag",
+      "input": {"tag":"routeEngine","fields":[{"key":"process","value":{"kind":"name","value":"SIDECAR"}},{"key":"event","value":{"kind":"name","value":"STARTED"}},{"key":"attempt","value":{"kind":"number","value":1}},{"key":"retry","value":{"kind":"flag","value":false}}]},
+      "expected": "TachiaiRouteEngine process=SIDECAR event=STARTED attempt=1 retry=false"
+    },
+    {
+      "name": "a route walk step that found no working route",
+      "input": {"tag":"routeEngine","fields":[{"key":"provider","value":{"kind":"name","value":"twitch"}},{"key":"phase","value":{"kind":"name","value":"failed"}},{"key":"route","value":{"kind":"number","value":2}},{"key":"count","value":{"kind":"number","value":2}},{"key":"failure","value":{"kind":"name","value":"transport"}},{"key":"exhausted","value":{"kind":"flag","value":true}}]},
+      "expected": "TachiaiRouteEngine provider=TWITCH phase=FAILED route=2 count=2 failure=TRANSPORT exhausted=true"
+    },
+    {
+      "name": "a failed feed and its automatic recovery",
+      "input": {"tag":"viewer","fields":[{"key":"slot","value":{"kind":"name","value":"B"}},{"key":"failure","value":{"kind":"name","value":"networkFailed"}},{"key":"http","value":{"kind":"number","value":0}},{"key":"autoRecovery","value":{"kind":"name","value":"scheduled"}}]},
+      "expected": "TachiaiPrototype slot=B failure=NETWORK_FAILED http=0 autoRecovery=SCHEDULED"
+    },
+    {
+      "name": "a failed ABEMA preparation",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"helper","value":{"kind":"name","value":"FAILED"}},{"key":"stage","value":{"kind":"name","value":"program"}},{"key":"phase","value":{"kind":"name","value":"CONTENT"}},{"key":"http","value":{"kind":"number","value":200}},{"key":"failure","value":{"kind":"name","value":"UNKNOWN"}}]},
+      "expected": "TachiaiCachedAbema helper=FAILED stage=PROGRAM phase=CONTENT http=200 failure=UNKNOWN"
+    },
+    {
+      "name": "a failed ABEMA live selection and the step its worker refused in",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"kind","value":{"kind":"name","value":"live"}},{"key":"helper","value":{"kind":"name","value":"FAILED"}},{"key":"stage","value":{"kind":"name","value":"stream"}},{"key":"phase","value":{"kind":"name","value":"selection"}},{"key":"worker","value":{"kind":"name","value":"SOURCE"}},{"key":"http","value":{"kind":"number","value":200}},{"key":"failure","value":{"kind":"name","value":"UNKNOWN"}}]},
+      "expected": "TachiaiCachedAbema kind=LIVE helper=FAILED stage=STREAM phase=SELECTION worker=SOURCE http=200 failure=UNKNOWN"
+    },
+    {
+      "name": "a worker step that is not a closed name is redacted",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"worker","value":{"kind":"name","value":"https://abema.example.test/CANARY.js"}},{"key":"http","value":{"kind":"number","value":0}}]},
+      "expected": "TachiaiCachedAbema worker=REDACTED http=0"
+    },
+    {
+      "name": "no fields is the tag alone",
+      "input": {"tag":"viewer","fields":[]},
+      "expected": "TachiaiPrototype"
+    },
+    {
+      "name": "a license exchange status and a count",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"license","value":{"kind":"name","value":"EXCHANGED"}},{"key":"http","value":{"kind":"number","value":200}},{"key":"count","value":{"kind":"number","value":1}},{"key":"status","value":{"kind":"name","value":"usable"}}]},
+      "expected": "TachiaiCachedAbema license=EXCHANGED http=200 count=1 status=USABLE"
+    },
+    {
+      "name": "names with a few digits pass",
+      "input": {"tag":"viewer","fields":[{"key":"state","value":{"kind":"name","value":"HTTP_404"}},{"key":"media","value":{"kind":"name","value":"h264Decoder"}}]},
+      "expected": "TachiaiPrototype state=HTTP_404 media=H264_DECODER"
+    },
+    {
+      "name": "a URL with a query string is redacted",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"manifest","value":{"kind":"name","value":"https://media.example.test/live/playlist.m3u8?token=CANARY"}},{"key":"http","value":{"kind":"number","value":200}}]},
+      "expected": "TachiaiCachedAbema manifest=REDACTED http=200"
+    },
+    {
+      "name": "a URL without a query is redacted",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"source","value":{"kind":"name","value":"https://media.example.test/CANARY/segment.mp4"}}]},
+      "expected": "TachiaiCachedAbema source=REDACTED"
+    },
+    {
+      "name": "a host is redacted",
+      "input": {"tag":"routeEngine","fields":[{"key":"process","value":{"kind":"name","value":"CANARY.example.test"}}]},
+      "expected": "TachiaiRouteEngine process=REDACTED"
+    },
+    {
+      "name": "a JWT is redacted",
+      "input": {"tag":"abemaAccount","fields":[{"key":"phase","value":{"kind":"name","value":"eyJhbGciOiJIUzI1NiJ9.eyJDQU5BUlkiOjF9.CANARYsignature"}}]},
+      "expected": "TachiaiAbemaAccount phase=REDACTED"
+    },
+    {
+      "name": "a lower-case access token is redacted",
+      "input": {"tag":"twitchAccount","fields":[{"key":"status","value":{"kind":"name","value":"CANARYk8x2m4p9q7r1s3t5v6w0y2z4a6"}}]},
+      "expected": "TachiaiTwitchAuth status=REDACTED"
+    },
+    {
+      "name": "a long lower-case token without digits is redacted",
+      "input": {"tag":"twitchAccount","fields":[{"key":"status","value":{"kind":"name","value":"xcanarytokenqwertyuiopasdfghjklzx"}}]},
+      "expected": "TachiaiTwitchAuth status=REDACTED"
+    },
+    {
+      "name": "an upper-case hexadecimal key is redacted",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"license","value":{"kind":"name","value":"CANARY0123456789ABCDEF0123456789"}}]},
+      "expected": "TachiaiCachedAbema license=REDACTED"
+    },
+    {
+      "name": "a mixed-case identifier is redacted",
+      "input": {"tag":"abemaAccount","fields":[{"key":"state","value":{"kind":"name","value":"xCANARYaBcDeFgHiJ"}}]},
+      "expected": "TachiaiAbemaAccount state=REDACTED"
+    },
+    {
+      "name": "a name with five digits is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"state","value":{"kind":"name","value":"ACCOUNT12345"}}]},
+      "expected": "TachiaiPrototype state=REDACTED"
+    },
+    {
+      "name": "a cookie is redacted",
+      "input": {"tag":"abemaAccount","fields":[{"key":"category","value":{"kind":"name","value":"session=CANARY; Path=/; HttpOnly"}}]},
+      "expected": "TachiaiAbemaAccount category=REDACTED"
+    },
+    {
+      "name": "a UUID is redacted",
+      "input": {"tag":"abemaAccount","fields":[{"key":"reason","value":{"kind":"name","value":"CANARY00-1234-4abc-8def-0123456789ab"}}]},
+      "expected": "TachiaiAbemaAccount reason=REDACTED"
+    },
+    {
+      "name": "a password is redacted",
+      "input": {"tag":"twitchAccount","fields":[{"key":"failure","value":{"kind":"name","value":"hunter2 CANARY!"}}]},
+      "expected": "TachiaiTwitchAuth failure=REDACTED"
+    },
+    {
+      "name": "a base64 license payload is redacted",
+      "input": {"tag":"abemaPlayback","fields":[{"key":"license","value":{"kind":"name","value":"CANARYAAAAAQAAAAEAAAAB+/w=="}}]},
+      "expected": "TachiaiCachedAbema license=REDACTED"
+    },
+    {
+      "name": "frame-derived text is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"state","value":{"kind":"name","value":"横綱CANARY"}}]},
+      "expected": "TachiaiPrototype state=REDACTED"
+    },
+    {
+      "name": "an empty name is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"state","value":{"kind":"name","value":""}}]},
+      "expected": "TachiaiPrototype state=REDACTED"
+    },
+    {
+      "name": "a name with an empty word is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"state","value":{"kind":"name","value":"FEED__FAILED"}},{"key":"event","value":{"kind":"name","value":"FAILED_"}},{"key":"outcome","value":{"kind":"name","value":"_OK"}}]},
+      "expected": "TachiaiPrototype state=REDACTED event=REDACTED outcome=REDACTED"
+    },
+    {
+      "name": "a camelCase name with an underscore is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"state","value":{"kind":"name","value":"feed_failed"}}]},
+      "expected": "TachiaiPrototype state=REDACTED"
+    },
+    {
+      "name": "a name starting with a digit is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"state","value":{"kind":"name","value":"4K"}}]},
+      "expected": "TachiaiPrototype state=REDACTED"
+    },
+    {
+      "name": "a name longer than 40 characters is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"failure","value":{"kind":"name","value":"ALPHA_BRAVO_CHARLIE_DELTA_ECHO_FOXTROT_GOLF"}}]},
+      "expected": "TachiaiPrototype failure=REDACTED"
+    },
+    {
+      "name": "a name of more than six words is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"failure","value":{"kind":"name","value":"A_B_C_D_E_F_G"}}]},
+      "expected": "TachiaiPrototype failure=REDACTED"
+    },
+    {
+      "name": "an account number is out of range",
+      "input": {"tag":"abemaAccount","fields":[{"key":"http","value":{"kind":"number","value":1234567890}},{"key":"route","value":{"kind":"number","value":1000}},{"key":"count","value":{"kind":"number","value":1000001}},{"key":"elapsedMs","value":{"kind":"number","value":86400001}}]},
+      "expected": "TachiaiAbemaAccount http=REDACTED route=REDACTED count=REDACTED elapsedMs=REDACTED"
+    },
+    {
+      "name": "a negative number is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"elapsedMs","value":{"kind":"number","value":-1}},{"key":"http","value":{"kind":"number","value":0}}]},
+      "expected": "TachiaiPrototype elapsedMs=REDACTED http=0"
+    },
+    {
+      "name": "a value of another key's kind is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"http","value":{"kind":"name","value":"OK"}},{"key":"state","value":{"kind":"number","value":200}},{"key":"retry","value":{"kind":"name","value":"TRUE"}},{"key":"slot","value":{"kind":"flag","value":true}}]},
+      "expected": "TachiaiPrototype http=REDACTED state=REDACTED retry=REDACTED slot=REDACTED"
+    },
+    {
+      "name": "fields after the sixteenth are left out",
+      "input": {"tag":"viewer","fields":[{"key":"count","value":{"kind":"number","value":0}},{"key":"count","value":{"kind":"number","value":1}},{"key":"count","value":{"kind":"number","value":2}},{"key":"count","value":{"kind":"number","value":3}},{"key":"count","value":{"kind":"number","value":4}},{"key":"count","value":{"kind":"number","value":5}},{"key":"count","value":{"kind":"number","value":6}},{"key":"count","value":{"kind":"number","value":7}},{"key":"count","value":{"kind":"number","value":8}},{"key":"count","value":{"kind":"number","value":9}},{"key":"count","value":{"kind":"number","value":10}},{"key":"count","value":{"kind":"number","value":11}},{"key":"count","value":{"kind":"number","value":12}},{"key":"count","value":{"kind":"number","value":13}},{"key":"count","value":{"kind":"number","value":14}},{"key":"count","value":{"kind":"number","value":15}},{"key":"count","value":{"kind":"number","value":16}},{"key":"count","value":{"kind":"number","value":17}}]},
+      "expected": "TachiaiPrototype count=0 count=1 count=2 count=3 count=4 count=5 count=6 count=7 count=8 count=9 count=10 count=11 count=12 count=13 count=14 count=15"
+    }
+  ]
+}

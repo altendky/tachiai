@@ -6,6 +6,9 @@ import { withSavedStreams } from './app-saved-streams';
 
 test('normal app prepares duplicate configured Twitch feeds, plays owned bytes and keeps the account on Sources', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  // The page's diagnostic lines (#1206), Android's logcat lines on the console.
+  const lines: string[] = [];
+  page.on('console', message => { if (message.type() === 'info' && message.text().startsWith('Tachiai')) lines.push(message.text()); });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route('https://usher.ttvnw.net/**', async route => {
     const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
@@ -72,6 +75,16 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(position + .1);
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
+  // Preparation steps, each feed's state and the retired account's failure,
+  // by closed values only: no channel, identity, signature or address.
+  expect(lines).toContain('TachiaiPrototypeTwitch kind=LIVE phase=ACCESS http=200');
+  expect(lines).toContain('TachiaiPrototypeTwitch kind=LIVE phase=STREAM http=200');
+  expect(lines).toContain('TachiaiPrototype slot=A provider=TWITCH event=READY attempt=1');
+  expect(lines).toContain('TachiaiPrototype slot=B provider=TWITCH event=READY attempt=1');
+  expect(lines.join('\n')).toMatch(/^TachiaiPrototypeTwitch kind=LIVE helper=FAILED stage=ACCOUNT phase=\w+ http=0 failure=LOGIN_EXPIRED reason=INVALIDATED$/m);
+  expect(lines.join('\n')).toMatch(/^TachiaiPrototype slot=A provider=TWITCH failure=LOGIN_EXPIRED http=0 attempt=\d+$/m);
+  for (const line of lines) expect(line).toMatch(/^Tachiai\w+( [a-zA-Z]+=[A-Z0-9_a-z]+)*$/);
+  expect(lines.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|virtualjapan|Virtual Japan|usher|https?:|9123|REDACTED/i);
 });
 
 test('normal app prepares only the one selected Twitch feed and plays it alone', async ({ page, baseURL }) => {
@@ -157,6 +170,97 @@ test('unknown public setup suspends background account validation and new admiss
     return { checks, forgot, disposed, refused, admitted: accounts.get(provider.id) !== undefined };
   });
   expect(result).toEqual({ checks: 0, forgot: 0, disposed: 1, refused: true, admitted: false });
+});
+
+// A feed's media requests have the core's routed limits exactly while its
+// provider's current route is not the System network (#1263), as Android's
+// routed connection: each retried feed reads the route again once main
+// carries it, and its players' request timers follow.
+test('the desktop app gives media requests the routed limits only while the provider uses a route, not the System network', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { DesktopAppRoutes } from '/harness/src/app-route-desktop.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    import { MediaRequestTimer } from '/harness/src/media-request-timer.ts';
+    const route = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b', japan = { kind: 'imported', title: 'Japan' };
+    const calls = window.ownedRouteLimits = { route, listeners: new Set(), seen: new Set(), limits: [],
+      current: { abema: null, twitch: { route, name: japan } } };
+    calls.emit = (kind, value) => { for (const listener of calls.listeners) listener(kind, value); };
+    // Each player's media request limits, in the order its requests first
+    // used them (one per feed load): their routed call limit or none.
+    const progressed = MediaRequestTimer.prototype.progressed;
+    MediaRequestTimer.prototype.progressed = function() {
+      if (!calls.seen.has(this.limits)) { calls.seen.add(this.limits); calls.limits.push(this.limits.callMs ?? null); }
+      return progressed.call(this);
+    };
+    const bridge = { list: async () => ({ ok: true, value: [{ id: route, name: 'Japan', kind: 'wireguard', endpoint: '192.0.2.1:51820', publicKey: null }] }),
+      add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }), kinds: async () => ['wireguard'],
+      settings: async () => ({ ok: true }), ready: async () => ({ ok: true }), current: async () => calls.current,
+      bind: async () => ({ ok: true, binding: 1 }), check: async () => ({ ok: true }), unbind: async () => ({ ok: true }),
+      startup: async (token, instances) => {
+        calls.emit('progress', { startup: token, instanceId: instances[0].instanceId, status: { kind: 'using', route: japan }, final: true });
+        return { ok: true, progress: [] };
+      },
+      cancel: async () => ({ ok: true }),
+      play: async (token, feeds) => {
+        calls.emit('run', { run: 5, feeds: feeds.map(({ feed }) => ({ feed, status: { kind: 'route', route: japan }, pane: null, moving: false, recovery: { attempt: null, pending: false, exhausted: false } })) });
+        return { ok: true, run: 5 };
+      },
+      event: async () => ({ ok: true }), stop: async () => ({ ok: true }),
+      listen: listener => { calls.listeners.add(listener); return () => calls.listeners.delete(listener); },
+      subscribe: () => () => {} };
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw);
+        if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
+          signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    const store = new AppConfigStore();
+    await store.changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
+      provider.routes = [route]; config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
+    const routes = new DesktopAppRoutes(bridge);
+    void bootApp(new BrowserAppPlayback(accounts, routes), undefined, routes);
+  ` }));
+  await page.goto('app.html');
+  const playing = () => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); });
+  const limits = (): Promise<(number | null)[]> => page.evaluate(() => (window as any).ownedRouteLimits.limits);
+  // A route switch to Twitch's new current route: the run retires both
+  // feeds, main carries the new route, and the run retries them.
+  const use = async (current: unknown) => {
+    await page.evaluate(() => (window as any).ownedRouteLimits.emit('run', { run: 5, effects: [{ kind: 'retireFeeds', switch: 7, feeds: [0, 1] }] }));
+    await expect.poll(playing).toBe(false);
+    await page.evaluate(current => {
+      const calls = (window as any).ownedRouteLimits; calls.current = { abema: null, twitch: current };
+      calls.emit('run', { run: 5, effects: [{ kind: 'retryFeeds', feeds: [0, 1], retry: 'routeSwitched' }] });
+    }, current);
+  };
+  await expect(page.locator('#watch')).toBeEnabled();
+  await page.locator('#watch').click();
+  await expect.poll(playing, { timeout: 15000 }).toBe(true);
+  // Through the route: both feeds' requests have the core's routed call limit.
+  await expect.poll(limits).toEqual([30000, 30000]);
+  const route = await page.evaluate(() => (window as any).ownedRouteLimits.route), japan = { kind: 'imported', title: 'Japan' };
+  // On the System network the retried feeds' requests have none.
+  await use({ route: 'system', name: { kind: 'systemNetwork' } });
+  await expect.poll(limits, { timeout: 15000 }).toEqual([30000, 30000, null, null]);
+  await expect.poll(playing, { timeout: 15000 }).toBe(true);
+  // Back on the route, they have it again.
+  await use({ route, name: japan });
+  await expect.poll(limits, { timeout: 15000 }).toEqual([30000, 30000, null, null, 30000, 30000]);
+  await expect.poll(playing, { timeout: 15000 }).toBe(true);
+  expect(await limits()).toEqual([30000, 30000, null, null, 30000, 30000]);
 });
 
 // The desktop app's route engine runs in main (route-manager.ts); this page
@@ -295,6 +399,14 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
   await expect.poll(async () => (await events()).at(-1)).toBe('stop 5');
+  await expect(page.locator('#app-picker-status')).toBeHidden();
+
+  // The engine stopping the viewer returns to the picker with its reason, in
+  // Android's words (viewerStopMessage).
+  await page.locator('#watch').click(); await expect(page.locator('video')).toHaveCount(2, { timeout: 15000 });
+  await emit('run', { run: 5, effects: [{ kind: 'stopViewer', reason: 'providerConnectionStopped' }] });
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.locator('#app-picker-status')).toHaveText('The provider connection stopped. Check its routes and retry.');
 });
 
 // The plain web build runs the route engine on its page: a saved route is a
@@ -375,8 +487,9 @@ async function failedStatus(page: Page, baseURL: string, mode: string, pane: { t
   // the viewer's test hook, which no control shows.
   const text = (await page.locator('#observations').textContent())!;
   for (const secret of SECRETS) expect(text).not.toContain(secret);
-  // One route line per feed (#732), before any quality lines.
-  expect(text.split('\n').slice(0, 4)).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).',
+  // One route line per feed (#732), before any quality lines. With neither
+  // feed ready, Android's controller has no playable feed and no pair (UX-027).
+  expect(text.split('\n').slice(0, 4)).toEqual(['No playable feeds.', 'Relative timing requires two playable feeds.',
     'A route: System network', 'B route: System network']);
   const state = (await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation()))!;
   for (const secret of SECRETS) expect(JSON.stringify(state.failures)).not.toContain(secret);
@@ -430,9 +543,10 @@ test('the shared deadline is reported as a timeout naming the source or media ph
   await page.goto('app.html');
   const result = await page.evaluate(async () => {
     const { TwitchProviderPlayer } = await import('/harness/src/twitch-provider-player.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const id = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b:0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
     const run = async (freshSource: any, remainingMs: number) => {
-      const player = new TwitchProviderPlayer({ id, kind: 'provider' }, undefined as any, () => {}, { resource: { kind: 'live', identity: 'virtualjapan' },
+      const player = new TwitchProviderPlayer({ id, kind: 'provider' }, core, () => {}, { resource: { kind: 'live', identity: 'virtualjapan' },
         signal: new AbortController().signal, current: () => true, remainingMs: () => remainingMs, freshSource });
       document.body.append(player.surface);
       const outcome = await player.load(), failure = player.failure(); await player.dispose(); return { outcome, failure };

@@ -7,12 +7,19 @@ import { ABEMA_APP_CHANNELS, ABEMA_APP_REGION_PAGE, AbemaAppLiveRefusal, abemaAp
 import { ABEMA_APP_VERSION } from './abema-bundles';
 import { loadAbemaMediaCore } from './abema-media-core';
 import type { FeedFailureReason } from './feed-failure';
-import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase, type PlaybackFailureStage } from './playback-failure';
+import { abemaAppRequestReason, type AbemaAppOutcomeCore } from './abema-feed-failure';
+import { ABEMA_WORKER_STAGES, httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase,
+  type PlaybackFailureStage } from './playback-failure';
+import { diagnostic } from './diagnostics';
 
 // metadata: a guest only for catalog reads (the series content list, #622),
 // as Android's metadata runtime: guest login and profile, no media token, and
-// it never prepares a source.
-export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean }
+// it never prepares a source. outcomes: the shared core's rule for a
+// request's failure (#991), which a playback guest's failure reason needs; a
+// metadata guest's failure has no feed to name. requestMs: the shared core's
+// limit for one provider request (abemaRequestLimits, #1258).
+export interface AbemaAppGuestOptions { signal: AbortSignal; requestMs: number; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean;
+  outcomes?: AbemaAppOutcomeCore }
 export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' |
   'region' | 'channel' | 'slot' | 'selection' | 'source' | 'closed';
 export interface AbemaAppGuestDiagnostic { phase: AbemaAppGuestPhase; guestAccepted: boolean; profileMatched: boolean; tokenAccepted: boolean }
@@ -81,7 +88,8 @@ export class AbemaAppGuest {
   private readonly externalAbort = () => this.close();
   private constructor(private readonly options: AbemaAppGuestOptions) {
     const budget = options.lifetimeMs ?? 120000;
-    if (!Number.isSafeInteger(budget) || budget < 1 || budget > 120000 || options.signal.aborted) throw refused();
+    if (!Number.isSafeInteger(budget) || budget < 1 || budget > 120000 || options.signal.aborted ||
+      !Number.isSafeInteger(options.requestMs) || options.requestMs < 1 || options.requestMs > 120000) throw refused();
     this.started = this.lastClock; this.deadline = this.lastClock + budget; this.expiry = this.lastWall + budget;
     this.signal = AbortSignal.any([options.signal, this.life.signal]); this.fetch = options.fetch ?? fetch.bind(window);
     this.timer = setTimeout(() => this.expire(), budget); options.signal.addEventListener('abort', this.externalAbort, { once: true });
@@ -95,14 +103,17 @@ export class AbemaAppGuest {
     if (error instanceof PlaybackFailureError) return error;
     const closed = this.state.phase === 'closed', phase = guestPhase(closed ? this.closedPhase ?? 'closed' : this.state.phase);
     const refusal = error instanceof AbemaAppLiveRefusal ? error : undefined;
+    // The step the provider worker refused in, when it refused (#1221).
+    const workerStage = ABEMA_WORKER_STAGES.find(value => value === (error as { abemaStage?: unknown } | null | undefined)?.abemaStage);
     const stage = this.timedOut ? 'timeout' : closed || this.options.signal.aborted ? 'cancelled' : GUEST_STAGES[this.state.phase];
     // Android's reasons for the same helper outcomes (CachedPrototypeAbemaSession):
     // its deadline, a stop, a request rejected before any HTTP response, an
     // HTTP refusal, then the provider's own refusal; else its fallback.
-    const status = this.status, reason: FeedFailureReason | undefined = stage === 'timeout' ? 'preparation-timeout' :
-      stage === 'cancelled' ? 'stopped' : this.networkFailed ? 'network-failed' :
-        status !== undefined && status >= 400 ? status === 404 ? 'media-not-found' : 'http-rejected' : refusal?.notice;
-    const value: PlaybackFailure = { stage, ...(phase ? { phase } : {}), ...(status === undefined ? {} : { httpStatus: status }),
+    const status = this.status, request = this.options.outcomes && abemaAppRequestReason(this.options.outcomes, this.networkFailed, status);
+    const reason: FeedFailureReason | undefined = stage === 'timeout' ? 'preparation-timeout' : stage === 'cancelled' ? 'stopped' :
+      request ?? refusal?.notice;
+    const value: PlaybackFailure = { stage, ...(phase ? { phase } : {}), ...(workerStage ? { workerStage } : {}),
+      ...(status === undefined ? {} : { httpStatus: status }),
       ...(reason ? { reason } : {}), ...(reason === 'not-live-yet' && refusal?.startMs !== undefined ? { scheduledStartMs: refusal.startMs } : {}) };
     return new PlaybackFailureError('ABEMA preparation unavailable.', value);
   }
@@ -116,16 +127,35 @@ export class AbemaAppGuest {
     }
     this.lastClock = clock; this.lastWall = wall;
   }
+  // Each request's step and HTTP status (#1206): the guest, profile, media
+  // token, program, gateway, region, channel or slot read; never its address.
+  private logStep(status: number): void {
+    diagnostic(this.options.metadata ? 'catalog' : 'abemaPlayback', [['provider', this.options.metadata ? 'ABEMA' : undefined],
+      ['phase', this.state.phase], ['http', status]]);
+  }
   private async request(uri: string, init: RequestInit): Promise<Response> {
     try { return await this.fetch(uri, init); }
     catch (error) { if (!this.signal.aborted) this.networkFailed = true; throw error; }
   }
+  // Each provider request, from sending it to the end of its answer, has the
+  // shared core's limit, as Android's helper times each request (#1258);
+  // running out is the guest's timeout, as there.
+  private async timed<T>(work: () => Promise<T>): Promise<T> {
+    const timer = setTimeout(() => this.expire(), this.options.requestMs);
+    try { return await work(); } finally { clearTimeout(timer); }
+  }
+  // One provider request's answer: its status logged, and only a direct 200 read.
+  private async answer(uri: string, init: RequestInit, maximum: number): Promise<string> {
+    return this.timed(async () => {
+      this.active(); this.status = undefined;
+      const response = await this.request(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
+      this.status = httpStatus(response.status); this.logStep(response.status);
+      this.active(); if (response.status !== 200 || response.redirected) throw refused();
+      return await abemaAppBody(response, maximum, this.signal);
+    });
+  }
   private async json(uri: string, init: RequestInit, maximum = 65536, nodes?: number): Promise<Record<string, unknown>> {
-    this.active(); this.status = undefined;
-    const response = await this.request(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
-    this.status = httpStatus(response.status);
-    this.active(); if (response.status !== 200 || response.redirected) throw refused();
-    const value = abemaAppJson(await abemaAppBody(response, maximum, this.signal), maximum, nodes); this.active();
+    const value = abemaAppJson(await this.answer(uri, init, maximum), maximum, nodes); this.active();
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused(); return value as Record<string, unknown>;
   }
   private async prepare(): Promise<void> {
@@ -215,11 +245,7 @@ export class AbemaAppGuest {
   }
   // Bounded provider text (the public region page and region CDN check).
   private async text(uri: string, maximum: number): Promise<string> {
-    this.active(); this.status = undefined;
-    const response = await this.request(uri, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
-    this.status = httpStatus(response.status);
-    this.active(); if (response.status !== 200 || response.redirected) throw refused();
-    const text = await abemaAppBody(response, maximum, this.signal); this.active(); return text;
+    const text = await this.answer(uri, { method: 'GET' }, maximum); this.active(); return text;
   }
   // Guest live channel or broadcast slot (#885), as Android's guest legacy
   // channel path. Only one source per guest.

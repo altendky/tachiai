@@ -5,6 +5,7 @@ test.beforeEach(async ({ page }) => { await page.goto('./'); });
 test('missing, retired and consumed request bindings refuse before Fetch', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { TwitchMediaRoute, twitchMediaDispatcher } = await import('/harness/src/twitch-media-router.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     const original = globalThis.fetch; let fetches = 0;
     globalThis.fetch = (async () => { fetches++; return new Response('owned'); }) as typeof fetch;
@@ -12,12 +13,12 @@ test('missing, retired and consumed request bindings refuse before Fetch', async
       const uri = 'https://a.ttvnw.net/owned', request = () => shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
       const dispatch = (r: any) => twitchMediaDispatcher(uri, r, 0, () => {}, () => {}, {}).promise.then(() => 'completed', () => 'refused');
       const missing = await dispatch(request());
-      const retired = new TwitchMediaRoute(() => true), old = request(); retired.bind(old, () => {}); retired.retire();
+      const retired = new TwitchMediaRoute(() => true, limits), old = request(); retired.bind(old, () => {}); retired.retire();
       const late = await dispatch(old);
-      const live = new TwitchMediaRoute(() => true), current = request(); live.bind(current, () => {});
+      const live = new TwitchMediaRoute(() => true, limits), current = request(); live.bind(current, () => {});
       const first = await dispatch(current), repeated = await dispatch(current);
       let rebinding = 'accepted';
-      try { new TwitchMediaRoute(() => true).bind(current, () => {}); } catch { rebinding = 'refused'; }
+      try { new TwitchMediaRoute(() => true, limits).bind(current, () => {}); } catch { rebinding = 'refused'; }
       live.retire();
       return { missing, late, first, repeated, rebinding, fetches };
     } finally { globalThis.fetch = original; }
@@ -28,13 +29,14 @@ test('missing, retired and consumed request bindings refuse before Fetch', async
 test('identical URIs retain the exact original per-feed observer and status', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { TwitchMediaRoute, twitchMediaDispatcher } = await import('/harness/src/twitch-media-router.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
     const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     const original = globalThis.fetch; let fetches = 0, aHttp = 0, bHttp = 0;
     globalThis.fetch = (async () => new Response('owned', { status: ++fetches === 1 ? 200 : 403 })) as typeof fetch;
     try {
       const uri = 'https://a.ttvnw.net/same', parameters = shaka.net.NetworkingEngine.defaultRetryParameters();
-      const A = new TwitchMediaRoute(() => true), B = new TwitchMediaRoute(() => true), a = new TwitchMediaDiagnostics(), b = new TwitchMediaDiagnostics();
+      const A = new TwitchMediaRoute(() => true, limits), B = new TwitchMediaRoute(() => true, limits), a = new TwitchMediaDiagnostics(), b = new TwitchMediaDiagnostics();
       const ar = shaka.net.NetworkingEngine.makeRequest([uri], parameters), br = shaka.net.NetworkingEngine.makeRequest([uri], parameters);
       A.bind(ar, ownedMediaObserver(() => true, a, value => { aHttp = value; }, () => {}));
       B.bind(br, ownedMediaObserver(() => true, b, value => { bHttp = value; }, () => {}));
@@ -50,10 +52,11 @@ test('identical URIs retain the exact original per-feed observer and status', as
 test('replay CDN permission stays with its exact request owner', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { TwitchMediaRoute, twitchMediaDispatcher } = await import('/harness/src/twitch-media-router.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     const original = globalThis.fetch; let fetches = 0;
     globalThis.fetch = (async () => { fetches++; return new Response('owned'); }) as typeof fetch;
-    const live = new TwitchMediaRoute(() => true), replay = new TwitchMediaRoute(() => true, true);
+    const live = new TwitchMediaRoute(() => true, limits), replay = new TwitchMediaRoute(() => true, limits, true);
     try {
       const dispatch = (route: InstanceType<typeof TwitchMediaRoute>, uri: string) => {
         const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
@@ -71,11 +74,12 @@ test('replay CDN permission stays with its exact request owner', async ({ page }
 test('retirement blocks late streamed bytes and final response without rebinding a replacement', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { TwitchMediaRoute, twitchMediaDispatcher } = await import('/harness/src/twitch-media-router.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     const original = globalThis.fetch; let release!: (r: Response) => void, streamed = 0, observed = 0;
     globalThis.fetch = (() => new Promise<Response>(resolve => { release = resolve; })) as typeof fetch;
     try {
-      const route = new TwitchMediaRoute(() => true), uri = 'https://a.ttvnw.net/late';
+      const route = new TwitchMediaRoute(() => true, limits), uri = 'https://a.ttvnw.net/late';
       const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
       request.streamDataCallback = async () => { streamed++; };
       route.bind(request, () => { observed++; });

@@ -3,6 +3,10 @@ package net.fstab.tachiai.provider.twitch.catalog
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.*
+import net.fstab.tachiai.core.TwitchAccountState
+import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchSignInProgress
+import net.fstab.tachiai.core.TwitchSignInFailure
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.provider.twitch.*
 import org.junit.Assert.*
@@ -323,5 +327,31 @@ class TwitchCatalogDeviceFlowTest {
         val cancelled = Fixture().apply { onPoll = { throw CancellationException() } }
         try { cancelled.run(); fail("Cancellation must propagate") }
         catch (_: CancellationException) { assertTrue(cancelled.closed) }
+    }
+
+    // #1240: a failed sign-in is the shared core's failure, whose two lines
+    // both platforms show.
+    @Test fun `failed phases are the core's sign-in failures`() {
+        fun auth(failure: TwitchAuthFailure) = TwitchSignInFailure.Auth(failure)
+        assertEquals(auth(TwitchAuthFailure.NETWORK), twitchSignInFailure(DeviceAuthPhase.NETWORK_ERROR, TwitchCatalogAuthFailure.NETWORK))
+        assertEquals(auth(TwitchAuthFailure.REJECTED), twitchSignInFailure(DeviceAuthPhase.REJECTED, TwitchCatalogAuthFailure.REJECTED))
+        assertEquals(auth(TwitchAuthFailure.USER_MISMATCH),
+            twitchSignInFailure(DeviceAuthPhase.CLIENT_MISMATCH, TwitchCatalogAuthFailure.USER_MISMATCH))
+        assertEquals(auth(TwitchAuthFailure.EXPIRED), twitchSignInFailure(DeviceAuthPhase.EXPIRED, TwitchCatalogAuthFailure.EXPIRED))
+        assertEquals(TwitchSignInFailure.ActivationExpired, twitchSignInFailure(DeviceAuthPhase.EXPIRED, null))
+        assertEquals(TwitchSignInFailure.Denied, twitchSignInFailure(DeviceAuthPhase.DENIED, null))
+        assertEquals(TwitchSignInFailure.InvalidCode, twitchSignInFailure(DeviceAuthPhase.INVALID_CODE, null))
+        for (phase in listOf(DeviceAuthPhase.CANCELLED, DeviceAuthPhase.BROWSER_UNAVAILABLE, DeviceAuthPhase.WAITING, DeviceAuthPhase.SUCCEEDED))
+            assertNull(phase.name, twitchSignInFailure(phase, null))
+    }
+
+    // #1244: the account section's state and progress lines are the core's.
+    @Test fun `every session state and phase has the core's line`() {
+        TwitchCatalogSessionState.entries.forEach { TwitchAccountState.valueOf(it.name) }
+        assertEquals(TwitchSignInProgress.Cancelled, twitchSignInProgress(DeviceAuthPhase.CANCELLED))
+        assertEquals(TwitchSignInProgress.Failed(TwitchSignInFailure.Denied), twitchSignInProgress(DeviceAuthPhase.DENIED))
+        assertEquals(TwitchSignInProgress.Failed(TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE)),
+            twitchSignInProgress(DeviceAuthPhase.INVALID_CLIENT_ID))
+        DeviceAuthPhase.entries.forEach { twitchSignInProgress(it) }
     }
 }

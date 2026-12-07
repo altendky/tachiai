@@ -482,7 +482,9 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
           const credentials = authInfo.isProxy ? this.routes.credentials(authInfo) : undefined;
           if (credentials) callback(credentials.username, credentials.password); else callback();
         });
-        request.on('redirect', statusCode => { finish(() => resolve({ status: statusCode })); try { request.abort(); } catch {} });
+        // A redirect fails as a request without an answer, as the page's
+        // fetches and Android's requests do (#1237); its status is not read.
+        request.on('redirect', () => { finish(() => reject(new AbemaAccountError('TEMPORARY'))); try { request.abort(); } catch {} });
         request.on('error', () => finish(() => reject(new AbemaAccountError('TEMPORARY'))));
         request.on('abort', () => finish(() => reject(new AbemaAccountError('CANCELLED'))));
         request.on('response', response => {

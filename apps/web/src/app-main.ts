@@ -1,21 +1,23 @@
 import './app-style.css';
 import { AppConfigStore, appLimits, configuredSources, defaultAppConfig, isDefaultProvider, providerName,
   providerNames, sameEpisode, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource, type AppSetupEdit,
-  type AppEpisodeChoice, type AppProvider, type AppService, type AppSide, type AppStream } from './app-config';
+  type AppEpisodeChoice, type AppProvider, type AppResource, type AppService, type AppSide, type AppStream } from './app-config';
 import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
-  type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection } from './app-picker';
+  type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection, type PlaybackNotice } from './app-picker';
 import { localPublicLink, samePublicResource } from './app-public-links';
-import { AppEpisodesError, type AppAccounts } from './app-services';
+import { AppCatalogError, AppEpisodesError, type AppAccounts } from './app-services';
 import { formatCatalogDuration, PickerCollectionEpisodes } from './app-collection-episodes';
+import { PickerLiveStatuses } from './app-live-status';
 import { toCanvas } from 'qrcode';
-import { AppStreamDiscovery, CLOSE, entryDetails, icon, metadataRefreshExplanation, REFRESH } from './app-discovery';
+import { AppStreamDiscovery, CLOSE, entryDetails, icon, REFRESH } from './app-discovery';
+import { catalogFailureExplanation, metadataRefreshExplanation } from './app-catalog-paging';
 import { AppRouteSettings } from './app-route-settings';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
 import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
-import { abemaAccountHelp, abemaCompactStatus, desktopAbemaAccounts, type AbemaAccountView,
+import { abemaAccountHelp, abemaCompactStatus, abemaUnopenedStatus, desktopAbemaAccounts, type AbemaAccountView,
   type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
 // One status line of Watch's startup walk (the route engine's
@@ -30,12 +32,16 @@ export interface AppWatchStartup {
   progress(step: AppWatchProgress): void;
   entered(): void;
   exited(): void;
+  // The viewer found a configured Twitch broadcaster live or not live: the
+  // picker shows it (#1223).
+  liveChecked?(instanceId: string, resource: AppResource, live: boolean): void;
 }
 // Supplied by a trusted entry module once normal playback is implemented.
 // Public setup is never interpreted as account, routing or playback authority.
 export interface AppPlayback {
   // A or B may be null: one feed plays alone, as on Android (#888).
-  watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[], startup?: AppWatchStartup): Promise<void>;
+  // Resolves with the picker line for a stop the route engine imposed.
+  watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[], startup?: AppWatchStartup): Promise<string | void>;
   // Android's recovery category once playback cleanup was not confirmed.
   recovery?(): string | undefined;
   subscribe?(changed: () => void): () => void;
@@ -44,9 +50,6 @@ export interface AppPlayback {
   // The route engine its feeds use, when bootApp is not given one.
   readonly routes?: AppRoutes;
 }
-// Android's picker texts (PrototypeSourcePicker.kt, PrototypeActivity.kt).
-const SETUP_UNREADABLE = 'Provider, stream setup or quality preferences could not be read. Nothing was replaced or routed through a fallback. Close and reopen to retry.';
-const AB_UNSAVED = 'A/B choices could not be saved. Your current choices remain selected.';
 // Android's provider detail help (ProvidersScreen.kt, TwitchCatalogConnectionScreen.kt).
 const CONNECTION_HELP = 'Routes are tried in this order during startup. Only confirmed transport availability failures can try another route; authentication, entitlement, DRM, TLS and unknown failures stop. The successful route stays selected for this session. Changes apply to this provider instance’s streams and account requests. System network is used only when explicitly listed and includes any external VPN. Missing profiles require repair. Earlier routes awaiting review are not alternatives.';
 const TWITCH_ACCOUNT_HELP = 'Connect this provider for Following, stream discovery and playback. The connection uses Twitch’s Smart TV identity and requests permission to read the channels you follow. Other provider instances keep their own accounts.\n\n' +
@@ -154,6 +157,21 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
     return accounts.episodes!(provider, source.resource, group, cursor, signal);
   }, () => render()) : undefined;
+  // Each Twitch channel's live status (#1223), checked when the picker opens
+  // through its instance's account; without one it is unknown.
+  const liveProvider = (instanceId: string) => {
+    const provider = config?.providers.find(item => item.id === instanceId);
+    if (!provider) throw Error('Provider unavailable.');
+    return provider;
+  };
+  const live = new PickerLiveStatuses(accounts?.liveIds && accounts.liveLogin ? {
+    liveIds: async (instanceId, ids, signal) => accounts.liveIds!(liveProvider(instanceId), ids, signal),
+    liveLogin: async (instanceId, login, signal) => accounts.liveLogin!(liveProvider(instanceId), login, signal),
+  } : undefined, () => render());
+  // The picker's screen is in front, with the tab visible, and whether Watch
+  // is active; the shared core checks when the picker becomes visible, as
+  // Android reports its resume, pause and viewer.
+  const syncLive = () => { if (picker) live.visible(picker, picking(screen) && document.visibilityState === 'visible', watching); };
   // What this app can play (Android's API 28 and episode lister for episode
   // choice); the shared core refuses the rest.
   const capabilities = (): PickerCapabilities => ({ collectionEpisodes: !!episodes, abemaEpisodes: true, abemaChannels: true, abemaSlots: true });
@@ -187,6 +205,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // first one raised stays until the app restarts. Its code and English are
   // the core's.
   let incident: { code: string; message: string } | undefined;
+  // Android's picker lines about playback and the saved setup, in the core's
+  // English (#991), or the line shown before it loads.
+  const playbackLine = (value: PlaybackNotice, before = '') => picker ? renderText(picker.playbackNoticeText(value)) : before;
   const recovery = () => {
     if (incident || !picker) return incident;
     let playbackUnconfirmed = false, routeUnconfirmed = false;
@@ -245,7 +266,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     try { const value = await store.read(); if (version === readVersion) await appRoutes?.settings(value.providers, id => routes.label(id));
       const core = picker = await pickerLoad;
       if (version === readVersion) { config = lastConfig = value; setupFailed = false; accounts?.sync(value.providers);
-        playback?.configChanged?.(configuredSources(value), value.providers.map(provider => provider.id)); render();
+        playback?.configChanged?.(configuredSources(value), value.providers.map(provider => provider.id));
+        syncLive(); live.setup(core, value); render();
         // A removed choice leaves its slot empty, saved, so Watch never stays blocked (the core's SetupRead).
         if (!draft && pickerApply(core, value, pickerSetupRead(value)).changed) chooseAssignments(); } }
     catch { if (version === readVersion) { config = undefined; setupFailed = true; playback?.configChanged?.(undefined); accounts?.suspend?.(); render(); } }
@@ -268,7 +290,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const state = { ...(history.state && typeof history.state === 'object' ? history.state : {}),
       tachiaiApp: { owner, screen: next, parent: replace ? null : screen } };
     if (replace) history.replaceState(state, '', '#' + next); else history.pushState(state, '', '#' + next);
-    screen = next; render(); window.scrollTo(0, 0);
+    screen = next; syncLive(); render(); window.scrollTo(0, 0);
   };
   const back = () => {
     if (routes.pending) return;
@@ -419,7 +441,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             // The link parsers are the shared model's, loaded on first use.
             if (provider.service === 'abema' && !await localPublicLink('abema', input.value) && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.value.trim())) {
               if (lifetime.signal.aborted) return;
-              input.disabled = false; feedback.textContent = 'Enter a supported public ABEMA URL.'; return;
+              // A lookup refuses it as Android's does; the local parser keeps its own guidance.
+              input.disabled = false; feedback.textContent = metadata ? catalogFailureExplanation(picker!, 'INVALID_INPUT') : 'Enter a supported public ABEMA URL.'; return;
             }
             if (lifetime.signal.aborted) return;
             feedback.textContent = 'Resolving stream…';
@@ -427,16 +450,18 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             if (metadata) discovery?.catalogCall();
             resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : await localPublicLink(provider.service, input.value);
             if (lifetime.signal.aborted) return;
-            if (!resolved) throw Error('Invalid link');
+            if (!resolved) throw new AppCatalogError('INVALID_INPUT');
             preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
             preview.append(button('Edit link', () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = ''; submit.disabled = false; input.focus(); }));
             const current = config?.providers.find(item => item.id === provider.id);
-            feedback.textContent = current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)) ? 'This stream is already configured.' :
-              (current?.streams.length ?? appLimits().streams) >= appLimits().streams ? 'Remove a configured stream before adding another.' : '';
-          } catch {
+            feedback.textContent = current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)) ? renderText(picker!.catalogNoticeText('alreadyConfigured')) :
+              (current?.streams.length ?? appLimits().streams) >= appLimits().streams ? renderText(picker!.catalogNoticeText('streamLimit')) : '';
+          } catch (error) {
             if (lifetime.signal.aborted) return;
             resolved = undefined; input.disabled = false;
-            feedback.textContent = metadata ? 'Stream could not be resolved. Check the provider connection and try again.' : provider.service === 'twitch' ?
+            // A lookup's failure reads as Android's (catalogFailureExplanation).
+            feedback.textContent = metadata ? catalogFailureExplanation(picker!, error instanceof AppCatalogError ? error.failure : 'TEMPORARY',
+              error instanceof AppCatalogError ? error.retryAtMs : undefined) : provider.service === 'twitch' ?
               'Enter a public Twitch video URL. Channel lookup requires a connected account.' : 'Enter a supported public ABEMA URL.';
           } finally { saving = false; if (!lifetime.signal.aborted) submit.disabled = !!resolved && !!feedback.textContent; }
         })(); return;
@@ -444,7 +469,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       const entry = resolved; saving = committing = true; submit.disabled = true; cancel.disabled = true; feedback.textContent = 'Saving stream…';
       void perform(edit => edit.addStream(provider.id, entry), 'caller').then(ok => {
         saving = committing = false; cancel.disabled = false;
-        if (ok) dialog.close(); else { submit.disabled = false; feedback.textContent = 'Stream could not be saved. Nothing was replaced. Try again.'; }
+        if (ok) dialog.close(); else { submit.disabled = false; feedback.textContent = renderText(picker!.catalogNoticeText('streamSaveFailed')); }
       });
     });
     const cancel = button('Cancel', () => { if (!committing) dialog.close(); });
@@ -498,7 +523,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       page.append(row);
     });
     if (state.failure && !state.loading) page.append(node('p', state.failure));
-    if (state.loaded && !state.loading && !state.failure && !state.entries.length) page.append(node('p', 'This collection has no episodes.'));
+    if (state.loaded && !state.loading && !state.failure && !state.entries.length) page.append(node('p', renderText(picker!.catalogNoticeText('noEpisodes'))));
     if (state.loading || state.failure || state.more) {
       // One button whose action follows the state; clicks while loading are ignored.
       const retry = !!state.failure || !state.entries.length;
@@ -554,8 +579,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
           });
           for (const line of chosen.length ? chosen : ['Collection · choose an episode']) title.append(node('small', line, 'single-line'));
         } else if (stream.resource.intent === 'COLLECTION') title.append(node('small', 'Collection · choose a stream in Providers'));
-        // Known availability, as Android names it.
-        else if (stream.availability !== 'UNKNOWN') title.append(node('small', stream.availability.toLowerCase().replace('_', ' ')));
+        else {
+          // A Twitch channel's live status, checked now (#1223); otherwise
+          // known availability, as Android names it.
+          const status = live.status(provider.id, stream.id);
+          if (status) title.append(node('small', renderText(picker!.pickerLiveStatusText(status))));
+          else if (stream.availability !== 'UNKNOWN') title.append(node('small', stream.availability.toLowerCase().replace('_', ' ')));
+        }
         row.append(title);
         if (choosable) {
           row.classList.add('with-episodes');
@@ -602,7 +632,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Fills the provider's account section (Android's AbemaAccountConnectionScreen).
   const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts, core: PickerCore) => {
     const observed = bridge.observe(provider.id);
-    const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? 'STORAGE_FAILED' : 'MISSING',
+    const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? abemaUnopenedStatus(core, provider.id) : 'MISSING',
       progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false,
       myList: observed ? 'NOT_VERIFIED' : 'CHECKING' };
     // The account uses this instance's route, so it needs one.
@@ -722,6 +752,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         });
         account.value.append(canvas, code, link);
       }
+      // Below the actions and activation, as on Android: the sign-in's
+      // progress line, then the last action's message (#1244).
+      if (accountState.progress) account.value.append(node('p', accountState.progress));
+      if (accountState.message) account.value.append(node('p', accountState.message));
     } else {
       const accountRow = node('div', undefined, 'settings-row'), connect = button(provider.service === 'abema' ? 'Connect by email' : 'Connect Twitch', () => {}); connect.disabled = true;
       accountRow.append(node('span', 'Not connected', 'row-copy'), connect); account.value.append(accountRow, node('p', 'Account connection is not available yet.', 'muted'));
@@ -729,7 +763,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // Configured streams wait while Find streams reads or saves, as on Android.
     const streamsBusy = () => busy() || !!discovery?.pending;
     const capabilities = discovery?.capabilities(provider) ?? accounts?.catalog?.(provider), refreshAccess = discovery?.access(provider) ?? 'NOT_VERIFIED';
-    const refreshHelp = metadataRefreshExplanation(refreshAccess);
+    const refreshHelp = discovery ? discovery.refreshHelp(provider) : picker && metadataRefreshExplanation(picker, refreshAccess);
     const streams = section('Configured streams', 'Add items to your selection page. Changes stay in Tachiai and do not change provider favorites.' +
       ' Drag a handle to reorder, or tap it for move actions. Refresh reloads the same stream’s title, availability and scheduled start; identity, order and quality are retained. It does not start playback or renew your account. Removing asks for confirmation.' +
       (refreshHelp ? '\n\n' + refreshHelp : '') + '\n\nUp to 32 streams can be configured. Remove an item to add another when the limit is reached.\n\n' + CATALOG_NOTICE[provider.service]);
@@ -834,7 +868,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (recoveryDialog === flow) { recoveryDialog = undefined; if (!restarting) recoveryAcknowledged = true; render(); }
     };
     dialog.addEventListener('close', closed);
-    openDialog('Playback recovery required', `${raised.message}\n\nIgnore dismisses this dialog; playback stays blocked. Restart returns to the main menu and preserves your saved setup and picker choices.\n\nRecovery category: ${raised.code}.` +
+    openDialog('Playback recovery required', `${raised.message}\n\n${playbackLine({ kind: 'recoveryDetails', code: raised.code })}` +
       (restartMessage ? '\n\n' + restartMessage : ''));
     const actions = node('div', undefined, 'dialog-actions');
     actions.append(button('Ignore', () => dialog.close()), button('Restart', () => {
@@ -846,7 +880,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         if (!relaunch) { location.reload(); return; }
         void relaunch().then(ok => {
           if (ok) return;
-          restarting = false; restartMessage = 'Restart could not be completed. Playback remains blocked; your saved setup was not cleared.'; showRecovery(true);
+          restarting = false; restartMessage = playbackLine({ kind: 'restartFailed' }); showRecovery(true);
         });
       }, { once: true });
       dialog.close();
@@ -897,10 +931,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // then the selection's failure below the list.
     const shown = pickerSetup(), raised = recovery(), code = raised?.code, resolved = shown && selection(shown), closing = stopping || routesStopping();
     const status = element('app-picker-status');
-    status.textContent = [setupFailed ? SETUP_UNREADABLE : playMessage, assignmentsUnsaved ? AB_UNSAVED : ''].filter(Boolean).join('\n'); status.hidden = !status.textContent;
+    status.textContent = [setupFailed ? playbackLine({ kind: 'setupUnreadable' }, BEFORE_CORE.setupUnreadable) : playMessage,
+      assignmentsUnsaved ? playbackLine({ kind: 'choicesUnsaved' }) : ''].filter(Boolean).join('\n'); status.hidden = !status.textContent;
     const recoveryLine = element('app-recovery'); recoveryLine.replaceChildren(); recoveryLine.hidden = !code && !closing;
-    if (code) recoveryLine.append(node('span', `Playback blocked. Recovery category: ${code}.`), button('Recovery options', () => showRecovery(true)));
-    else if (closing) recoveryLine.append(node('span', 'The previous route is still stopping. Please wait.'));
+    if (code) recoveryLine.append(node('span', playbackLine({ kind: 'playbackBlocked', code })), button('Recovery options', () => showRecovery(true)));
+    else if (closing) recoveryLine.append(node('span', playbackLine({ kind: 'routeStoppingWait' }, BEFORE_CORE.routeStoppingWait)));
     // Watch and the selection's status lines are the shared core's: Watch is
     // enabled once the selection resolves, setup is ready and no recovery or
     // cleanup blocks playback; accounts and routes are checked after it.
@@ -990,7 +1025,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // The picker stays while provider connections are checked (Android's
     // showPicker("Checking provider connections…")); the viewer then covers it.
     const controller = new AbortController(); let final: string | undefined;
-    starting = controller; watching = true; error = ''; playMessage = 'Checking provider connections…'; render();
+    starting = controller; watching = true; error = ''; playMessage = playbackLine({ kind: 'checkingConnections' }); syncLive(); render();
     const startup: AppWatchStartup = {
       signal: controller.signal,
       progress: step => {
@@ -1005,14 +1040,16 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         viewing = true; playMessage = ''; render();
       },
       exited: () => { if (viewing) { viewing = false; stopping = true; render(); } },
+      liveChecked: (instanceId, resource, value) => { if (picker) live.viewer(picker, instanceId, resource, value); },
     };
     const ended = (message: string) => {
       if (starting === controller) starting = undefined;
       if (stopDialog && dialog.open) dialog.close();
-      watching = viewing = stopping = false; playMessage = message; render();
+      watching = viewing = stopping = false; playMessage = message; syncLive(); render();
     };
     const failed = () => ended(controller.signal.aborted ? '' : final ?? 'Playback could not start. Review the selected provider connection.');
-    try { void playback.watch({ A: choice('A', resolved.a), B: choice('B', resolved.b) }, sources, startup).then(() => ended(''), failed); }
+    // A route engine stop names its reason, as Android's viewerStopMessage.
+    try { void playback.watch({ A: choice('A', resolved.a), B: choice('B', resolved.b) }, sources, startup).then(stopped => ended(stopped ?? ''), failed); }
     catch { failed(); }
   };
   document.addEventListener('click', event => { if (!(event.target as Element).closest('.menu-anchor')) closeMenus(); });
@@ -1031,8 +1068,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     void routes.whenIdle().then(() => { if (version === navigationVersion) { routes.leave(); screen = decodeScreen(); void read(); } }); });
   window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery?.leave(); dragCancel?.(); });
   window.addEventListener('blur', () => dragCancel?.());
+  // The tab leaving or returning to the front, as Android's pause and resume.
+  document.addEventListener('visibilitychange', () => { syncLive(); render(); });
   store.subscribe(() => { dragCancel?.(); void read(); });
   accounts?.subscribe(render); abemaAccounts?.subscribe(render); playback?.subscribe?.(render);
-  void pickerLoad.then(core => { picker = core; render(); }, () => {});
+  void pickerLoad.then(core => { picker = core; syncLive(); render(); }, () => {});
   render(); await read();
 }

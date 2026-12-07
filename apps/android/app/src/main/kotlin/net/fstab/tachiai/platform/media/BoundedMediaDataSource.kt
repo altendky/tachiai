@@ -16,12 +16,19 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.ProviderMediaEvent
+import net.fstab.tachiai.core.providerMediaResponseEvent
 import net.fstab.tachiai.platform.network.ProgressingMediaResponse
 import net.fstab.tachiai.platform.network.RoutedHttpsConnection
 import net.fstab.tachiai.platform.network.ProviderTransportException
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
+import net.fstab.tachiai.core.mediaRequestLimits
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 private const val MEDIA_BATCH_BYTES = 16 * 1024
+// Each media request's connect and read limits are the shared core's (#1263);
+// the web players time the same request with the browser equivalents.
+internal val MEDIA_REQUEST_LIMITS = mediaRequestLimits()
 
 private class NativeMediaCleanupException : IOException("Native media cleanup unconfirmed")
 
@@ -228,8 +235,8 @@ internal class BoundedMediaRequests(
                 checkActive()
                 if (type == C.DATA_TYPE_MEDIA) (request as? ProgressingMediaResponse)?.requestProgressingBody()
                 request.instanceFollowRedirects = false // All redirects fail closed, before any next hop.
-                request.connectTimeout = 5_000
-                request.readTimeout = 10_000
+                request.connectTimeout = MEDIA_REQUEST_LIMITS.connectMs
+                request.readTimeout = MEDIA_REQUEST_LIMITS.readMs
                 request.useCaches = false
                 request.requestMethod = "GET"
                 request.setRequestProperty("Accept-Encoding", "identity")
@@ -241,11 +248,13 @@ internal class BoundedMediaRequests(
                 }
                 openFailureEvent = NativeMediaEvent.RESPONSE_OPEN_FAILED
                 val headers = costs?.begin(NativeMediaReadCostPhase.HEADERS)
-                val status = try { request.responseCode } finally { costs?.end(headers) }
+                // A redirect fails as an open without an answer (#1237).
+                val status = try { request.responseCode.also { refuseProviderRedirect(request, it) } } finally { costs?.end(headers) }
                 responseHttp = status
                 openFailureEvent = NativeMediaEvent.RESPONSE_POLICY_FAILED
                 checkActive()
-                if (status !in listOf(200, 206)) {
+                // The shared core decides which status is a refusal (#1234).
+                if (providerMediaResponseEvent(status.takeIf { it in 100..599 }) == ProviderMediaEvent.HTTP_REJECTED) {
                     report(NativeMediaEvent.HTTP_REJECTED, status)
                     // Only bounded manifest-404 classification. No redirects, raw
                     // body logging, decoder exposure or provider knowledge here.

@@ -224,6 +224,8 @@ test('ABEMA series pages use the exact content-list chain, newest first, with co
       const key = requested.at(-1)!;
       if (key.startsWith('series/missing')) return { status: 404 };
       if (key.startsWith('series/limited')) return { status: 429 };
+      if (key.startsWith('series/gone')) return { status: 410 };
+      if (key.startsWith('series/forbidden')) return { status: 403 };
       if (key.startsWith('series/broken')) return { status: 200, value: { id: 'other' } };
       return key in replies ? { status: 200, value: structuredClone(replies[key]) as Record<string, unknown> } : { status: 500 };
     };
@@ -237,6 +239,7 @@ test('ABEMA series pages use the exact content-list chain, newest first, with co
       routes: ['system'], streams: [] } as any;
     return { requested, first: { ...first, cursor: typeof first.cursor }, second,
       reused, missing: await failure('missing'), limited: await failure('limited'), broken: await failure('broken'),
+      gone: await failure('gone'), forbidden: await failure('forbidden'),
       parents: [abemaAppSeriesParent(series), abemaAppSeriesParent({ kind: 'season', identity: '189-85/189-85_s1', intent: 'COLLECTION' }),
         abemaAppSeriesParent({ kind: 'slot_group', identity: 'x', intent: 'COLLECTION' }) ?? null, abemaAppSeriesParent({ kind: 'series', identity: '../x', intent: 'COLLECTION' }) ?? null],
       offered: [accounts.collectionEpisodes(abema, series), accounts.collectionEpisodes(abema, { kind: 'slot_group', identity: 'x', intent: 'COLLECTION' }),
@@ -255,7 +258,8 @@ test('ABEMA series pages use the exact content-list chain, newest first, with co
   groups: [{ id: '189-85_eg1', title: '生中継・見逃し' }, { id: '189-85_eg2', title: 'ハイライト' }], group: '189-85_eg1' });
   // A row already shown is not repeated when a newer item shifts the page.
   expect(result.second).toEqual({ entries: [episode(11)], groups: [{ id: '189-85_eg1', title: '生中継・見逃し' }, { id: '189-85_eg2', title: 'ハイライト' }], group: '189-85_eg1' });
-  expect([result.reused, result.missing, result.limited, result.broken]).toEqual(['INVALID_INPUT', 'NOT_FOUND', 'RATE_LIMITED', 'TEMPORARY']);
+  expect([result.reused, result.missing, result.limited, result.broken, result.gone, result.forbidden])
+    .toEqual(['INVALID_INPUT', 'NOT_FOUND', 'RATE_LIMITED', 'TEMPORARY', 'NOT_FOUND', 'TEMPORARY']);
   expect(result.parents).toEqual([{ seriesId: '189-85' }, { seriesId: '189-85', seasonId: '189-85_s1' }, null, null]);
   expect(result.offered).toEqual([true, false, false]);
 });
@@ -267,15 +271,18 @@ test('Watch plays each chosen episode as its own feed, labeled with the episode 
     import { PairOffsetIdentity } from '/harness/src/pair-offset.ts';
     const reads = window.episodeOffsetReads = [];
     const playback = window.episodePlayback = new BrowserAppPlayback({ get: () => undefined, subscribe: () => () => {} }, undefined,
-      { read: async key => { reads.push(key); return null; }, save: async () => {} });
+      { read: async (...args) => { reads.push(args); return null; }, save: async () => {} });
     playback.abemaReady = true;
     const instanceId = '00000000-0000-0000-0000-000000000001', id = '11111111-1111-4111-8111-111111111111';
     const collection = { kind: 'series', identity: '189-85', intent: 'COLLECTION' };
     const series = { id, instanceId, service: 'abema', providerName: 'ABEMA', title: 'ABEMA大相撲2026', routes: ['system'], resource: collection, availability: 'UNKNOWN' };
     const a = { kind: 'slot', identity: 'sumo/SLOT12', intent: 'BROADCAST' }, b = { kind: 'episode', identity: '189-85_s1_p10', intent: 'VIDEO' };
-    window.expectedOffsetKey = (await PairOffsetIdentity.forPair(
-      { instanceId, providerId: 'abema', resourceKind: 'slot', identity: 'sumo/SLOT12', intent: 'BROADCAST', kind: 'LIVE' },
-      { instanceId, providerId: 'abema', resourceKind: 'episode', identity: '189-85_s1_p10', intent: 'VIDEO', kind: 'REPLAY' })).key;
+    // The shared key (#991) plays the broadcast slot as a replay; the web's
+    // former key, which played it as live, goes with the read (drift 18).
+    const expected = await PairOffsetIdentity.forPair(
+      { instanceId, providerId: 'abema', resourceKind: 'slot', identity: 'sumo/SLOT12', intent: 'BROADCAST' },
+      { instanceId, providerId: 'abema', resourceKind: 'episode', identity: '189-85_s1_p10', intent: 'VIDEO' });
+    window.expectedOffsetRead = [expected.key, expected.legacy];
     window.episodeWatch = playback.watch({ A: { itemId: id, instanceId, episode: { collection, episode: a, title: '十二日目' } },
       B: { itemId: id, instanceId, episode: { collection, episode: b, title: 'Day 10' } } }, [series]).then(() => 'done', error => error.message);
     // A collection without its episode never plays.
@@ -285,7 +292,10 @@ test('Watch plays each chosen episode as its own feed, labeled with the episode 
   await page.goto('app.html');
   await expect(page.locator('#mute-A')).toHaveAttribute('aria-label', 'Mute A · ABEMA · 十二日目');
   await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · ABEMA · Day 10');
-  await expect.poll(() => page.evaluate(() => (window as any).episodeOffsetReads)).toEqual([await page.evaluate(() => (window as any).expectedOffsetKey)]);
+  const expectedRead = await page.evaluate(() => (window as any).expectedOffsetRead);
+  expect(expectedRead[1]).toMatchObject({ key: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  expect(expectedRead[1].key).not.toBe(expectedRead[0]);
+  await expect.poll(() => page.evaluate(() => (window as any).episodeOffsetReads)).toEqual([expectedRead]);
   expect(await page.evaluate(() => (window as any).episodeRefusal)).toBe('Selected stream unavailable.');
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click();

@@ -19,9 +19,10 @@ function fail(category: AbemaAppChannelFailure): never { throw new AbemaAppChann
 // The channel list is read by the shared core (#991), as on Android, which
 // also decides what its status means, which channels a search lists, the
 // listing's 20-channel pages and a lookup's channel (AbemaChannelCatalog.kt).
+// abema-app-series.ts also loads it to classify a refused metadata read.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaChannelCore = Pick<Core, 'abemaChannelLookupId' | 'abemaChannelPage' | 'abemaChannelSearch' | 'abemaChannelStatusPlan' |
-  'abemaChannels' | 'abemaJsonContentType' | 'abemaResponseLimits' | 'abemaRetryAtMs' | 'catalogSearchQuery'>;
+  'abemaChannels' | 'abemaJsonContentType' | 'abemaMetadataReadFailure' | 'abemaRequestLimits' | 'abemaResponseLimits' | 'abemaRetryAtMs' | 'catalogSearchQuery'>;
 let loadingCore: Promise<AbemaChannelCore> | undefined, loadedCore: AbemaChannelCore | undefined;
 export function loadAbemaChannelCore(): Promise<AbemaChannelCore> {
   const loading = loadingCore ??= (async () => {

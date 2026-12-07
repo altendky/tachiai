@@ -65,6 +65,7 @@ import net.fstab.tachiai.presentation.decodeConfiguredFeedChoice
 import net.fstab.tachiai.presentation.resolveConfiguredPrototypeSelection
 import net.fstab.tachiai.presentation.core
 import net.fstab.tachiai.presentation.native
+import net.fstab.tachiai.core.PickerLiveStatus
 import net.fstab.tachiai.core.PickerStatus
 import net.fstab.tachiai.core.pickerStatus
 import net.fstab.tachiai.presentation.configuredSourceDisplayTitle
@@ -77,6 +78,10 @@ import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.formatCatalogDuration
 import net.fstab.tachiai.core.pickerSelectionFailureText
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.CatalogNotice
+import net.fstab.tachiai.core.PlaybackNotice
+import net.fstab.tachiai.core.catalogNoticeText
+import net.fstab.tachiai.core.playbackNoticeText
 import net.fstab.tachiai.core.pickerStatusLines as corePickerStatusLines
 
 @Composable
@@ -93,6 +98,9 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
     playbackAvailable: Boolean = true, recoveryMessage: String? = null, onRecovery: (() -> Unit)? = null,
     assignmentRestoreGeneration: Long = 0,
     episodes: CollectionEpisodes? = null,
+    // A Twitch channel's live status, checked when the picker opens (#1223);
+    // null shows the stream's saved availability.
+    liveStatus: (ConfiguredSource) -> PickerLiveStatus? = { null },
     // Watch is starting: Back goes to the Activity's "Stop playback?" (#772).
     startingPlayback: Boolean = false,
     // False until saved setup is first read: the streams list and its messages
@@ -207,7 +215,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Watch") }
             }
         }
-        message?.takeUnless { it == "Playback stopped." }?.let { Text(it) }
+        message?.takeUnless { it == playbackNoticeText(PlaybackNotice.Stopped).render() }?.let { Text(it) }
         if (onRecovery != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             recoveryMessage?.let { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall) }
@@ -265,8 +273,14 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                                     Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 } else if (source.entry.resource.intent == CatalogIntent.COLLECTION)
                                     Text("Collection · choose a stream in Providers", style = MaterialTheme.typography.bodySmall)
-                                else if (source.entry.availability != CatalogAvailability.UNKNOWN)
-                                    Text(source.entry.availability.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall)
+                                else {
+                                    // A Twitch channel's live status, checked now (#1223);
+                                    // otherwise known availability.
+                                    val live = liveStatus(source)
+                                    if (live != null) Text(pickerLiveStatusLabel(live), style = MaterialTheme.typography.bodySmall)
+                                    else if (source.entry.availability != CatalogAvailability.UNKNOWN)
+                                        Text(source.entry.availability.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                             if (episodes != null && collectionEpisodesSupported(source.entry.resource)) {
                                 val requester = remember(source.id) { FocusRequester() }
@@ -395,7 +409,7 @@ private fun CollectionEpisodesPage(source: ConfiguredSource, episodes: Collectio
         }
         state.status?.takeIf { state.loading }?.let { Text(it) }
         state.failure?.takeUnless { state.loading }?.let { Text(it) }
-        if (state.loaded && !state.loading && state.failure == null && state.entries.isEmpty()) Text("This collection has no episodes.")
+        if (state.loaded && !state.loading && state.failure == null && state.entries.isEmpty()) Text(catalogNoticeText(CatalogNotice.NO_EPISODES).render())
         if (footerShown) {
             // One button whose action follows the state; clicks while loading are ignored.
             val retry = state.failure != null || state.entries.isEmpty()

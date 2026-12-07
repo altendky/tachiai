@@ -3,7 +3,7 @@ import { copyRequest, validRequest, type QualityKind, type QualityRequest } from
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
-import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, SkipHoldRefusal } from '../../../build/core/web/tachiai_core_web.js';
+import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, SkipHoldRefusal, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { renderText } from './core-text';
@@ -65,9 +65,21 @@ export interface PairObservation {
   backToLive: Record<Side, boolean | undefined>;
   // A skip, Live, Start over or Back to live is settling.
   skipping: boolean;
+  // This viewer's move holds the pair.
+  holding: boolean;
   // A feed seeking to its remembered position: that position (#655 part 2).
   resuming: Record<Side, number | undefined>;
+  // Which controller runs the transport, from the ready feeds (the core's
+  // rule, UX-027), and whether a ready feed's play is requested.
+  transportMode: ViewerTransportMode;
+  transportPlaying: boolean;
+  // The latest Play the viewer ran itself as a feed joined (its preparation,
+  // or a saved offset's restore), as Android's playReadyFeeds; `rejoin`: a
+  // retried feed joined its still-playing partner (#737).
+  autoPlay?: AutoPlay;
 }
+
+export interface AutoPlay { count: number; result: CommandResult; rejoin: boolean }
 
 // The position row's feed: the primary feed of a pair, else the other. On a
 // live feed the bar spans its window up to its live point (durationMs) and
@@ -172,6 +184,7 @@ export class PairFixture {
   private timing?: object;
   private mode: 'sources' | 'viewer' = 'sources';
   private desiredPlaying = false;
+  private autoPlay: AutoPlay | undefined;
   private stopping = false;
   private cleanupFailed = false;
   private mix: Mix = { overall: 50, balance: 50, muteA: false, muteB: false };
@@ -379,14 +392,14 @@ export class PairFixture {
   private reportedFailure(side: Side): PlaybackFailure | undefined {
     const observed = this.slots[side].failureObservations.map(({ kind, failure }) =>
       ({ kind, failure: playbackFailureView(failure) ?? { stage: 'unknown' } as PlaybackFailure }));
-    return reportedObservation(this.core, observed, feedFailureOf);
+    return reportedObservation(this.core, observed, failure => feedFailureOf(this.core, failure));
   }
 
   private feedFailure(side: Side): FeedFailure | undefined {
     if (!this.feedFailed(side) && this.results[side] !== 'failed') return undefined;
     // A resume that stopped loading, or never arrived (#747).
     if (this.resumeTimedOut[side] && !this.slots[side].current?.failure?.()) return feedFailure('preparationTimeout');
-    return feedFailureOf(this.reportedFailure(side));
+    return feedFailureOf(this.core, this.reportedFailure(side));
   }
 
   private applyWaiting(side: Side, events: FeedWaitingEvent[]): FeedWaitingOutcome[] {
@@ -482,9 +495,27 @@ export class PairFixture {
       watchAllowed: this.watchAvailable(),
       ...(this.offsetRun ? { pairOffset: this.offsetRun.readback(this.offsetBound() !== undefined) } : {}),
       ...this.navigation(),
-      skipping: this.settling, resuming: { ...this.resuming },
+      skipping: this.settling, holding: this.move !== undefined, resuming: { ...this.resuming },
+      transportMode: this.core.viewerTransportMode(this.paired, this.attached('A'), this.attached('B')),
+      transportPlaying: SIDES.some(side => this.attached(side) && this.slots[side].current?.observe().paused === false),
+      ...(this.autoPlay ? { autoPlay: { ...this.autoPlay } } : {}),
     };
   }
+
+  // A feed the transport controls, as Android attaches a prepared member to
+  // its controller until the feed fails: ready, and not failed or waiting.
+  private attached(side: Side): boolean {
+    return this.mode === 'viewer' && this.selected[side] !== undefined && this.slots[side].current?.observe().state === 'ready' &&
+      !this.feedFailed(side) && !this.waitingActive(side);
+  }
+
+  // Records Play the viewer ran itself as a feed joined.
+  private autoPlayed(result: CommandResult, rejoin = false): void {
+    if (result === 'cancelled' || this.mode !== 'viewer') return;
+    this.autoPlay = { count: (this.autoPlay?.count ?? 0) + 1, result, rejoin: rejoin && result === 'completed' };
+    this.publish();
+  }
+  private joinPlay(): void { void this.play(true).then(result => this.autoPlayed(result)); }
 
   private waitingView(side: Side): FeedWaitingView | undefined {
     const state = this.waiting[side];
@@ -528,6 +559,7 @@ export class PairFixture {
     this.retrying = { A: false, B: false };
     this.stopWaiting();
     this.move = undefined; this.moveStartedAt = -Infinity; this.announcements = [];
+    this.autoPlay = undefined;
     this.loadPositions(run);
     this.status = 'unavailable';
     this.publish();
@@ -619,9 +651,13 @@ export class PairFixture {
       if (outcome === 'completed' && this.desiredPlaying && this.offsetGatesJoin(side)) this.offsetDeferredPlay = true;
       else if (outcome === 'completed' && this.desiredPlaying) {
         const playRun = this.playGeneration;
+        // A retried feed rejoins a partner that plays on (Android's rejoin).
+        const other = side === 'A' ? 'B' : 'A';
+        const rejoin = this.retrying[side] && this.attached(other) && this.slots[other].current?.observe().paused === false;
         outcome = await player.play();
         if (!current() || this.slots[side].current !== player) return 'cancelled';
         if (playRun !== this.playGeneration) return 'completed';
+        this.autoPlayed(outcome, rejoin);
       }
     }
     this.results[side] = outcome;
@@ -629,7 +665,7 @@ export class PairFixture {
     if (outcome === 'completed' || outcome === 'blocked') { this.prepared[side] = true; this.saved[side] = undefined; }
     // The partner a user paused plays again too; a held saved-offset join
     // starts both itself once restored.
-    if (wake && outcome === 'completed' && !this.offsetDeferredPlay) void this.play(true);
+    if (wake && outcome === 'completed' && !this.offsetDeferredPlay) this.joinPlay();
     return outcome;
   }
 
@@ -806,7 +842,7 @@ export class PairFixture {
       } else this.offsetDeviation?.observe(undefined, this.playGeneration, this.settlements, false, null, null, now);
     }
     // Nothing to restore: the held joining feed starts once it is ready.
-    if (this.offsetDeferredPlay && settled && ready) void this.play(true);
+    if (this.offsetDeferredPlay && settled && ready) this.joinPlay();
   }
 
   // Moves A relative to B by deltaMs (positive advances A) with one held
@@ -839,7 +875,7 @@ export class PairFixture {
     if (deltaMs === 0) {
       run?.estimate.clear(); attempt.planned = 'noChange';
       settle('completed', false); this.publish();
-      if (restore && this.desiredPlaying) void this.play(true);
+      if (restore && this.desiredPlaying) this.joinPlay();
       return 'completed';
     }
     const before = { A: this.sample('A'), B: this.sample('B') };
@@ -852,7 +888,7 @@ export class PairFixture {
       this.status = refused; settle(refused, false); this.publish();
       // A refused restore lets the held joining feed play, unless the offset
       // is now unconfirmed: then playback waits for Play (OFFSET_UNCONFIRMED).
-      if (restore && run?.session?.state.appliedOffsetMs !== null) { if (this.desiredPlaying) void this.play(true); }
+      if (restore && run?.session?.state.appliedOffsetMs !== null) { if (this.desiredPlaying) this.joinPlay(); }
       else if (restore) this.hold();
       return refused;
     }
@@ -913,7 +949,7 @@ export class PairFixture {
           // After a restore the pair plays, as on Android, unless the offset
           // is now unconfirmed: then playback waits for Play (OFFSET_UNCONFIRMED).
           if (outcome === 'completed' || !accepted && run?.session?.state.appliedOffsetMs !== null) {
-            if (this.desiredPlaying) void this.play(true);
+            if (this.desiredPlaying) this.joinPlay();
           } else { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
         } else if (outcome === 'completed' && resume) {
           if (this.desiredPlaying) void this.play(true);

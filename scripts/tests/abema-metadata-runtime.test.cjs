@@ -5,7 +5,11 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const assets = path.resolve(__dirname, '../../apps/android/app/src/main/assets/abema');
-const source = fs.readFileSync(path.join(assets, 'metadata-runtime.js'), 'utf8');
+// The host puts the shared core's one-request limit in place of its token
+// (AbemaHelperScripts.kt, #1258); its conformance vector states the value.
+const requestMs = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conformance/provider/abema/request-limits.json'), 'utf8'))
+  .cases[0].expected.requestMs;
+const source = fs.readFileSync(path.join(assets, 'metadata-runtime.js'), 'utf8').replaceAll('__ABEMA_REQUEST_MS__', String(requestMs));
 const nonce = '1234567890abcdef1234567890abcdef';
 const apiName = '__tachiaiGuest_' + nonce;
 let sequence = 0;

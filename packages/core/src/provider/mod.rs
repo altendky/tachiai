@@ -13,6 +13,7 @@
 mod abema;
 mod catalog;
 mod json;
+mod redirect;
 mod route_hosts;
 mod strict;
 mod text;
@@ -22,5 +23,6 @@ mod url;
 
 pub use abema::*;
 pub use catalog::*;
+pub use redirect::*;
 pub use route_hosts::*;
 pub use twitch::*;

@@ -18,6 +18,8 @@ mod wasm;
 
 mod accounts;
 mod catalog;
+mod command_seek;
+mod diagnostics;
 mod feed;
 mod picker;
 mod provider;
@@ -28,6 +30,8 @@ mod viewer;
 
 pub use accounts::*;
 pub use catalog::*;
+pub use command_seek::*;
+pub use diagnostics::*;
 pub use feed::*;
 pub use picker::*;
 pub use provider::*;

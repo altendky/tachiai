@@ -1,0 +1,62 @@
+{
+  "function": "viewer_stop_notice",
+  "text": "playback_notice_text",
+  "description": "Why the route engine stopped the viewer, as a picker notice (Android's viewerStopMessage): a cleanup names playback only while a playing viewer retires feeds.",
+  "cases": [
+    {
+      "name": "routesIncompatible otherwise",
+      "input": {
+        "stop": "routesIncompatible",
+        "playbackRetiring": false
+      },
+      "expected": {
+        "kind": "routesIncompatibleStopped"
+      },
+      "text": "Selected ABEMA instances need available, identical routes. Their WebView proxy is shared; no route or playback was started."
+    },
+    {
+      "name": "providerConnectionStopped otherwise",
+      "input": {
+        "stop": "providerConnectionStopped",
+        "playbackRetiring": false
+      },
+      "expected": {
+        "kind": "providerConnectionStopped"
+      },
+      "text": "The provider connection stopped. Check its routes and retry."
+    },
+    {
+      "name": "providerConnectionStopped while retiring",
+      "input": {
+        "stop": "providerConnectionStopped",
+        "playbackRetiring": true
+      },
+      "expected": {
+        "kind": "providerConnectionStopped"
+      },
+      "text": "The provider connection stopped. Check its routes and retry."
+    },
+    {
+      "name": "cleanupUnconfirmed while retiring",
+      "input": {
+        "stop": "cleanupUnconfirmed",
+        "playbackRetiring": true
+      },
+      "expected": {
+        "kind": "playbackCleanupUnconfirmed"
+      },
+      "text": "Playback cleanup could not be confirmed. Use Recovery options to restart."
+    },
+    {
+      "name": "cleanupUnconfirmed otherwise",
+      "input": {
+        "stop": "cleanupUnconfirmed",
+        "playbackRetiring": false
+      },
+      "expected": {
+        "kind": "routeCleanupUnconfirmed"
+      },
+      "text": "Route cleanup could not be confirmed. Use Recovery options to restart."
+    }
+  ]
+}

@@ -21,7 +21,7 @@ class AbemaConfiguredSlotPlaybackDeviceTest {
         assumeTrue(Application.getProcessName() == "${instrumentation.targetContext.packageName}:prototype_cached_player")
         val context = instrumentation.targetContext
         instrumentation.runOnMainSync { configureAbemaCachedPlaybackProfile(context) }
-        val script = context.assets.open("abema/native-bootstrap.js").bufferedReader().use { it.readText() }
+        val script = abemaHelperScript(context.assets.open("abema/native-bootstrap.js").bufferedReader().use { it.readText() })
         val nonce = "1234567890abcdef1234567890abcdef"
         for ((allowed, wrapped) in listOf(false to true, true to true, true to false)) {
             val accepted = allowed && wrapped

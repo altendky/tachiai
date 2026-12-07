@@ -1,0 +1,59 @@
+{
+  "function": "viewer_transport_playing",
+  "text": "viewer_status_text",
+  "description": "The status once Play ran for the transport's ready feeds (Android's NativeMixedPair.play and PrototypePlaybackController.play).",
+  "cases": [
+    {
+      "name": "a pair",
+      "input": {
+        "mode": {
+          "kind": "pair"
+        }
+      },
+      "expected": {
+        "kind": "playRequested"
+      },
+      "text": "Play requested; no synchronization lock."
+    },
+    {
+      "name": "a pair's one ready feed",
+      "input": {
+        "mode": {
+          "kind": "feed",
+          "single": false
+        }
+      },
+      "expected": {
+        "kind": "feedPlaying",
+        "single": false
+      },
+      "text": "One feed playing; the other feed is unavailable."
+    },
+    {
+      "name": "a single feed",
+      "input": {
+        "mode": {
+          "kind": "feed",
+          "single": true
+        }
+      },
+      "expected": {
+        "kind": "feedPlaying",
+        "single": true
+      },
+      "text": "Feed playing."
+    },
+    {
+      "name": "no ready feed",
+      "input": {
+        "mode": {
+          "kind": "noFeed"
+        }
+      },
+      "expected": {
+        "kind": "noPlayableFeeds"
+      },
+      "text": "No playable feeds."
+    }
+  ]
+}

@@ -11,7 +11,7 @@
 // (tsconfig.shared.json).
 import type {
   FailureRoute, FeedAutoRecoveryDecision, FeedPaneRecovery, FeedAutoRecoveryEvent, FeedAutoRecoveryOutcome, FeedAutoRecoveryState, FeedFailure,
-  RetryKind, RouteAnswer, RouteEffect, RouteEngineApplied, RouteEngineState, RouteEvent, RouteFeedSlot, RouteFeedTransport,
+  RetryKind, RouteAnswer, RouteDiagnostic, RouteEffect, RouteEngineApplied, RouteEngineState, RouteEvent, RouteFeedSlot, RouteFeedTransport,
   RouteNotice, RouteQuery, RouteService, RouteStatusLine, RouteStep, RoutingCapabilities, RunScope, ViewerStop,
 } from '../../../build/core/web/tachiai_core_web.js';
 
@@ -134,8 +134,10 @@ const RECENT_PLAY_MS = 5000;
 export class RouteRuns {
   private readonly runs = new Map<number, Run>();
   private requests = 0;
+  // `diagnostic` hears each route switch's closed diagnostic (#1206).
   constructor(private readonly host: () => RouteEngineHost, private readonly core: RouteCore,
-    private readonly evidence: (service: RouteService) => RouteFeedTransport | undefined = () => undefined) {}
+    private readonly evidence: (service: RouteService) => RouteFeedTransport | undefined = () => undefined,
+    private readonly diagnostic: (diagnostic: RouteDiagnostic) => void = () => {}) {}
 
   has(run: number): boolean { return this.runs.has(run); }
 
@@ -262,7 +264,7 @@ export class RouteRuns {
       case 'applySharedRoute':
         // No platform that runs this module shares one route process-wide.
         queueMicrotask(() => this.host().post({ kind: 'sharedRouteApplied', run: effect.run, switch: effect.switch, ok: true })); return true;
-      case 'diagnostic': return true;
+      case 'diagnostic': try { this.diagnostic(effect.diagnostic); } catch {} return true;
       default: return false;
     }
   }

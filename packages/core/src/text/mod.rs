@@ -16,8 +16,10 @@ use crate::export;
 
 mod accounts;
 mod catalog;
+mod catalog_notices;
 mod feed;
 mod picker;
+mod playback_notices;
 mod quality;
 mod routes;
 mod status;
@@ -26,8 +28,10 @@ mod viewer;
 
 pub use accounts::*;
 pub use catalog::*;
+pub use catalog_notices::*;
 pub use feed::*;
 pub use picker::*;
+pub use playback_notices::*;
 pub use quality::*;
 pub use routes::*;
 pub use status::*;

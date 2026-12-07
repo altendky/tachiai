@@ -1,0 +1,97 @@
+{
+  "function": "catalog_metadata_refresh_text",
+  "description": "Why Refresh metadata is unavailable (Android's metadataRefreshExplanation); null access is not yet checked.",
+  "cases": [
+    {
+      "name": "available",
+      "input": {
+        "access": "available"
+      },
+      "expected": null
+    },
+    {
+      "name": "authorizationRequired",
+      "input": {
+        "access": "authorizationRequired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Refresh metadata: Connect a catalog account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "reconnectRequired",
+      "input": {
+        "access": "reconnectRequired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Refresh metadata: Reconnect the catalog account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "scopeRequired",
+      "input": {
+        "access": "scopeRequired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Refresh metadata: Additional catalog permission is required."
+          }
+        ]
+      }
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "access": "unsupported"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Refresh metadata is not supported by this provider."
+          }
+        ]
+      }
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "access": "notVerified"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Refresh metadata access is not verified."
+          }
+        ]
+      }
+    },
+    {
+      "name": "not yet checked",
+      "input": {
+        "access": null
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Refresh metadata is unavailable until provider access is checked."
+          }
+        ]
+      }
+    }
+  ]
+}

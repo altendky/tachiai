@@ -477,6 +477,42 @@ pair-only controls, never opens a player for that slot, and narrows its
 toolbar grid to the five remaining buttons. Both give the selected feed the
 whole stage and overall gain directly. This adds no UX exception.
 
+### Viewer transport controller
+
+Android's viewer and the web viewer both keep the core's
+`ViewerTransportState` and ask `viewer_transport_next` what a skip, Live or
+Start over press does while their own move settles. Each host reads its own
+players for the inputs. On Android, “settling” is the pair's hold, or a moved
+feed still buffering, within the settle limit. On the web it is the pair's
+`skipping` observation. On Android, “busy” is the pair's playback hold without
+a building delay. On the web it is a Timing or offset run, or the pair's move
+hold. Android passes a single live feed's side for Back to live when there is
+no position row. The web passes none (UX-025), because its Back to live needs
+the live range that the missing row lacks.
+
+Both ask the core's `viewer_transport_mode` which controller runs the
+transport (UX-027). Android counts the members attached to its
+`PrototypePlaybackController`, which a feed joins once prepared and leaves when
+it fails. The web counts a feed whose player is ready and that has not failed
+or begun waiting. Android sets the status a change of mode leaves as it attaches
+or detaches a member. The web sets it when it observes the change, and treats
+Play that it runs itself as a feed joins (that feed's own start, or a saved
+offset's restore) as Android's `playReadyFeeds`.
+
+### Command seeks under Shaka's gap jumper
+
+A browser fires a seek's `seeking` event in a later task than the
+`currentTime` change. Until Shaka sees that event, its gap jumper still holds
+the previous seek's state. A segment append or its timer can then move a seek
+into unbuffered media on to the next buffered range, which happens most often
+when a queued skip runs right after Live's seek settles (#1251). The web's
+`seekTo` (`player-commands.ts`), used by the owned-media, Twitch and ABEMA
+protected players, listens for Shaka's `gapjumped` event while a command seek
+is pending. It asks the core's `command_seek_step` whether to seek the same
+target again. Android's Media3 lands a seek into unbuffered media where asked
+and has no such step. Both end at the requested position, so the visible
+result is the same.
+
 ### Feed failure reasons and waiting in the browser viewer
 
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))
@@ -513,6 +549,33 @@ differ:
   desktop app may not hold one; this is unverified.
 - The web refuses a provider whose route is not ready before the viewer opens,
   so no feed carries a provider startup failure.
+- Media manifest and segment requests use the shared core's limits
+  ([#1263](https://github.com/altendky/tachiai/issues/1263)). Android's
+  player limits connecting (5 s) and each wait for bytes (10 s). A browser
+  sees neither, so the ABEMA and Twitch web players limit the wait for the
+  response headers (15 s, connecting plus one read) and a stall in the body
+  (10 s, one read). Neither has an overall limit. Shaka's own connection,
+  stall and overall timers are off for these requests. A request that runs
+  out failed without an answer, which is a network failure on both
+  platforms. A media request refused with an HTTP status other than 200 or
+  206 is Android's HTTP rejection with that status (404 is a missing stream).
+  ABEMA's player frame reports either outcome to the app in its diagnostic,
+  and the app classifies it through the core.
+- A configured route adds the shared core's routed limits
+  (`routed_request_limits`, [#1263](https://github.com/altendky/tachiai/issues/1263)).
+  On Android these come from OkHttp through the route's local proxy: a 30 s
+  call timeout on every routed request except a media segment, and 30 s for a
+  media segment until its answer is accepted. The desktop route sidecar is a
+  CONNECT proxy. It carries end-to-end TLS, so it cannot see or time single
+  requests: it bounds the CONNECT exchange (15 s), the dial (30 s) and an idle
+  tunnel (5 min). The desktop page therefore applies the routed limits itself
+  while its provider's current route is not the System network. A manifest,
+  playlist or initialization segment ends 30 s after it starts, and a media
+  segment's headers wait at most 30 s, within the 15 s header limit every
+  request already has. Shaka gives its scheme plugin only the basic request
+  type, so the Twitch player takes the advanced type (initialization or media
+  segment) from its request filter. The plain web build has no routes and so
+  neither limit, as Android on the System network.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
@@ -520,6 +583,14 @@ check, route-named failures, automatic feed and route recovery, the ended
 state, the live-window check and detection of a removed provider or stream
 during playback. These are
 open parity work, not exceptions.
+
+Provider redirects (#1237) fail the same way on both, by different
+mechanisms. The web's provider fetches use `redirect: 'error'`, so the
+browser fails a redirect before the page sees it or its status. Android's
+native transports read the status and the shared core's
+`provider_http_redirect` (the Fetch standard's redirect statuses with a
+`Location`) fails the request there as one without an answer. Neither
+follows a redirect or shows its status.
 
 ### Controlled browser session history
 
@@ -780,6 +851,28 @@ mechanisms are each platform's own.
   see the provider's route identity change instead, also when only another
   ABEMA instance's routes change.
 
+### Diagnostic lines
+
+Android writes its diagnostic lines to logcat. Desktop and the web app write
+lines for the same events in Android's wording (#1206, user decision,
+2026-12-06), formatted by the shared core's `diagnostic_line` from a closed
+tag, closed keys and closed values, with anything else written `REDACTED`.
+Desktop appends them, with a UTC time, to `logs/diagnostics.log` in its profile
+directory, keeping at most three files of under 1 MiB each
+(`diagnostics.1.log`, `diagnostics.2.log`); the app page sends only structured
+events to main through its preload bridge. The web app writes them to the
+browser console with `console.info`. Neither uploads or sends them. Neither
+writes hosts or paths, which Android writes only for a refused route
+connection. The events, fields and redaction are listed in the
+[desktop README](../../../apps/desktop/README.md).
+ABEMA's license exchange runs inside its provider frame on desktop and web,
+so their lines carry the key session's state, not the license request's HTTP
+status. A failed ABEMA feed's line also names the step ABEMA's
+network-denied provider worker refused in (`worker`, such as `SOURCE`,
+[#1221](https://github.com/altendky/tachiai/issues/1221)), where Android's
+line names its last module; Android has no such worker. Android's lines are not yet formatted by the core. There is no
+user-visible difference.
+
 ### Desktop application
 
 `apps/desktop` is the Electron desktop application. It reuses the interface
@@ -787,14 +880,21 @@ code built from `apps/web` and serves it from a secure `tachiai://app`
 scheme, so origin-local storage stays stable across restarts without a local
 server. For an exact list of provider requests (Twitch media, and ABEMA
 setup and metadata) its main process removes the request Origin, including on
-the CORS preflight, and grants the app origin on the response. For ABEMA's
+the CORS preflight, and grants the app origin on the response, at any
+status, so a provider's 403, 404 or 429 reaches the app with its status and
+gets Android's outcome rather than a network failure (#1185). For ABEMA's
 channel list it also exposes `Content-Encoding`, so the catalog skips its
 `Content-Length` check for the gzip body ABEMA sends. A browser page
 can only get that from an extension or DevTools interception, and the ABEMA
 setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The
 loopback browser builds use `abema.localhost` on the same port for the same
-separation. ABEMA's five pinned public runtime files are not shipped: like
+separation. The license server refuses `tachiai://abema`, so the license
+JSON POST, from that frame origin only, gets the same Origin removal, with the
+grant naming the frame origin
+([#1256](https://github.com/altendky/tachiai/issues/1256)). Android sends the
+same POST from its helper page at ABEMA's own origin, which the server
+accepts. ABEMA's five pinned public runtime files are not shipped: like
 Android, the main process fetches each from its pinned `abema.tv` URL through
 ABEMA's route, without cookies or redirects, verifies its exact size and
 SHA-256, and keeps it in a cache that is re-verified on every load (#886).
@@ -916,7 +1016,11 @@ guest legacy channel path and its slot checks (`native-bootstrap.js`), split
 across the desktop owners: the app page reads the channel list, the public
 region page, its CDN check and the slot, while the network-denied worker runs
 only the unchanged legacy selector (`21470.tw`) and names the ClearKey
-endpoint (`78307.rC`). The licence goes through the same browser ClearKey owner
+endpoint (`78307.rC`). The selector's module graph imports the guest
+application-key helper (`2833`), which Android evaluates in the same page whose
+guest login calls it. The live worker instead gets an inert stand-in whose
+exports refuse, so that helper never runs during selection
+([#1221](https://github.com/altendky/tachiai/issues/1221)). The licence goes through the same browser ClearKey owner
 and unchanged response helper as desktop episodes, with `ct=channel` or
 `ct=slot`. Android's Media3 parser replaces a live manifest's `UTCTiming` with
 the device clock; desktop removes a live manifest's top-level standard
@@ -954,8 +1058,17 @@ Electron offers no way to refuse them without injecting script; Android
 answers the chooser with no file. The window's session uses the app session's route
 dispatcher rather than a per-window route, so ABEMA's routed hosts include the
 sign-in pages' (`auth.abema.tv` and `*.abema-tv.com`). Saved grants are
-encrypted with `safeStorage`, with the same keyring checks as saved routes,
-instead of Android Keystore AES-GCM. Desktop renews the saved grant as
+the shared model's ABEMA grant record
+([#991](https://github.com/altendky/tachiai/issues/991)), one file per
+instance (`model-abema-grants/<id>.bin`), encrypted with `safeStorage`, with
+the same keyring checks as saved routes, instead of Android Keystore AES-GCM.
+As on Android, a replacement goes through the model, which refuses an expired
+bearer, a clock set back before the saved grant's acceptance and a grant that
+disagrees with its decoded bearer, and numbers the next generation. The
+former schema-1 files migrate once, as saved routes do, keeping their
+generation; a former file the model cannot migrate stays untouched and the
+account reports a storage failure. Forget deletes the files where Android
+writes the record with no account; both read as no account. Desktop renews the saved grant as
 Android does ([#969](https://github.com/altendky/tachiai/issues/969)); its
 differences are recorded below. Android's **Finish
 connection** dialog is a fallback for a grant that reached the app process
@@ -1109,7 +1222,11 @@ forgotten then.
 The desktop and browser apps remember each pair's Timing offset
 ([#897](https://github.com/altendky/tachiai/issues/897)) with Android's
 `PairOffsetIdentity` key (the same fields, length-prefixed encoding, canonical
-A/B orientation and SHA-256) and its 64-pair limit, offset bound, enabled
+A/B orientation and SHA-256), now derived by the shared model with Android's
+playback kinds ([#991](https://github.com/altendky/tachiai/issues/991)). The
+web formerly keyed an ABEMA broadcast slot as live; a record saved under that
+former key moves to the shared key when the pair is next opened. They also share
+Android's 64-pair limit, offset bound, enabled
 state and correspondence. As on Android, a 65th pair, an out-of-range offset
 or an unreadable record is refused, and nothing is reset or evicted. The store
 differs by platform; each keeps the shared model's pair-offset document

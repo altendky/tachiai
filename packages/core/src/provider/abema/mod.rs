@@ -15,6 +15,7 @@ mod authorization;
 mod channel_catalog;
 mod manifest;
 mod media;
+mod metadata_read;
 mod projection;
 mod subscription;
 
@@ -24,6 +25,7 @@ pub use authorization::*;
 pub use channel_catalog::*;
 pub use manifest::*;
 pub use media::*;
+pub use metadata_read::*;
 pub use projection::*;
 pub use subscription::*;
 
@@ -65,6 +67,29 @@ pub fn abema_response_limits() -> AbemaResponseLimits {
     AbemaResponseLimits {
         response_bytes: RESPONSE_BYTES as i32,
         my_list_page: MAX_MY_LIST_PAGE as i32,
+    }
+}
+
+/// The longest one ABEMA provider request runs before the host gives up on
+/// it: a guest, profile, media token, program, gateway, region, channel, slot
+/// or license request, from sending it to its whole answer. Android's helper
+/// times each request this long (`native-bootstrap.js`); the app's guest and
+/// provider frame use the same value (#1258).
+const REQUEST_MS: i32 = 15_000;
+
+/// ABEMA request limits, for hosts making provider requests.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaRequestLimits {
+    /// The longest one provider request runs, in milliseconds.
+    pub request_ms: i32,
+}
+
+/// ABEMA request limits.
+#[export]
+pub fn abema_request_limits() -> AbemaRequestLimits {
+    AbemaRequestLimits {
+        request_ms: REQUEST_MS,
     }
 }
 

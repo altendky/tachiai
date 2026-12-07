@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { parsePairOffsetPreference, validPairOffsetKey, type PairOffsetPreference, type PairOffsetStoreFailure } from '#shared/pair-offset-record';
+import { readFile, rename, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { parsePairOffsetPreference, validPairOffsetKey, validPairOffsetLegacyKey, type PairOffsetLegacyKey, type PairOffsetPreference,
+  type PairOffsetStoreFailure } from '#shared/pair-offset-record';
 import { modelError } from '#shared/app-model';
 import { loadModel, type TachiaiModel } from './core.js';
+import { syncDirectory, writeSynced } from './durable-file.js';
 import type { RouteEncryption } from './route-store.js';
 
 export type PairOffsetResult<T> = { ok: true; value: T } | { ok: false; category: PairOffsetStoreFailure };
@@ -62,7 +64,7 @@ export class PairOffsetStore {
     if (!await this.encryption.available()) fail('STORAGE');
     const partial = `${this.file}.${randomUUID()}.tmp`;
     try {
-      await writeFile(partial, await this.encryption.encrypt(text), { mode: 0o600, flag: 'wx' });
+      await writeSynced(partial, await this.encryption.encrypt(text));
       if (await this.encryption.decrypt(await readFile(partial)) !== text) fail('STORAGE');
       await rename(partial, this.file);
     } catch {
@@ -78,7 +80,7 @@ export class PairOffsetStore {
     const text = await this.load(this.file, DOCUMENT_LIMIT);
     if (text !== undefined) {
       // A former file left by an interrupted migration is already in the document.
-      await rm(this.former, { force: true }).catch(() => {});
+      await syncDirectory(dirname(this.file)).then(() => rm(this.former, { force: true })).catch(() => {});
       try { return model.pairOffsetsFromJson(text); } catch { return fail('INVALID_RECORD'); }
     }
     const former = await this.load(this.former, FORMER_LIMIT);
@@ -86,14 +88,23 @@ export class PairOffsetStore {
     let offsets: Offsets;
     try { offsets = model.migrateFromWebPairOffsets(former); } catch { return fail('INVALID_RECORD'); }
     await this.write(model, offsets);
-    try { await rm(this.former, { force: true }); } catch { fail('STORAGE'); }
+    try { await syncDirectory(dirname(this.file)); await rm(this.former, { force: true }); } catch { fail('STORAGE'); }
     return offsets;
   }
-  // One pair's saved preference, or null when it has none.
-  read(key: string): Promise<PairOffsetResult<PairOffsetPreference | null>> {
+  // One pair's saved preference, or null when it has none. A record saved
+  // only under the pair's former key (drift 18) is moved to `key` first.
+  read(key: string, legacy?: PairOffsetLegacyKey): Promise<PairOffsetResult<PairOffsetPreference | null>> {
     return this.run(async () => {
-      if (!validPairOffsetKey(key)) fail('STORAGE');
-      const model = this.model(), value = model.pairOffsetsLookup(await this.readNow(model), canonical(key));
+      if (!validPairOffsetKey(key) || (legacy !== undefined && !validPairOffsetLegacyKey(legacy))) fail('STORAGE');
+      const model = this.model(), offsets = await this.readNow(model);
+      let value = model.pairOffsetsLookup(offsets, canonical(key));
+      if (value === null && legacy !== undefined) {
+        let adopted: Offsets;
+        try { adopted = model.pairOffsetsAdoptLegacyKey(offsets, canonical(key), { digest: legacy.key, reversed: legacy.reversed }); }
+        catch { return fail('INVALID_RECORD'); }
+        value = model.pairOffsetsLookup(adopted, canonical(key));
+        if (value !== null) await this.write(model, adopted);
+      }
       return value === null ? null : parsePairOffsetPreference(value.correspondence ? value : { offsetMs: value.offsetMs, enabled: value.enabled });
     });
   }

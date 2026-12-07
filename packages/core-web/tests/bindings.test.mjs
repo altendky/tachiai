@@ -67,10 +67,14 @@ for (const [name, modules] of [['browser modules', web], ['Node modules', node]]
 
   test(`${name}: the web's lines before the core loads are the core's`, () => {
     assert.equal(renderText(core.routeStartupStatusText({ kind: 'waitingForRoute' })), BEFORE_CORE.waitingForRoute);
+    assert.equal(renderText(core.playbackNoticeText({ kind: 'setupUnreadable' })), BEFORE_CORE.setupUnreadable);
+    assert.equal(renderText(core.playbackNoticeText({ kind: 'routeStoppingWait' })), BEFORE_CORE.routeStoppingWait);
+    assert.equal(renderText(core.catalogNoticeText('streamsSaveFailed')), BEFORE_CORE.streamsSaveFailed);
     assert.deepEqual(core.pickerStatusLines(core.pickerStatus(null, true, false, false)).map(line => renderText(line)),
       [BEFORE_CORE.setupUnread]);
     assert.equal(renderText(core.catalogFailureText(core.catalogFailureNotice('temporary', null))), BEFORE_CORE.catalogUnloaded);
     assert.equal(renderText(core.collectionEpisodesFailureText(core.collectionEpisodesFailure('temporary'))), BEFORE_CORE.episodesUnloaded);
+    assert.equal(renderText(core.twitchAccountStatusText('reading')), BEFORE_CORE.twitchAccountReading);
   });
 
   test(`${name}: every conformance vector passes`, () => {

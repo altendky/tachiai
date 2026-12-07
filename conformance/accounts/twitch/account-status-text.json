@@ -1,0 +1,188 @@
+{
+  "function": "twitch_account_status_text",
+  "description": "The Twitch account section's status line text (#1244; Android's wording), on every platform.",
+  "cases": [
+    {
+      "name": "reading",
+      "input": {
+        "status": "reading"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reading Twitch account…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeUnavailable",
+      "input": {
+        "status": "routeUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved route unavailable. Catalog access is blocked; local Forget remains available."
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing",
+      "input": {
+        "status": "missing"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No saved Twitch account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "connected",
+      "input": {
+        "status": "connected"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch account validated for this foreground session."
+          }
+        ]
+      }
+    },
+    {
+      "name": "needsValidation",
+      "input": {
+        "status": "needsValidation"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved Twitch account needs validation."
+          }
+        ]
+      }
+    },
+    {
+      "name": "temporaryFailure",
+      "input": {
+        "status": "temporaryFailure"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch account unavailable temporarily. Check the saved route and retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "storageFailure",
+      "input": {
+        "status": "storageFailure"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch account storage failed. Access remains blocked; retry Forget or reopen."
+          }
+        ]
+      }
+    },
+    {
+      "name": "needsReconnection",
+      "input": {
+        "status": "needsReconnection"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch account needs reconnection."
+          }
+        ]
+      }
+    },
+    {
+      "name": "notCleared",
+      "input": {
+        "status": "notCleared"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch account could not be cleared. Access remains blocked. Retry Forget."
+          }
+        ]
+      }
+    },
+    {
+      "name": "notClearedLocally",
+      "input": {
+        "status": "notClearedLocally"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch account could not be cleared. Access and return remain blocked. Retry Forget locally."
+          }
+        ]
+      }
+    },
+    {
+      "name": "blocked",
+      "input": {
+        "status": "blocked"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catalog access is blocked until this connection is reopened."
+          }
+        ]
+      }
+    },
+    {
+      "name": "instanceUnavailable",
+      "input": {
+        "status": "instanceUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Selected provider instance is unavailable."
+          }
+        ]
+      }
+    },
+    {
+      "name": "openFailed",
+      "input": {
+        "status": "openFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch connection could not be opened. Check the saved instance and route, then retry opening."
+          }
+        ]
+      }
+    }
+  ]
+}

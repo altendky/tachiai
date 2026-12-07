@@ -69,9 +69,11 @@ import net.fstab.tachiai.platform.web.configureSecureSettings
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.PrototypeFeedFailureLatch
 import net.fstab.tachiai.presentation.PrototypeFailureReason
+import net.fstab.tachiai.presentation.failureHttpStatus
 import net.fstab.tachiai.presentation.feedReason
 import net.fstab.tachiai.presentation.providerMedia
 import net.fstab.tachiai.core.ProviderMediaEvent
+import net.fstab.tachiai.core.abemaSetupRequestEvent
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import net.fstab.tachiai.provider.abema.account.AndroidAbemaAccountAccessClient
 import net.fstab.tachiai.provider.abema.account.AbemaAccountAccessIpc
@@ -589,7 +591,7 @@ internal class CachedPrototypeAbemaSession(
             }
             val resources = mapOf(
                 "/_tachiai/native/index.html" to view.context.assets.open("abema/native-bootstrap.html").use { it.readBytes() },
-                "/_tachiai/native/control.js" to view.context.assets.open("abema/native-bootstrap.js").use { it.readBytes() },
+                "/_tachiai/native/control.js" to abemaHelperScript(view.context, "abema/native-bootstrap.js"),
                 "/_tachiai/native/bundle.js" to prepared.bytes,
                 "/_tachiai/native/support.js" to support.bytes,
                 "/_tachiai/native/legacy.js" to legacy.bytes,
@@ -830,13 +832,13 @@ internal class CachedPrototypeAbemaSession(
             val http = value.http
             val diagnostic = value.closedSummary()
             if (lastMetadata != diagnostic) { lastMetadata = diagnostic; record(diagnostic) }
+            // The helper's last request, as the core's rule takes it (#1185).
+            val request = value.setupRequest()?.let(::abemaSetupRequestEvent)
             if (first || helperEvidence.firstFailure == AbemaCachedHelperFailure.NONE) helperFailure = when {
                 value.failure == AbemaCachedHelperFailure.TIMER_EXPIRED -> PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_TIMEOUT)
                 value.failure == AbemaCachedHelperFailure.OWNED_CANCELLED -> PrototypeFeedFailure(PrototypeFailureReason.STOPPED)
-                value.failure == AbemaCachedHelperFailure.FETCH_REJECTED_BEFORE_HTTP ->
-                    PrototypeFeedFailure(ProviderMediaEvent.REQUEST_FAILED.feedReason(0))
-                value.failure == AbemaCachedHelperFailure.HTTP_REFUSED || http >= 400 ->
-                    PrototypeFeedFailure(ProviderMediaEvent.HTTP_REJECTED.feedReason(http), httpStatus = http)
+                request == ProviderMediaEvent.REQUEST_FAILED -> PrototypeFeedFailure(request.feedReason(0))
+                request != null -> request.feedReason(http).let { PrototypeFeedFailure(it, httpStatus = it.failureHttpStatus(http)) }
                 // A future slot (#587): the viewer waits for its start.
                 phase == "SLOT_NOT_STARTED" -> PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET,
                     scheduledStartEpochMs = value.startAtEpochSeconds?.let { it * 1000 })
@@ -1214,8 +1216,7 @@ internal class CachedPrototypeAbemaSession(
         // remembered from its native event.
         val media = event.providerMedia()?.takeIf { it != ProviderMediaEvent.PLAYER_FAILED } ?: return
         val reason = media.feedReason(code)
-        remember(PrototypeFeedFailure(reason, httpStatus = if (event == NativeMediaEvent.HTTP_REJECTED)
-            code.takeIf { it in 100..599 } else null))
+        remember(PrototypeFeedFailure(reason, httpStatus = reason.failureHttpStatus(code)))
     }
 
     private fun rememberNative(event: NativeDashEvent, code: Int) {

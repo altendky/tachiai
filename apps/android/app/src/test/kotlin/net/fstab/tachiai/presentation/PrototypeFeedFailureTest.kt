@@ -17,6 +17,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PrototypeFeedFailureTest {
+    // The core's rule for the status a failure carries (#1185), as the web's
+    // feedFailureOf takes it: any refusal's status, only with a refusal's reason.
+    @Test fun `a failure carries its request's status only as a refusal names it`() {
+        assertEquals(404, PrototypeFailureReason.MEDIA_NOT_FOUND.failureHttpStatus(404))
+        for (status in listOf(204, 302, 403, 429, 503)) assertEquals(status, PrototypeFailureReason.HTTP_REJECTED.failureHttpStatus(status))
+        for (status in listOf(null, 0, 200, 600)) assertNull(PrototypeFailureReason.HTTP_REJECTED.failureHttpStatus(status))
+        for (reason in listOf(PrototypeFailureReason.LOGIN_REJECTED, PrototypeFailureReason.NETWORK_FAILED, PrototypeFailureReason.PLAYER_FAILED))
+            assertNull(reason.failureHttpStatus(401))
+    }
+
     @Test fun `real stops limits and protected refusals remain binding around native child cleanup`() {
         val stopped = PrototypeFeedFailure(PrototypeFailureReason.STOPPED)
         val early = PrototypeFeedFailureLatch()

@@ -2,8 +2,12 @@ package net.fstab.tachiai.platform.media
 
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.ViewerStatusScope
+import net.fstab.tachiai.core.ViewerTransportMode
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.viewerStatusText
+import net.fstab.tachiai.core.viewerTransportMode
+import net.fstab.tachiai.core.viewerTransportModeStatus
+import net.fstab.tachiai.core.viewerTransportPlaying
 
 // Presentation transport over independently prepared slots. Sessions and shared
 // focus are borrowed: only the Activity may end those lifetimes. Attaching a
@@ -34,6 +38,9 @@ internal class PrototypePlaybackController(
 
     fun member(side: NativeMixedSide): NativePairMember? = if (side == NativeMixedSide.A) a else b
     private fun members(): List<NativePairMember> = listOfNotNull(a, b)
+    // The shared core's rule (UX-027): a pair's controller while both members
+    // are attached, otherwise this single-feed one over the attached member.
+    private fun mode(): ViewerTransportMode = viewerTransportMode(!singleFeed, a != null, b != null)
     private fun snapshot(member: NativePairMember): NativeTimingSnapshot? =
         try { member.timingSnapshot() } catch (_: Exception) { null }
     private fun playing(member: NativePairMember, requested: Boolean): Boolean =
@@ -59,17 +66,13 @@ internal class PrototypePlaybackController(
                 requireCurrentLiveWindowOnPlay = true,
                 initialAdjustmentValid = !coordinationLost,
                 // A joining feed waits for rejoin or Play while its sibling plays on (#737).
-                initialStatus = playingMessage().takeIf { playingRequested },
+                initialStatus = viewerTransportModeStatus(mode(), playingRequested),
                 admission = { !closed && members().any { current -> current === it } && admission(it) })
         } else members().singleOrNull()?.let { selected ->
             recovery = NativeLiveRecovery(listOf(selected), clockMs,
                 { !closed && members().any { current -> current === it } && admission(it) })
         }
-        message = when {
-            members().isEmpty() -> ViewerStatus.NoPlayableFeeds
-            playingRequested -> playingMessage()
-            else -> ViewerStatus.FeedPrepared(singleFeed)
-        }
+        message = viewerTransportModeStatus(mode(), playingRequested)
     }
 
     fun play(onStaleLive: ((NativeMixedSide, NativePairMember) -> Boolean)? = null): Boolean {
@@ -137,7 +140,7 @@ internal class PrototypePlaybackController(
         return true
     }
 
-    private fun playingMessage(): ViewerStatus = ViewerStatus.FeedPlaying(singleFeed)
+    private fun playingMessage(): ViewerStatus = viewerTransportPlaying(mode())
 
     private fun admitted(member: NativePairMember): Boolean =
         try { !closed && admission(member) } catch (_: Exception) { false }

@@ -1,5 +1,7 @@
 import type { AppProvider, AppService } from './app-config';
 import { AppRouteRun, type AppRouteAdmission, type AppRoutes, type AppRouteStartup } from './app-route-run';
+import { routeDiagnosticFields, routeProgressFields } from './diagnostic-fields';
+import { recordDiagnostic } from './diagnostics';
 import { PER_INSTANCE, RouteEngineHost, RouteRuns, type RouteCore } from './route-engine-host';
 import type { RouteEffect, RouteSettings, RouteStartupProgress, RouteStartupStatus, RunScope, ScopeOutcome } from '../../../build/core/web/tachiai_core_web.js';
 
@@ -28,6 +30,7 @@ export class PageAppRoutes implements AppRoutes {
   private nextId = 1;
   private readonly waiters = new Map<number, (outcome: ScopeOutcome) => void>();
   private readonly progress = new Map<number, (status: RouteStartupStatus, final: boolean) => void>();
+  private readonly scopeServices = new Map<number, AppService>();
   private readonly listeners = new Set<() => void>();
   // The page's saved routes' names, for route failures that name them.
   private names: (id: string) => string | undefined = () => undefined;
@@ -37,7 +40,8 @@ export class PageAppRoutes implements AppRoutes {
     const core = this.core = await loadCore();
     if (!this.host) {
       this.host = new RouteEngineHost(core, PER_INSTANCE, effect => this.effect(effect), () => this.runs?.settled());
-      this.runs = new RouteRuns(() => this.host!, core);
+      this.runs = new RouteRuns(() => this.host!, core, () => undefined,
+        diagnostic => recordDiagnostic('routeEngine', routeDiagnosticFields(diagnostic)));
       this.host.post({ kind: 'settingsObserved', read: { kind: 'snapshot', settings: this.read() } });
     }
     return { host: this.host, runs: this.runs! };
@@ -56,7 +60,8 @@ export class PageAppRoutes implements AppRoutes {
     if (this.runs?.handle(effect)) return;
     switch (effect.kind) {
       case 'progress': {
-        const status = this.core!.routeStartupStatus(effect.progress);
+        const status = this.core!.routeStartupStatus(effect.progress), service = this.scopeServices.get(effect.scope);
+        if (service) recordDiagnostic('routeEngine', routeProgressFields(service, effect.progress));
         this.progress.get(effect.scope)?.(status, TERMINAL.has(status.kind)); return;
       }
       case 'tryRoute': {
@@ -126,12 +131,12 @@ export class PageAppRoutes implements AppRoutes {
       if (signal?.aborted) { close(); return undefined; }
       const scope = this.nextId++;
       scopes.push({ instanceId, scope });
-      this.progress.set(scope, progress);
+      this.progress.set(scope, progress); this.scopeServices.set(scope, service);
       const outcome = new Promise<ScopeOutcome>(resolve => this.waiters.set(scope, resolve));
       host.post({ kind: 'scopeOpened', scope, instanceId, service, deadlineMs: null, skip: [] },
         { kind: 'scopeWalk', scope, mode: { kind: 'readOnly' }, read: { kind: 'unchanged' } });
       await outcome;
-      this.progress.delete(scope);
+      this.progress.delete(scope); this.scopeServices.delete(scope);
     }
     if (signal?.aborted) { close(); return undefined; }
     let used = false;

@@ -1,4 +1,5 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
+import { loadMediaRequestTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
 import { AbemaDashPolicy, abemaMediaUri, guardedDashFactory, type AbemaBoundary } from './abema-dash-policy';
 import { playheadFormat, type PlayheadFormats } from './formats';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
@@ -31,7 +32,8 @@ export class AbemaPlayback {
       const parsed = new URL(uri);
       if (this.fixture ? uri !== this.fixture.manifest :
         !abemaMediaUri(uri.split('?')[0]) || !parsed.pathname.startsWith('/channel/abema-news/') || !parsed.pathname.endsWith('.mpd')) throw new Error();
-      const policy = this.policy = new AbemaDashPolicy(uri, nonce, remainingMs, this.fixture?.media);
+      const media = await loadMediaRequestTiming();
+      const policy = this.policy = new AbemaDashPolicy(uri, nonce, remainingMs, this.fixture?.media, undefined, false, false, media);
       const permissions = document as Document & { featurePolicy?: { allowsFeature(name: string): boolean }; permissionsPolicy?: { allowsFeature(name: string): boolean } };
       if ((permissions.permissionsPolicy ?? permissions.featurePolicy)?.allowsFeature('encrypted-media') !== false) policy.fail('PROTECTION');
       if (typeof MediaSource === 'undefined') policy.fail('RESOURCE');
@@ -76,10 +78,10 @@ export class AbemaPlayback {
         } catch { /* No raw metadata or exception output. */ }
       });
       player.configure({ abr: { enabled: false }, manifest: { disableText: true, disableThumbnails: true,
-        retryParameters: { maxAttempts: 1 }, raiseFatalErrorOnManifestUpdateRequestFailure: true,
+        retryParameters: SHAKA_MEDIA_RETRY, raiseFatalErrorOnManifestUpdateRequestFailure: true,
         dash: { initialSegmentLimit: 1000, clockSyncUri: '' } },
         drm: { servers: {}, clearKeys: {}, logLicenseExchange: false },
-        streaming: { retryParameters: { maxAttempts: 1 }, observeQualityChanges: true, segmentPrefetchLimit: 0,
+        streaming: { retryParameters: SHAKA_MEDIA_RETRY, observeQualityChanges: true, segmentPrefetchLimit: 0,
           preferNativeHls: false, preferNativeDash: false, useNativeHlsForFairPlay: false,
           fallbackToNativeHlsOnMseError: false, allowMediaSourceRecoveries: false, maxDisabledTime: 0,
           failureCallback: (_error: unknown) => { if (!this.ended) { try { policy.fail('RESOURCE'); } catch {} void this.close(); } } } });

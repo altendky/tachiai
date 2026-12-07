@@ -7,7 +7,7 @@
 
 use crate::export;
 
-use super::twitch::{ACCEPTANCE_MS, TwitchNumberField};
+use super::twitch::{ACCEPTANCE_MS, TwitchAuthFailure, TwitchNumberField};
 
 /// The poll interval when Twitch states none.
 pub(super) const DEFAULT_INTERVAL_MS: i64 = 5_000;
@@ -197,6 +197,52 @@ pub fn twitch_device_poll(
         Some(Code::Invalid) => TwitchDevicePoll::InvalidCode,
         None => TwitchDevicePoll::Rejected,
     }
+}
+
+/// How a Twitch device sign-in (Connect or Reconnect) ended without a grant
+/// (#1240): Android's failed `DeviceAuthPhase` with its
+/// `TwitchCatalogAuthFailure`.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchSignInFailure {
+    /// The user declined the activation.
+    Denied,
+    /// The activation code's lifetime, or the new token's acceptance budget,
+    /// ran out.
+    ActivationExpired,
+    /// Twitch rejected the device code.
+    InvalidCode,
+    /// A request got no answer, or Twitch refused or garbled one: the device
+    /// code request, a poll or the new token's validation.
+    Auth { failure: TwitchAuthFailure },
+}
+
+/// The device code request's answer: any status but 200 is Twitch's refusal
+/// (Android's `TwitchCatalogDeviceFlow`). A 200 answer still has to parse.
+#[export]
+pub fn twitch_device_code_failure(status: i32) -> Option<TwitchSignInFailure> {
+    (status != 200).then_some(TwitchSignInFailure::Auth {
+        failure: TwitchAuthFailure::Rejected,
+    })
+}
+
+/// How a poll answer ends the sign-in; `None` keeps polling, or for
+/// `Granted`, goes on to the token answer.
+#[export]
+pub fn twitch_device_poll_failure(poll: TwitchDevicePoll) -> Option<TwitchSignInFailure> {
+    use TwitchDevicePoll as P;
+    Some(match poll {
+        P::Granted | P::Pending | P::SlowDown => return None,
+        P::Denied => TwitchSignInFailure::Denied,
+        P::Expired => TwitchSignInFailure::ActivationExpired,
+        P::InvalidCode => TwitchSignInFailure::InvalidCode,
+        P::Rejected => TwitchSignInFailure::Auth {
+            failure: TwitchAuthFailure::Rejected,
+        },
+        P::InvalidResponse => TwitchSignInFailure::Auth {
+            failure: TwitchAuthFailure::InvalidResponse,
+        },
+    })
 }
 
 /// A granted token's deadlines, from the poll that received it.

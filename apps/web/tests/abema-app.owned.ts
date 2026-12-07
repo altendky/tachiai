@@ -198,6 +198,60 @@ test('configured ABEMA resources map to replay, channel and slot scopes only', a
     { mode: 'live', sourceId, channelId: 'abema-news', slotId: 'SLOT_1' }, 'refused', 'refused', 'refused', 'refused']);
 });
 
+// The worker's module boundary (#1221) with owned chunks in the pinned
+// bundles' shape: its own source, re-pinned to these chunks, in a real worker.
+// ABEMA's legacy selector imports the guest application-key helper (2833)
+// through its module graph. Live selection gets an inert 2833 whose exports
+// refuse; the owned 2833 factory throws, so selection fails if it ever runs.
+test('live selection loads only an inert guest key helper and refuses at SOURCE when selection reads it', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { default: source } = await import('/harness/src/abema-app-worker.ts?raw') as { default: string };
+    const chunk = (id: number, modules: string) => `(globalThis.__LOADABLE_LOADED_CHUNKS__||=[]).push([[${id}],{${modules}}]);`;
+    const hex = async (bytes: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+      .map(value => value.toString(16).padStart(2, '0')).join('');
+    const url = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd';
+    const run = async (selector: string, contentType = 'channel') => {
+      const texts: Record<string, string> = {
+        'support.js': chunk(26, '1(){}'),
+        'utilities.js': chunk(9328, '2(){}'),
+        'application.js': chunk(5031, '60506(e,t){t.N={browser:{name:"Chrome"},os:{name:"Linux"}}},' +
+          '2833(){throw Error("guest key helper evaluated")},67578(e,t,r){const helper=r(2833);t.register=()=>helper.b2(helper.B9())},' +
+          '14405(e,t){t.default=()=>{}}'),
+        'legacy.js': chunk(8204, `21470(e,t,r){const user=r(67578);t.tw=o=>{${selector}}},68610(e,t){t.Y1={Streaming:"STREAMING"}},` +
+          '78307(e,t){t.rC={CLEARKEY:"https://license.p-c3-e.abema-tv.com/abematv-dash"}}'),
+      };
+      const artifacts = Object.entries(texts).map(([name, text]) => ({ name, bytes: new TextEncoder().encode(text).buffer }));
+      const pins = (await Promise.all(artifacts.map(async ({ name, bytes }) => `'${name}': [${bytes.byteLength}, '${await hex(bytes)}'],`))).join('\n');
+      const owned = source.replace(/(\/\/ abema-bundles:begin web-worker-pins[^\n]*\n)[\s\S]*?(\n\s*\/\/ abema-bundles:end web-worker-pins)/,
+        (_match, begin: string, end: string) => `${begin}const pins = {\n${pins}\n};${end}`);
+      if (owned === source) throw Error('Worker pins were not replaced');
+      const worker = new Worker(URL.createObjectURL(new Blob([owned], { type: 'text/javascript' })));
+      try {
+        return await new Promise<Record<string, unknown>>((resolve, reject) => {
+          worker.onmessage = event => resolve(JSON.parse(event.data));
+          worker.onerror = () => reject(Error('Worker failed'));
+          worker.postMessage({ id: crypto.randomUUID(), phase: 'live', artifacts, input: { contentType, contentId: 'abema-news', playlists: { dash: url },
+            mediaToken: 'OWNED_TOKEN', nonce: 'a'.repeat(32), navigator: { userAgent: 'Owned', platform: 'Linux', vendor: '', maxTouchPoints: 0 } } },
+          artifacts.map(item => item.bytes));
+        });
+      } finally { worker.terminate(); }
+    };
+    const outcome = (reply: Record<string, unknown>) => reply.outcome === 'READY' ? JSON.parse(reply.wire as string).uri : reply.reason;
+    const selected = 'return o.sourceParam.playlists.dash+"?t="+o.sourceParam.mediaToken';
+    return {
+      channel: outcome(await run(selected)),
+      slot: outcome(await run(selected, 'slot')),
+      // Selection that reaches the guest helper, even one that swallows the
+      // refusal, and any other refused module still fail the selection.
+      calledHelper: outcome(await run(`user.register();${selected}`)),
+      swallowedHelper: outcome(await run(`try{user.register()}catch{}${selected}`)),
+      licenseHelper: outcome(await run(`r(14405);${selected}`)),
+    };
+  });
+  const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=OWNED_TOKEN';
+  expect(result).toEqual({ channel: uri, slot: uri, calledHelper: 'SOURCE', swallowedHelper: 'SOURCE', licenseHelper: 'SOURCE' });
+});
+
 test.describe('unchanged actual pinned browser factories, with owned transport only', () => {
   test.skip(!publicDirectory, 'Explicit verified public runtime directory is required; no download fallback');
   test.beforeEach(async ({ page }) => {
@@ -257,6 +311,7 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
   test('native worker prepares a fresh guest DTO; host binds profile and measured media token without persistence', async ({ page }) => {
     const result = await page.evaluate(async () => {
       const { AbemaAppGuest } = await import('/harness/src/abema-app-guest.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const requestMs = core.abemaRequestLimits().requestMs;
       const native = fetch.bind(window), calls: string[] = []; let bodyBound = false, settingsBound = true;
       const controller = new AbortController();
       const ownedFetch: typeof fetch = async (input, options) => {
@@ -280,7 +335,7 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
         }
         throw Error('Unexpected owned operation');
       };
-      const guest = await AbemaAppGuest.prepare({ signal: controller.signal, fetch: ownedFetch, lifetimeMs: 15000 });
+      const guest = await AbemaAppGuest.prepare({ signal: controller.signal, fetch: ownedFetch, lifetimeMs: 15000, requestMs });
       const diagnostic = guest.diagnostic(); guest.close(); guest.close();
       return { calls, bodyBound, settingsBound, diagnostic, closed: guest.diagnostic().phase === 'closed',
         framesRemoved: document.querySelectorAll('iframe').length === 0,
@@ -294,6 +349,7 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
   test('foreign profile refuses before token and removes the worker host', async ({ page }) => {
     const result = await page.evaluate(async () => {
       const { AbemaAppGuest } = await import('/harness/src/abema-app-guest.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const requestMs = core.abemaRequestLimits().requestMs;
       const native = fetch.bind(window); let requests = 0, refused = false;
       const owned: typeof fetch = async (input, options) => {
         const uri = String(input); if (new URL(uri).origin === location.origin) return native(input, options);
@@ -301,7 +357,7 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
         if (requests === 1) return Response.json({ user_id: 'OWNED_USER', access_token: 'OWNED_BEARER' });
         return Response.json({ profile: { userId: 'FOREIGN_USER' } });
       };
-      try { await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000 }); } catch { refused = true; }
+      try { await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000, requestMs }); } catch { refused = true; }
       return { requests, refused, framesRemoved: document.querySelectorAll('iframe').length === 0 };
     });
     expect(result).toEqual({ requests: 2, refused: true, framesRemoved: true });
@@ -329,12 +385,13 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
     await page.route('**/harness/abema-app-runtime/application.js', route => route.fulfill({ contentType: 'text/javascript', body: 'owned corruption' }));
     const result = await page.evaluate(async () => {
       const { AbemaAppGuest } = await import('/harness/src/abema-app-guest.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const requestMs = core.abemaRequestLimits().requestMs;
       const native = fetch.bind(window); let requests = 0, refused = false;
       const owned: typeof fetch = (input, options) => {
         if (new URL(String(input)).origin !== location.origin) { requests++; return Promise.reject(Error('Unexpected provider operation')); }
         return native(input, options);
       };
-      try { await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000 }); } catch { refused = true; }
+      try { await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000, requestMs }); } catch { refused = true; }
       return { requests, refused, removed: document.querySelectorAll('iframe').length === 0 };
     });
     expect(result).toEqual({ requests: 0, refused: true, removed: true });
@@ -343,6 +400,7 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
   test('caller abort retires a pending guest request without profile/token adoption', async ({ page }) => {
     const result = await page.evaluate(async () => {
       const { AbemaAppGuest } = await import('/harness/src/abema-app-guest.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const requestMs = core.abemaRequestLimits().requestMs;
       const controller = new AbortController(), native = fetch.bind(window); let requests = 0, entered!: () => void;
       const atGuest = new Promise<void>(resolve => { entered = resolve; });
       const owned: typeof fetch = (input, options) => {
@@ -351,16 +409,46 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
           options!.signal!.addEventListener('abort', () => reject(new DOMException('Owned abort', 'AbortError')), { once: true });
         });
       };
-      const preparing = AbemaAppGuest.prepare({ signal: controller.signal, fetch: owned, lifetimeMs: 15000 });
+      const preparing = AbemaAppGuest.prepare({ signal: controller.signal, fetch: owned, lifetimeMs: 15000, requestMs });
       await atGuest; controller.abort(); let refused = false; try { await preparing; } catch { refused = true; }
       return { requests, refused, removed: document.querySelectorAll('iframe').length === 0 };
     });
     expect(result).toEqual({ requests: 1, refused: true, removed: true });
   });
 
+  // Android's helper times each request with the shared core's limit and ends
+  // a request that outlives it as a preparation timeout (#1258).
+  test('a guest request that outlives the core limit fails as Android\'s preparation timeout', async ({ page }) => {
+    test.setTimeout(90000);
+    const result = await page.evaluate(async () => {
+      const { AbemaAppGuest } = await import('/harness/src/abema-app-guest.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const requestMs = core.abemaRequestLimits().requestMs;
+      const native = fetch.bind(window); let requests = 0, sent = 0;
+      const owned: typeof fetch = (input, options) => {
+        if (new URL(String(input)).origin === location.origin) return native(input, options);
+        requests++;
+        if (requests === 1) return Promise.resolve(Response.json({ user_id: 'OWNED_USER', access_token: 'OWNED_BEARER' }));
+        sent = performance.now();
+        return new Promise((_resolve, reject) => {
+          options!.signal!.addEventListener('abort', () => reject(new DOMException('Owned abort', 'AbortError')), { once: true });
+        });
+      };
+      let failure: unknown;
+      try { await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 60000, requestMs }); }
+      catch (error) { failure = (error as any)?.failure; }
+      return { requestMs, requests, waited: performance.now() - sent, failure, removed: document.querySelectorAll('iframe').length === 0 };
+    });
+    expect(result.requestMs).toBe(15000);
+    expect(result.waited).toBeGreaterThanOrEqual(result.requestMs - 50);
+    expect(result.waited).toBeLessThan(result.requestMs + 5000);
+    expect({ requests: result.requests, failure: result.failure, removed: result.removed }).toEqual({ requests: 2,
+      failure: { stage: 'timeout', phase: 'profile', reason: 'preparation-timeout' }, removed: true });
+  });
+
   test('actual pinned worker selects guest live channel and slot sources through the unchanged legacy selector', async ({ page }) => {
     const result = await page.evaluate(async () => {
       const { AbemaAppGuest } = await import('/harness/src/abema-app-guest.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const requestMs = core.abemaRequestLimits().requestMs;
       const { protectedAppBinding } = await import('/harness/src/abema-protected-binding.ts');
       const native = fetch.bind(window), sourceId = '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000003';
       const s = Math.floor(Date.now() / 1000), operations: string[] = [];
@@ -384,7 +472,7 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
       };
       const packets = [];
       for (const scope of [{ mode: 'live', sourceId, channelId: 'abema-news' }, { mode: 'live', sourceId, channelId: 'abema-news', slotId: 'SLOT_1' }] as const) {
-        const guest = await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000 });
+        const guest = await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000, requestMs });
         try {
           const packet = await guest.live(scope), sample = performance.now();
           const binding = protectedAppBinding({ request: packet.request, userId: packet.userId, licenseUri: packet.licenseUri, deadlineMs: sample + 500000 }, sample, Date.now(), scope);
@@ -401,6 +489,7 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
     test('two configured episodes use fresh guests and independently bound packets through unchanged factories', async ({ page }) => {
       const result = await page.evaluate(async () => {
         const { AbemaAppGuest } = await import('/harness/src/abema-app-guest.ts');
+        const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const requestMs = core.abemaRequestLimits().requestMs;
         const { abemaAppReplayScope } = await import('/harness/src/abema-app-scope.ts');
         const { protectedReplayBinding } = await import('/harness/src/abema-protected-binding.ts');
         const native = fetch.bind(window), operations: string[] = [], devices = new Set<string>(); let matched = true, repeatedRefused = true;
@@ -423,7 +512,7 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
           if (uri === 'https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/OWNED_ARIN') { operations.push('gateway'); return Response.json(gateway); }
           throw Error('Foreign owned operation');
         };
-        const guest = await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000 });
+        const guest = await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000, requestMs });
         try {
           const packet = await guest.replay(id, scope), sample = performance.now();
           const binding = protectedReplayBinding({ request: packet.request, userId: packet.userId, licenseUri: packet.licenseUri,

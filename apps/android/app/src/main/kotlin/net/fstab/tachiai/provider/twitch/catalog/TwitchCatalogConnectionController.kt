@@ -7,9 +7,19 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import net.fstab.tachiai.core.TwitchAccountNotice
+import net.fstab.tachiai.core.TwitchAccountState
+import net.fstab.tachiai.core.TwitchAccountStatus
+import net.fstab.tachiai.core.TwitchAuthFailure
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.twitchAccountNoticeText
+import net.fstab.tachiai.core.twitchAccountShowsFailure
+import net.fstab.tachiai.core.twitchAccountStatus
+import net.fstab.tachiai.core.twitchAccountStatusText
+import net.fstab.tachiai.core.twitchAuthFailureText
 import net.fstab.tachiai.core.twitchForgetNotice
 import net.fstab.tachiai.core.twitchForgetNoticeText
+import net.fstab.tachiai.core.twitchSignInFailureText
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.platform.diagnostics.*
 
@@ -36,7 +46,7 @@ internal enum class TwitchCatalogConnectionOperation { READ, CONNECT, VALIDATE, 
 internal data class TwitchCatalogConnectionState(
     val name: String? = null, val routeTitle: String? = null,
     val ready: Boolean = false, val hasSavedGrant: Boolean = false, val canForget: Boolean = false,
-    val status: String = "Reading Twitch account…", val operation: TwitchCatalogConnectionOperation? = null,
+    val status: String = twitchAccountStatusText(TwitchAccountStatus.READING).render(), val operation: TwitchCatalogConnectionOperation? = null,
     val phase: DeviceAuthPhase? = null, val activation: DeviceActivation? = null, val message: String? = null,
 ) { val busy get() = operation != null }
 
@@ -149,7 +159,7 @@ internal class TwitchCatalogConnectionController(
                 if (current(token) && foreground.isForeground) {
                     unavailable()
                     publish { it.copy(ready = false,
-                        message = "Catalog authorization could not be checked. Check the saved route and reopen or retry.") }
+                        message = twitchAccountNoticeText(TwitchAccountNotice.CHECK_FAILED).render()) }
                 }
             } finally {
                 adoptingMaintenance.set(false)
@@ -164,19 +174,14 @@ internal class TwitchCatalogConnectionController(
         debugLog("state=${value.state.name} failure=${value.failure?.name ?: "NONE"}")
         if (value.state == TwitchCatalogSessionState.STORAGE_FAILURE) diagnostics.report(FailureStage.CATALOG_AUTH_STORAGE)
         val saved = value.state != TwitchCatalogSessionState.MISSING
+        val state = TwitchAccountState.valueOf(value.state.name)
         publish { it.copy(ready = owner.routeUsable && foreground.isForeground && binding.canPublishLocally() &&
                 value.state != TwitchCatalogSessionState.STORAGE_FAILURE &&
                 !TwitchCatalogConnectionWrites.isFailed(owner.instanceId),
             hasSavedGrant = saved, canForget = saved || TwitchCatalogConnectionWrites.isFailed(owner.instanceId),
-            status = if (!owner.routeUsable) "Saved route unavailable. Catalog access is blocked; local Forget remains available." else when (value.state) {
-                TwitchCatalogSessionState.MISSING -> "No saved Twitch account."
-                TwitchCatalogSessionState.CONNECTED -> "Twitch account validated for this foreground session."
-                TwitchCatalogSessionState.UNVERIFIED, TwitchCatalogSessionState.PAUSED -> "Saved Twitch account needs validation."
-                TwitchCatalogSessionState.TEMPORARY_FAILURE -> "Twitch account unavailable temporarily. Check the saved route and retry."
-                TwitchCatalogSessionState.STORAGE_FAILURE -> "Twitch account storage failed. Access remains blocked; retry Forget or reopen."
-                else -> "Twitch account needs reconnection."
-            }, message = if (value.state in setOf(TwitchCatalogSessionState.RECONNECT_REQUIRED,
-                TwitchCatalogSessionState.TEMPORARY_FAILURE)) value.failure?.let(::catalogFailureMessage) else null) }
+            // The shared core's status line and failure rule (#1244).
+            status = twitchAccountStatusText(twitchAccountStatus(owner.routeUsable, state)).render(),
+            message = if (twitchAccountShowsFailure(state)) value.failure?.let(::catalogFailureMessage) else null) }
     }
     fun setForeground(value: Boolean) {
         if (closed) return
@@ -204,7 +209,7 @@ internal class TwitchCatalogConnectionController(
                 foreground.setForeground(true); session.setForeground(true)
                 if (TwitchCatalogConnectionWrites.isFailed(owner.instanceId)) {
                     publish { it.copy(canForget = true, ready = false,
-                        status = "Twitch account could not be cleared. Access remains blocked. Retry Forget.") }
+                        status = twitchAccountStatusText(TwitchAccountStatus.NOT_CLEARED).render()) }
                 } else if (!owner.routeUsable) {
                     val saved = withContext(io) { session.readSummary() }
                     summary(saved)
@@ -214,7 +219,7 @@ internal class TwitchCatalogConnectionController(
                 diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, error)
                 cancelOperation()
                 publish { it.copy(ready = false, canForget = true, operation = null, activation = null,
-                    message = "Saved provider instance or route changed or could not be read. Close and reopen this connection.") }
+                    message = twitchAccountNoticeText(TwitchAccountNotice.OWNER_CHANGED).render()) }
             }
         }
     }
@@ -240,7 +245,7 @@ internal class TwitchCatalogConnectionController(
                 ownerBlocked = true
                 foreground.setForeground(false); session.setForeground(false)
                 publish { it.copy(ready = false, canForget = true,
-                    status = "Catalog access is blocked until this connection is reopened.") }
+                    status = twitchAccountStatusText(TwitchAccountStatus.BLOCKED).render()) }
                 throw error
             }
             summary(accepted.summary, token)
@@ -249,7 +254,8 @@ internal class TwitchCatalogConnectionController(
             if (current(token)) {
                 debugLog("phase=${result.phase.name} failure=${result.failure?.name ?: "NONE"}")
                 publish { it.copy(phase = result.phase,
-                    message = result.failure?.let(::catalogFailureMessage) ?: catalogFailedPhaseMessage(result.phase)) }
+                    message = twitchSignInFailure(result.phase, result.failure)?.let { twitchSignInFailureText(it).render() }
+                        ?: catalogFailedPhaseMessage(result.phase)) }
             }
         }
     }
@@ -274,7 +280,7 @@ internal class TwitchCatalogConnectionController(
             } catch (_: CancellationException) { }
             catch (error: Exception) {
                 diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST, error)
-                if (current(token)) publish { it.copy(message = "Catalog action could not complete. Check the saved route and reopen or retry.") }
+                if (current(token)) publish { it.copy(message = twitchAccountNoticeText(TwitchAccountNotice.ACTION_FAILED).render()) }
             }
             finally {
                 if (current(token)) publish { it.copy(operation = null, activation = null) }
@@ -333,20 +339,10 @@ internal class TwitchCatalogConnectionController(
     }
 }
 
-private fun catalogFailureMessage(failure: TwitchCatalogAuthFailure): String = when (failure) {
-    TwitchCatalogAuthFailure.INVALID_RESPONSE -> "Twitch returned an authorization response Tachiai could not validate. Reconnect to try again."
-    TwitchCatalogAuthFailure.REJECTED -> "Twitch rejected the authorization request. Reconnect to try again."
-    TwitchCatalogAuthFailure.CLIENT_MISMATCH -> "Twitch authorization belongs to a different application. Reconnect this account."
-    TwitchCatalogAuthFailure.USER_MISMATCH -> "Twitch authorization belongs to a different account. Reconnect this account."
-    TwitchCatalogAuthFailure.SCOPE_MISMATCH -> "Twitch did not grant exactly the required Following permission. Reconnect this account."
-    TwitchCatalogAuthFailure.EXPIRED -> "Twitch authorization expired. Reconnect this account."
-    TwitchCatalogAuthFailure.NETWORK -> "Twitch authorization could not be checked. Check the saved route and retry."
-}
+// The shared core's text for a validation failure (#1240).
+private fun catalogFailureMessage(failure: TwitchCatalogAuthFailure): String =
+    twitchAuthFailureText(TwitchAuthFailure.valueOf(failure.name)).render()
 
-private fun catalogFailedPhaseMessage(phase: DeviceAuthPhase): String = when (phase) {
-    DeviceAuthPhase.DENIED -> "Twitch authorization was declined. Connect again when ready."
-    DeviceAuthPhase.EXPIRED -> "Twitch activation expired. Connect again for a new code."
-    DeviceAuthPhase.INVALID_CODE -> "Twitch activation code was rejected. Connect again for a new code."
-    DeviceAuthPhase.CANCELLED -> "Twitch connection cancelled."
-    else -> "Twitch authorization could not be accepted. Reconnect to try again."
-}
+// A sign-in that ended without one of the core's failures (#1240).
+private fun catalogFailedPhaseMessage(phase: DeviceAuthPhase): String = twitchAccountNoticeText(
+    if (phase == DeviceAuthPhase.CANCELLED) TwitchAccountNotice.CONNECTION_CANCELLED else TwitchAccountNotice.NOT_ACCEPTED).render()

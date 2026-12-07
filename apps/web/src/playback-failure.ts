@@ -2,6 +2,7 @@ import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { MediaCheckpoint, MediaRefusal, TwitchMediaDiagnostic } from './twitch-media-diagnostic';
 import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
 import type { FailureRoute, PlayerFailureCategory, ProviderStartupFailure } from '../../../build/core/web/tachiai_core_web.js';
+import type { TimingCore } from './player';
 import { coreFeedReason, feedFailure, feedFailureReason, PLAYER_FAILURE_CATEGORIES, scheduledStart, type FeedFailure,
   type FeedFailureReason, type FeedObservation } from './feed-failure';
 
@@ -16,11 +17,15 @@ export type PlaybackFailureStage = 'account' | 'identity' | 'stream' | 'gql' | '
 // The step in progress when the feed failed. Twitch source requests, ABEMA
 // guest setup steps (an ABEMA live channel or broadcast reads the region,
 // channel or slot instead of the program and gateway), then the owned
-// media/frame load after a source exists.
+// media/frame load after a source exists, and ABEMA's license request in it.
 export type PlaybackFailurePhase = 'setup' | 'source' | 'identity' | 'stream' | 'gql' | 'confirm' |
-  'runtime' | 'guest' | 'profile' | 'token' | 'program' | 'gateway' | 'region' | 'channel' | 'slot' | 'selection' | 'media';
+  'runtime' | 'guest' | 'profile' | 'token' | 'program' | 'gateway' | 'region' | 'channel' | 'slot' | 'selection' | 'media' | 'license';
 export const PLAYBACK_FAILURE_PHASES = closed<PlaybackFailurePhase>()(['setup', 'source', 'identity', 'stream', 'gql', 'confirm',
-  'runtime', 'guest', 'profile', 'token', 'program', 'gateway', 'region', 'channel', 'slot', 'selection', 'media']);
+  'runtime', 'guest', 'profile', 'token', 'program', 'gateway', 'region', 'channel', 'slot', 'selection', 'media', 'license']);
+// The step ABEMA's provider worker (abema-app-worker.ts) refused in: its
+// closed reply, never the provider error behind it.
+export type AbemaWorkerStage = 'INPUT' | 'INTEGRITY' | 'GLOBALS' | 'REGISTRATION' | 'FACTORY' | 'GUEST_DTO' | 'SOURCE';
+export const ABEMA_WORKER_STAGES = closed<AbemaWorkerStage>()(['INPUT', 'INTEGRITY', 'GLOBALS', 'REGISTRATION', 'FACTORY', 'GUEST_DTO', 'SOURCE']);
 // 'invalidated': the shared account was retired without a recorded reason.
 export type PlaybackAccountReason = TwitchAppAccountReason | 'invalidated';
 const ACCOUNT_REASONS = closed<PlaybackAccountReason>()(['network', 'invalid-response', 'invalid-code', 'validation-failed', 'expired', 'denied',
@@ -44,6 +49,8 @@ const PROVIDER_STARTUP_FAILURES = closed<ProviderStartupFailure>()(['transport',
 export interface PlaybackFailure {
   stage: PlaybackFailureStage;
   phase?: PlaybackFailurePhase;
+  // ABEMA's worker step, when its worker refused (diagnostics only).
+  workerStage?: AbemaWorkerStage;
   // The feed's Android failure reason, set by the provider adapter that knows
   // it (PrototypeFailureReason); feedFailureOf falls back on the stage.
   reason?: FeedFailureReason;
@@ -95,6 +102,8 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
     const result: PlaybackFailure = { stage: member(PLAYBACK_FAILURE_STAGES, field(value, 'stage')) ?? 'unknown' };
     const phase = member(PLAYBACK_FAILURE_PHASES, field(value, 'phase'));
     if (phase) result.phase = phase;
+    const workerStage = member(ABEMA_WORKER_STAGES, field(value, 'workerStage'));
+    if (workerStage) result.workerStage = workerStage;
     const reason = feedFailureReason(field(value, 'reason'));
     if (reason) result.reason = reason;
     const start = scheduledStart(field(value, 'scheduledStartMs'));
@@ -136,16 +145,22 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
   } catch { return { stage: 'unknown' }; }
 }
 
-// The feed's failure as the core sees it: the adapter's reason, else
-// Android's fallback for the step that failed. A session that failed with no
-// classification (a controlled fixture's player) failed in its player.
-export function feedFailureOf(failure: PlaybackFailure | undefined): FeedFailure {
+// The adapter's reason, else Android's fallback for the step that failed. A
+// session that failed with no classification (a controlled fixture's player)
+// failed in its player.
+const failureReason = (failure: PlaybackFailure): FeedFailureReason => failure.reason ?? (failure.stage === 'timeout' ? 'preparation-timeout' :
+  failure.stage === 'cleanup' ? 'cleanup-failed' : failure.stage === 'cancelled' ? 'stopped' : failure.stage === 'media' ? 'player-failed' :
+    'preparation-failed');
+
+// The shared core's rule for the HTTP status a failure carries (#1185).
+export type FailureStatusCore = Pick<TimingCore, 'feedFailureHttpStatus'>;
+
+// The feed's failure as the core sees it. Its HTTP status is the core's
+// choice from the failed request's status, as Android's.
+export function feedFailureOf(core: FailureStatusCore, failure: PlaybackFailure | undefined): FeedFailure {
   if (!failure) return feedFailure('playerFailed');
-  const reason = failure.reason ?? (failure.stage === 'timeout' ? 'preparation-timeout' : failure.stage === 'cleanup' ? 'cleanup-failed' :
-    failure.stage === 'cancelled' ? 'stopped' : failure.stage === 'media' ? 'player-failed' : 'preparation-failed');
-  // Android shows a refusal's status (300 to 599) only with the reasons that name one.
-  const status = (reason === 'http-rejected' || reason === 'media-not-found') && failure.httpStatus !== undefined &&
-    failure.httpStatus >= 300 ? failure.httpStatus : null;
+  const reason = failureReason(failure);
+  const status = core.feedFailureHttpStatus(coreFeedReason(reason), failure.httpStatus ?? null) ?? null;
   // Routes only as route-failed's one route or routes-exhausted's distinct
   // list, as the core's record allows.
   const routes = failure.routes ?? [], distinct = routes.every((route, index) =>
@@ -161,6 +176,6 @@ export function feedFailureOf(failure: PlaybackFailure | undefined): FeedFailure
 // observation, a failure without a classification a fallback, and anything
 // else an explicit terminal failure.
 export function failureObservation(failure: PlaybackFailure): FeedObservation<PlaybackFailure> {
-  const reason = feedFailureOf(failure).reason;
+  const reason = failureReason(failure);
   return { kind: reason === 'stopped' ? 'remember' : failure.reason === undefined && failure.stage === 'unknown' ? 'fallback' : 'terminal', failure };
 }

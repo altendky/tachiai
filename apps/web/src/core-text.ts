@@ -13,8 +13,14 @@ export const BEFORE_CORE = Object.freeze({
   waitingForRoute: 'Waiting for route',
   // picker_status_lines of a setup that could not be read.
   setupUnread: 'Provider setup must be read successfully before playback.',
-  // twitch_forget_notice_text of RevocationUnconfirmed.
-  twitchRevocationUnconfirmed: 'Account cleared locally; Twitch revocation could not be confirmed.',
+  // playback_notice_text of SetupUnreadable.
+  setupUnreadable: 'Provider, stream setup or quality preferences could not be read. Nothing was replaced or routed through a fallback. Close and reopen to retry.',
+  // playback_notice_text of RouteStoppingWait.
+  routeStoppingWait: 'The previous route is still stopping. Please wait.',
+  // catalog_notice_text of StreamsSaveFailed, which a write may report first.
+  streamsSaveFailed: 'Configured streams could not be saved. Retry; the list was not replaced.',
+  // twitch_account_status_text of Reading.
+  twitchAccountReading: 'Reading Twitch account…',
   // catalog_failure_text of a temporary failure, when Find streams' core
   // could not load.
   catalogUnloaded: 'The catalog could not be loaded. Retry; your configured streams are retained.',

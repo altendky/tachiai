@@ -12,10 +12,12 @@ export const ABEMA_ACCOUNT_CHANNELS = {
   connect: 'tachiai:abema-account:connect',
   signInAgain: 'tachiai:abema-account:sign-in-again',
   cancel: 'tachiai:abema-account:cancel',
+  finish: 'tachiai:abema-account:finish',
   check: 'tachiai:abema-account:check',
   forget: 'tachiai:abema-account:forget',
   remove: 'tachiai:abema-account:remove',
   myList: 'tachiai:abema-account:my-list',
+  foreground: 'tachiai:abema-account:foreground',
   changed: 'tachiai:abema-account:changed',
 } as const;
 
@@ -38,6 +40,14 @@ export function installAbemaAccountIpc(ipc: IpcMain, appWindows: ReadonlySet<Web
   // The app deleted this provider instance.
   handle(ABEMA_ACCOUNT_CHANNELS.remove, async id => ({ ok: await accounts.remove(id) }));
   handle(ABEMA_ACCOUNT_CHANNELS.cancel, id => ({ ok: accounts.cancel(id) }));
+  // Finish connection (#1249): verifies a captured grant nothing else verifies.
+  handle(ABEMA_ACCOUNT_CHANNELS.finish, id => ({ ok: accounts.finish(id) }));
+  // The app's page was hidden (false) or shown again (true), as Android's
+  // account section leaves and returns to the foreground (#1245).
+  ipc.handle(ABEMA_ACCOUNT_CHANNELS.foreground, (event, ...args: unknown[]) => {
+    if (!fromAppFrame(event, appWindows) || args.length !== 1 || typeof args[0] !== 'boolean') throw Error('Refused');
+    accounts.setForeground(args[0]); return { ok: true };
+  });
   // One page of My List: the instance id and null, or the previous page's
   // single-use token. Only entries' public identities and titles leave.
   ipc.handle(ABEMA_ACCOUNT_CHANNELS.myList, (event, ...args: unknown[]) => {

@@ -78,6 +78,9 @@ internal suspend fun requestTwitchCatalogAuthorization(
     onPhase: suspend (DeviceAuthPhase) -> Unit = {},
     onActivation: suspend (DeviceActivation) -> Unit = {},
     onResponseShape: suspend (TwitchCatalogAuthResponseShape) -> Unit = {},
+    // The access token a poll was issued, before it is validated: a caller
+    // that does not keep it asks Twitch to revoke it (#1245).
+    onTokenIssued: (String) -> Unit = {},
 ): TwitchCatalogAuthorizationResult {
     var lastPhase: DeviceAuthPhase? = null
     suspend fun publish(phase: DeviceAuthPhase) {
@@ -134,6 +137,7 @@ internal suspend fun requestTwitchCatalogAuthorization(
             if (response.status == 200) {
                 onResponseShape(twitchCatalogAuthResponseShape(DeviceAuthEndpoint.TOKEN, response.fields))
                 val token = parseTwitchCatalogToken(response)
+                onTokenIssued(token.accessToken)
                 val acceptance = twitchDeviceAcceptance(pollStarted, token.expiresInMs)
                     ?: throw ArithmeticException("long overflow")
                 val tokenDeadline = acceptance.tokenDeadlineMs

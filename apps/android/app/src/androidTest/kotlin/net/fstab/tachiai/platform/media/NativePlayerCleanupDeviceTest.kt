@@ -95,7 +95,7 @@ class NativePlayerCleanupDeviceTest {
             host = BoundedNativeDashPlayer(instrumentation.targetContext, budget,
                 expectedKids = listOf(UUID.fromString("00000000-0000-0000-0000-000000000001")),
                 allowedUri = { false }, manifestUri = URI("https://fixture.invalid/never"),
-                manifestParser = DashManifestParser(), exchange = { fail("No DRM exchange permitted"); null },
+                manifestParser = DashManifestParser(), manifestLoads = DashManifestLoads(dynamic = false), exchange = { fail("No DRM exchange permitted"); null },
                 onEvent = { _, _ -> }, onMediaEvent = { _, _ -> }, beforeRelease = {
                     assertSame(Looper.getMainLooper(), Looper.myLooper()); calls += "seal"
                 }, onFailure = { stage, error -> if (stage == NativeFailureStage.PLAYER_RELEASE) failures += error },
@@ -165,7 +165,7 @@ class NativePlayerCleanupDeviceTest {
                 host = if (dash) BoundedNativeDashPlayer(instrumentation.targetContext, budget,
                     expectedKids = listOf(UUID.fromString("00000000-0000-0000-0000-000000000001")),
                     allowedUri = { it == mediaUri }, manifestUri = manifestUri,
-                    manifestParser = DashManifestParser(), exchange = { fail("No DRM exchange permitted"); null },
+                    manifestParser = DashManifestParser(), manifestLoads = DashManifestLoads(dynamic = false), exchange = { fail("No DRM exchange permitted"); null },
                     onEvent = { _, _ -> }, onMediaEvent = { _, _ -> }, beforeRelease = {
                         assertSame(Looper.getMainLooper(), Looper.myLooper()); ownerSteps += "seal"
                     }, openConnection = open, onFailure = { _, error -> failures += error },
@@ -237,7 +237,7 @@ class NativePlayerCleanupDeviceTest {
                 else BoundedNativeDashPlayer(instrumentation.targetContext, budget,
                     expectedKids = listOf(UUID.fromString("00000000-0000-0000-0000-000000000001")),
                     allowedUri = { it == uri }, manifestUri = uri,
-                    manifestParser = DashManifestParser(), exchange = { fail("No DRM exchange permitted"); null },
+                    manifestParser = DashManifestParser(), manifestLoads = DashManifestLoads(dynamic = false), exchange = { fail("No DRM exchange permitted"); null },
                     onEvent = { _, _ -> }, onMediaEvent = { _, _ -> }, beforeRelease = {},
                     openConnection = { connection }, onFailure = observer,
                     onCleanupOwner = own, onCleanupChanged = { complete.countDown() })
@@ -299,7 +299,7 @@ class NativePlayerCleanupDeviceTest {
                 host = if (dash) BoundedNativeDashPlayer(instrumentation.targetContext, budget,
                     expectedKids = listOf(UUID.fromString("00000000-0000-0000-0000-000000000001")),
                     allowedUri = { false }, manifestUri = URI("https://fixture.invalid/never"),
-                    manifestParser = DashManifestParser(), exchange = { fail("No DRM exchange permitted"); null },
+                    manifestParser = DashManifestParser(), manifestLoads = DashManifestLoads(dynamic = false), exchange = { fail("No DRM exchange permitted"); null },
                     onEvent = { _, _ -> }, onMediaEvent = { _, _ -> }, beforeRelease = {},
                     onFailure = { _, error -> failures += error },
                     onCleanupOwner = { receipt = it }, onCleanupChanged = { complete.countDown() })

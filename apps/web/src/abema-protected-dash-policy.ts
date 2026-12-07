@@ -1,6 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import type { MediaRequestTiming } from './media-request-timer';
-import { AbemaDashPolicy, abemaMediaUri, type AbemaBoundary } from './abema-dash-policy';
+import { AbemaDashPolicy, abemaMediaUri, type AbemaBoundary, type DashAdmission } from './abema-dash-policy';
 import { ABEMA_UNBOUNDED_MS, abemaAppScope, type AbemaAppScope } from './abema-app-scope';
 import { abemaLiveLicense, abemaLiveSource } from './abema-protected-binding';
 
@@ -21,9 +21,11 @@ export type AbemaProtectedFixture = { manifest: string; licenseUri: string; medi
   clock?: { now(): number; wall(): number } };
 // requestMs: the shared core's limit for one ABEMA request, which Android's
 // helper also gives its license request (abemaRequestLimits, #1258). media:
-// the core's media request limits, as Android's player (#1263).
+// the core's media request limits, as Android's player (#1263). admission:
+// the core's limits on what one manifest may declare, as Android's (#1276).
 type Options = { fetch: typeof fetch; transform: (freshProviderJson: unknown, userId: string) => ArrayBuffer;
-  cdm: AbemaProtectedCdmGate; requestMs: number; media: MediaRequestTiming; fixture?: AbemaProtectedFixture; scope?: Readonly<AbemaAppScope> };
+  cdm: AbemaProtectedCdmGate; requestMs: number; media: MediaRequestTiming; admission: DashAdmission; fixture?: AbemaProtectedFixture;
+  scope?: Readonly<AbemaAppScope> };
 // How the license request ended, as Android's helper reports its license
 // step (#1258): no failure, no HTTP answer, its timeout, or a failure after an
 // answer. Only a failure after an answer carries a status: the answer's, or 0
@@ -119,9 +121,9 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     const scope = options.scope ? abemaAppScope(options.scope) : undefined;
     const remaining = validate(binding, options.fixture, scope);
     // A live channel or slot is a dynamic provider manifest that refreshes.
-    super(binding.uri, binding.nonce, remaining, options.fixture?.media, options.fixture?.clock?.now, !!scope, !!binding.live, options.media);
+    super(binding.uri, binding.nonce, remaining, options.fixture?.media, options.fixture?.clock?.now, !!scope, !!binding.live, options.media, options.admission);
     if (typeof options.fetch !== 'function' || typeof options.transform !== 'function' || !options.cdm ||
-      !Number.isSafeInteger(options.requestMs) || options.requestMs < 1 || options.requestMs > 120000 || !options.media) throw new Error('Dependency refused');
+      !Number.isSafeInteger(options.requestMs) || options.requestMs < 1 || options.requestMs > 120000 || !options.media || !options.admission) throw new Error('Dependency refused');
     this.binding = Object.freeze({ ...binding, ...(scope ? { scope } : {}) }); this.options = { ...options, ...(scope ? { scope } : {}) };
     this.clockNow = options.fixture?.clock?.now ?? (() => performance.now()); this.clockWall = options.fixture?.clock?.wall ?? (() => Date.now());
     this.lastClock = this.clockNow(); this.lastWall = this.clockWall();
@@ -160,6 +162,8 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     }
     const document = new DOMParser().parseFromString(new TextDecoder('utf-8', { fatal: true }).decode(bytes), 'application/xml');
     const root = document.documentElement, declarations = new Map<Element, string[]>(), all = new Set<string>();
+    // The base audit refuses a policy without the core's limits (#1276).
+    const keyIds = this.admission!.keyIds;
     const representations: Element[] = [];
     for (const element of [root, ...root.querySelectorAll('*')]) {
       const parent = element.parentElement, name = element.localName;
@@ -179,11 +183,11 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
       if (ids.length) {
         if (ids.length !== 1 || ids[0].namespaceURI !== cenc || ids[0].localName !== 'default_KID' || !common || !parent) this.fail('PROTECTION');
         const values = ids[0].value.trim().split(/\s+/);
-        if (values.length > 16 || values.some(kid => !uuid.test(kid) || /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(kid))) this.fail('PROTECTION');
+        if (values.length > keyIds || values.some(kid => !uuid.test(kid) || /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(kid))) this.fail('PROTECTION');
         const canonical = [...new Set(values.map(kid => kid.toLowerCase()))].sort();
         if (declarations.has(parent) && signature(declarations.get(parent)!) !== signature(canonical)) this.fail('PROTECTION');
         declarations.set(parent, canonical); for (const kid of canonical) all.add(kid);
-        if (all.size > 16) this.fail('PROTECTION');
+        if (all.size > keyIds) this.fail('PROTECTION');
       }
       if (name === 'Representation') representations.push(element);
     }

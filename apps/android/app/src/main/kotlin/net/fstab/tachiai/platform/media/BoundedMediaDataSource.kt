@@ -120,7 +120,11 @@ internal class BoundedMediaRequests(
         private var batchStart = 0
         private var batchEnd = 0
         private val diagnosticOwner = transportDiagnostics?.let { AtomicReference<Any?>() }
-        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) 512 * 1024L else mediaResponseLimitBytes
+        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) DASH_MANIFEST.bytes.toLong() else mediaResponseLimitBytes
+        // Whether this source refused a response over its limit, declared or
+        // streamed, for a reader that reports that limit as its own (#1276).
+        @Volatile var responseLimitReached = false
+            private set
         private fun requestCancelled(error: Exception) = Thread.currentThread().isInterrupted ||
             error is NativeMediaRequestException && error.failure in setOf(NativeMediaRequestFailure.CANCELLED,
                 NativeMediaRequestFailure.TRANSPORT_CANCELLED) ||
@@ -295,6 +299,7 @@ internal class BoundedMediaRequests(
                 }
                 if (request.contentLengthLong > limit || length > limit) {
                     report(NativeMediaEvent.LIMIT_REACHED)
+                    responseLimitReached = true
                     throw NativeMediaRequestException(NativeMediaRequestFailure.RESPONSE_LIMIT)
                 }
                 source = uri
@@ -388,6 +393,7 @@ internal class BoundedMediaRequests(
                 readBytes += count
                 if (readBytes > limit) {
                     report(NativeMediaEvent.LIMIT_REACHED)
+                    responseLimitReached = true
                     throw NativeMediaRequestException(NativeMediaRequestFailure.RESPONSE_LIMIT)
                 }
                 if (remaining >= 0) remaining -= count

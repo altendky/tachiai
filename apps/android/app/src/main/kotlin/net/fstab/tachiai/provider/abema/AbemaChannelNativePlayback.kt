@@ -8,6 +8,7 @@ import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 
 // The channel's current manifest is well formed but declares no protection at
 // all, as between broadcasts (#557). Startup still refuses it: the single
@@ -38,7 +39,7 @@ internal fun resolveAbemaChannelNativeSource(uri: URI, requests: BoundedMediaReq
         while (true) {
             val count = source.read(buffer, 0, buffer.size)
             if (count < 0) break
-            if (body.size() + count > 256 * 1024) throw IOException("Channel initialization refused")
+            if (body.size() + count > DASH_MANIFEST.bytes) throw IOException("Channel initialization refused")
             body.write(buffer, 0, count)
         }
         val raw = body.toByteArray()

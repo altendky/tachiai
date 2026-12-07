@@ -64,7 +64,7 @@ internal class BoundedDashManifestParser(
                 require(canRun())
                 val size = input.read(buffer)
                 if (size < 0) break
-                require(output.size() + size <= 256 * 1024)
+                require(output.size() + size <= DASH_MANIFEST.bytes)
                 output.write(buffer, 0, size)
             }
             val bytes = output.toByteArray()
@@ -84,7 +84,7 @@ internal class BoundedDashManifestParser(
                 private var periodKey: String? = null
                 private var adaptationIndex = -1
                 override fun buildSegmentTimelineElement(startTime: Long, duration: Long): SegmentBase.SegmentTimelineElement {
-                    require(++timelineElements <= 32768 && duration > 0 && canRun())
+                    require(++timelineElements <= DASH_ADMISSION.files && duration > 0 && canRun())
                     return super.buildSegmentTimelineElement(startTime, duration)
                         .also { elementTimes[it] = longArrayOf(startTime, duration) }
                 }
@@ -144,19 +144,19 @@ internal class BoundedDashManifestParser(
                         widened(timeShiftBufferDepthMs), periodStartUnixTimeMs)
                 }
                 override fun parseBaseUrl(parser: XmlPullParser, parents: List<BaseUrl>, dvb: Boolean): List<BaseUrl> {
-                    require(++baseCalls <= 64 && parents.size <= 16 && canRun())
-                    return super.parseBaseUrl(parser, parents, dvb).also { require(it.size <= 16) }
+                    require(++baseCalls <= DASH_MANIFEST.baseUrlElements && parents.size <= DASH_MANIFEST.baseUrls && canRun())
+                    return super.parseBaseUrl(parser, parents, dvb).also { require(it.size <= DASH_MANIFEST.baseUrls) }
                 }
             }
             val parsed = delegate.parse(uri, ByteArrayInputStream(bytes))
             stage = DashManifestPolicyStage.MODEL_COUNTS
-            require(parsed.periodCount in 1..16 && parsed.locations.all { URI(it.url.toString()) == manifestUri })
+            require(parsed.periodCount in 1..DASH_MANIFEST.periods && parsed.locations.all { URI(it.url.toString()) == manifestUri })
             val serverPeriods = (0 until parsed.periodCount).map(parsed::getPeriod)
             // Periods the provider dropped stay while everything needed from them is cached.
             val keptPeriods = if (liveCache != null && parsed.dynamic)
                 nativeRetainedDashPeriods(lastPeriods, serverPeriods, { it.id }, { it.startMs }, liveCache::periodRetainable)
             else emptyList()
-            val periods = (keptPeriods + serverPeriods).takeLast(16)
+            val periods = (keptPeriods + serverPeriods).takeLast(DASH_MANIFEST.periods)
             // #722: Media3 would refuse this refresh and keep playing the
             // previous one. Refuse it here, before it replaces the declared
             // media or the retained periods, as a retryable load error.
@@ -166,14 +166,14 @@ internal class BoundedDashManifestParser(
             // Retained periods were bounded when the provider declared them.
             val firstServerPeriod = periods.size - serverPeriods.size
             val windowMs = if (parsed.dynamic) widened(parsed.timeShiftBufferDepthMs) else parsed.timeShiftBufferDepthMs
-            val paths = linkedSetOf<URI>()
+            val paths = linkedSetOf<String>()
             val cacheSegments = HashMap<URI, NativeLiveSegmentCache.Segment>()
             var generated = 0
             fun add(reference: RangedUri?, base: String) {
                 if (reference == null) return
                 stage = DashManifestPolicyStage.RANGED_URI
-                require(canRun() && ++generated <= MAX_DECLARED_DASH_URIS * 2 && paths.size < MAX_DECLARED_DASH_URIS)
-                paths.add(URI(reference.resolveUriString(base)))
+                require(canRun() && ++generated <= DASH_ADMISSION.files * 2 && paths.size < DASH_ADMISSION.files)
+                paths.add(reference.resolveUriString(base))
             }
             val nowMs = wallMs()
             val nowUs = Math.multiplyExact(nowMs, 1000)
@@ -191,8 +191,8 @@ internal class BoundedDashManifestParser(
                 val durationUs = normalized.getPeriodDurationUs(periodIndex)
                 for ((adaptationIndex, adaptation) in period.adaptationSets.withIndex()) for (representation in adaptation.representations) {
                     stage = DashManifestPolicyStage.REPRESENTATIONS
-                    if (periodIndex >= firstServerPeriod) require(++representations <= 64)
-                    require(representation.baseUrls.size in 1..16)
+                    if (periodIndex >= firstServerPeriod) require(++representations <= DASH_MANIFEST.representations)
+                    require(representation.baseUrls.size in 1..DASH_MANIFEST.baseUrls)
                     stage = DashManifestPolicyStage.SEGMENT_INDEX
                     val index = representation.index
                     val numbers = if (index == null) {
@@ -228,7 +228,7 @@ internal class BoundedDashManifestParser(
             require(validateModel(parsed)) // Before publishing any newly declared files.
             require(canRun())
             stage = DashManifestPolicyStage.PUBLISH
-            policy.publish(paths)
+            policy.publishDeclared(paths)
             if (liveCache != null && parsed.dynamic) {
                 liveCache.publish(cacheSegments, parsed.timeShiftBufferDepthMs)
                 lastPeriods = periods

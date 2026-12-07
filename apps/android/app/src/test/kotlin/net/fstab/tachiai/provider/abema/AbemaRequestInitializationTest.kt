@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.ByteBuffer
 import java.util.UUID
+import net.fstab.tachiai.core.dashManifestLimits
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,16 +122,59 @@ class AbemaRequestInitializationTest {
             "<AdaptationSet label='audio &amp; video'>${protection()}</AdaptationSet>"))!!.kids)
     }
 
+    // The budgets are the shared core's manifest limits (#1276), which the
+    // browser's player checks too.
+    private val limits = dashManifestLimits()
+
     @Test fun `byte depth and element budgets fail closed`() {
         val base = mpd()
-        val size = 256 * 1024
+        val size = limits.bytes
         val padded = base.replace("</MPD>", " ".repeat(size - base.toByteArray().size) + "</MPD>")
         assertNotNull(parseAbemaRequestInitialization(padded))
         assertNull(parseAbemaRequestInitialization(padded + " "))
         assertNull(parseAbemaRequestInitialization(base.replace("</MPD>", "é".repeat(size / 2) + "</MPD>")))
-        val deep = base.replace("</MPD>", "<x>".repeat(40) + "</x>".repeat(40) + "</MPD>")
-        assertNull(parseAbemaRequestInitialization(deep))
-        assertNull(parseAbemaRequestInitialization(base.replace("</MPD>", "<x/>".repeat(8192) + "</MPD>")))
+        // The root is at depth 1.
+        fun nested(depth: Int) = base.replace("</MPD>", "<x>".repeat(depth - 1) + "</x>".repeat(depth - 1) + "</MPD>")
+        assertNotNull(parseAbemaRequestInitialization(nested(limits.depth)))
+        assertNull(parseAbemaRequestInitialization(nested(limits.depth + 1)))
+        assertNull(parseAbemaRequestInitialization(base.replace("</MPD>", "<x/>".repeat(limits.elements) + "</MPD>")))
+    }
+
+    // A real-shaped replay manifest whose timelines are written out one entry
+    // per segment, as many as the core's admission limits admit (#1276):
+    // 8 h of 2 s segments in ten representations, and in twelve.
+    @Test fun `an uncompressed long replay the admission limits admit fits the document limits`() {
+        fun replay(representations: Int, segments: Int) = buildString {
+            append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" ")
+            append("xmlns:cenc=\"urn:mpeg:cenc:2013\" type=\"static\" mediaPresentationDuration=\"PT28800S\">\n\t<Period id=\"0\">\n")
+            for ((set, count) in listOf(0 to representations - 1, 1 to 1)) {
+                append("\t\t<AdaptationSet id=\"$set\">\n\t\t\t<ContentProtection schemeIdUri=\"urn:mpeg:dash:mp4protection:2011\" ")
+                append("value=\"cenc\" cenc:default_KID=\"$first\"/>\n")
+                repeat(count) { index ->
+                    append("\t\t\t<Representation id=\"r$set$index\" bandwidth=\"8000000\">\n\t\t\t\t<SegmentTemplate ")
+                    append("timescale=\"90000\" initialization=\"\$RepresentationID\$/init.mp4\" media=\"\$RepresentationID\$/\$Time\$.mp4\">\n")
+                    append("\t\t\t\t\t<SegmentTimeline>\n")
+                    for (segment in 0 until segments)
+                        append("\t\t\t\t\t\t<S t=\"${153_000_000_000_000L + segment * 180_000L}\" d=\"180000\" />\n")
+                    append("\t\t\t\t\t</SegmentTimeline>\n\t\t\t\t</SegmentTemplate>\n\t\t\t</Representation>\n")
+                }
+                append("\t\t</AdaptationSet>\n")
+            }
+            append("\t</Period>\n</MPD>\n")
+        }
+        for (representations in listOf(10, 12)) {
+            val document = replay(representations, 14_400)
+            assertTrue(document.toByteArray().size <= limits.bytes)
+            assertEquals(listOf(first), parseAbemaRequestInitialization(document)!!.kids)
+        }
+    }
+
+    @Test fun `attributes are bounded per element without namespace declarations`() {
+        fun element(count: Int) = "<x xmlns:a='urn:a' xmlns:b='urn:b' " + (1..count).joinToString(" ") { "a$it='1'" } + "/>"
+        val base = mpd()
+        assertNotNull(parseAbemaRequestInitialization(base.replace("</MPD>", element(limits.attributes) + "</MPD>")))
+        assertEquals(AbemaInitializationReason.ATTRIBUTE_LIMIT,
+            diagnostic(base.replace("</MPD>", element(limits.attributes + 1) + "</MPD>")).reason)
     }
 
     private fun diagnostic(document: String): AbemaInitializationDiagnostic {
@@ -201,17 +245,17 @@ class AbemaRequestInitializationTest {
 
     @Test fun `byte element and depth limits retain their distinct closed reasons`() {
         val base = mpd()
-        assertEquals(AbemaInitializationReason.BYTE_LIMIT, diagnostic(base + " ".repeat(256 * 1024)).reason)
+        assertEquals(AbemaInitializationReason.BYTE_LIMIT, diagnostic(base + " ".repeat(limits.bytes)).reason)
         assertEquals(AbemaInitializationReason.BYTE_LIMIT,
-            diagnostic(base.replace("</MPD>", "é".repeat(128 * 1024) + "</MPD>")).reason)
-        val elements = diagnostic(base.replace("</MPD>", "<x/>".repeat(8192) + "</MPD>"))
+            diagnostic(base.replace("</MPD>", "é".repeat(limits.bytes / 2) + "</MPD>")).reason)
+        val elements = diagnostic(base.replace("</MPD>", "<x/>".repeat(limits.elements) + "</MPD>"))
         assertEquals(AbemaInitializationReason.ELEMENT_LIMIT, elements.reason)
         val depth = diagnostic(base.replace("</MPD>", "<x>".repeat(40) + "</x>".repeat(40) + "</MPD>"))
         assertEquals(AbemaInitializationReason.DEPTH_LIMIT, depth.reason)
         listOf(elements, depth).forEach {
             listOf(it.periods, it.adaptationSets, it.protections, it.defaultIdDeclarations,
                 it.cencProtections, it.cbcsProtections, it.otherProtections).forEach { count ->
-                assertTrue(count in 0..8192)
+                assertTrue(count in 0..limits.elements)
             }
         }
     }
@@ -219,12 +263,12 @@ class AbemaRequestInitializationTest {
     @Test fun `structural counts stay bounded at the unchanged element ceiling`() {
         fun document(periods: Int) = "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'>" +
             "<Period/>".repeat(periods) + "</MPD>"
-        val complete = diagnostic(document(8191))
+        val complete = diagnostic(document(limits.elements - 1))
         assertEquals(AbemaInitializationReason.NO_DEFAULT_ID, complete.reason)
-        assertEquals(8191, complete.periods)
-        val refused = diagnostic(document(8192))
+        assertEquals(limits.elements - 1, complete.periods)
+        val refused = diagnostic(document(limits.elements))
         assertEquals(AbemaInitializationReason.ELEMENT_LIMIT, refused.reason)
-        assertEquals(8191, refused.periods)
+        assertEquals(limits.elements - 1, refused.periods)
     }
 
     @Test fun `combined failures retain the first closed refusal reason`() {

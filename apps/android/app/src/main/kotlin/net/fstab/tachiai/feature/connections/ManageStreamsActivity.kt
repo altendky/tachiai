@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import net.fstab.tachiai.core.accountActionsPendingText
+import net.fstab.tachiai.core.render
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -122,8 +124,7 @@ class ManageStreamsActivity : ComponentActivity() {
                     ProviderTextSettings(preferenceState.instance, preferenceState.instances, enabled = !savingWhileLeaving)
                     ProviderSourceLanguageSettings(preferenceState.instance, preferenceState.instances, enabled = !savingWhileLeaving)
                     ProviderFrameTextSettings(preferenceState.instance, preferenceState.instances, enabled = !savingWhileLeaving)
-                    accountContent?.invoke() ?: Text(if (checkingAccount) "Account actions will be available after the connection check."
-                        else "Account actions will be available when the connection is saved.")
+                    accountContent?.invoke() ?: Text(accountActionsPendingText(checkingAccount).render())
                 }
             }) else null
             val current = controller

@@ -36,6 +36,7 @@ class TwitchCatalogConnectionControllerTest {
         val devices = AtomicInteger()
         val validations = AtomicInteger()
         val ownerReads = AtomicInteger()
+        val revoked = java.util.Collections.synchronizedList(mutableListOf<String>())
         var closeFailure = false
         var sharedMaintenance = false
         lateinit var createdSession: TwitchCatalogSession
@@ -101,6 +102,7 @@ class TwitchCatalogConnectionControllerTest {
                     "scopes" to listOf(TWITCH_CATALOG_SCOPE), "expires_in" to 3600) + validationOverrides)
             }
             override fun refresh(refreshToken: String): DeviceAuthResponse = error("No refresh in this fixture")
+            override fun revoke(accessToken: String): DeviceAuthResponse { revoked.add(accessToken); return DeviceAuthResponse(200, emptyMap()) }
             override fun close() { if (closeFailure) throw java.io.IOException("fixture-cleanup") }
         }
         override fun close() { closed = true }
@@ -337,6 +339,24 @@ class TwitchCatalogConnectionControllerTest {
         assertTrue(logs.contains("phase=DENIED failure=NONE"))
         assertFalse(logs.toString().contains("fixture-private-response"))
         assertFalse(state.toString().contains("fixture-private-response"))
+        controller.close()
+    }
+
+    // The core's twitch_sign_in_revokes (#1245): a Connect that does not keep
+    // the token Twitch issued asks Twitch to revoke it, without a status line;
+    // a saved token is never revoked.
+    @Test fun connectRevokesAnIssuedTokenItDidNotSaveButNeverTheSavedOne() = runBlocking {
+        val fixture = Fixture(); val controller = fixture.controller(this)
+        fixture.validationOverrides = mapOf("client_id" to "fixture-private-client")
+        fixture.pollOverrides = mapOf("access_token" to "fixture-unsaved")
+        idle(controller); controller.connect(); val failed = idle(controller)
+        assertFalse(failed.hasSavedGrant)
+        assertEquals(listOf("fixture-unsaved"), fixture.revoked.toList())
+        assertFalse(failed.toString().contains("revocation"))
+        fixture.validationOverrides = emptyMap(); fixture.pollOverrides = emptyMap()
+        controller.connect(); assertTrue(idle(controller).hasSavedGrant)
+        assertEquals("fixture-access", fixture.store.read()!!.credentials!!.accessToken)
+        assertEquals(listOf("fixture-unsaved"), fixture.revoked.toList())
         controller.close()
     }
 

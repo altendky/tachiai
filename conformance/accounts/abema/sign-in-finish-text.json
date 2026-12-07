@@ -1,0 +1,62 @@
+{
+  "function": "abema_sign_in_finish_text",
+  "description": "The Finish connection dialog's title, instructions and buttons (#1249; Android's AbemaAccountConnectionFlow).",
+  "cases": [
+    {
+      "name": "title",
+      "input": {
+        "line": "title"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA sign-in"
+          }
+        ]
+      }
+    },
+    {
+      "name": "instructions",
+      "input": {
+        "line": "instructions"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Enter your email address and code only on ABEMA’s page. Tachiai checks the account when you return."
+          }
+        ]
+      }
+    },
+    {
+      "name": "finish",
+      "input": {
+        "line": "finish"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Finish connection"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cancel",
+      "input": {
+        "line": "cancel"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Cancel"
+          }
+        ]
+      }
+    }
+  ]
+}

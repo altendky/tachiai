@@ -1,0 +1,16 @@
+{
+  "function": "account_actions_pending_text",
+  "description": "What provider details show in place of the account section before it opens (#1245): while the saved account is checked and renewed first (ManageStreamsActivity's checkingAccount; desktop while its check renews), or while the provider has no saved connection.",
+  "cases": [
+    {
+      "name": "checking the saved account",
+      "input": {"checking": true},
+      "expected": {"parts": [{"kind": "literal", "text": "Account actions will be available after the connection check."}]}
+    },
+    {
+      "name": "no saved connection",
+      "input": {"checking": false},
+      "expected": {"parts": [{"kind": "literal", "text": "Account actions will be available when the connection is saved."}]}
+    }
+  ]
+}

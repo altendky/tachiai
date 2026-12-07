@@ -524,7 +524,12 @@ for (const [name, path, status, failure, text] of [
   await page.route('**/harness/media/encrypted/' + path, route => {
     refusals++; return route.fulfill({ status, contentType: 'text/plain', body: 'PUBLIC_SYNTHETIC_REFUSAL' });
   });
-  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 });
+  // A refused manifest fails preparation. A refused segment may be requested
+  // after preparation completes, while the feed plays; it fails the feed then,
+  // as Android's player fails on the segment's HTTP_REJECTED whenever it comes.
+  expect(await ready(page)).toMatch(path === 'manifest.mpd' ? /^failed$/ : /^(failed|completed)$/);
+  await expect.poll(() => page.evaluate(() => (window as any).providerFrame.observe().state), { timeout: 20000 }).toBe('failed');
   const result = await page.evaluate(() => ({ failure: (window as any).providerFrame.failure(),
     diagnostic: Object.keys((window as any).providerFrame.diagnostic()).sort() }));
   expect(refusals).toBe(1);

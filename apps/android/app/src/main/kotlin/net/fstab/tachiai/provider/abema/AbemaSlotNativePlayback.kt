@@ -14,6 +14,7 @@ import net.fstab.tachiai.core.AbemaMediaSource
 import net.fstab.tachiai.core.AbemaMediaUrlVerdict
 import net.fstab.tachiai.core.abemaMediaSourceVerdict
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 
 internal enum class AbemaSlotUriPolicy { ALLOWED, SIZE, AUTHORITY, USER_INFO, FRAGMENT, PATH, QUERY, SLOT_OWNER, SLOT_SOURCE }
 
@@ -73,15 +74,21 @@ internal fun resolveAbemaSlotNativeSource(uri: URI, requests: BoundedMediaReques
     var phase = AbemaSlotSourcePhase.OPEN
     var bytes = 0
     var initializationDiagnostic: AbemaInitializationDiagnostic? = null
+    // The transport refuses a manifest over the same core limit (#1276),
+    // declared or streamed; that is this read's byte limit too.
+    fun <T> bounded(read: () -> T): T = try { read() } catch (error: Exception) {
+        if (source.responseLimitReached) { phase = AbemaSlotSourcePhase.BYTE_LIMIT; bytes = DASH_MANIFEST.bytes + 1 }
+        throw error
+    }
     try {
-        source.openUri(uri)
+        bounded { source.openUri(uri) }
         phase = AbemaSlotSourcePhase.READ
         val body = ByteArrayOutputStream()
         while (true) {
-            val count = source.read(buffer, 0, buffer.size)
+            val count = bounded { source.read(buffer, 0, buffer.size) }
             if (count < 0) break
-            bytes = (body.size() + count).coerceAtMost(256 * 1024 + 1)
-            if (body.size() + count > 256 * 1024) {
+            bytes = (body.size() + count).coerceAtMost(DASH_MANIFEST.bytes + 1)
+            if (body.size() + count > DASH_MANIFEST.bytes) {
                 phase = AbemaSlotSourcePhase.BYTE_LIMIT
                 throw IOException("Slot manifest refused")
             }

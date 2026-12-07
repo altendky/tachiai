@@ -12,6 +12,7 @@ import net.fstab.tachiai.core.AbemaMediaSource
 import net.fstab.tachiai.core.AbemaMediaUrlVerdict
 import net.fstab.tachiai.core.abemaMediaSourceVerdict
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 
 internal enum class AbemaReplayUriPolicy { ALLOWED, AUTHORITY, USER_INFO, FRAGMENT, PATH, QUERY_SIZE, SOURCE_ROUTE }
 internal enum class AbemaReplayCdnScope { HISTORICAL_EXACT, APPROVED_PROTOTYPE }
@@ -55,7 +56,7 @@ internal fun resolveAbemaReplayNativeSource(uri: URI, requests: BoundedMediaRequ
         while (true) {
             val count = source.read(buffer, 0, buffer.size)
             if (count < 0) break
-            if (bytes.size() + count > 256 * 1024) throw IOException("Replay manifest refused")
+            if (bytes.size() + count > DASH_MANIFEST.bytes) throw IOException("Replay manifest refused")
             bytes.write(buffer, 0, count)
         }
         val raw = bytes.toByteArray()

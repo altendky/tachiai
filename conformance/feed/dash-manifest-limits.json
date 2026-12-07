@@ -1,0 +1,23 @@
+{
+  "function": "dash_manifest_limits",
+  "description": "The bounds on one DASH manifest's document and its loads (#1276). Bytes and elements are the structure (256 KiB, 8192 elements) plus one uncompressed timeline entry (64 bytes, one element) for each file dash_admission_limits admits; depth counts the root as 1; attributes exclude namespace declarations.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "bytes": 11322112,
+        "elements": 181004,
+        "depth": 32,
+        "attributes": 64,
+        "periods": 16,
+        "representations": 64,
+        "baseUrls": 16,
+        "baseUrlElements": 64,
+        "keyIds": 16,
+        "staticLoads": 3,
+        "liveLoadsPerMinute": 60
+      }
+    }
+  ]
+}

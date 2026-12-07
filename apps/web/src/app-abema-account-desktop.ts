@@ -1,5 +1,6 @@
 import type { AppResource, AppStream } from './app-config';
 import { renderText } from './core-text';
+import { appForeground, onAppForeground } from './app-lifecycle';
 import { AppCatalogError, type AppCatalogAccess, type AppCatalogFailure, type AppCatalogPage } from './app-services';
 
 // The desktop app's ABEMA account bridge (apps/desktop/src/preload.cts). The
@@ -12,15 +13,20 @@ interface DesktopAbemaAccountBridge {
   connect(instanceId: string): Promise<unknown>;
   signInAgain(instanceId: string): Promise<unknown>;
   cancel(instanceId: string): Promise<unknown>;
+  // Finish connection (#1249).
+  finish(instanceId: string): Promise<unknown>;
   check(instanceId: string): Promise<unknown>;
   forget(instanceId: string): Promise<unknown>;
   remove(instanceId: string): Promise<unknown>;
   myList(instanceId: string, cursor: string | null): Promise<unknown>;
+  // Whether the app's page is shown (Android's foreground, #1245).
+  foreground(visible: boolean): Promise<unknown>;
   subscribe(listener: () => void): () => void;
 }
 
 // Android's AbemaAccountStatus and AbemaAccountProgress, as far as desktop uses them.
-export type AbemaAccountStatus = 'MISSING' | 'UNVERIFIED' | 'CONNECTED' | 'RECONNECT_REQUIRED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'STORAGE_FAILED';
+// PAUSED: the page is hidden, as Android's account pauses in the background.
+export type AbemaAccountStatus = 'MISSING' | 'UNVERIFIED' | 'PAUSED' | 'CONNECTED' | 'RECONNECT_REQUIRED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'STORAGE_FAILED';
 // RENEWING: main found the saved grant expired and renews it before the check (#969).
 export type AbemaAccountProgress = 'IDLE' | 'READING' | 'PREPARING' | 'CHECKING' | 'RENEWING' | 'WAITING_APPROVAL' | 'FORGETTING';
 // My List's access, as main reports it (Android's CatalogAccess for the collection).
@@ -35,22 +41,28 @@ export interface AbemaAccountView {
   canForget: boolean;
   canCancel: boolean;
   myList: AbemaMyListAccess;
+  // Finish connection is offered (Android's canContinue, #1249).
+  canContinue: boolean;
+  // Main's count of returns to the foreground (#1249).
+  returns: number;
 }
 
-const STATUSES: readonly AbemaAccountStatus[] = ['MISSING', 'UNVERIFIED', 'CONNECTED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'TEMPORARY', 'STORAGE_FAILED'];
+const STATUSES: readonly AbemaAccountStatus[] = ['MISSING', 'UNVERIFIED', 'PAUSED', 'CONNECTED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'TEMPORARY', 'STORAGE_FAILED'];
 const PROGRESS: readonly AbemaAccountProgress[] = ['IDLE', 'READING', 'PREPARING', 'CHECKING', 'RENEWING', 'WAITING_APPROVAL', 'FORGETTING'];
 const MY_LIST: readonly AbemaMyListAccess[] = ['AVAILABLE', 'AUTHORIZATION_REQUIRED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'CHECKING'];
-const KEYS = ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'myList', 'progress', 'saved', 'status'];
+const KEYS = ['busy', 'canCancel', 'canContinue', 'canForget', 'connected', 'expired', 'myList', 'progress', 'returns', 'saved', 'status'];
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 
 function view(value: unknown): AbemaAccountView | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join(',') !== KEYS.join(',')) return undefined;
   const item = value as Record<string, unknown>;
   if (!STATUSES.includes(item.status as AbemaAccountStatus) || !PROGRESS.includes(item.progress as AbemaAccountProgress) || !MY_LIST.includes(item.myList as AbemaMyListAccess) ||
-    ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'saved'].some(key => typeof item[key] !== 'boolean')) return undefined;
+    ['busy', 'canCancel', 'canContinue', 'canForget', 'connected', 'expired', 'saved'].some(key => typeof item[key] !== 'boolean') ||
+    !Number.isSafeInteger(item.returns) || (item.returns as number) < 0) return undefined;
   return { status: item.status as AbemaAccountStatus, progress: item.progress as AbemaAccountProgress, busy: item.busy as boolean,
     connected: item.connected as boolean, saved: item.saved as boolean, expired: item.expired as boolean,
-    canForget: item.canForget as boolean, canCancel: item.canCancel as boolean, myList: item.myList as AbemaMyListAccess };
+    canForget: item.canForget as boolean, canCancel: item.canCancel as boolean, myList: item.myList as AbemaMyListAccess,
+    canContinue: item.canContinue as boolean, returns: item.returns as number };
 }
 
 // My List's entries as main sends them: Android's projection, public identity
@@ -95,6 +107,13 @@ export class DesktopAbemaAccounts {
   private readonly listeners = new Set<() => void>();
   constructor(private readonly bridge: DesktopAbemaAccountBridge) {
     bridge.subscribe(() => { for (const id of new Set([...this.views.keys(), ...this.reading])) this.read(id); });
+    // Android's account section pauses while the app is in the background
+    // and checks again when it returns (#1245, #1249): main hears of the
+    // app's foreground (app-lifecycle.ts) and counts each return in the
+    // account's state, which the shown section checks again on.
+    const tell = (foreground: boolean) => { void Promise.resolve().then(() => bridge.foreground(foreground)).catch(() => {}); };
+    onAppForeground(tell);
+    if (!appForeground()) tell(false);
   }
   private notify() { for (const listener of this.listeners) { try { listener(); } catch {} } }
   subscribe(changed: () => void): () => void { this.listeners.add(changed); return () => { this.listeners.delete(changed); }; }
@@ -131,6 +150,7 @@ export class DesktopAbemaAccounts {
   connect(instanceId: string) { return this.act(() => this.bridge.connect(instanceId), instanceId, 'PREPARING'); }
   signInAgain(instanceId: string) { return this.act(() => this.bridge.signInAgain(instanceId), instanceId, 'PREPARING'); }
   cancel(instanceId: string) { return this.act(() => this.bridge.cancel(instanceId)); }
+  finish(instanceId: string) { return this.act(() => this.bridge.finish(instanceId), instanceId, 'CHECKING'); }
   check(instanceId: string) { return this.act(() => this.bridge.check(instanceId), instanceId, 'CHECKING'); }
   forget(instanceId: string) { return this.act(() => this.bridge.forget(instanceId), instanceId, 'FORGETTING'); }
   // One page of the account's My List; main makes the request over ABEMA's
@@ -150,7 +170,7 @@ let accounts: DesktopAbemaAccounts | undefined;
 export function desktopAbemaAccounts(): DesktopAbemaAccounts | undefined {
   if (accounts) return accounts;
   const bridge = (globalThis as { tachiaiDesktop?: { abemaAccount?: DesktopAbemaAccountBridge } }).tachiaiDesktop?.abemaAccount;
-  if (!bridge || (['status', 'load', 'connect', 'signInAgain', 'cancel', 'check', 'forget', 'remove', 'myList', 'subscribe'] as const)
+  if (!bridge || (['status', 'load', 'connect', 'signInAgain', 'cancel', 'finish', 'check', 'forget', 'remove', 'myList', 'foreground', 'subscribe'] as const)
     .some(name => typeof bridge[name] !== 'function')) return undefined;
   return accounts = new DesktopAbemaAccounts(bridge);
 }
@@ -158,7 +178,8 @@ export function desktopAbemaAccounts(): DesktopAbemaAccounts | undefined {
 // Android's labels and messages (AbemaAccountConnectionScreen.kt) come from
 // the shared core (#991), which writes their English once.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
-export type AbemaAccountTextCore = Pick<Core, 'abemaAccountCompact' | 'abemaAccountCompactText' | 'abemaAccountHelpText' | 'abemaAccountUnopenedStatus'>;
+export type AbemaAccountTextCore = Pick<Core, 'abemaAccountCompact' | 'abemaAccountCompactText' | 'abemaAccountHelpText' | 'abemaAccountUnopenedStatus' |
+  'abemaAccountForegroundAction' | 'abemaAccountReadinessText' | 'accountActionsPendingText' | 'abemaAccountDetailText' | 'abemaSignInFinishText'>;
 // The page's names ('RECONNECT_REQUIRED') as the core's ('reconnectRequired').
 const coreName = <T extends string>(name: string) => name.toLowerCase().replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()) as T;
 
@@ -174,3 +195,28 @@ export const abemaUnopenedStatus = (core: AbemaAccountTextCore, instanceId: stri
 // The account's help: what each action does, then its status and progress.
 export const abemaAccountHelp = (core: AbemaAccountTextCore, state: AbemaAccountView): string =>
   renderText(core.abemaAccountHelpText(coreName(state.status), coreName(state.progress)));
+
+// Whether the account section, opened or back in the foreground, checks the
+// saved account again (the core's rule, as Android's load and setForeground):
+// not while a sign-in is in progress or Forget runs. Desktop verifies a
+// returned sign-in's grant as its window closes, so none waits here.
+export const abemaChecksOnForeground = (core: AbemaAccountTextCore, state: AbemaAccountView): boolean =>
+  core.abemaAccountForegroundAction(false, state.canCancel, state.progress === 'FORGETTING') === 'check';
+
+// While the check made on opening renews the saved grant, Android has not
+// opened the account section yet: provider details show what Android's do
+// before it opens, the pending account actions and the renewal (#1245).
+export const abemaAccountOpening = (state: AbemaAccountView): boolean => state.progress === 'RENEWING';
+export const abemaOpeningLines = (core: AbemaAccountTextCore): [string, string] =>
+  [renderText(core.accountActionsPendingText(true)), renderText(core.abemaAccountReadinessText('handoff')!)];
+
+// Android's Finish connection dialog (AbemaAccountConnectionFlow, #1249): its
+// title, the account's detail line, its instructions and buttons, all the
+// core's. Main decides when it is offered (canContinue).
+export const abemaFinishDialog = (core: AbemaAccountTextCore, state: AbemaAccountView) => ({
+  title: renderText(core.abemaSignInFinishText('title')),
+  detail: renderText(core.abemaAccountDetailText(coreName(state.status), coreName(state.progress))),
+  instructions: renderText(core.abemaSignInFinishText('instructions')),
+  finish: renderText(core.abemaSignInFinishText('finish')),
+  cancel: renderText(core.abemaSignInFinishText('cancel')),
+});

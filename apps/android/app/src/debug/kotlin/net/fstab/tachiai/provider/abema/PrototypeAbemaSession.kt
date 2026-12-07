@@ -44,6 +44,7 @@ import net.fstab.tachiai.platform.media.BoundedDashManifestParser
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
 import net.fstab.tachiai.platform.media.BoundedNativeDashPlayer
 import net.fstab.tachiai.platform.media.DeclaredDashMediaPolicy
+import net.fstab.tachiai.platform.media.DashManifestLoads
 import net.fstab.tachiai.platform.media.DashManifestPolicyEvent
 import net.fstab.tachiai.platform.media.NativeDashEvent
 import net.fstab.tachiai.platform.media.NativePairMember
@@ -329,6 +330,7 @@ internal class PrototypeAbemaSession(
         try {
             val created = BoundedNativeDashPlayer(view.context, selectedBudget, source.kids,
                 allowedUri = policy::allows, manifestUri = source.uri, manifestParser = parser,
+                manifestLoads = DashManifestLoads(dynamic = transitions != null),
                 exchange = { challenge -> broker(challenge, run, minOf(deadline, SystemClock.elapsedRealtime() + 30_000)) },
                 onEvent = { event, code ->
                     rememberNative(event, code)

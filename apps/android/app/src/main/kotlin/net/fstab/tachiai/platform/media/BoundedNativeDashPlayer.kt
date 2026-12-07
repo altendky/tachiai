@@ -73,6 +73,8 @@ internal class BoundedNativeDashPlayer(
     private val onPlayerFailure: (NativePlayerFailure) -> Unit = {},
     // #568: a live feed's in-memory rewind buffer, shared with its manifest parser.
     private val liveCache: NativeLiveSegmentCache? = null,
+    // #1276: the core's bounds on this player's manifest loads.
+    manifestLoads: DashManifestLoads,
 ) : NativePairMember {
     private val handler = Handler(Looper.getMainLooper())
     private var released = false
@@ -105,7 +107,7 @@ internal class BoundedNativeDashPlayer(
                 }
             }
         }
-    private val manifests = BoundedMediaRequests(budget, { it == manifestUri }, onMediaEvent, openConnection = { url -> cleanup.allocate(20, { openConnection(url) }) { it.disconnect() } },
+    private val manifests = BoundedMediaRequests(budget, { it == manifestUri }, onMediaEvent, canRequest = manifestLoads::admit, openConnection = { url -> cleanup.allocate(20, { openConnection(url) }) { it.disconnect() } },
         openInput = { request -> cleanup.input { request.inputStream } },
         openErrorInput = { request -> cleanup.optionalInput { request.errorStream } },
         onConnectionReleased = { request -> cleanup.released(request) },

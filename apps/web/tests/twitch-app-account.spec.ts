@@ -965,7 +965,9 @@ test('local-only Forget strengthens a pending Forget and captures a late grant w
     return { outcome: await forgetting, polling: await f.polling, joined: first === forgetting, beforeRelease, current: f.account.current(),
       tombstone: (await f.record()).grant === null, counts: f.counts, observed: f.account.observe() };
   });
-  expect(result).toMatchObject({ outcome: 'unconfirmed', polling: 'failed', joined: true, beforeRelease: false, current: false, tombstone: true,
+  // The poll Forget ended is cancelled; the token it was issued is left
+  // unrevoked, which Forget reports (#1245).
+  expect(result).toMatchObject({ outcome: 'unconfirmed', polling: 'cancelled', joined: true, beforeRelease: false, current: false, tombstone: true,
     counts: { token: 1, validate: 0, revoke: 0 }, observed: { hasSavedGrant: false, reason: 'cleanup-unconfirmed' } });
 });
 

@@ -53,6 +53,7 @@ import net.fstab.tachiai.platform.media.BoundedNativeDashPlayer
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
 import net.fstab.tachiai.platform.media.BoundedDashManifestParser
 import net.fstab.tachiai.platform.media.DeclaredDashMediaPolicy
+import net.fstab.tachiai.platform.media.DashManifestLoads
 import net.fstab.tachiai.platform.media.NativePlaybackBudget
 import net.fstab.tachiai.platform.media.NativeDashEvent
 import net.fstab.tachiai.platform.media.BoundedNativePlayer
@@ -712,6 +713,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                             }
                             allowed
                         }, manifestUri = source.uri, manifestParser = manifestParser,
+                            manifestLoads = DashManifestLoads(dynamic = transitionPolicy != null),
                             exchange = { challenge ->
                                 broker(view, challenge, { active() && budget.active },
                                     minOf(deadline, SystemClock.elapsedRealtime() + 30_000))

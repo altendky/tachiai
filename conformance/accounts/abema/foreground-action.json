@@ -1,0 +1,26 @@
+{
+  "function": "abema_account_foreground_action",
+  "description": "What the ABEMA account section does when its screen is opened or resumed (#1245; Android's load and setForeground(true)): finish a sign-in whose browser returned with a grant; else check the saved account again unless a sign-in or renewal is in progress or Forget runs.",
+  "cases": [
+    {
+      "name": "opened or resumed with nothing in progress",
+      "input": {"returnedGrant": false, "signIn": false, "forgetting": false},
+      "expected": "check"
+    },
+    {
+      "name": "the sign-in browser returned with a grant",
+      "input": {"returnedGrant": true, "signIn": true, "forgetting": false},
+      "expected": "finishSignIn"
+    },
+    {
+      "name": "a sign-in is still waiting for its grant",
+      "input": {"returnedGrant": false, "signIn": true, "forgetting": false},
+      "expected": "nothing"
+    },
+    {
+      "name": "Forget runs",
+      "input": {"returnedGrant": false, "signIn": false, "forgetting": true},
+      "expected": "nothing"
+    }
+  ]
+}

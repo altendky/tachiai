@@ -8,6 +8,7 @@ import java.net.URL
 import java.security.cert.Certificate
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 import net.fstab.tachiai.platform.media.NativePlaybackBudget
 import org.junit.Assert.*
 import org.junit.Test
@@ -164,10 +165,10 @@ class AbemaInitialManifestObservationDeviceTest {
 
     @Test fun byteElementDepthAndAttributeLimitsRemainClosedRefusals() {
         val bodies = listOf(
-            " ".repeat(256 * 1024 + 1) to AbemaInitialManifestReason.BYTE_LIMIT,
-            mpd(extra = "<Event/>".repeat(8192)) to AbemaInitialManifestReason.ELEMENT_LIMIT,
-            mpd(extra = "<Extension>".repeat(33) + "</Extension>".repeat(33)) to AbemaInitialManifestReason.DEPTH_LIMIT,
-            mpd((0..64).joinToString(" ") { "a$it='x'" }) to AbemaInitialManifestReason.ATTRIBUTE_LIMIT,
+            " ".repeat(DASH_MANIFEST.bytes + 1) to AbemaInitialManifestReason.BYTE_LIMIT,
+            mpd(extra = "<Event/>".repeat(DASH_MANIFEST.elements)) to AbemaInitialManifestReason.ELEMENT_LIMIT,
+            mpd(extra = "<Extension>".repeat(DASH_MANIFEST.depth + 1) + "</Extension>".repeat(DASH_MANIFEST.depth + 1)) to AbemaInitialManifestReason.DEPTH_LIMIT,
+            mpd((0..DASH_MANIFEST.attributes).joinToString(" ") { "a$it='x'" }) to AbemaInitialManifestReason.ATTRIBUTE_LIMIT,
             mpd("id='" + "x".repeat(4097) + "'") to AbemaInitialManifestReason.ATTRIBUTE_LIMIT)
         for ((body, reason) in bodies) {
             val observer = AbemaInitialManifestObservation(expected); observer.capture(expected.channelId, body)

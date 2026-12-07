@@ -135,6 +135,8 @@ functions! {
     provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
     media_request_limits();
+    dash_admission_limits();
+    dash_manifest_limits();
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     provider_startup_failure_reason(provider, startup);
@@ -270,12 +272,19 @@ functions! {
     // Account schedules (#991 phase 3).
     abema_account_base_status(foreground, saved);
     abema_account_checking_text();
+    account_actions_pending_text(checking);
     abema_account_compact(status, progress, busy, ready);
     abema_account_detail_text(status, progress);
     abema_account_failure_status(failure);
     abema_account_help_text(status, progress);
     abema_account_observed_status(status, usable);
     abema_account_unopened_status(instance_valid);
+    abema_account_foreground_action(returned_grant, sign_in, forgetting);
+    abema_account_expiry_wait_ms(expires_wall_ms, now_wall_ms, maximum_wait_ms);
+    abema_account_in_foreground(app_shown, sign_in_shown);
+    abema_sign_in_return(grant_captured, automatic_renewal);
+    abema_sign_in_offers_finish(grant_captured, busy, foreground, before_deadline);
+    abema_sign_in_finish_text(line);
     abema_account_progress_text(progress);
     abema_account_readiness_text(readiness);
     abema_account_status_text(status);
@@ -320,6 +329,7 @@ functions! {
     twitch_forget_notice(cleared, revocation_confirmed);
     twitch_lifetime_shape(field);
     twitch_sign_in_failure_text(failure);
+    twitch_sign_in_revokes(token_issued, token_saved);
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);

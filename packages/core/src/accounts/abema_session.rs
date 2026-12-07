@@ -55,6 +55,106 @@ pub fn abema_account_base_status(foreground: bool, saved: bool) -> AbemaAccountS
     }
 }
 
+/// What the account section does when its screen comes to the foreground
+/// (opened, or resumed after the app was in the background; #1245).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaAccountForegroundAction {
+    /// Verify the grant a sign-in captured before the screen returned.
+    FinishSignIn,
+    /// Check the saved account again (Reading…, then its status).
+    Check,
+    /// Leave the account as it is.
+    Nothing,
+}
+
+/// On opening or resuming the account section (Android's `load` and
+/// `setForeground(true)`): a sign-in whose browser returned with a grant is
+/// finished; otherwise, unless a sign-in or renewal is in progress or Forget
+/// runs, the saved account is checked again, since leaving the foreground
+/// dropped its validation.
+#[export]
+pub fn abema_account_foreground_action(
+    returned_grant: bool,
+    sign_in: bool,
+    forgetting: bool,
+) -> AbemaAccountForegroundAction {
+    if returned_grant {
+        AbemaAccountForegroundAction::FinishSignIn
+    } else if sign_in || forgetting {
+        AbemaAccountForegroundAction::Nothing
+    } else {
+        AbemaAccountForegroundAction::Check
+    }
+}
+
+/// Whether the account section is in the foreground (#1249): its app is
+/// shown and no ABEMA sign-in page covers it. Android's sign-in browser takes
+/// the app to the background; desktop's separate sign-in window does the same
+/// for its accounts, and a hidden or minimized window or tab is the
+/// background too.
+#[export]
+pub fn abema_account_in_foreground(app_shown: bool, sign_in_shown: bool) -> bool {
+    app_shown && !sign_in_shown
+}
+
+/// What a sign-in does when ABEMA's sign-in page returns to Tachiai (#1249).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaSignInReturn {
+    /// Verify the captured grant once the section is in the foreground.
+    Verify,
+    /// End the sign-in at once, leaving the status as it was.
+    End,
+    /// An automatic renewal ends unverified; the user must sign in.
+    RenewalNotVerified,
+}
+
+/// On the sign-in page's return: a captured grant is verified at the next
+/// foreground; without one, a sign-in the user started ends at once with its
+/// status unchanged (no wait for a late grant), and an automatic renewal
+/// ends unverified.
+#[export]
+pub fn abema_sign_in_return(grant_captured: bool, automatic_renewal: bool) -> AbemaSignInReturn {
+    if grant_captured {
+        AbemaSignInReturn::Verify
+    } else if automatic_renewal {
+        AbemaSignInReturn::RenewalNotVerified
+    } else {
+        AbemaSignInReturn::End
+    }
+}
+
+/// Whether the account section offers **Finish connection** for a sign-in
+/// (#1249; Android's `canContinue`): it holds a captured grant that is not
+/// being verified (its page did not return with it, leaving the foreground
+/// interrupted its verification, or its automatic finish did not start), the
+/// section is in the foreground, and the sign-in's deadline has not passed.
+#[export]
+pub fn abema_sign_in_offers_finish(
+    grant_captured: bool,
+    busy: bool,
+    foreground: bool,
+    before_deadline: bool,
+) -> bool {
+    grant_captured && !busy && foreground && before_deadline
+}
+
+/// How long a section showing a connected account waits before reading its
+/// status again, so it shows "Reconnect needed" when the grant expires
+/// (#1245): until the expiry, at most `maximum_wait_ms` (but at least a
+/// millisecond) at a time, so a longer wait is split; `None` once it has
+/// expired.
+#[export]
+pub fn abema_account_expiry_wait_ms(
+    expires_wall_ms: i64,
+    now_wall_ms: i64,
+    maximum_wait_ms: i64,
+) -> Option<i64> {
+    let remaining = expires_wall_ms.saturating_sub(now_wall_ms);
+    (remaining > 0).then(|| remaining.min(maximum_wait_ms.max(1)))
+}
+
 /// The status when the account section could not open the saved account
 /// (#1244): an invalid provider instance cannot be verified; otherwise its
 /// storage could not be read (Android's `AbemaAccountSettingsOwner.load`).

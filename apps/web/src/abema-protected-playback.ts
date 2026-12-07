@@ -1,6 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { SHAKA_MEDIA_RETRY, type MediaRequestTiming } from './media-request-timer';
-import { guardedDashFactory, type AbemaBoundary, type AbemaMediaOutcome } from './abema-dash-policy';
+import { guardedDashFactory, type AbemaBoundary, type AbemaMediaOutcome, type DashAdmission } from './abema-dash-policy';
 import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaLicenseOutcome, type AbemaProtectedBinding } from './abema-protected-dash-policy';
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
@@ -22,6 +22,8 @@ export type AbemaProtectedPlaybackOptions = {
   requestMs: number;
   // The shared core's media request limits, sent by the app (#1263).
   media: MediaRequestTiming;
+  // The shared core's limits on what one manifest may declare, sent by the app (#1276).
+  admission: DashAdmission;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
   scope?: Readonly<AbemaAppScope>;
 };

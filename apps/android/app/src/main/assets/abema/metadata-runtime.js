@@ -739,7 +739,7 @@
       const selected = selector({ sourceParam: { type: streaming, playlists: slot.playback, isDrm: slot.mark?.drm === true,
         contentId: slotId, mediaToken, cffId: 0, dtid: null }, preferDashPlaylist: true, enforcePlainStream: false, ua: browser });
       if (!replayManifest(selected, slotId, mediaToken)) return undefined;
-      return boundedReply(selected, { method: 'GET', mode: 'cors' }, parseManifestSeconds, null, 256 * 1024, 7000);
+      return boundedReply(selected, { method: 'GET', mode: 'cors' }, parseManifestSeconds, null, __DASH_MANIFEST_BYTES__, 7000);
     };
     const found = new Map();
     let next = 0;

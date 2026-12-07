@@ -8,7 +8,7 @@ const origin = APP_ORIGIN;
 const ABEMA = '00000000-0000-0000-0000-000000000001';
 type State = Record<string, unknown>;
 const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
-  myList: 'AUTHORIZATION_REQUIRED' };
+  myList: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 };
 
 async function open(page: Page, desktop = true, initial: State = idle, hold = false) {
   await page.addInitScript(({ desktop, initial, hold }) => {
@@ -26,8 +26,9 @@ async function open(page: Page, desktop = true, initial: State = idle, hold = fa
     (globalThis as { abema?: unknown }).abema = { calls, lists, set: (next: Record<string, unknown>) => { state = next; listener?.(); },
       hold: () => { held ??= []; }, release: () => { const waiting = held ?? []; held = undefined; for (const resolve of waiting) resolve(); } };
     if (desktop) (globalThis as { tachiaiDesktop?: unknown }).tachiaiDesktop = { abemaAccount: {
-      status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'),
-      check: call('check'), forget: call('forget'), remove: call('remove'), subscribe: (next: () => void) => { listener = next; return () => {}; },
+      status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'), finish: call('finish'),
+      check: call('check'), forget: call('forget'), remove: call('remove'), foreground: call('foreground'),
+      subscribe: (next: () => void) => { listener = next; return () => {}; },
       myList: async (id: unknown, cursor: unknown) => { calls.push(`myList ${id} ${cursor}`); return lists[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null }; },
     } };
   }, { desktop, initial, hold });
@@ -56,10 +57,13 @@ test('desktop shows Android\'s ABEMA account section, checks the saved account o
   await set(page, { ...idle, status: 'CONNECTED', connected: true, saved: true });
   await expect(status).toHaveText('Connected');
   await expect(section.getByRole('button', { name: 'Open account', exact: true })).toBeEnabled();
-  await section.getByRole('button', { name: 'ABEMA account info', exact: true }).click();
+  await section.getByRole('button', { name: 'Info about ABEMA account', exact: true }).click();
   await expect(page.getByText('Connect your existing account using ABEMA’s email sign-in. Enter your email address and emailed code only on ABEMA’s pages.', { exact: true })).toBeVisible();
   await expect(page.getByText('ABEMA account validated for this instance.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  // Android's heading: the actions menu, then Info.
+  expect(await section.locator('.section-heading > button, .section-heading > .menu-anchor > button.icon-button')
+    .evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(['ABEMA account actions', 'Info about ABEMA account']);
   await section.getByRole('button', { name: 'ABEMA account actions', exact: true }).click();
   await expect(page.getByRole('menuitem')).toHaveText(['Sign in again', 'Check connection', 'Forget account…']);
   await page.getByRole('menuitem', { name: 'Check connection', exact: true }).click();
@@ -93,9 +97,7 @@ test('desktop shows an account action at once and offers no action while main is
   await expect(status).toHaveText('Not connected');
   await expect(connect).toBeEnabled();
   // A check main reports keeps it unavailable too.
-  // A check that waits for the expired saved grant's renewal shows Android's renewal message.
-  for (const [state, text] of [[{ ...idle, progress: 'READING', busy: true }, 'Reading…'], [{ ...idle, progress: 'CHECKING', busy: true }, 'Checking…'],
-    [{ ...idle, status: 'RECONNECT_REQUIRED', saved: true, expired: true, progress: 'RENEWING', busy: true }, 'Renewing the remembered ABEMA account…']] as const) {
+  for (const [state, text] of [[{ ...idle, progress: 'READING', busy: true }, 'Reading…'], [{ ...idle, progress: 'CHECKING', busy: true }, 'Checking…']] as const) {
     await set(page, state);
     await expect(status).toHaveText(text);
     await expect(connect).toBeDisabled();
@@ -127,6 +129,94 @@ test('desktop shows an account action at once and offers no action while main is
   await release(page);
   await expect(status).toHaveText('Not connected');
   await expect(connect).toBeEnabled();
+});
+
+test('while the check made on opening renews the saved grant, provider details show Android\'s lines from before the account section opens', async ({ page }) => {
+  await open(page);
+  const section = page.locator('.settings-section').filter({ has: page.getByRole('heading', { name: 'ABEMA account', exact: true }) });
+  await expect(section.locator('span[role=status]')).toHaveText('Not connected');
+  await set(page, { ...idle, status: 'UNVERIFIED', saved: true, expired: true, progress: 'RENEWING', busy: true });
+  await expect(page.getByText('Account actions will be available after the connection check.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Renewing the remembered ABEMA account…' })).toBeVisible();
+  await expect(section).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Configured streams', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Find streams', exact: true })).toHaveCount(0);
+  // The check goes on in the section once the renewal has ended.
+  await set(page, { ...idle, status: 'UNVERIFIED', saved: true, progress: 'READING', busy: true });
+  await expect(section.locator('span[role=status]')).toHaveText('Reading…');
+  await expect(page.getByRole('heading', { name: 'Configured streams', exact: true })).toBeVisible();
+});
+
+test('desktop pauses the account while the page is hidden or a sign-in window covers it, and checks it again on each return, as Android does', async ({ page }) => {
+  await open(page);
+  const section = page.locator('.settings-section').filter({ has: page.getByRole('heading', { name: 'ABEMA account', exact: true }) });
+  const status = section.locator('span[role=status]');
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`]);
+  // The app's foreground signal (app-lifecycle.ts) reaches main.
+  const visibility = (state: 'hidden' | 'visible') => page.evaluate(state => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  await visibility('hidden');
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false']);
+  await set(page, { ...idle, status: 'PAUSED' });
+  await expect(status).toHaveText('Paused');
+  await visibility('visible');
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false', 'foreground true']);
+  // Main counts the return; the shown section checks again.
+  await set(page, { ...idle, returns: 1 });
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false', 'foreground true', `load ${ABEMA}`]);
+  // A sign-in window covers the app: Paused, with Cancel offered (#1249).
+  await set(page, { ...idle, status: 'PAUSED', canCancel: true, returns: 1 });
+  await expect(status).toHaveText('Paused');
+  await expect(section.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  // It returned with a grant, which main verifies: no other check.
+  await set(page, { ...idle, progress: 'CHECKING', busy: true, canCancel: true, returns: 2 });
+  await expect(status).toHaveText('Checking…');
+  await set(page, { ...idle, status: 'CONNECTED', connected: true, saved: true, returns: 2 });
+  await expect(status).toHaveText('Connected');
+  // It returned without a grant: the sign-in ended and the account is checked again.
+  await set(page, { ...idle, status: 'PAUSED', saved: true, canCancel: true, returns: 2 });
+  await set(page, { ...idle, status: 'UNVERIFIED', saved: true, returns: 3 });
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`, 'foreground false', 'foreground true', `load ${ABEMA}`, `load ${ABEMA}`]);
+});
+
+test('when main offers it, desktop shows Android\'s Finish connection dialog with its text, buttons and outcomes (#1249)', async ({ page }) => {
+  await open(page);
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`]);
+  const dialog = page.getByRole('dialog');
+  // A sign-in whose verification the background interrupted.
+  const offered = { ...idle, status: 'UNVERIFIED', saved: true, canCancel: true, canContinue: true, returns: 1 };
+  await set(page, offered);
+  await expect(dialog.getByRole('heading', { name: 'ABEMA sign-in', exact: true })).toBeVisible();
+  await expect(dialog.locator('p')).toHaveCount(2);
+  await expect(dialog.locator('p').last()).toHaveText('Enter your email address and code only on ABEMA’s page. Tachiai checks the account when you return.');
+  await expect(dialog.locator('.dialog-actions button')).toHaveText(['Cancel', 'Finish connection']);
+  // An offer does not start the section's own check.
+  expect(await calls(page)).toEqual([`load ${ABEMA}`]);
+  // Finish connection verifies the grant in main.
+  await dialog.getByRole('button', { name: 'Finish connection', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await calls(page)).at(-1)).toBe(`finish ${ABEMA}`);
+  await set(page, { ...offered, canContinue: false, progress: 'CHECKING', busy: true });
+  await set(page, { ...idle, status: 'CONNECTED', connected: true, saved: true, returns: 1 });
+  await expect(dialog).toBeHidden();
+  // Cancel, or Back, ends the sign-in.
+  await set(page, { ...offered, returns: 2 });
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect.poll(async () => (await calls(page)).at(-1)).toBe(`cancel ${ABEMA}`);
+  await set(page, { ...idle, status: 'UNVERIFIED', saved: true, returns: 2 });
+  await set(page, { ...offered, returns: 2 });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await calls(page)).filter(call => call.startsWith('cancel')).length).toBe(2);
+  // An offer that ends (its deadline) closes the dialog.
+  await set(page, { ...idle, status: 'UNVERIFIED', saved: true, returns: 2 });
+  await set(page, { ...offered, returns: 2 });
+  await expect(dialog).toBeVisible();
+  await set(page, { ...offered, canContinue: false, canCancel: false, returns: 2 });
+  await expect(dialog).toBeHidden();
 });
 
 test('a browser without the desktop app keeps the unavailable placeholder', async ({ page }) => {
@@ -178,7 +268,7 @@ test('desktop adds the account\'s My List beside Channels; its entries page on a
   await expect(configured.getByText('Saved episode', { exact: true })).toBeVisible();
   await expect(find.getByRole('button', { name: 'Add Saved episode', exact: true })).toHaveAttribute('aria-description', 'Already added');
   // Help without a missing list says nothing about it.
-  await find.getByRole('button', { name: 'Find streams info', exact: true }).click();
+  await find.getByRole('button', { name: 'Info about Find streams', exact: true }).click();
   await expect(page.getByText(/^My List:/)).toHaveCount(0);
 });
 
@@ -195,14 +285,14 @@ test('My List shows Android\'s access and failure explanations, and loses its en
   await expect(find.getByRole('button', { name: 'Retry catalog', exact: true })).toBeVisible();
   await expect(tab).toHaveText('My List ⓘ');
   await expect(tab).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
-  await find.getByRole('button', { name: 'Find streams info', exact: true }).click();
+  await find.getByRole('button', { name: 'Info about Find streams', exact: true }).click();
   await expect(page.getByText('My List: Connect a catalog account to access this list.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await set(page, { ...connected, status: 'RECONNECT_REQUIRED', connected: false, expired: true, myList: 'RECONNECT_REQUIRED' });
   await expect(tab).toHaveAttribute('aria-description', 'Reconnect the catalog account to access this list.');
-  await find.getByRole('button', { name: 'Find streams info', exact: true }).click();
+  await find.getByRole('button', { name: 'Info about Find streams', exact: true }).click();
   await expect(page.getByText('My List: Reconnect the catalog account to access this list.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   // While it is being checked the tab waits; once available it is read again.
   await set(page, { ...connected, myList: 'CHECKING' });
   await expect(tab).toBeDisabled();

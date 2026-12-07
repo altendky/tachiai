@@ -4,6 +4,7 @@ import java.io.StringReader
 import java.nio.ByteBuffer
 import java.util.UUID
 import javax.xml.parsers.SAXParserFactory
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
@@ -13,10 +14,12 @@ import org.xml.sax.helpers.DefaultHandler
 private const val MPD_NAMESPACE = "urn:mpeg:dash:schema:mpd:2011"
 private const val CENC_NAMESPACE = "urn:mpeg:cenc:2013"
 private const val COMMON_SCHEME = "urn:mpeg:dash:mp4protection:2011"
-private const val MAX_MPD_BYTES = 256 * 1024
-private const val MAX_ELEMENTS = 8192
-private const val MAX_DEPTH = 32
-private const val MAX_KIDS = 16
+// The shared core's manifest bounds (#1276), as the browser's player reads them.
+private val MAX_MPD_BYTES = DASH_MANIFEST.bytes
+private val MAX_ELEMENTS = DASH_MANIFEST.elements
+private val MAX_DEPTH = DASH_MANIFEST.depth
+private val MAX_ATTRIBUTES = DASH_MANIFEST.attributes
+private val MAX_KIDS = DASH_MANIFEST.keyIds
 private val ZERO_UUID = UUID(0, 0)
 private val CANONICAL_UUID = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 private val DECLARATION = Regex("<!\\s*(?:DOCTYPE|ENTITY)\\b", RegexOption.IGNORE_CASE)
@@ -28,7 +31,7 @@ internal class AbemaRequestInitialization internal constructor(kids: List<UUID>)
 }
 
 internal enum class AbemaInitializationReason {
-    ACCEPTED, NO_DEFAULT_ID, DECLARATION, BYTE_LIMIT, ELEMENT_LIMIT, DEPTH_LIMIT,
+    ACCEPTED, NO_DEFAULT_ID, DECLARATION, BYTE_LIMIT, ELEMENT_LIMIT, DEPTH_LIMIT, ATTRIBUTE_LIMIT,
     ROOT_OR_HIERARCHY, PROTECTION_NAMESPACE_OR_SCOPE, SCHEME_OR_CIPHER,
     ID_FORMAT, ZERO_ID, SAME_SCOPE_CONFLICT, ID_LIMIT, XML_MALFORMED,
     PARSER_SETUP_FAILED, PARSER_FAILED,
@@ -126,6 +129,8 @@ private class InitializationHandler : DefaultHandler() {
         elements += 1
         if (elements > MAX_ELEMENTS) reject(AbemaInitializationReason.ELEMENT_LIMIT)
         if (frames.size >= MAX_DEPTH) reject(AbemaInitializationReason.DEPTH_LIMIT)
+        // Namespace declarations are not reported as attributes here.
+        if (attributes.length > MAX_ATTRIBUTES) reject(AbemaInitializationReason.ATTRIBUTE_LIMIT)
         if (uri == MPD_NAMESPACE) when (localName) {
             "Period" -> periods += 1
             "AdaptationSet" -> adaptationSets += 1

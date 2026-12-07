@@ -17,8 +17,8 @@ import { BEFORE_CORE, renderText } from './core-text';
 import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
-import { abemaAccountHelp, abemaCompactStatus, desktopAbemaAccounts, type AbemaAccountView,
-  type DesktopAbemaAccounts } from './app-abema-account-desktop';
+import { abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
+  desktopAbemaAccounts, type AbemaAccountView, type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
 // One status line of Watch's startup walk (the route engine's
 // route_startup_status, Android's providerStartupStatus); final once that
@@ -146,6 +146,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Android's labels, states and help. A browser keeps the placeholder.
   const abemaAccounts = desktopAbemaAccounts();
   let abemaVisit: string | undefined;
+  // The provider whose Finish connection dialog is open (#1249).
+  let abemaFinishFor: string | undefined;
   // Set by a Twitch Connect press until its activation is shown. Only that
   // press reveals the activation; later renders keep the user's scroll.
   let twitchReveal: { id: string; focus: boolean } | undefined;
@@ -307,11 +309,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (description) for (const paragraph of description.split('\n\n')) content.append(node('p', paragraph));
     if (!dialog.open) dialog.showModal();
   };
+  // Android's SettingsHelp: the info button after a heading's other actions,
+  // named "Info about" its title, and a dialog closed with Close.
   const info = (title: string, description: string) => {
     openDialog(title, description); const actions = node('div', undefined, 'dialog-actions');
-    actions.append(button('Done', () => dialog.close())); content.append(actions);
+    actions.append(button('Close', () => dialog.close())); content.append(actions);
   };
-  const helpButton = (title: string, description: string) => button('ⓘ', () => info(title, description), title + ' info', 'icon-button');
+  const helpButton = (title: string, description: string) => button('ⓘ', () => info(title, description), 'Info about ' + title, 'icon-button');
   const section = (title: string, description: string) => {
     const value = node('section', undefined, 'settings-section'), heading = node('div', undefined, 'section-heading');
     heading.append(node('h2', title), helpButton(title, description)); value.append(heading); return { value, heading };
@@ -630,16 +634,44 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     actions.append(button('Routes · import / setup', () => { void navigate('routes'); })); container.append(actions);
   };
   // Fills the provider's account section (Android's AbemaAccountConnectionScreen).
-  const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts, core: PickerCore) => {
+  // Answers whether the account is still opening (its first check renews the
+  // saved grant), when provider details show Android's lines from before its
+  // account section opens instead of the section and streams.
+  const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts, core: PickerCore): boolean => {
     const observed = bridge.observe(provider.id);
-    const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? 'STORAGE_FAILED' : 'MISSING',
+    const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? abemaUnopenedStatus(core, provider.id) : 'MISSING',
       progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false,
-      myList: observed ? 'NOT_VERIFIED' : 'CHECKING' };
+      myList: observed ? 'NOT_VERIFIED' : 'CHECKING', canContinue: false, returns: 0 };
     // The account uses this instance's route, so it needs one.
     const ready = observed !== undefined && observed !== 'failed' && provider.routes.length > 0, enabled = !busy();
-    // Android validates the saved account each time this section opens.
-    const visit = `${navigationVersion}/${provider.id}`;
-    if (ready && abemaVisit !== visit && state.progress === 'IDLE' && !state.busy && !state.canCancel) { abemaVisit = visit; void bridge.load(provider.id); }
+    // Android validates the saved account each time this section opens and
+    // each time the accounts return to the foreground (the page shown again
+    // or a sign-in window closed, which main counts), unless a sign-in is in
+    // progress or Forget runs (the core's rule, #1245, #1249).
+    const visit = `${navigationVersion}/${provider.id}/${state.returns}`;
+    if (ready && abemaVisit !== visit && (!state.busy && state.progress === 'IDLE' || state.canCancel)) {
+      abemaVisit = visit; if (abemaChecksOnForeground(core, state)) void bridge.load(provider.id);
+    }
+    // Android's Finish connection dialog, while main offers it for this
+    // sign-in (#1249); it closes once the offer ends.
+    const offered = ready && state.canCancel && state.canContinue;
+    if (offered && abemaFinishFor !== provider.id && !dialog.open) {
+      const text = abemaFinishDialog(core, state), id = provider.id;
+      openDialog(text.title, text.detail); content.append(node('p', text.instructions));
+      abemaFinishFor = id;
+      const lifetime = new AbortController();
+      dialog.addEventListener('close', () => { lifetime.abort(); if (abemaFinishFor === id) abemaFinishFor = undefined; }, { once: true });
+      // Back (Escape) cancels, as Android's dialog dismissal does; outside clicks do nothing.
+      dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); void bridge.cancel(id); }, { signal: lifetime.signal });
+      const actions = node('div', undefined, 'dialog-actions');
+      actions.append(button(text.cancel, () => { dialog.close(); void bridge.cancel(id); }),
+        button(text.finish, () => { dialog.close(); void bridge.finish(id); }));
+      content.append(actions);
+    } else if (!offered && abemaFinishFor === provider.id && dialog.open) dialog.close();
+    if (ready && abemaAccountOpening(state)) {
+      const [pending] = abemaOpeningLines(core);
+      container.replaceChildren(node('p', pending)); return true;
+    }
     // A sign-in in progress shows Cancel after half a second, as on Android.
     if (!state.canCancel) abemaPendingSince.delete(provider.id);
     else if (!abemaPendingSince.has(provider.id)) { abemaPendingSince.set(provider.id, Date.now()); setTimeout(render, 500); }
@@ -652,8 +684,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const helpAction = button('ⓘ', () => {
       openDialog('ABEMA account');
       for (const paragraph of help.split('\n').filter(Boolean)) content.append(node('p', paragraph));
-      const actions = node('div', undefined, 'dialog-actions'); actions.append(button('Done', () => dialog.close())); content.append(actions);
-    }, 'ABEMA account info', 'icon-button');
+      const actions = node('div', undefined, 'dialog-actions'); actions.append(button('Close', () => dialog.close())); content.append(actions);
+    }, 'Info about ABEMA account', 'icon-button');
     const menu = menuButton('ABEMA account actions', [
       { text: 'Sign in again', disabled: !idleActions, run: () => { void bridge.signInAgain(provider.id); } },
       { text: 'Check connection', disabled: !idleActions, run: () => { void bridge.check(provider.id); } },
@@ -665,7 +697,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       } },
     ]);
     menu.querySelector('button')!.disabled = !(enabled && ready);
-    heading.append(node('h2', 'ABEMA account'), helpAction, menu);
+    heading.append(node('h2', 'ABEMA account'), menu, helpAction);
     const row = node('div', undefined, 'settings-row'), status = node('span', abemaCompactStatus(core, state, ready), 'row-copy');
     status.setAttribute('role', 'status'); row.append(status);
     if (showPending) { const progress = node('span', undefined, 'account-progress'); progress.setAttribute('aria-hidden', 'true'); row.append(progress); }
@@ -674,6 +706,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     });
     main.disabled = showPending ? !(enabled && ready && state.progress !== 'FORGETTING') : !idleActions;
     row.append(main); container.replaceChildren(heading, row);
+    return false;
   };
   // Android's provider details (ManageStreamsActivity with its header):
   // Connection, the account, then Configured streams and Find streams.
@@ -723,10 +756,14 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const accountState = accounts?.observe(provider);
     // The setup is read only once the core has loaded, so it is here.
     if (provider.service === 'abema' && abemaAccounts && picker) {
-      renderAbemaAccount(account.value, provider, abemaAccounts, picker);
+      if (renderAbemaAccount(account.value, provider, abemaAccounts, picker)) {
+        // Android's provider details before the account section opens: the
+        // pending actions in its place, then the renewal instead of the streams.
+        const line = node('p', abemaOpeningLines(picker)[1]); line.setAttribute('role', 'status');
+        account.value.classList.remove('settings-section'); container.append(account.value, line); return;
+      }
     } else if (accountState && accounts) {
       const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
-      if (accountState.detail) account.value.append(node('p', accountState.detail));
       const actions = node('div', undefined, 'account-actions');
       const run = (action: () => Promise<void>) => { void action().catch(() => { error = 'Provider account action could not finish. Review its status and retry.'; notice(); }); };
       // Keyboard focus moves to Cancel with the activation, as remote focus does on Android.
@@ -753,6 +790,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         });
         account.value.append(canvas, code, link);
       }
+      // Below the actions and activation, as on Android: the sign-in's
+      // progress line, then the last action's message (#1244).
+      if (accountState.progress) account.value.append(node('p', accountState.progress));
+      if (accountState.message) account.value.append(node('p', accountState.message));
     } else {
       const accountRow = node('div', undefined, 'settings-row'), connect = button(provider.service === 'abema' ? 'Connect by email' : 'Connect Twitch', () => {}); connect.disabled = true;
       accountRow.append(node('span', 'Not connected', 'row-copy'), connect); account.value.append(accountRow, node('p', 'Account connection is not available yet.', 'muted'));
@@ -895,6 +936,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       license !== undefined ? 'Back to ' + LICENSES_TITLE.toLowerCase() : 'Back to streams');
     // Android's provider details have no page help; their sections have Info.
     element('app-help').hidden = screen.startsWith('licenses') || picking(screen) || screen.startsWith('provider/');
+    // Android's page help is named for its page (SettingsPageHeader).
+    element('app-help').setAttribute('aria-label', 'Info about ' + (screen === 'routes' ? 'Routes' : 'Providers'));
     element<HTMLButtonElement>('app-back').disabled = routes.pending;
     element('app-edit-name').hidden = !detail; element<HTMLButtonElement>('app-edit-name').onclick = () => { if (detail) editName(detail); };
     element('app-more').hidden = !picking(screen);

@@ -274,3 +274,14 @@ pub fn twitch_device_acceptance(
         acceptance_deadline_ms: token_deadline_ms.unwrap_or(i64::MAX).min(budget),
     })
 }
+
+/// Whether a Connect that has ended asks Twitch to revoke the access token
+/// its poll was issued (#1245): yes when one was issued and the saved account
+/// does not hold it, because the sign-in was cancelled or failed before or
+/// while saving it. The request is best effort: its answer is not shown, and
+/// the sign-in ends with its own outcome (decision Q4 revokes what Reconnect
+/// and Forget replace; this revokes what was never kept).
+#[export]
+pub fn twitch_sign_in_revokes(token_issued: bool, token_saved: bool) -> bool {
+    token_issued && !token_saved
+}

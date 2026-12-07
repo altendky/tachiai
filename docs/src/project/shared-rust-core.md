@@ -1021,6 +1021,7 @@ turned into vectors under `conformance/accounts`:
 | Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
 | Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and both device flows |
 | Twitch sign-in failure (#1240) | `TwitchSignInFailure`, `twitch_device_code_failure`, `twitch_device_poll_failure`, `twitch_sign_in_outcome_text`, `twitch_sign_in_failure_text`, `twitch_auth_failure_text` | `requestTwitchCatalogAuthorization`, `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`; the web's Connect and poll (`twitch-app-account.ts`) and their two lines (`app-accounts.ts`) |
+| Twitch account section (#1244) | `TwitchAccountState`, `TwitchAccountStatus`, `twitch_account_status`, `twitch_account_shows_failure`, `twitch_account_status_text`, `TwitchSignInProgress`, `twitch_sign_in_progress_text`, `TwitchAccountNotice`, `twitch_account_notice_text` | `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`, `TwitchCatalogSettings`; the web's account model (`twitch-app-account.ts`) and section (`app-accounts.ts`, `app-main.ts`) |
 | Twitch Forget notice | `TwitchForgetNotice`, `twitch_forget_notice`, `twitch_forget_notice_text` | `TwitchCatalogConnectionController.forget`, `TwitchCatalogSettings.retryLocalForget`; the web's unconfirmed-revocation status (`app-accounts.ts`) |
 
 - **ABEMA renewal.** A plan's first attempt is due 15 minutes before natural
@@ -1122,7 +1123,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account approval browser | `abema_approval_policy`, `abema_approval_navigation_allowed`, `abema_approval_resource_allowed`, `abema_approval_request_allowed`, `abema_approval_trusted_email_page`, `abema_email_registration_id`, `reveal_abema_email_candidate_bearer`, `abema_email_request_origins_allowed`, `abema_approval_region_request_allowed`, `abema_approval_region_reply`, `abema_automatic_return_fatal_resource`, `abema_automatic_commit_delay_ms` | `AbemaApprovalBrowserPolicy.kt`, `AbemaApprovalRegionCheck.kt`, `AbemaApprovalAutomaticReturn.kt`, `AbemaAccountAuthorization.kt`, `AbemaApprovalBrowserRuntime.kt` | `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
-| ABEMA account status and readiness | `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply`, `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: status, rollback and replay cooldown), `app-abema-account-desktop.ts` |
+| ABEMA account status and readiness | `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_unopened_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply`, `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: status, rollback and replay cooldown), `app-abema-account-desktop.ts` |
 | ABEMA account texts | `abema_account_compact_text`, `abema_account_status_text`, `abema_account_progress_text`, `abema_account_help_text`, `abema_account_detail_text`, `abema_account_readiness_text`, `abema_account_checking_text`, `abema_approval_text` | `AbemaAccountConnectionScreen.kt`, `AbemaAccountReadinessMessages.kt`, `AbemaApprovalBrowserActivity.kt`, `AbemaApprovalBrowserRuntime.kt` | `app-abema-account-desktop.ts`, `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
 | ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
@@ -1393,6 +1394,16 @@ observes completion and applies existing lifetime/ownership checks. In
 particular, a live-default plan must use the player's default-position command;
 its observed target is not permission to use arbitrary seeking. Nothing in a
 plan establishes acoustic synchronization or extends a media budget.
+
+`command_seek_step` decides how a dispatched command seek ends, from what the
+host's media element reports (vectors in
+`conformance/seek/command-seek-step.json`). A seek completes when it settles
+within the host's tolerance and fails elsewhere. If a player's gap jumper
+moves it before the player has seen its `seeking` event, the host seeks the
+same target again, at most eight times (#1251). A jump after that event is the
+player's own. The web's `seekTo` (`player-commands.ts`) reports Shaka's
+`gapjumped` events. Android does not call it, because Media3 has no gap
+jumper that moves a pending seek.
 
 Android's existing timing snapshot retains buffered ranges, playback state and
 other platform observations for its current callers. Its adapter sends only

@@ -20,7 +20,8 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import net.fstab.tachiai.core.render
-import net.fstab.tachiai.core.twitchSignInOutcomeText
+import net.fstab.tachiai.core.TwitchSignInProgress
+import net.fstab.tachiai.core.twitchSignInProgressText
 import net.fstab.tachiai.provider.twitch.DeviceAuthPhase
 import net.fstab.tachiai.provider.twitch.catalog.*
 
@@ -95,15 +96,5 @@ internal fun TwitchCatalogConnectionScreen(state: TwitchCatalogConnectionState, 
     }
 }
 
-// A failed phase's line is the shared core's (#1240).
-private fun catalogPhaseMessage(phase: DeviceAuthPhase) = twitchSignInFailure(phase, null)?.let { twitchSignInOutcomeText(it).render() } ?: when (phase) {
-    DeviceAuthPhase.READY -> "Ready to connect."
-    DeviceAuthPhase.REQUESTING -> "Requesting Twitch activation…"
-    DeviceAuthPhase.WAITING -> "Waiting for Twitch approval."
-    DeviceAuthPhase.PAUSED -> "Twitch polling paused."
-    DeviceAuthPhase.VALIDATING -> "Validating Twitch authorization…"
-    DeviceAuthPhase.SUCCEEDED -> "Twitch authorization validated."
-    DeviceAuthPhase.CANCELLED -> "Twitch action cancelled."
-    DeviceAuthPhase.BROWSER_UNAVAILABLE -> "Selected browser unavailable. Use another installed browser."
-    else -> "Twitch authorization could not be accepted. Reconnect to retry."
-}
+// The phase's line is the shared core's (#1240, #1244).
+private fun catalogPhaseMessage(phase: DeviceAuthPhase) = twitchSignInProgressText(twitchSignInProgress(phase)).render()

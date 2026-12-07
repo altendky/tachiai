@@ -7,7 +7,8 @@ import { clearedTwitchAppDocument, twitchAppDocumentText, TwitchAppRecordUnreada
 import { withHandle, type TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
 import { diagnostic } from './diagnostics';
-import type { TwitchCodeField, TwitchFieldMatch, TwitchNumberField, TwitchOauthEndpoint, TwitchSignInFailure } from '../../../build/core/web/tachiai_core_web.js';
+import type { TwitchCodeField, TwitchFieldMatch, TwitchNumberField, TwitchOauthEndpoint, TwitchSignInFailure,
+  TwitchAccountState, TwitchAuthFailure, TwitchForgetNotice, TwitchSignInProgress } from '../../../build/core/web/tachiai_core_web.js';
 
 // Twitch's account rules come from the shared core (#991), as on Android
 // (TwitchAccountCore.kt): the device challenge's lifetime and poll interval,
@@ -22,7 +23,7 @@ export type TwitchAccountCore = Pick<typeof import('../../../build/core/web/tach
   'twitchAccountPolicy' | 'twitchAdmissionDeadlineMs' | 'twitchAuthFailureReconnects' | 'twitchDeviceAcceptance' | 'twitchDeviceChallenge' |
   'twitchDeviceDeadlineMs' | 'twitchDeviceNextIntervalMs' | 'twitchDevicePoll' | 'twitchDeviceWait' | 'twitchTokenResponse' |
   'twitchValidationPlan' | 'twitchValidationResponse' | 'twitchValidationStatus' | 'twitchActivationLink' | 'twitchDeviceCodeValid' |
-  'twitchDeviceForm' | 'twitchOauthUrl' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
+  'twitchDeviceForm' | 'twitchOauthUrl' | 'twitchSignInRevokes' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
   'revealTwitchValidateAuthorization' | 'twitchDeviceCodeFailure' | 'twitchDevicePollFailure'>;
 let loadingCore: Promise<TwitchAccountCore> | undefined;
 export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
@@ -45,9 +46,17 @@ export interface TwitchAppAccountObservation {
   // How the last Connect or Reconnect ended without a grant, as Android
   // classifies it (the shared core's TwitchSignInFailure, #1240).
   signInFailure?: TwitchSignInFailure;
+  // The account section's model, as Android's controller keeps it (#1244):
+  // the saved account's state and the authorization failure behind it, the
+  // sign-in's progress (kept until the next Connect), and the last action's
+  // notice. `read` once the saved account has been read.
+  accountState: TwitchAccountState; accountFailure?: TwitchAuthFailure; progress?: TwitchSignInProgress;
+  notice?: TwitchAppAccountNotice; read: boolean;
   localRecordUncertain?: true;
   challenge?: TwitchAppChallenge; providerExpiresAtMs?: number | null;
 }
+export type TwitchAppAccountNotice = { kind: 'signIn'; failure: TwitchSignInFailure } | { kind: 'forget'; notice: TwitchForgetNotice } |
+  { kind: 'actionFailed' };
 export interface TwitchAppRequest { method?: 'GET' | 'POST'; body?: string; signal?: AbortSignal }
 export interface TwitchAppAccountDependencies {
   store?: TwitchAppAccountStorage; fetch?: typeof fetch; now?: () => number; wallNow?: () => number;
@@ -79,6 +88,19 @@ function signInFailed(ended: TwitchSignInFailure): never {
 // no answer is a network failure, an expiry the activation's, and a refused
 // validation Twitch's rejection. Local failures (storage, a stale record,
 // cancellation) are not the sign-in's.
+// How a failed validation leaves the saved account, as Android's session
+// state (#1244): no answer or an unusable one is temporary; a refusal or an
+// expiry needs reconnecting. Local failures leave it as it was.
+function accountFailure(error: AccountFailure): { state: 'temporaryFailure' | 'reconnectRequired'; failure: TwitchAuthFailure } | undefined {
+  const named = error.signIn?.kind === 'auth' ? error.signIn.failure : undefined;
+  switch (error.reason) {
+    case 'network': return { state: 'temporaryFailure', failure: named ?? 'network' };
+    case 'invalid-response': return { state: 'temporaryFailure', failure: named ?? 'invalidResponse' };
+    case 'validation-failed': return { state: 'reconnectRequired', failure: named ?? 'rejected' };
+    case 'expired': return { state: 'reconnectRequired', failure: 'expired' };
+    default: return undefined;
+  }
+}
 function signInFailure(error: AccountFailure): TwitchSignInFailure | undefined {
   if (error.signIn) return error.signIn;
   switch (error.reason) {
@@ -177,6 +199,9 @@ const refreshLock = (instanceId: string) => 'tachiai-twitch-refresh-' + instance
 interface Attempt {
   generation: number; abort: AbortController; work?: Promise<unknown>; candidate?: string; reservation?: string;
   committed?: string; adopted?: boolean; cleanup?: Promise<boolean>; tokenRequested?: boolean; tokenParsed?: boolean;
+  // Whether no token Twitch may have issued to this attempt is left unrevoked;
+  // only Forget reports it.
+  revocationSettled?: boolean;
   previous?: Saved; previousCurrent?: boolean; restored?: Saved;
   retiring?: { token: string; work: Promise<boolean> };
   localOnlyCleanup?: boolean;
@@ -209,7 +234,12 @@ export class TwitchAppAccount {
   private timer?: ReturnType<typeof setTimeout>;
   private state: TwitchAppAccountState = 'disconnected';
   private reason?: TwitchAppAccountReason;
-  private signIn?: TwitchSignInFailure;
+  private progress?: TwitchSignInProgress;
+  private notice?: TwitchAppAccountNotice;
+  // A validation's failure that leaves the saved account temporarily
+  // unavailable or needing reconnection (Android's session state).
+  private accountFailure?: { state: 'temporaryFailure' | 'reconnectRequired'; failure: TwitchAuthFailure };
+  private readOnce = false;
   private generation = 0;
   private operation?: Attempt;
   private writes = 0;
@@ -236,6 +266,8 @@ export class TwitchAppAccount {
   subscribe(changed: () => void): () => void { this.listeners.add(changed); return () => { this.listeners.delete(changed); }; }
   onInvalidated(changed: () => void): () => void { this.invalidations.add(changed); return () => { this.invalidations.delete(changed); }; }
   private publish() { for (const changed of this.listeners) { try { changed(); } catch {} } }
+  // A sign-in the core ended (#1240): its progress and notice lines.
+  private signInEnded(failure: TwitchSignInFailure) { this.progress = { kind: 'failed', failure }; this.notice = { kind: 'signIn', failure }; }
   private invalidate(reason?: TwitchAppAccountReason) {
     const previous = this.validated; this.validated = false; this.lapsed = false; clearTimeout(this.timer); this.reason = reason;
     if (previous) for (const changed of this.invalidations) { try { changed(); } catch {} }
@@ -261,7 +293,13 @@ export class TwitchAppAccount {
     const connected = this.current(), grant = this.stored?.grant, challenge = this.challenge;
     return { state: this.state, connected, hasSavedGrant: held(this.stored), ...(connected && grant?.login ? { displayName: grant.login } : {}),
       ...(this.localRecordUncertain ? { localRecordUncertain: true as const } : {}),
-      ...(this.reason ? { reason: this.reason } : {}), ...(this.signIn ? { signInFailure: this.signIn } : {}), ...(connected && grant ? { providerExpiresAtMs: grant.providerExpiresAtMs } : {}),
+      ...(this.reason ? { reason: this.reason } : {}),
+      ...(this.progress?.kind === 'failed' ? { signInFailure: this.progress.failure } : {}),
+      accountState: this.reason === 'storage-failed' ? 'storageFailure' : connected ? 'connected' : !held(this.stored) ? 'missing' :
+        this.accountFailure?.state ?? (this.stored?.state === 'reconnect' ? 'reconnectRequired' : 'unverified'),
+      ...(this.accountFailure && !connected ? { accountFailure: this.accountFailure.failure } : {}),
+      ...(this.progress ? { progress: this.progress } : {}), ...(this.notice ? { notice: this.notice } : {}), read: this.readOnce,
+      ...(connected && grant ? { providerExpiresAtMs: grant.providerExpiresAtMs } : {}),
       ...(challenge ? { challenge: { userCode: challenge.userCode, verificationUri: challenge.verificationUri,
         expiresInSeconds: Math.max(0, Math.ceil((challenge.deadline - this.now()) / 1000)), intervalSeconds: challenge.interval / 1000 } } : {}) };
   }
@@ -300,6 +338,7 @@ export class TwitchAppAccount {
   private cleared(): string { return clearedTwitchAppDocument(this.loadedModel(), this.instanceId); }
   private async read(): Promise<Saved | undefined> {
     const value = await this.store.read(this.instanceId);
+    this.readOnce = true;
     return value && this.saved(value);
   }
   private async write(revision: string | null, document: string): Promise<Saved | undefined> {
@@ -421,17 +460,33 @@ export class TwitchAppAccount {
     }
     catch { return false; }
   }
+  // An operation that ends without keeping its grant puts back the record
+  // it reserved. A Connect then asks Twitch to revoke the access token its
+  // poll was issued unless the saved record holds it (the core's
+  // twitch_sign_in_revokes, #1245), best effort: as on Android, the sign-in
+  // ends with its own outcome whatever Twitch answers; a Forget that ended
+  // it still reports an unconfirmed revocation. Answers whether the local
+  // record was put back.
   private async cleanup(attempt: Attempt): Promise<boolean> {
     if (!attempt.cleanup) attempt.cleanup = (async () => {
       if (attempt.adopted) return true;
       const revision = attempt.committed ?? attempt.reservation;
-      if (revision) attempt.restored = await this.write(revision, attempt.previous?.document ?? this.cleared()) ?? attempt.restored;
-      if (!attempt.candidate) return !attempt.tokenRequested || attempt.tokenParsed === true;
-      // Never revoke a credential already owned by a newer durable revision.
-      const saved = await this.read();
-      if (saved?.grant?.accessToken === attempt.candidate) return true;
-      if (attempt.localOnlyCleanup) return false;
-      return this.revoke(attempt.candidate);
+      let restored = true;
+      if (revision) {
+        try { attempt.restored = await this.write(revision, attempt.previous?.document ?? this.cleared()) ?? attempt.restored; }
+        catch { restored = false; }
+      }
+      const candidate = attempt.candidate;
+      if (!candidate) attempt.revocationSettled = !attempt.tokenRequested || attempt.tokenParsed === true;
+      else {
+        // Never revoke a credential already owned by a newer durable revision.
+        let saved: boolean | undefined;
+        try { saved = (await this.read())?.grant?.accessToken === candidate; } catch {}
+        // Local-only Forget makes no request; an unreadable record might hold it.
+        attempt.revocationSettled = saved === true ||
+          (saved !== undefined && !attempt.localOnlyCleanup && this.loaded().twitchSignInRevokes(true, saved) && await this.revoke(candidate));
+      }
+      return restored;
     })().catch(() => false);
     return attempt.cleanup;
   }
@@ -439,13 +494,28 @@ export class TwitchAppAccount {
     if (this.disposed) return Promise.reject(new AccountFailure('cancelled'));
     if (this.operation || this.forgetting) return Promise.reject(new AccountFailure('busy'));
     const attempt: Attempt = { generation: ++this.generation, abort: new AbortController() };
-    this.operation = attempt; this.state = state; this.reason = undefined; this.signIn = undefined; this.publish();
-    const task = Promise.resolve().then(() => Promise.all([this.loadCore(), this.loadModel()])).then(() => work(attempt)).catch(async error => {
-      const cleaned = await this.cleanup(attempt), reason = !cleaned ? 'cleanup-unconfirmed' : error instanceof AccountFailure ? error.reason : 'storage-failed';
+    this.operation = attempt; this.state = state; this.reason = undefined; this.notice = undefined; this.publish();
+    const task = Promise.resolve().then(() => Promise.all([this.loadCore(), this.loadModel()])).then(() => work(attempt)).then(value => {
+      // A validation that ended without a failure clears the last one.
+      if (!attempt.signIn) this.accountFailure = undefined;
+      return value;
+    }).catch(async error => {
+      // A reserved record that could not be put back leaves the local record
+      // uncertain: a storage failure, which Forget clears.
+      const cleaned = await this.cleanup(attempt), reason = !cleaned ? 'storage-failed' : error instanceof AccountFailure ? error.reason : 'storage-failed';
+      if (!cleaned) this.localRecordUncertain = true;
       diagnostic('twitchAccount', [['state', state], ['outcome', 'FAILED'], ['failure', reason]]);
       if (this.operation === attempt && attempt.generation === this.generation) {
         this.invalidate(reason); this.state = 'failed';
-        this.signIn = cleaned && attempt.signIn && error instanceof AccountFailure ? signInFailure(error) : undefined; this.publish();
+        const known = error instanceof AccountFailure ? error : undefined;
+        if (attempt.signIn) {
+          // A failed sign-in's lines (#1240); another failure is Android's
+          // action notice, and the progress line stays where it stopped.
+          const ended = cleaned && known ? signInFailure(known) : undefined;
+          if (ended) { this.progress = { kind: 'failed', failure: ended }; this.notice = { kind: 'signIn', failure: ended }; }
+          else if (cleaned && known?.reason !== 'cancelled') this.notice = { kind: 'actionFailed' };
+        } else if (known) this.accountFailure = accountFailure(known) ?? this.accountFailure;
+        this.publish();
       }
       throw new AccountFailure(reason);
     }).finally(() => { if (this.operation === attempt) this.operation = undefined; });
@@ -679,7 +749,7 @@ export class TwitchAppAccount {
       const reservation = await this.write(previous?.revision ?? null, previous?.document ?? this.cleared()); this.active(attempt);
       if (!reservation) failure('stale'); attempt.reservation = reservation.revision;
       ++this.cancellation; this.stored = reservation; this.invalidate('cancelled');
-      attempt.signIn = true;
+      attempt.signIn = true; this.progress = { kind: 'requesting' }; this.publish();
       const started = this.now(), response = await this.oauth('device', this.loaded().twitchDeviceForm(), undefined, attempt.abort.signal);
       // Any status but 200 is Twitch's refusal (the core's, as on Android).
       const refused = this.loaded().twitchDeviceCodeFailure(response.status); if (refused) signInFailed(refused);
@@ -702,10 +772,10 @@ export class TwitchAppAccount {
       clearTimeout(this.challengeTimer); this.challengeTimer = setTimeout(() => {
         if (this.challenge !== challenge) return;
         void this.cancel().then(() => { if (!this.challenge && !this.current()) {
-          this.state = 'disconnected'; this.reason = 'expired'; this.signIn = { kind: 'activationExpired' }; this.publish();
+          this.state = 'disconnected'; this.reason = 'expired'; this.signInEnded({ kind: 'activationExpired' }); this.publish();
         } });
       }, Math.max(1, challenge.deadline - this.now()));
-      this.state = 'challenge'; this.reason = undefined; this.publish(); return 'challenge';
+      this.state = 'challenge'; this.reason = undefined; this.progress = { kind: 'waiting' }; this.publish(); return 'challenge';
     }); } catch (error) { return error instanceof AccountFailure && error.reason === 'cancelled' ? 'cancelled' : 'failed'; }
   }
   async poll(): Promise<PollResult | 'failed' | 'cancelled'> {
@@ -714,7 +784,7 @@ export class TwitchAppAccount {
     if (!challenge || !core || this.operation || this.forgetting) return 'waiting';
     const now = this.now(), next = core.twitchDeviceWait(challenge.deadline, now, challenge.interval);
     if (next.kind === 'expired') {
-      this.challenge = undefined; this.reason = 'expired'; this.signIn = { kind: 'activationExpired' }; this.state = 'disconnected'; this.publish(); return 'expired';
+      this.challenge = undefined; this.reason = 'expired'; this.signInEnded({ kind: 'activationExpired' }); this.state = 'disconnected'; this.publish(); return 'expired';
     }
     if (now < challenge.nextPoll) return 'waiting';
     challenge.nextPoll = now + next.ms;
@@ -743,11 +813,12 @@ export class TwitchAppAccount {
       const ended = core.twitchDevicePollFailure(answer);
       if (ended?.kind === 'denied' || ended?.kind === 'activationExpired') {
         const result = ended.kind === 'denied' ? 'denied' : 'expired';
-        this.challenge = undefined; this.state = 'disconnected'; this.reason = result; this.signIn = ended; this.publish();
+        this.challenge = undefined; this.state = 'disconnected'; this.reason = result; this.signInEnded(ended); this.publish();
         return result;
       }
       if (ended) signInFailed(ended);
       if (!attempt.candidate) return failure('invalid-response');
+      this.progress = { kind: 'validating' }; this.publish();
       const token = core.twitchTokenResponse(tokenAnswer(response.status, body));
       if (token.kind === 'failed') return failure('invalid-response');
       const ttl = token.lifetimeMs, access = attempt.candidate, refresh = body.refresh_token as string;
@@ -780,7 +851,8 @@ export class TwitchAppAccount {
         const retired = this.retire(committed); attempt.retiring = { token: committed.retiring, work: retired.revoked };
         committed = await retired.saved; this.active(attempt);
       }
-      this.adopt(committed, true); this.active(attempt); this.publish(); this.active(attempt); return 'authorized';
+      this.adopt(committed, true); this.accountFailure = undefined; this.progress = { kind: 'succeeded' };
+      this.active(attempt); this.publish(); this.active(attempt); return 'authorized';
     }); } catch (error) { this.challenge = undefined; return error instanceof AccountFailure && error.reason === 'cancelled' ? 'cancelled' : 'failed'; }
   }
 
@@ -819,6 +891,8 @@ export class TwitchAppAccount {
   async cancel(): Promise<void> {
     const operation = this.operation, challenge = this.challenge;
     if (operation?.adopted) { await operation.work?.catch(() => {}); return; }
+    // Android's Cancel leaves the status and says so on the progress line.
+    if (operation || challenge) this.progress = { kind: 'cancelled' };
     const generation = ++this.generation; ++this.cancellation; operation?.abort.abort(); this.challenge = undefined; clearTimeout(this.challengeTimer);
     const reservation = operation?.reservation ?? challenge?.revision, previous = operation?.previous ?? challenge?.previous;
     let restored: Saved | undefined;
@@ -832,7 +906,8 @@ export class TwitchAppAccount {
       this.stored = restored;
       if ((operation?.previousCurrent ?? challenge?.previousCurrent) && restored.grant) { try { this.adopt(restored); } catch {} }
     }
-    if (!this.forgetting) { this.state = !clean ? 'failed' : this.current() ? 'connected' : 'disconnected'; this.reason = !clean ? 'cleanup-unconfirmed' : this.current() ? undefined : 'cancelled'; this.publish(); }
+    if (!clean) this.localRecordUncertain = true;
+    if (!this.forgetting) { this.state = !clean ? 'failed' : this.current() ? 'connected' : 'disconnected'; this.reason = !clean ? 'storage-failed' : this.current() ? undefined : 'cancelled'; this.publish(); }
   }
   forget(options: { localOnly?: boolean } = {}): Promise<'revoked' | 'unconfirmed' | 'no-grant-held'> {
     if (this.disposed) return Promise.resolve('unconfirmed');
@@ -842,7 +917,7 @@ export class TwitchAppAccount {
     }
     if (this.forgetting) return this.forgetting;
     const operation = this.operation; ++this.generation; ++this.cancellation; operation?.abort.abort(); this.challenge = undefined; clearTimeout(this.challengeTimer);
-    this.invalidate('cancelled'); this.state = 'forgetting'; this.publish();
+    this.invalidate('cancelled'); this.state = 'forgetting'; this.notice = undefined; this.publish();
     this.forgetting = (async () => {
       let cleared: { previous?: TwitchAppStoredDocument; unknown: boolean }, previous: Saved | undefined;
       this.writes++;
@@ -851,16 +926,19 @@ export class TwitchAppAccount {
         // Forget revokes both of the replaced record's tokens (decision Q4).
         try { previous = cleared.previous && this.saved(cleared.previous); } catch { cleared = { unknown: true }; }
       }
-      catch { this.reason = 'storage-failed'; this.state = 'failed'; this.publish(); return 'unconfirmed' as const; }
+      catch {
+        this.reason = 'storage-failed'; this.state = 'failed'; this.notice = { kind: 'forget', notice: 'notCleared' }; this.publish(); return 'unconfirmed' as const;
+      }
       finally { this.writes--; }
       await operation?.work?.catch(() => {});
       const token = previous?.grant?.accessToken, retiring = previous?.retiring;
-      const pending = operation ? await this.cleanup(operation) : true;
+      const pending = operation ? await this.cleanup(operation) && operation.revocationSettled !== false : true;
       const revoked = token && !(operation?.candidate === token && !operation.adopted) ? !this.forgettingLocalOnly && await this.revoke(token) : true;
       const retired = retiring ? !this.forgettingLocalOnly && (operation?.retiring?.token === retiring ? await operation.retiring.work : await this.revoke(retiring)) : true;
       this.stored = undefined; this.localRecordUncertain = false; this.state = 'disconnected';
       const confirmed = revoked && retired && pending && !cleared.unknown;
-      this.reason = confirmed ? undefined : 'cleanup-unconfirmed'; this.publish();
+      this.reason = confirmed ? undefined : 'cleanup-unconfirmed'; this.accountFailure = undefined;
+      this.notice = { kind: 'forget', notice: confirmed ? 'forgotten' : 'revocationUnconfirmed' }; this.publish();
       return !confirmed ? 'unconfirmed' as const : token || retiring || operation?.candidate ? 'revoked' as const : 'no-grant-held' as const;
     })().finally(() => { this.forgetting = undefined; this.forgettingLocalOnly = false; });
     return this.forgetting;

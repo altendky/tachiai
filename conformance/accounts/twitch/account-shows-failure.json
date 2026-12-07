@@ -1,0 +1,62 @@
+{
+  "function": "twitch_account_shows_failure",
+  "description": "Whether the account's authorization failure follows the status line (#1244; Android's summary message): only for a temporary failure or one that needs reconnecting.",
+  "cases": [
+    {
+      "name": "missing",
+      "input": {
+        "state": "missing"
+      },
+      "expected": false
+    },
+    {
+      "name": "unverified",
+      "input": {
+        "state": "unverified"
+      },
+      "expected": false
+    },
+    {
+      "name": "connected",
+      "input": {
+        "state": "connected"
+      },
+      "expected": false
+    },
+    {
+      "name": "paused",
+      "input": {
+        "state": "paused"
+      },
+      "expected": false
+    },
+    {
+      "name": "temporaryFailure",
+      "input": {
+        "state": "temporaryFailure"
+      },
+      "expected": true
+    },
+    {
+      "name": "reconnectRequired",
+      "input": {
+        "state": "reconnectRequired"
+      },
+      "expected": true
+    },
+    {
+      "name": "storageFailure",
+      "input": {
+        "state": "storageFailure"
+      },
+      "expected": false
+    },
+    {
+      "name": "superseded",
+      "input": {
+        "state": "superseded"
+      },
+      "expected": false
+    }
+  ]
+}

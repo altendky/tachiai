@@ -1,0 +1,31 @@
+{
+  "function": "abema_account_expiry_wait_ms",
+  "description": "How long a section showing a connected ABEMA account waits before reading its status again, so it shows Reconnect needed at the grant's expiry (#1245): until the expiry, split at the maximum; none once expired.",
+  "cases": [
+    {
+      "name": "an expiry within the maximum",
+      "input": {"expiresWallMs": 1060000, "nowWallMs": 1000000, "maximumWaitMs": 2147483647},
+      "expected": 60000
+    },
+    {
+      "name": "a long wait is split at the maximum",
+      "input": {"expiresWallMs": 5000000000, "nowWallMs": 1000000, "maximumWaitMs": 2147483647},
+      "expected": 2147483647
+    },
+    {
+      "name": "at the expiry",
+      "input": {"expiresWallMs": 1000000, "nowWallMs": 1000000, "maximumWaitMs": 2147483647},
+      "expected": null
+    },
+    {
+      "name": "after the expiry",
+      "input": {"expiresWallMs": 999999, "nowWallMs": 1000000, "maximumWaitMs": 2147483647},
+      "expected": null
+    },
+    {
+      "name": "a zero maximum still waits",
+      "input": {"expiresWallMs": 1060000, "nowWallMs": 1000000, "maximumWaitMs": 0},
+      "expected": 1
+    }
+  ]
+}

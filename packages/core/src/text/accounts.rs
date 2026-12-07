@@ -1,12 +1,14 @@
 //! The saved ABEMA account's texts: its status on the account screen, its
 //! help, the notices every screen shows while readiness renews it, and the
 //! approval browser's lines. Android's wording. Then the Twitch account's
-//! Forget notices and sign-in failures.
+//! account section: its status, sign-in progress and failures, notices and
+//! Forget notices.
 
 use super::Text;
 use crate::{
-    AbemaAccountCompact, AbemaAccountProgress, AbemaAccountStatus, TwitchAuthFailure,
-    TwitchForgetNotice, TwitchSignInFailure, export,
+    AbemaAccountCompact, AbemaAccountProgress, AbemaAccountStatus, TwitchAccountNotice,
+    TwitchAccountStatus, TwitchAuthFailure, TwitchForgetNotice, TwitchSignInFailure,
+    TwitchSignInProgress, export,
 };
 
 const RENEWING: &str = "Renewing the remembered ABEMA account…";
@@ -91,6 +93,31 @@ pub fn abema_account_help_text(status: AbemaAccountStatus, progress: AbemaAccoun
     .append(abema_account_progress_text(progress))
 }
 
+/// The lines of the dialog that finishes an ABEMA sign-in by hand (#1249;
+/// Android's `AbemaAccountConnectionFlow`), around its detail line.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaSignInFinishLine {
+    Title,
+    Instructions,
+    Finish,
+    Cancel,
+}
+
+/// The Finish connection dialog's title, instructions and buttons.
+#[export]
+pub fn abema_sign_in_finish_text(line: AbemaSignInFinishLine) -> Text {
+    use AbemaSignInFinishLine as L;
+    Text::from(match line {
+        L::Title => "ABEMA sign-in",
+        L::Instructions => {
+            "Enter your email address and code only on ABEMA’s page. Tachiai checks the account when you return."
+        }
+        L::Finish => "Finish connection",
+        L::Cancel => "Cancel",
+    })
+}
+
 /// The sign-in dialog's line: the progress, or the status when idle.
 #[export]
 pub fn abema_account_detail_text(
@@ -146,6 +173,18 @@ pub fn abema_account_readiness_text(readiness: AbemaAccountReadiness) -> Option<
             "Connection cleanup could not be confirmed. Restart Tachiai before using this provider again. Saved app data will be kept."
         }
     }))
+}
+
+/// What provider details show in place of the account section before it
+/// opens: while the saved account is checked (and renewed) first, or while
+/// the provider has no saved connection (#1245).
+#[export]
+pub fn account_actions_pending_text(checking: bool) -> Text {
+    Text::from(if checking {
+        "Account actions will be available after the connection check."
+    } else {
+        "Account actions will be available when the connection is saved."
+    })
 }
 
 /// While a screen checks the saved account.
@@ -283,5 +322,76 @@ pub fn twitch_auth_failure_text(failure: TwitchAuthFailure) -> Text {
         }
         A::Expired => "Twitch authorization expired. Reconnect this account.",
         A::Network => "Twitch authorization could not be checked. Check the saved route and retry.",
+    })
+}
+
+/// The Twitch account section's status line (Android's
+/// `TwitchCatalogConnectionController`).
+#[export]
+pub fn twitch_account_status_text(status: TwitchAccountStatus) -> Text {
+    use TwitchAccountStatus as S;
+    Text::from(match status {
+        S::Reading => "Reading Twitch account…",
+        S::RouteUnavailable => {
+            "Saved route unavailable. Catalog access is blocked; local Forget remains available."
+        }
+        S::Missing => "No saved Twitch account.",
+        S::Connected => "Twitch account validated for this foreground session.",
+        S::NeedsValidation => "Saved Twitch account needs validation.",
+        S::TemporaryFailure => {
+            "Twitch account unavailable temporarily. Check the saved route and retry."
+        }
+        S::StorageFailure => {
+            "Twitch account storage failed. Access remains blocked; retry Forget or reopen."
+        }
+        S::NeedsReconnection => "Twitch account needs reconnection.",
+        S::NotCleared => {
+            "Twitch account could not be cleared. Access remains blocked. Retry Forget."
+        }
+        S::NotClearedLocally => {
+            "Twitch account could not be cleared. Access and return remain blocked. Retry Forget locally."
+        }
+        S::Blocked => "Catalog access is blocked until this connection is reopened.",
+        S::InstanceUnavailable => "Selected provider instance is unavailable.",
+        S::OpenFailed => {
+            "Twitch connection could not be opened. Check the saved instance and route, then retry opening."
+        }
+    })
+}
+
+/// The sign-in's progress line (Android's `catalogPhaseMessage`); a failure
+/// is its outcome line (`twitch_sign_in_outcome_text`).
+#[export]
+pub fn twitch_sign_in_progress_text(progress: TwitchSignInProgress) -> Text {
+    use TwitchSignInProgress as P;
+    Text::from(match progress {
+        P::Ready => "Ready to connect.",
+        P::Requesting => "Requesting Twitch activation…",
+        P::Waiting => "Waiting for Twitch approval.",
+        P::Paused => "Twitch polling paused.",
+        P::Validating => "Validating Twitch authorization…",
+        P::Succeeded => "Twitch authorization validated.",
+        P::Cancelled => "Twitch action cancelled.",
+        P::BrowserUnavailable => "Selected browser unavailable. Use another installed browser.",
+        P::Failed { failure } => return twitch_sign_in_outcome_text(failure),
+    })
+}
+
+/// A Twitch account notice (Android's controller messages).
+#[export]
+pub fn twitch_account_notice_text(notice: TwitchAccountNotice) -> Text {
+    use TwitchAccountNotice as N;
+    Text::from(match notice {
+        N::ConnectionCancelled => "Twitch connection cancelled.",
+        N::NotAccepted => "Twitch authorization could not be accepted. Reconnect to try again.",
+        N::ActionFailed => {
+            "Catalog action could not complete. Check the saved route and reopen or retry."
+        }
+        N::CheckFailed => {
+            "Catalog authorization could not be checked. Check the saved route and reopen or retry."
+        }
+        N::OwnerChanged => {
+            "Saved provider instance or route changed or could not be read. Close and reopen this connection."
+        }
     })
 }

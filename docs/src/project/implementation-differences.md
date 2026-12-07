@@ -259,6 +259,15 @@ retiring token whether or not Twitch confirmed. As on Android, Connect
 replaces a record the model cannot read; reads keep it. Unlike Android, they
 keep the validated login for display.
 
+A Connect that ends without keeping the access token Twitch issued to its
+poll, because validation failed, the user cancelled or the save failed, asks
+Twitch to revoke that token on every platform (the core's
+`twitch_sign_in_revokes`, [#1245](https://github.com/altendky/tachiai/issues/1245)).
+The request is best effort and its answer is not shown; the sign-in ends with
+its own outcome. Android sends it after the Connect operation ends, on a job
+Cancel does not stop; the web and desktop send it while restoring the
+reserved record.
+
 ## Other implementations
 
 No iOS or tvOS application implementation differences are established here.
@@ -498,6 +507,20 @@ or begun waiting. Android sets the status a change of mode leaves as it attaches
 or detaches a member. The web sets it when it observes the change, and treats
 Play that it runs itself as a feed joins (that feed's own start, or a saved
 offset's restore) as Android's `playReadyFeeds`.
+
+### Command seeks under Shaka's gap jumper
+
+A browser fires a seek's `seeking` event in a later task than the
+`currentTime` change. Until Shaka sees that event, its gap jumper still holds
+the previous seek's state. A segment append or its timer can then move a seek
+into unbuffered media on to the next buffered range, which happens most often
+when a queued skip runs right after Live's seek settles (#1251). The web's
+`seekTo` (`player-commands.ts`), used by the owned-media, Twitch and ABEMA
+protected players, listens for Shaka's `gapjumped` event while a command seek
+is pending. It asks the core's `command_seek_step` whether to seek the same
+target again. Android's Media3 lands a seek into unbuffered media where asked
+and has no such step. Both end at the requested position, so the visible
+result is the same.
 
 ### Feed failure reasons and waiting in the browser viewer
 
@@ -922,7 +945,12 @@ can only get that from an extension or DevTools interception, and the ABEMA
 setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The
 loopback browser builds use `abema.localhost` on the same port for the same
-separation. ABEMA's five pinned public runtime files are not shipped: like
+separation. The license server refuses `tachiai://abema`, so the license
+JSON POST, from that frame origin only, gets the same Origin removal, with the
+grant naming the frame origin
+([#1256](https://github.com/altendky/tachiai/issues/1256)). Android sends the
+same POST from its helper page at ABEMA's own origin, which the server
+accepts. ABEMA's five pinned public runtime files are not shipped: like
 Android, the main process fetches each from its pinned `abema.tv` URL through
 ABEMA's route, without cookies or redirects, verifies its exact size and
 SHA-256, and keeps it in a cache that is re-verified on every load (#886).
@@ -1099,11 +1127,14 @@ account reports a storage failure. Forget deletes the files where Android
 writes the record with no account; both read as no account. Desktop renews the saved grant as
 Android does ([#969](https://github.com/altendky/tachiai/issues/969)); its
 differences are recorded below. Android's **Finish
-connection** dialog is a fallback for a grant that reached the app process
-without the app finishing it, such as a return while the app was in the
-background; on desktop the main process both observes the grant and sees the
-window close, and verifies at once, so that state cannot occur and the dialog
-is not ported. Deleting an ABEMA instance on either platform ends its
+connection** dialog is offered for a captured grant that nothing verifies
+automatically (the core's `abema_sign_in_offers_finish`, its text from
+`abema_sign_in_finish_text`). On Android that includes a grant that reaches
+the app process without the browser returning with it; on desktop the main
+process both observes the grant and sees the window close, so that case
+cannot occur there, and desktop offers the dialog when leaving the
+foreground interrupts a returned grant's verification, as Android does
+([#1249](https://github.com/altendky/tachiai/issues/1249)). Deleting an ABEMA instance on either platform ends its
 sign-ins and deletes its saved grant
 ([#893](https://github.com/altendky/tachiai/issues/893)). Android uses its
 Forget path: the grant's leases and in-flight saves or renewals lose their
@@ -1186,15 +1217,54 @@ follows it, as Android's leases follow a direct same-account successor.
 
 Android shows **Checking account connection…** and then **Renewing the
 remembered ABEMA account…** on the provider page, Watch, Episodes and viewer
-feeds while their readiness check runs. Desktop's account section keeps its
-own **Reading…** and **Checking…** status and shows Android's renewal message
-there while a check waits for the renewal of an expired grant. Desktop
+feeds while their readiness check runs. On desktop the check made when the
+provider's settings open renews an expired grant first, as Android's readiness
+check does before the account section mounts; while it renews, the provider
+page shows Android's lines from before the section mounts (the core's
+`account_actions_pending_text` and the renewal message) and hides the streams,
+and the section's own **Reading…** and **Checking…** follow. Desktop reads the
+saved grant in main before it renews, so it has no separate **Checking account
+connection…** phase. As on Android, **Check connection** does not renew an
+expired grant: the account needs reconnection
+([#1245](https://github.com/altendky/tachiai/issues/1245)). Desktop
 playback does not use the saved grant, so Watch makes no account check and
 shows no renewal message, and My List does not renew on access (Android's
 account access for catalogues joins or starts a renewal): it reports
 reconnection until the timer or the account section renews the grant. #969
 also asks for the renewal message while Watch starts; that waits for desktop
 playback to use the saved grant.
+
+Android pauses the ABEMA account while the app is in the background
+(`setForeground`): the account reads **Paused**, a check in progress ends,
+validation and My List access are dropped, and a sign-in handed to the
+browser keeps waiting. On returning, the core's
+`abema_account_foreground_action` decides between finishing a returned
+sign-in, checking the account again and doing nothing during a sign-in or
+Forget ([#1245](https://github.com/altendky/tachiai/issues/1245)). When the
+sign-in page returns, the core's `abema_sign_in_return` verifies a captured
+grant in the foreground and otherwise ends the sign-in at once with the
+status unchanged ([#1249](https://github.com/altendky/tachiai/issues/1249)).
+
+Desktop maps its own events onto the same ones (#1249). The app is in the
+background while its page is hidden or its window is hidden or minimized:
+`app-lifecycle.ts` in the web app combines the page's visibility with the
+window state main reports (`window-lifecycle.ts`), because Chromium reports a
+minimized or hidden window as a hidden page only on some platforms and window
+managers (under X11 without a window manager a hidden window stayed visible to
+the page). The page passes that signal to main's accounts through the account
+bridge. Android's sign-in browser takes the app to the background; desktop's
+sign-in is a separate window, so main treats the accounts as in the background
+while a sign-in window is open (the core's `abema_account_in_foreground`),
+whether or not the page is shown. Main counts each return to the foreground
+in the account's state; the shown provider page asks for the check on each
+return, as Android's section checks on resume. A grant verification that the
+background interrupts ends, and its grant waits for **Finish connection**, as
+on Android (above).
+
+Both re-read the account's status when its saved grant
+expires (the core's `abema_account_expiry_wait_ms`); Android rechecks at
+least every 5 minutes, because its timer counts uptime and stops while the
+device sleeps, while desktop waits up to the longest Node timer.
 
 The desktop app's **My List** in Find streams (#882) ports Android's read-only
 collection adapter and its access rules (`AbemaCollectionAccountBinding`,

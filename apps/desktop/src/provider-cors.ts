@@ -14,8 +14,7 @@ const PREFLIGHT_ALLOWED = 'HTTP/1.1 204 No Content';
 // Electron allows one per event, so `failed` hears every request's network
 // error. `admit` decides each request. An admitted request loses its Origin,
 // and its response (or its preflight's) gets exact grants (`withAllowedOrigin`)
-// for the one origin `admit` admitted it from: the app's, or the provider
-// frame's its rule names.
+// for the one origin `admit` admitted it from.
 // An error status is granted too (#1185), so the page reads the provider's
 // 403, 404 or 429 as Android does instead of a CORS failure without one.
 export function installProviderCors(session: Session, origin: string, urls: readonly string[],
@@ -32,7 +31,7 @@ export function installProviderCors(session: Session, origin: string, urls: read
   session.webRequest.onHeadersReceived(filter, (details, callback) => {
     const admission = admitted.get(details.id);
     if (!admission) { callback({}); return; }
-    const responseHeaders = withAllowedOrigin(details.responseHeaders ?? {}, admission.origin ?? origin, admission);
+    const responseHeaders = withAllowedOrigin(details.responseHeaders ?? {}, origin, admission);
     if (admission.preflight) {
       const ok = details.statusCode >= 200 && details.statusCode < 300;
       callback(ok ? { responseHeaders } : { responseHeaders, statusLine: PREFLIGHT_ALLOWED });

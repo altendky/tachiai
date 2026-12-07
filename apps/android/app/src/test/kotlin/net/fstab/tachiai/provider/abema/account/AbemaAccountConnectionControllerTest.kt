@@ -304,7 +304,7 @@ class AbemaAccountConnectionControllerTest {
         assertFalse(abemaRenewalCandidateExtends(expected, renewed, renewed.expiresAtMs))
     }
 
-    @Test fun automaticReturnWithoutGrantRequiresInteractionWhileManualReturnDoesNotAutoFinish() {
+    @Test fun automaticReturnWithoutGrantRequiresInteractionWhileManualReturnEndsAtOnceWithStatusUnchanged() {
         val f = Fixture(); val expected = f.expiredSnapshot(); val before = f.storage.bytes!!.copyOf()
         val completed = mutableListOf<AbemaAutomaticRenewalResult>()
         checkNotNull(f.renewalOpened(expected, completed))
@@ -313,8 +313,24 @@ class AbemaAccountConnectionControllerTest {
         assertTrue(f.profileIds.isEmpty()); assertArrayEquals(before, f.storage.bytes)
         val manual = Fixture(); val request = manual.emailOpened()
         assertFalse(request.automaticReturn); assertFalse(request.resetBrowserSession)
+        // The core's abema_sign_in_return (#1249): no wait for a late grant.
+        manual.controller.setForeground(false)
         manual.controller.emailBrowserReturned(); manual.pump()
+        assertEquals(AbemaAccountStatus.PAUSED, manual.controller.state.value.status)
+        manual.controller.setForeground(true); manual.pump()
+        assertEquals(AbemaAccountStatus.MISSING, manual.controller.state.value.status)
         assertTrue(manual.profileIds.isEmpty()); assertFalse(manual.controller.state.value.canContinue)
+        assertFalse(manual.inbox.deliver(checkNotNull(request.emailNonce), request.instanceId, request.ownerProof,
+            request.deadlineElapsedMs, manual.granted().grant))
+        manual.now += 600_001; manual.pump()
+        assertEquals(AbemaAccountStatus.MISSING, manual.controller.state.value.status)
+        // A saved account is checked again on the return, as on any resume.
+        val saved = Fixture(); saved.save(); val opened = saved.emailOpened()
+        saved.controller.setForeground(false); saved.controller.emailBrowserReturned(); saved.controller.setForeground(true); saved.pump()
+        assertEquals(AbemaAccountStatus.CONNECTED, saved.controller.state.value.status)
+        assertEquals(listOf("intended-account", "intended-account"), saved.profileIds)
+        assertFalse(saved.inbox.deliver(checkNotNull(opened.emailNonce), opened.instanceId, opened.ownerProof,
+            opened.deadlineElapsedMs, saved.granted().grant))
     }
 
     @Test fun obsoleteOrInconsistentRenewalSnapshotCannotLaunchABrowser() {
@@ -792,6 +808,20 @@ class AbemaAccountConnectionControllerTest {
         assertEquals(0, f.preparations); assertEquals(0, f.tokens)
         assertFalse(f.profileBearers.contains("tachiai-invalid-bearer"))
         assertEquals(revision, f.store.revision()); assertArrayEquals(before, f.storage.bytes)
+    }
+    // The core's abema_account_expiry_wait_ms (#1245): the shown status is read
+    // again when the saved grant expires, at least every five minutes.
+    @Test fun connectedStatusIsReadAgainWhenTheSavedGrantExpires() {
+        val f = Fixture(); f.save(); f.controller.load(); f.pump()
+        assertEquals(AbemaAccountStatus.CONNECTED, f.controller.state.value.status)
+        val expiry = f.store.read()!!.grant.expiresAtMs
+        assertTrue(expiry - f.wall > 300_000)
+        f.now += 300_000; f.wall += 300_000; f.pump()
+        assertEquals(AbemaAccountStatus.CONNECTED, f.controller.state.value.status)
+        f.wall = expiry; f.now += 300_000; f.pump()
+        assertEquals(AbemaAccountStatus.RECONNECT_REQUIRED, f.controller.state.value.status)
+        assertEquals(1, f.profileIds.size)
+        f.controller.close(); assertNotNull(f.store.read())
     }
     @Test fun duplicateForegroundAndBusyManualValidationCoalesceWithoutRevokingTheCompletedSession() {
         val f = Fixture(); f.save(); f.controller.load()

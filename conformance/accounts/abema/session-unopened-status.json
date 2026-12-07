@@ -1,0 +1,20 @@
+{
+  "function": "abema_account_unopened_status",
+  "description": "The status when the account section could not open the saved account (#1244; Android's AbemaAccountSettingsOwner.load): an invalid provider instance cannot be verified; otherwise its storage could not be read.",
+  "cases": [
+    {
+      "name": "invalid instance",
+      "input": {
+        "instanceValid": false
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "valid instance, storage unreadable",
+      "input": {
+        "instanceValid": true
+      },
+      "expected": "storageFailed"
+    }
+  ]
+}

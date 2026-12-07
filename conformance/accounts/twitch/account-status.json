@@ -1,0 +1,134 @@
+{
+  "function": "twitch_account_status",
+  "description": "The Twitch account section's status line (#1244; Android's TwitchCatalogConnectionController.summary): the route's unavailability first, then the saved account's state.",
+  "cases": [
+    {
+      "name": "missing on a usable route",
+      "input": {
+        "routeUsable": true,
+        "state": "missing"
+      },
+      "expected": "missing"
+    },
+    {
+      "name": "unverified on a usable route",
+      "input": {
+        "routeUsable": true,
+        "state": "unverified"
+      },
+      "expected": "needsValidation"
+    },
+    {
+      "name": "connected on a usable route",
+      "input": {
+        "routeUsable": true,
+        "state": "connected"
+      },
+      "expected": "connected"
+    },
+    {
+      "name": "paused on a usable route",
+      "input": {
+        "routeUsable": true,
+        "state": "paused"
+      },
+      "expected": "needsValidation"
+    },
+    {
+      "name": "temporaryFailure on a usable route",
+      "input": {
+        "routeUsable": true,
+        "state": "temporaryFailure"
+      },
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "reconnectRequired on a usable route",
+      "input": {
+        "routeUsable": true,
+        "state": "reconnectRequired"
+      },
+      "expected": "needsReconnection"
+    },
+    {
+      "name": "storageFailure on a usable route",
+      "input": {
+        "routeUsable": true,
+        "state": "storageFailure"
+      },
+      "expected": "storageFailure"
+    },
+    {
+      "name": "superseded on a usable route",
+      "input": {
+        "routeUsable": true,
+        "state": "superseded"
+      },
+      "expected": "needsReconnection"
+    },
+    {
+      "name": "missing without a usable route",
+      "input": {
+        "routeUsable": false,
+        "state": "missing"
+      },
+      "expected": "routeUnavailable"
+    },
+    {
+      "name": "unverified without a usable route",
+      "input": {
+        "routeUsable": false,
+        "state": "unverified"
+      },
+      "expected": "routeUnavailable"
+    },
+    {
+      "name": "connected without a usable route",
+      "input": {
+        "routeUsable": false,
+        "state": "connected"
+      },
+      "expected": "routeUnavailable"
+    },
+    {
+      "name": "paused without a usable route",
+      "input": {
+        "routeUsable": false,
+        "state": "paused"
+      },
+      "expected": "routeUnavailable"
+    },
+    {
+      "name": "temporaryFailure without a usable route",
+      "input": {
+        "routeUsable": false,
+        "state": "temporaryFailure"
+      },
+      "expected": "routeUnavailable"
+    },
+    {
+      "name": "reconnectRequired without a usable route",
+      "input": {
+        "routeUsable": false,
+        "state": "reconnectRequired"
+      },
+      "expected": "routeUnavailable"
+    },
+    {
+      "name": "storageFailure without a usable route",
+      "input": {
+        "routeUsable": false,
+        "state": "storageFailure"
+      },
+      "expected": "routeUnavailable"
+    },
+    {
+      "name": "superseded without a usable route",
+      "input": {
+        "routeUsable": false,
+        "state": "superseded"
+      },
+      "expected": "routeUnavailable"
+    }
+  ]
+}

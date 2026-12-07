@@ -158,13 +158,18 @@ export function desktopAbemaAccounts(): DesktopAbemaAccounts | undefined {
 // Android's labels and messages (AbemaAccountConnectionScreen.kt) come from
 // the shared core (#991), which writes their English once.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
-export type AbemaAccountTextCore = Pick<Core, 'abemaAccountCompact' | 'abemaAccountCompactText' | 'abemaAccountHelpText'>;
+export type AbemaAccountTextCore = Pick<Core, 'abemaAccountCompact' | 'abemaAccountCompactText' | 'abemaAccountHelpText' | 'abemaAccountUnopenedStatus'>;
 // The page's names ('RECONNECT_REQUIRED') as the core's ('reconnectRequired').
 const coreName = <T extends string>(name: string) => name.toLowerCase().replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()) as T;
 
 // The account's one-line status beside its actions.
 export const abemaCompactStatus = (core: AbemaAccountTextCore, state: AbemaAccountView, ready: boolean): string =>
   renderText(core.abemaAccountCompactText(core.abemaAccountCompact(coreName(state.status), coreName(state.progress), state.busy, ready)));
+
+// The status when the section could not open the account (#1244): an
+// invalid instance cannot be verified, else its storage could not be read.
+export const abemaUnopenedStatus = (core: AbemaAccountTextCore, instanceId: string): AbemaAccountView['status'] =>
+  core.abemaAccountUnopenedStatus(uuid(instanceId)).replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AbemaAccountView['status'];
 
 // The account's help: what each action does, then its status and progress.
 export const abemaAccountHelp = (core: AbemaAccountTextCore, state: AbemaAccountView): string =>

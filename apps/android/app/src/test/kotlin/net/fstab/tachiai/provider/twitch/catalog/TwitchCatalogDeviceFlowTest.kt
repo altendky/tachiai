@@ -3,7 +3,9 @@ package net.fstab.tachiai.provider.twitch.catalog
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.*
+import net.fstab.tachiai.core.TwitchAccountState
 import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchSignInProgress
 import net.fstab.tachiai.core.TwitchSignInFailure
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.provider.twitch.*
@@ -341,5 +343,15 @@ class TwitchCatalogDeviceFlowTest {
         assertEquals(TwitchSignInFailure.InvalidCode, twitchSignInFailure(DeviceAuthPhase.INVALID_CODE, null))
         for (phase in listOf(DeviceAuthPhase.CANCELLED, DeviceAuthPhase.BROWSER_UNAVAILABLE, DeviceAuthPhase.WAITING, DeviceAuthPhase.SUCCEEDED))
             assertNull(phase.name, twitchSignInFailure(phase, null))
+    }
+
+    // #1244: the account section's state and progress lines are the core's.
+    @Test fun `every session state and phase has the core's line`() {
+        TwitchCatalogSessionState.entries.forEach { TwitchAccountState.valueOf(it.name) }
+        assertEquals(TwitchSignInProgress.Cancelled, twitchSignInProgress(DeviceAuthPhase.CANCELLED))
+        assertEquals(TwitchSignInProgress.Failed(TwitchSignInFailure.Denied), twitchSignInProgress(DeviceAuthPhase.DENIED))
+        assertEquals(TwitchSignInProgress.Failed(TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE)),
+            twitchSignInProgress(DeviceAuthPhase.INVALID_CLIENT_ID))
+        DeviceAuthPhase.entries.forEach { twitchSignInProgress(it) }
     }
 }

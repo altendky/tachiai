@@ -1,0 +1,76 @@
+{
+  "function": "twitch_account_notice_text",
+  "description": "The Twitch account section's notices (#1244; Android's controller messages).",
+  "cases": [
+    {
+      "name": "connectionCancelled",
+      "input": {
+        "notice": "connectionCancelled"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch connection cancelled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "notAccepted",
+      "input": {
+        "notice": "notAccepted"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization could not be accepted. Reconnect to try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "actionFailed",
+      "input": {
+        "notice": "actionFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catalog action could not complete. Check the saved route and reopen or retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "checkFailed",
+      "input": {
+        "notice": "checkFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Catalog authorization could not be checked. Check the saved route and reopen or retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "ownerChanged",
+      "input": {
+        "notice": "ownerChanged"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved provider instance or route changed or could not be read. Close and reopen this connection."
+          }
+        ]
+      }
+    }
+  ]
+}

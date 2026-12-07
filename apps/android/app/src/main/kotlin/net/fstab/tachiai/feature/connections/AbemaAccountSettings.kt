@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import net.fstab.tachiai.core.abemaAccountUnopenedStatus as coreUnopenedStatus
 import net.fstab.tachiai.platform.diagnostics.FailureDiagnostics
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.abema.account.*
@@ -103,6 +104,9 @@ internal fun AbemaAccountSettings(instanceId: String, onAccountAction: () -> Uni
     }
 }
 
+// The shared core's status for a section that could not open the account (#1244).
+private fun unopenedStatus(instanceValid: Boolean) = AbemaAccountStatus.valueOf(coreUnopenedStatus(instanceValid).name)
+
 private class AbemaAccountSettingsOwner(private val context: Context, private val instanceId: String,
     private val expectedOwnerProof: String?) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
@@ -121,7 +125,7 @@ private class AbemaAccountSettingsOwner(private val context: Context, private va
 
     fun load() {
         if (!validProviderInstanceId(instanceId)) {
-            initial = initial.copy(status = AbemaAccountStatus.NOT_VERIFIED, progress = AbemaAccountProgress.IDLE)
+            initial = initial.copy(status = unopenedStatus(false), progress = AbemaAccountProgress.IDLE)
             return
         }
         val run = ++revision
@@ -131,7 +135,7 @@ private class AbemaAccountSettingsOwner(private val context: Context, private va
             main.post {
                 if (closed || revision != run) return@post
                 if (binding == null) {
-                    initial = initial.copy(status = AbemaAccountStatus.STORAGE_FAILED, progress = AbemaAccountProgress.IDLE)
+                    initial = initial.copy(status = unopenedStatus(true), progress = AbemaAccountProgress.IDLE)
                     return@post
                 }
                 controller = AbemaAccountConnectionController(binding, AbemaAccountWorkers.worker, AbemaAccountWorkers.cancellation,

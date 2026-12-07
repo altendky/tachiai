@@ -1,6 +1,6 @@
 import { protectedReplayBinding } from './abema-protected-binding';
 import { mediaRequestTiming } from './media-request-timer';
-import { dashAdmission } from './abema-dash-policy';
+import { DASH_ADMISSION_NAMES, dashAdmission } from './abema-dash-policy';
 import { AbemaProtectedPlayback } from './abema-protected-playback';
 
 declare global {
@@ -32,8 +32,8 @@ const api = Object.freeze({
       if (!Number.isSafeInteger(requestMs) || (requestMs as number) < 1 || (requestMs as number) > 120000) return 'refused';
       if (!media || typeof media !== 'object' || Object.keys(media).sort().join() !== 'headersMs,stallMs') return 'refused';
       const mediaTiming = mediaRequestTiming(media as { headersMs: number; stallMs: number });
-      if (!admission || typeof admission !== 'object' || Object.keys(admission).sort().join() !== 'files,segments,urlChars') return 'refused';
-      const declared = dashAdmission(admission as { segments: number; files: number; urlChars: number });
+      if (!admission || typeof admission !== 'object' || Object.keys(admission).sort().join() !== [...DASH_ADMISSION_NAMES].sort().join()) return 'refused';
+      const declared = dashAdmission(admission as Parameters<typeof dashAdmission>[0]);
       const binding = protectedReplayBinding(value);
       const take = window.__episodeTakeFetch, transform = window.__episodeOpaqueTransform;
       if (typeof take !== 'function' || typeof transform !== 'function') return 'refused';

@@ -19,8 +19,8 @@ const refused = () => new Error('EPISODE_PLAYBACK_REFUSED');
 // them; the probe takes them as input.limits, and the page validates them strictly.
 const proofLimits = () => {
   const core = require('../../../build/core/node/tachiai_core_web.js'), { headersMs, stallMs } = core.mediaRequestLimits();
-  const { segments, files, urlChars } = core.dashAdmissionLimits();
-  return { requestMs: core.abemaRequestLimits().requestMs, media: { headersMs, stallMs }, admission: { segments, files, urlChars } };
+  return { requestMs: core.abemaRequestLimits().requestMs, media: { headersMs, stallMs },
+    admission: { ...core.dashAdmissionLimits(), ...core.dashManifestLimits() } };
 };
 const exact = (value, names) => value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join(',') === [...names].sort().join(',');

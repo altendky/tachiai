@@ -555,7 +555,7 @@ class BoundedMediaRequestsTest {
     }
 
     @Test fun `both declared and streamed manifests are size bounded`() {
-        val oversized = ByteArray(512 * 1024 + 1)
+        val oversized = ByteArray(DASH_MANIFEST.bytes + 1)
         for (length in listOf(-1L, oversized.size.toLong())) {
             val connection = Connection(uri.toURL(), length = length, body = oversized)
             val failures = mutableListOf<NativeMediaRequestException>()

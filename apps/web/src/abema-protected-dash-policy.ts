@@ -162,6 +162,8 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     }
     const document = new DOMParser().parseFromString(new TextDecoder('utf-8', { fatal: true }).decode(bytes), 'application/xml');
     const root = document.documentElement, declarations = new Map<Element, string[]>(), all = new Set<string>();
+    // The base audit refuses a policy without the core's limits (#1276).
+    const keyIds = this.admission!.keyIds;
     const representations: Element[] = [];
     for (const element of [root, ...root.querySelectorAll('*')]) {
       const parent = element.parentElement, name = element.localName;
@@ -181,11 +183,11 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
       if (ids.length) {
         if (ids.length !== 1 || ids[0].namespaceURI !== cenc || ids[0].localName !== 'default_KID' || !common || !parent) this.fail('PROTECTION');
         const values = ids[0].value.trim().split(/\s+/);
-        if (values.length > 16 || values.some(kid => !uuid.test(kid) || /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(kid))) this.fail('PROTECTION');
+        if (values.length > keyIds || values.some(kid => !uuid.test(kid) || /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(kid))) this.fail('PROTECTION');
         const canonical = [...new Set(values.map(kid => kid.toLowerCase()))].sort();
         if (declarations.has(parent) && signature(declarations.get(parent)!) !== signature(canonical)) this.fail('PROTECTION');
         declarations.set(parent, canonical); for (const kid of canonical) all.add(kid);
-        if (all.size > 16) this.fail('PROTECTION');
+        if (all.size > keyIds) this.fail('PROTECTION');
       }
       if (name === 'Representation') representations.push(element);
     }

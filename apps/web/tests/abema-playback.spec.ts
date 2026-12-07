@@ -99,7 +99,8 @@ test('XML preflight, auxiliary request types and source expiry fail before netwo
 
 test('each auxiliary XML refusal has a fixed latched reason and UTC retains only a scheme class', async ({ page }) => {
   await page.goto('./');
-  const results = await page.evaluate(() => import('/harness/src/abema-dash-policy.ts').then(({ AbemaDashPolicy }) => {
+  const results = await page.evaluate(async () => { const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
+    return import('/harness/src/abema-dash-policy.ts').then(({ AbemaDashPolicy }) => {
     const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const privateValue = 'PRIVATE_AUXILIARY_VALUE';
     const cases = ['<SegmentBase/>', '<ContentSteering/>', '<PatchLocation/>',
@@ -109,7 +110,7 @@ test('each auxiliary XML refusal has a fixed latched reason and UTC retains only
       ...['direct:2014', 'direct:2012', 'http-head:2014', 'http-head:2012', 'http-xsdate:2014', 'http-xsdate:2012', 'unknown:2014', ''].map(
         scheme => '<UTCTiming schemeIdUri="' + (scheme ? 'urn:mpeg:dash:utc:' + scheme : '') + '" value="' + privateValue + '"/>')];
     const audit = (body: string) => {
-      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000);
+      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       try { policy.audit(new TextEncoder().encode('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>')); } catch {}
       policy.close(); // Retirement and later failure must not relabel the first refusal.
       try { policy.audit(new TextEncoder().encode('<UTCTiming/>')); } catch {}
@@ -118,7 +119,7 @@ test('each auxiliary XML refusal has a fixed latched reason and UTC retains only
     };
     return { denied: cases.map(audit), unchanged: audit('<Location>' + uri + '</Location><SegmentTemplate/>'),
       protection: audit('<UTCTiming xmlns:cenc="urn:mpeg:cenc:2013" cenc:default_KID="' + privateValue + '"/>') };
-  }));
+  }); });
   expect(results.denied.map(item => item.reason)).toEqual(['SEGMENT_BASE', 'CONTENT_STEERING', 'PATCH_LOCATION',
     'XLINK', 'XINCLUDE', 'CHANGED_LOCATION', 'TEMPLATE_INDEX', ...Array(8).fill('UTC_TIMING')]);
   expect(results.denied.slice(7).map(item => item.scheme)).toEqual(['DIRECT', 'DIRECT', 'HTTP_HEAD', 'HTTP_HEAD', 'HTTP_XSDATE', 'HTTP_XSDATE', 'OTHER', 'OTHER']);
@@ -744,14 +745,23 @@ test('publication cannot evict an in-flight receipt and deliver its stale body t
 // #1276: a long replay's manifest, as the owned fixture. 8 h of 2 s segments
 // (timescale 12288) in `videos` video representations and one audio, every
 // segment served from the fixture's own first minute.
-function longManifest(videos: number, hours = 8, timeline = true) {
+// With `uncompressed`, each video representation carries its own timeline
+// written out one entry per segment, the largest document a real-shaped
+// manifest needs for the same segments.
+function longManifest(videos: number, hours = 8, timeline = true, uncompressed = false) {
   const segments = hours * 1800, seconds = hours * 3600;
+  // ABEMA's starts have fifteen digits; the entries are indented as served.
+  const entries = uncompressed ? Array.from({ length: segments }, (_, index) =>
+    `\n\t\t\t\t\t\t<S t="${153000000000000 + index * 24576}" d="24576" />`).join('') : '';
+  const own = '<SegmentTemplate timescale="12288" presentationTimeOffset="153000000000000" initialization="init-$RepresentationID$.m4s" media="chunk-$RepresentationID$-$Number%05d$.m4s" startNumber="1">' +
+    `<SegmentTimeline>${entries}</SegmentTimeline></SegmentTemplate>`;
   const video = Array.from({ length: videos }, (_, index) =>
-    `<Representation id="v${index}" mimeType="video/mp4" codecs="avc1.42c01e" bandwidth="${358514 + index}" width="640" height="360" sar="1:1"/>`).join('');
+    `<Representation id="v${index}" mimeType="video/mp4" codecs="avc1.42c01e" bandwidth="${358514 + index}" width="640" height="360" sar="1:1"` +
+    (uncompressed ? `>${own}</Representation>` : '/>')).join('');
   const template = timeline ? `<SegmentTimeline><S t="0" d="24576" r="${segments - 1}"/></SegmentTimeline></SegmentTemplate>` :
     '</SegmentTemplate>';
   return `<?xml version="1.0" encoding="utf-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-live:2011" type="static" mediaPresentationDuration="PT${seconds}S" maxSegmentDuration="PT2S" minBufferTime="PT4S"><Period id="0" start="PT0S">` +
-    `<AdaptationSet id="0" contentType="video" segmentAlignment="true"><SegmentTemplate timescale="12288" ${timeline ? '' : 'duration="24576" '}initialization="init-$RepresentationID$.m4s" media="chunk-$RepresentationID$-$Number%05d$.m4s" startNumber="1">${template}${video}</AdaptationSet>` +
+    `<AdaptationSet id="0" contentType="video" segmentAlignment="true">${uncompressed ? '' : `<SegmentTemplate timescale="12288" ${timeline ? '' : 'duration="24576" '}initialization="init-$RepresentationID$.m4s" media="chunk-$RepresentationID$-$Number%05d$.m4s" startNumber="1">${template}`}${video}</AdaptationSet>` +
     `<AdaptationSet id="1" contentType="audio" segmentAlignment="true"><Representation id="a" mimeType="audio/mp4" codecs="mp4a.40.2" bandwidth="20196" audioSamplingRate="48000"><SegmentTemplate timescale="48000" duration="96000" initialization="init-$RepresentationID$.m4s" media="chunk-$RepresentationID$-$Number%05d$.m4s" startNumber="1"/></Representation></AdaptationSet>` +
     '</Period></MPD>';
 }
@@ -813,6 +823,65 @@ test('a long replay within the core limits is admitted and plays, declaring each
   } finally { await served.close(); }
 });
 
+test('an uncompressed long replay the admission limits admit fits the document limits', async ({ page }) => {
+  // #1276: 8 h of 2 s segments, each of ten video representations with its own
+  // timeline of one entry per segment, and one audio representation.
+  const xml = longManifest(10, 8, true, true), served = await longServer(() => xml);
+  try {
+    await page.goto('./');
+    const limits = await page.evaluate(async () => (await import('/harness/tests/abema-sdk.ts')).declaredLimits());
+    expect(new TextEncoder().encode(xml).length).toBeLessThanOrEqual(limits.bytes);
+    expect(new TextEncoder().encode(xml).length).toBeGreaterThan(5 * 1024 * 1024);
+    const prepared = await page.evaluate(async origin => {
+      const { AbemaPlayback } = await import('/harness/src/abema-playback.ts');
+      const proof = new AbemaPlayback(document.body, { manifest: origin + '/manifest.mpd', media: uri => new URL(uri).origin === origin && !new URL(uri).search });
+      const started = performance.now(), ready = await proof.prepare(origin + '/manifest.mpd', 'a'.repeat(32), 120000);
+      const policy = (proof as any).policy, result = { ready, preparedMs: performance.now() - started,
+        files: policy?.current.files.size, boundary: proof.evidence().boundary };
+      await proof.close(); return result;
+    }, served.origin);
+    expect(prepared).toMatchObject({ ready: 'ready', files: 11 * 14400 + 11, boundary: 'NONE' });
+    console.log(`uncompressed long replay admission: ${prepared.files} files prepared in ${Math.round(prepared.preparedMs)} ms`);
+    expect(served.hits.denied).toBe(0);
+  } finally { await served.close(); }
+});
+
+test('a manifest document over the core limits is refused before the SDK parses it', async ({ page }) => {
+  await page.goto('./');
+  const result = await page.evaluate(async () => {
+    const limits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
+    const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const uri = 'https://fixture.invalid/manifest.mpd';
+    const open = '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:x="urn:x"><Period>', close = '</Period></MPD>';
+    const nested = (depth: number) => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + '<a>'.repeat(depth - 1) + '</a>'.repeat(depth - 1) + '</MPD>';
+    const attributes = (count: number) => open + '<a ' + Array.from({ length: count }, (_, index) => `x:a${index}="1"`).join(' ') + '/>' + close;
+    const many = (name: string, count: number) => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' +
+      `<${name}/>`.repeat(count) + '</MPD>';
+    const documents: Record<string, string> = {
+      bytes: open + '<!--' + ' '.repeat(limits.bytes) + '-->' + close, bytesWithin: open + '<!--' + ' '.repeat(limits.bytes - 200) + '-->' + close,
+      elements: open + '<a/>'.repeat(limits.elements) + close, elementsWithin: open + '<a/>'.repeat(limits.elements - 2) + close,
+      depth: nested(limits.depth + 1), depthWithin: nested(limits.depth),
+      attributes: attributes(limits.attributes + 1), attributesWithin: attributes(limits.attributes),
+      periods: many('Period', limits.periods + 1), periodsWithin: many('Period', limits.periods),
+      representations: open + '<AdaptationSet>' + '<Representation/>'.repeat(limits.representations + 1) + '</AdaptationSet>' + close,
+      representationsWithin: open + '<AdaptationSet>' + '<Representation/>'.repeat(limits.representations) + '</AdaptationSet>' + close,
+      baseUrls: many('BaseURL', limits.baseUrlElements + 1), baseUrlsWithin: many('BaseURL', limits.baseUrlElements),
+    };
+    const outcomes: Record<string, string> = {};
+    for (const [name, document] of Object.entries(documents)) {
+      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, limits);
+      try { policy.audit(new TextEncoder().encode(document)); } catch {}
+      outcomes[name] = policy.boundary; policy.close();
+    }
+    return { limits, outcomes };
+  });
+  const vector = async (name: string) => JSON.parse(await readFile(new URL(`../../../conformance/feed/${name}.json`, import.meta.url), 'utf8')).cases[0].expected;
+  expect(result.limits).toEqual({ ...await vector('dash-admission-limits'), ...await vector('dash-manifest-limits') });
+  expect(result.outcomes).toEqual({ bytes: 'LIMIT', bytesWithin: 'NONE', elements: 'LIMIT', elementsWithin: 'NONE', depth: 'LIMIT', depthWithin: 'NONE',
+    attributes: 'LIMIT', attributesWithin: 'NONE', periods: 'LIMIT', periodsWithin: 'NONE', representations: 'LIMIT',
+    representationsWithin: 'NONE', baseUrls: 'LIMIT', baseUrlsWithin: 'NONE' });
+});
+
 test('a manifest over the core limits is refused before any media request', async ({ page }) => {
   await page.goto('./');
   const limits = await page.evaluate(async () => (await import('/harness/tests/abema-sdk.ts')).declaredLimits());
@@ -834,8 +903,8 @@ test('a manifest over the core limits is refused before any media request', asyn
       expect(served.hits.media, name).toBe(0); expect(served.hits.denied, name).toBe(0);
     } finally { await served.close(); }
   }
-  const vector = JSON.parse(await readFile(new URL('../../../conformance/feed/dash-admission-limits.json', import.meta.url), 'utf8'));
-  expect(limits).toEqual(vector.cases[0].expected);
+  const vector = (name: string) => readFile(new URL(`../../../conformance/feed/${name}.json`, import.meta.url), 'utf8').then(text => JSON.parse(text).cases[0].expected);
+  expect(limits).toEqual({ ...await vector('dash-admission-limits'), ...await vector('dash-manifest-limits') });
   expect(outcomes).toEqual({
     files: { ready: 'refused', boundary: 'RESOURCE', segments: 0, initialization: 0 },
     segments: { ready: 'refused', boundary: 'LIMIT', segments: 0, initialization: 0 },

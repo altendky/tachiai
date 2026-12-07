@@ -89,6 +89,33 @@ class DeclaredDashMediaPolicyTest {
         assertThrows(IOException::class.java) { policy().publishDeclared((1..within + 1).map(::long)) }
     }
 
+    // The core's document and load bounds (#1276), which the browser's
+    // player reads too; conformance/feed/dash-manifest-limits.json states them.
+    @Test fun manifestLimitsAreTheCores() {
+        assertEquals(listOf(11_322_112, 181_004, 32, 64, 16, 64, 16, 64, 16, 3, 60), with(DASH_MANIFEST) {
+            listOf(bytes, elements, depth, attributes, periods, representations, baseUrls, baseUrlElements, keyIds,
+                staticLoads, liveLoadsPerMinute)
+        })
+    }
+
+    @Test fun aReplayManifestLoadsAtMostTheCoresCount() {
+        val loads = DashManifestLoads(dynamic = false)
+        repeat(DASH_MANIFEST.staticLoads) { assertTrue(loads.admit()) }
+        assertFalse(loads.admit())
+    }
+
+    @Test fun aLiveManifestRefreshesAtMostTheCoresRate() {
+        var now = 1_000_000L
+        val loads = DashManifestLoads(dynamic = true) { now }
+        repeat(DASH_MANIFEST.liveLoadsPerMinute) { assertTrue(loads.admit()); now += 100 }
+        assertFalse(loads.admit())
+        // A minute after the first load, one more fits; refreshes continue for the session.
+        now = 1_060_000L
+        assertTrue(loads.admit())
+        assertFalse(loads.admit())
+        repeat(1_000) { now += 1_000; assertTrue(loads.admit()) }
+    }
+
     @Test fun declaredSegmentWindowsAreFiniteAndOverflowSafe() {
         assertEquals(7L..9L, declaredDashSegmentNumbers(7, 3))
         assertTrue(declaredDashSegmentNumbers(0, 0).isEmpty())

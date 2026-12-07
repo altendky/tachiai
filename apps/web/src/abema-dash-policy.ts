@@ -24,25 +24,37 @@ type Receipt = { kind: 'manifest' | 'init' | 'media'; uris: string; headers: str
 // These documented public reference properties are omitted by the pinned .d.ts.
 type InitReference = shaka.media.InitSegmentReference & { getUris(): string[] };
 type MediaReference = shaka.media.SegmentReference & { initSegmentReference?: InitReference | null };
-// The shared core's limits on what one manifest may declare (#1276), as
-// Android's player reads them: media segments of one representation in the
-// declared window, distinct files of the whole manifest and their URLs'
-// characters.
-export type DashAdmission = Readonly<{ segments: number; files: number; urlChars: number }>;
+// The shared core's limits on one manifest (#1276), as Android's player
+// reads them: what it may declare (dash_admission_limits: media segments of
+// one representation in the declared window, distinct files of the whole
+// manifest and their URLs' characters) and its document and loads
+// (dash_manifest_limits).
+const ADMISSION_MAXIMA = { segments: 1 << 20, files: 1 << 20, urlChars: 1 << 26, bytes: 1 << 26, elements: 1 << 22, depth: 1024,
+  attributes: 1024, periods: 1024, representations: 1024, baseUrls: 1024, baseUrlElements: 1024, keyIds: 1024, staticLoads: 1024,
+  liveLoadsPerMinute: 6000 } as const;
+export type DashAdmission = Readonly<Record<keyof typeof ADMISSION_MAXIMA, number>>;
+export const DASH_ADMISSION_NAMES = Object.freeze(Object.keys(ADMISSION_MAXIMA)) as readonly string[];
 
-export function dashAdmission(limits: { segments: number; files: number; urlChars: number }): DashAdmission {
-  const bounded = (value: unknown, maximum: number) => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= maximum;
-  if (!limits || !bounded(limits.segments, 1 << 20) || !bounded(limits.files, 1 << 20) || !bounded(limits.urlChars, 1 << 26))
+export function dashAdmission(limits: Record<keyof typeof ADMISSION_MAXIMA, number>): DashAdmission {
+  const names = Object.keys(ADMISSION_MAXIMA) as (keyof typeof ADMISSION_MAXIMA)[];
+  if (!limits || names.some(name => !Number.isSafeInteger(limits[name]) || limits[name] < 1 || limits[name] > ADMISSION_MAXIMA[name]))
     throw new Error('DASH admission limits refused');
-  return Object.freeze({ segments: limits.segments, files: limits.files, urlChars: limits.urlChars });
+  return Object.freeze(Object.fromEntries(names.map(name => [name, limits[name]])) as Record<keyof typeof ADMISSION_MAXIMA, number>);
 }
 
-type AdmissionCore = { default(): Promise<unknown>; dashAdmissionLimits(): { segments: number; files: number; urlChars: number } };
+type AdmissionCore = { dashAdmissionLimits(): { segments: number; files: number; urlChars: number };
+  dashManifestLimits(): Omit<Record<keyof typeof ADMISSION_MAXIMA, number>, 'segments' | 'files' | 'urlChars'> };
+
+// Both of the core's manifest limits, as one value for the policy.
+export function coreDashAdmission(core: AdmissionCore): DashAdmission {
+  return dashAdmission({ ...core.dashAdmissionLimits(), ...core.dashManifestLimits() });
+}
 
 // For a page without the core already loaded.
 export async function loadDashAdmission(): Promise<DashAdmission> {
-  const core: AdmissionCore = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
-  await core.default(); return dashAdmission(core.dashAdmissionLimits());
+  const core: AdmissionCore & { default(): Promise<unknown> } =
+    await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+  await core.default(); return coreDashAdmission(core);
 }
 
 const emptySnapshot = (): Snapshot => ({ files: new Map(), streams: new Map() });
@@ -106,7 +118,7 @@ export class AbemaDashPolicy {
   // (Android's HTTP_REJECTED with that status) (#1263).
   private mediaEnd: AbemaMediaOutcome = { failure: 'NONE', http: 0 };
   private readonly mediaTiming?: MediaRequestTiming;
-  private readonly admission?: DashAdmission;
+  protected readonly admission?: DashAdmission;
 
   // mediaLimits: the shared core's media request limits (#1263); a policy
   // without them dispatches no media request. admission: the core's limits
@@ -163,24 +175,32 @@ export class AbemaDashPolicy {
 
   audit(bytes: Uint8Array): void {
     this.active();
-    if (!bytes.length || bytes.length > 512 * 1024) this.fail('LIMIT');
+    const limits = this.admission;
+    if (!limits || !bytes.length || bytes.length > limits.bytes) this.fail('LIMIT');
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(text) || text.includes('\0')) this.fail('MANIFEST');
     const document = new DOMParser().parseFromString(text, 'application/xml');
     if (document.documentElement.localName !== 'MPD' || document.documentElement.namespaceURI !== 'urn:mpeg:dash:schema:mpd:2011' ||
         document.getElementsByTagName('parsererror').length) this.fail('MANIFEST');
-    const nodes: [Element, number][] = [[document.documentElement, 0]];
-    let count = 0;
-    let timeline = 0;
+    // The core's document limits (#1276), counted as Android's preflight and
+    // parser count them: elements, depth with the root at 1, attributes
+    // without namespace declarations, and the MPD namespace's periods,
+    // representations and base URLs.
+    const nodes: [Element, number][] = [[document.documentElement, 1]], dash = document.documentElement.namespaceURI;
+    let count = 0, timeline = 0, periods = 0, representations = 0, baseUrls = 0;
     while (nodes.length) {
       const [element, depth] = nodes.pop()!;
-      if (++count > 10000 || depth > 64 || element.attributes.length > 64) this.fail('LIMIT');
+      if (++count > limits.elements || depth > limits.depth ||
+          [...element.attributes].filter(a => a.namespaceURI !== 'http://www.w3.org/2000/xmlns/').length > limits.attributes) this.fail('LIMIT');
+      if (element.namespaceURI === dash && (element.localName === 'Period' && ++periods > limits.periods ||
+          element.localName === 'Representation' && ++representations > limits.representations ||
+          element.localName === 'BaseURL' && ++baseUrls > limits.baseUrlElements)) this.fail('LIMIT');
       const name = element.localName.toLowerCase();
       if (name === 's') {
         // One entry covers at most one representation's segments, and all
         // of them at most the manifest's files (the core's limits, #1276).
-        const repeat = element.getAttribute('r') ?? '0', duration = element.getAttribute('d'), limits = this.admission;
-        if (!limits || !/^[0-9]+$/.test(repeat) || Number(repeat) + 1 > limits.segments || !duration || !/^[0-9]+$/.test(duration) ||
+        const repeat = element.getAttribute('r') ?? '0', duration = element.getAttribute('d');
+        if (!/^[0-9]+$/.test(repeat) || Number(repeat) + 1 > limits.segments || !duration || !/^[0-9]+$/.test(duration) ||
             !Number.isSafeInteger(Number(duration)) || Number(duration) <= 0 || (timeline += Number(repeat) + 1) > limits.files) this.fail('LIMIT');
       }
       this.checkProtectionElement(element);
@@ -209,7 +229,7 @@ export class AbemaDashPolicy {
   // the SDK uses this device's clock and makes no timing request. A static
   // manifest is unchanged and keeps the direct-only audit.
   private withoutClockSources(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-    if (!this.dynamicSource || !bytes.length || bytes.length > 512 * 1024) return bytes;
+    if (!this.dynamicSource || !this.admission || !bytes.length || bytes.length > this.admission.bytes) return bytes;
     let text: string;
     try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return bytes; }
     if (!/UTCTiming/.test(text) || /<!\s*(DOCTYPE|ENTITY)\b/i.test(text) || text.includes('\0')) return bytes;
@@ -230,10 +250,10 @@ export class AbemaDashPolicy {
     this.publicationStage = 'STREAMS';
     const limits = this.admission;
     if (!limits) this.fail('RESOURCE');
-    if (!model.variants.length || model.variants.length > 64) this.fail('LIMIT');
+    if (!model.variants.length) this.fail('LIMIT');
     const streams = new Map([...new Set(model.variants.flatMap((v) => [v.audio, v.video])
       .filter((v): v is shaka.extern.Stream => Boolean(v)))].map((stream, index) => [stream, index]));
-    if (streams.size > 64) this.fail('LIMIT');
+    if (streams.size > limits.representations) this.fail('LIMIT');
     // The core's limits (#1276): distinct files and their URLs' characters,
     // as Android counts them; every use of a file (each stream and byte range
     // it serves) counts toward twice the files, as Android's generated URLs.
@@ -243,7 +263,7 @@ export class AbemaDashPolicy {
       const start = ref.getStartByte(), end = ref.getEndByte();
       if (!Number.isSafeInteger(start) || start < 0 || end !== null && (!Number.isSafeInteger(end) || end < start || end - start + 1 > 32 * 1024 * 1024)) this.fail('RESOURCE');
       const uris = (ref as InitReference).getUris();
-      if (!uris.length || uris.length > 16) this.fail('RESOURCE');
+      if (!uris.length || uris.length > limits.baseUrls) this.fail('RESOURCE');
       const text = `${index} ${kind} ${start} ${end ?? ''}`;
       let use = interned.get(text);
       if (use === undefined) interned.set(text, use = text);
@@ -351,12 +371,14 @@ export class AbemaDashPolicy {
     if (request.method !== 'GET' || request.body !== null || !request.uris.length) this.fail('RESOURCE');
     if (type === types.MANIFEST) {
       if (request.uris.some((uri) => uri !== this.manifest) || Object.keys(request.headers).length) this.fail('MANIFEST');
+      // The core's load limits (#1276). A live manifest refreshes for the
+      // whole session, so only its rate is bounded.
+      const limits = this.admission;
+      if (!limits) this.fail('LIMIT');
       if (this.dynamicSource) {
-        // A live manifest refreshes for the whole session. Bound only the rate:
-        // at most 60 refreshes in any minute.
         const now = this.now(); while (this.refreshes.length && this.refreshes[0] <= now - 60000) this.refreshes.shift();
-        if (this.refreshes.push(now) > 60) this.fail('LIMIT');
-      } else if (++this.manifests > 3) this.fail('LIMIT');
+        if (this.refreshes.push(now) > limits.liveLoadsPerMinute) this.fail('LIMIT');
+      } else if (++this.manifests > limits.staticLoads) this.fail('LIMIT');
       this.issue(request, { kind: 'manifest', uris: JSON.stringify(request.uris), headers: JSON.stringify(Object.entries(request.headers)), owners: [] });
       return 'manifest';
     }
@@ -440,7 +462,7 @@ export class AbemaDashPolicy {
             (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase())) {
             await response.body?.cancel(); this.fail('MANIFEST');
           }
-          const maximum = uri === this.manifest ? 512 * 1024 : 32 * 1024 * 1024;
+          const maximum = uri === this.manifest ? this.admission?.bytes ?? 0 : 32 * 1024 * 1024;
           const declared = response.headers.get('content-length');
           if (declared !== null && (!/^[0-9]+$/.test(declared) || Number(declared) > maximum)) {
             await response.body?.cancel(); this.fail('LIMIT');

@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.util.UUID
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -97,7 +98,7 @@ class AbemaManifestTransitionPolicyTest {
     @Test fun `full document validation limits and malformed input cannot become clear`() {
         for (body in listOf("<!DOCTYPE MPD SYSTEM 'file:///must-not-open'>" + document(""),
             document("").replace("</MPD>", "<x>".repeat(40) + "</x>".repeat(40) + "</MPD>"),
-            document("<x/>".repeat(8192)), document(" ".repeat(256 * 1024)), "<MPD>",
+            document("<x/>".repeat(DASH_MANIFEST.elements)), document(" ".repeat(DASH_MANIFEST.bytes)), "<MPD>",
             document("&unknown;"))) assertFalse(started().accepts(body))
     }
 

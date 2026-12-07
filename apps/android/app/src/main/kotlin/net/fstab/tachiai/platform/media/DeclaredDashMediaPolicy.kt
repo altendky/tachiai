@@ -4,11 +4,39 @@ import java.io.IOException
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.dashAdmissionLimits
+import net.fstab.tachiai.core.dashManifestLimits
 
 // The shared core's limits on what one manifest may declare (#1276): media
 // segments of one representation, distinct files of the whole manifest and
 // their URLs' characters. The browser's player reads the same limits.
 internal val DASH_ADMISSION = dashAdmissionLimits()
+
+// The shared core's bounds on one manifest's document and loads (#1276):
+// bytes, elements, depth, attributes, periods, representations, base URLs,
+// key IDs and loads. The browser's player reads the same limits.
+internal val DASH_MANIFEST = dashManifestLimits()
+
+// The core's bounds on a player's manifest loads (#1276), counted when each
+// request opens, as the browser's player counts them: a replay's (static)
+// manifest at most staticLoads times in all, and a live (dynamic) one at
+// most liveLoadsPerMinute times in any minute, since it refreshes for the
+// whole session.
+internal class DashManifestLoads(
+    private val dynamic: Boolean,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
+    private var loads = 0
+    private val recent = ArrayDeque<Long>()
+
+    @Synchronized fun admit(): Boolean {
+        if (!dynamic) return ++loads <= DASH_MANIFEST.staticLoads
+        val now = clockMs()
+        while (recent.isNotEmpty() && recent.first() <= now - 60_000) recent.removeFirst()
+        if (recent.size >= DASH_MANIFEST.liveLoadsPerMinute) return false
+        recent.addLast(now)
+        return true
+    }
+}
 
 // Exact declared files, not a CDN/directory wildcard. Keep one prior snapshot
 // for chunks already selected when a live manifest refresh arrives. Files are

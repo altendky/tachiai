@@ -573,6 +573,19 @@ differ:
   and counts those uses up to twice the files, as Android bounds the URLs it
   generates. The frame has no core, so the app sends the limits with the
   others.
+- The bounds on one DASH manifest's document and its loads come from the
+  shared core too (`dash_manifest_limits`, #1276): bytes and elements (the
+  structure plus one uncompressed timeline entry for each file the admission
+  limits admit, so an 8 h replay written out in full still fits), depth with
+  the root at 1, attributes per element without namespace declarations,
+  periods, representations, base URLs, key IDs, and loads (a replay's
+  manifest three times, a live one's 60 times in any minute). Android checks
+  the document in its ABEMA preflight and parser and every manifest read
+  (including the replay-length helper), and counts loads when each manifest
+  request opens; the browser checks the document in its policy's audit and
+  counts loads when it admits each manifest request. Android's failed
+  live-refresh retries (`NativeDashLoadErrorHandlingPolicy`) and Shaka's
+  retry parameters are each player's own and are not these limits.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

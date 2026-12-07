@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema
 import java.io.StringReader
 import java.time.Duration
 import javax.xml.parsers.SAXParserFactory
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
@@ -158,10 +159,11 @@ internal class AbemaInitialManifestObservation(private val expected: AbemaSlotRe
 
     private companion object {
         const val MPD_NAMESPACE = "urn:mpeg:dash:schema:mpd:2011"
-        const val MAX_BYTES = 256 * 1024
-        const val MAX_ELEMENTS = 8192
-        const val MAX_DEPTH = 32
-        const val MAX_ATTRIBUTES = 64
+        // The shared core's manifest bounds (#1276).
+        val MAX_BYTES = DASH_MANIFEST.bytes
+        val MAX_ELEMENTS = DASH_MANIFEST.elements
+        val MAX_DEPTH = DASH_MANIFEST.depth
+        val MAX_ATTRIBUTES = DASH_MANIFEST.attributes
         const val MAX_ATTRIBUTE_CHARS = 4096
         val DECLARATION = Regex("<!\\s*(?:DOCTYPE|ENTITY)\\b", RegexOption.IGNORE_CASE)
         val DURATION = Regex("P(?:(?:[0-9]+)D)?(?:T(?:(?:[0-9]+)H)?(?:(?:[0-9]+)M)?(?:(?:[0-9]+(?:\\.[0-9]{1,9})?)S)?)?")

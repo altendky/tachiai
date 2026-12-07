@@ -56,9 +56,137 @@ pub fn dash_admission_limits() -> DashAdmissionLimits {
     }
 }
 
+/// Everything in a manifest besides its segment timelines: periods,
+/// adaptation sets, representations, templates, protection and the rest.
+const STRUCTURE_BYTES: i64 = 256 * 1024;
+const STRUCTURE_ELEMENTS: i64 = 8192;
+/// One uncompressed timeline entry at most: an `<S>` element with a 16-digit
+/// start and duration, its repeat and its indentation.
+const TIMELINE_ENTRY_BYTES: i64 = 64;
+/// How many manifests a source may load: a replay's (static) in all, and a
+/// live (dynamic) one's in any minute, one a second.
+const STATIC_LOADS: i32 = 3;
+const LIVE_LOADS_PER_MINUTE: i32 = 60;
+
+/// The bounds on one DASH manifest's document and its loads, which both
+/// players check before the SDK parses it (#1276). The size and element
+/// count follow from [`dash_admission_limits`]: a manifest whose timelines
+/// are written out one entry per segment, up to the most files a manifest
+/// may declare, fits.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DashManifestLimits {
+    /// UTF-8 bytes of one manifest: its structure, and one timeline entry for
+    /// each file a manifest may declare.
+    pub bytes: i32,
+    /// XML elements, counted the same way.
+    pub elements: i32,
+    /// Nesting depth, the root element at 1.
+    pub depth: i32,
+    /// Attributes of one element, not counting namespace declarations.
+    pub attributes: i32,
+    /// Periods of one manifest.
+    pub periods: i32,
+    /// Representations of one manifest, in all its periods.
+    pub representations: i32,
+    /// Base URLs one representation (or one segment reference) resolves to.
+    pub base_urls: i32,
+    /// `BaseURL` elements of one manifest.
+    pub base_url_elements: i32,
+    /// Distinct default key IDs of a protected manifest.
+    pub key_ids: i32,
+    /// Loads of a replay's (static) manifest.
+    pub static_loads: i32,
+    /// Loads of a live (dynamic) manifest in any minute.
+    pub live_loads_per_minute: i32,
+}
+
+/// The bounds on one DASH manifest's document and its loads.
+#[export]
+pub fn dash_manifest_limits() -> DashManifestLimits {
+    DashManifestLimits {
+        bytes: (STRUCTURE_BYTES + FILES * TIMELINE_ENTRY_BYTES) as i32,
+        elements: (STRUCTURE_ELEMENTS + FILES) as i32,
+        depth: 32,
+        attributes: 64,
+        periods: 16,
+        representations: 64,
+        base_urls: 16,
+        base_url_elements: 64,
+        key_ids: 16,
+        static_loads: STATIC_LOADS,
+        live_loads_per_minute: LIVE_LOADS_PER_MINUTE,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An ABEMA-shaped manifest: two protected adaptation sets and
+    /// `representations` representations, each with its own timeline
+    /// written out one entry per segment, with 15-digit start times.
+    fn uncompressed(representations: usize, segments: usize) -> (usize, usize) {
+        let mut text = String::from(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" \
+             xmlns:cenc=\"urn:mpeg:cenc:2013\" type=\"static\" mediaPresentationDuration=\"PT86400S\" \
+             minBufferTime=\"PT4S\">\n\t<Period id=\"0\" start=\"PT0S\">\n",
+        );
+        let mut elements = 2;
+        for (set, count) in [(0, representations - 1), (1, 1)] {
+            text += &format!(
+                "\t\t<AdaptationSet id=\"{set}\" contentType=\"video\" segmentAlignment=\"true\">\n\
+                 \t\t\t<ContentProtection schemeIdUri=\"urn:mpeg:dash:mp4protection:2011\" value=\"cenc\" \
+                 cenc:default_KID=\"00112233-4455-6677-8899-aabbccddeeff\"/>\n"
+            );
+            elements += 2;
+            for index in 0..count {
+                text += &format!(
+                    "\t\t\t<Representation id=\"r{set}{index}\" mimeType=\"video/mp4\" \
+                     codecs=\"avc1.640028\" bandwidth=\"8000000\" width=\"1920\" height=\"1080\">\n\
+                     \t\t\t\t<SegmentTemplate timescale=\"90000\" initialization=\"$RepresentationID$/init.mp4\" \
+                     media=\"$RepresentationID$/$Time$.mp4\">\n\t\t\t\t\t<SegmentTimeline>\n"
+                );
+                elements += 3;
+                for segment in 0..segments {
+                    let start = 153_000_000_000_000_u64 + segment as u64 * 180_000;
+                    text += &format!("\t\t\t\t\t\t<S t=\"{start}\" d=\"180000\" />\n");
+                }
+                elements += segments;
+                text += "\t\t\t\t\t</SegmentTimeline>\n\t\t\t\t</SegmentTemplate>\n\t\t\t</Representation>\n";
+            }
+            text += "\t\t</AdaptationSet>\n";
+        }
+        text += "\t</Period>\n</MPD>\n";
+        (text.len(), elements)
+    }
+
+    /// Whether a manifest the admission limits admit fits the manifest limits.
+    fn fits_document(representations: usize, segments: usize) -> bool {
+        let admission = dash_admission_limits();
+        let manifest = dash_manifest_limits();
+        assert!(segments <= admission.segments as usize);
+        assert!((segments + 1) * representations <= admission.files as usize);
+        let (bytes, elements) = uncompressed(representations, segments);
+        bytes <= manifest.bytes as usize && elements <= manifest.elements as usize
+    }
+
+    #[test]
+    fn uncompressed_timelines_the_admission_limits_admit_fit() {
+        // 8 h of 2 s segments in ten representations.
+        assert!(fits_document(10, 14_400));
+        // 24 h of 5 s segments in ten, and of 2 s segments in four.
+        assert!(fits_document(10, 17_280));
+        assert!(fits_document(4, 43_200));
+        // 8 h of 2 s segments in twelve: the most files.
+        assert!(fits_document(12, 14_400));
+    }
+
+    #[test]
+    fn manifest_limits_fit_javascript_and_kotlin_integers() {
+        let limits = dash_manifest_limits();
+        assert_eq!((limits.bytes, limits.elements), (11_322_112, 181_004));
+    }
 
     fn fits(hours_x100: i64, segment_ms: i64, representations: i64) -> bool {
         let limits = dash_admission_limits();

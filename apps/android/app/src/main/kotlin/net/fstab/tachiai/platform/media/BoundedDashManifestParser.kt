@@ -64,7 +64,7 @@ internal class BoundedDashManifestParser(
                 require(canRun())
                 val size = input.read(buffer)
                 if (size < 0) break
-                require(output.size() + size <= 256 * 1024)
+                require(output.size() + size <= DASH_MANIFEST.bytes)
                 output.write(buffer, 0, size)
             }
             val bytes = output.toByteArray()
@@ -144,19 +144,19 @@ internal class BoundedDashManifestParser(
                         widened(timeShiftBufferDepthMs), periodStartUnixTimeMs)
                 }
                 override fun parseBaseUrl(parser: XmlPullParser, parents: List<BaseUrl>, dvb: Boolean): List<BaseUrl> {
-                    require(++baseCalls <= 64 && parents.size <= 16 && canRun())
-                    return super.parseBaseUrl(parser, parents, dvb).also { require(it.size <= 16) }
+                    require(++baseCalls <= DASH_MANIFEST.baseUrlElements && parents.size <= DASH_MANIFEST.baseUrls && canRun())
+                    return super.parseBaseUrl(parser, parents, dvb).also { require(it.size <= DASH_MANIFEST.baseUrls) }
                 }
             }
             val parsed = delegate.parse(uri, ByteArrayInputStream(bytes))
             stage = DashManifestPolicyStage.MODEL_COUNTS
-            require(parsed.periodCount in 1..16 && parsed.locations.all { URI(it.url.toString()) == manifestUri })
+            require(parsed.periodCount in 1..DASH_MANIFEST.periods && parsed.locations.all { URI(it.url.toString()) == manifestUri })
             val serverPeriods = (0 until parsed.periodCount).map(parsed::getPeriod)
             // Periods the provider dropped stay while everything needed from them is cached.
             val keptPeriods = if (liveCache != null && parsed.dynamic)
                 nativeRetainedDashPeriods(lastPeriods, serverPeriods, { it.id }, { it.startMs }, liveCache::periodRetainable)
             else emptyList()
-            val periods = (keptPeriods + serverPeriods).takeLast(16)
+            val periods = (keptPeriods + serverPeriods).takeLast(DASH_MANIFEST.periods)
             // #722: Media3 would refuse this refresh and keep playing the
             // previous one. Refuse it here, before it replaces the declared
             // media or the retained periods, as a retryable load error.
@@ -191,8 +191,8 @@ internal class BoundedDashManifestParser(
                 val durationUs = normalized.getPeriodDurationUs(periodIndex)
                 for ((adaptationIndex, adaptation) in period.adaptationSets.withIndex()) for (representation in adaptation.representations) {
                     stage = DashManifestPolicyStage.REPRESENTATIONS
-                    if (periodIndex >= firstServerPeriod) require(++representations <= 64)
-                    require(representation.baseUrls.size in 1..16)
+                    if (periodIndex >= firstServerPeriod) require(++representations <= DASH_MANIFEST.representations)
+                    require(representation.baseUrls.size in 1..DASH_MANIFEST.baseUrls)
                     stage = DashManifestPolicyStage.SEGMENT_INDEX
                     val index = representation.index
                     val numbers = if (index == null) {

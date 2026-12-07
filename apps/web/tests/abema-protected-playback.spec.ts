@@ -57,7 +57,7 @@ async function prepare(page: Page, mode: 'positive' | 'none' | 'wrong' | 'held' 
     } };
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const proof = (window as any).protectedFixture = new AbemaProtectedPlayback(document.body, binding, { fetch: fetch.bind(window),
-      transform: (freshJSON: unknown) => new TextEncoder().encode(JSON.stringify(freshJSON)).buffer, requestMs: core.abemaRequestLimits().requestMs, media: core.mediaRequestLimits(), admission: core.dashAdmissionLimits(), fixture });
+      transform: (freshJSON: unknown) => new TextEncoder().encode(JSON.stringify(freshJSON)).buffer, requestMs: core.abemaRequestLimits().requestMs, media: core.mediaRequestLimits(), admission: { ...core.dashAdmissionLimits(), ...core.dashManifestLimits() }, fixture });
     const button = document.createElement('button'); button.textContent = 'Play owned encrypted fixture';
     button.onclick = () => { (window as any).protectedPlay = proof.play(); }; document.body.append(button);
     const prepared = await proof.prepare(); return { prepared, evidence: proof.evidence() };
@@ -81,7 +81,7 @@ test('closing an unused player permanently prevents later preparation and resour
       episodeId: '394-72_s10_p8529', mediaToken: 'PUBLIC_SYNTHETIC_TOKEN', userId: 'PUBLIC_SYNTHETIC_USER',
       deadlineMs: performance.now() + 10000, expiresAtMs: Date.now() + 10000 },
       { fetch: async () => { fetched++; throw Error('Retired fetch'); }, transform: () => new ArrayBuffer(1),
-        requestMs: core.abemaRequestLimits().requestMs, media: core.mediaRequestLimits(), admission: core.dashAdmissionLimits(), fixture: { manifest, licenseUri, media: () => true } });
+        requestMs: core.abemaRequestLimits().requestMs, media: core.mediaRequestLimits(), admission: { ...core.dashAdmissionLimits(), ...core.dashManifestLimits() }, fixture: { manifest, licenseUri, media: () => true } });
     const close = await proof.close(), prepare = await proof.prepare();
     return { close, prepare, repeatedClose: await proof.close(), fetched, unchangedHook: before === MediaKeySystemAccess.prototype.createMediaKeys,
       videos: document.querySelectorAll('video').length, sessions: proof.evidence().cdm.sessions };

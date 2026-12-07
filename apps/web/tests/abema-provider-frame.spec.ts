@@ -529,6 +529,21 @@ test('a media request without an answer after every retry fails the feed as Andr
   expect(viewerText(failure)).toBe('Playback connection interrupted.');
 });
 
+// A provider's redirect fails its request as one without an answer (#1237),
+// on Android as here, so the core's retry rule tries it again the same way
+// and the feed fails with the same reason, never the redirect's status.
+test('a redirected manifest is retried as no answer and fails as Android\'s network failure', async ({ page }) => {
+  test.setTimeout(90000);
+  let sent = 0;
+  await page.route('**/harness/media/encrypted/manifest.mpd', route => {
+    sent++; return route.fulfill({ status: 302, headers: { Location: '/harness/media/encrypted/elsewhere.mpd' }, body: '' });
+  });
+  await create(page, { app: configured('394-72_s10_p8530'), lifetimeMs: 60000, expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  expect(sent).toBe(1 + nodeCore.mediaRetryLimits().retries);
+  const failure = await page.evaluate(() => (window as any).providerFrame.failure());
+  expect(failure).toEqual({ stage: 'media', phase: 'media', reason: 'network-failed' });
+});
+
 // A media request (manifest or segment) refused with an HTTP status fails the
 // feed as Android's HTTP_REJECTED with that status does (#1263): the frame's
 // diagnostic carries the status and the host asks the shared core. A status

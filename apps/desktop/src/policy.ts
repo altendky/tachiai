@@ -109,6 +109,9 @@ export interface CorsRule {
   matches(url: URL): boolean;
   // Response headers the page must read beyond the CORS-safelisted ones.
   exposed?: readonly string[];
+  // The one origin whose requests this rule admits, if not the app's own:
+  // a provider frame's.
+  origin?: string;
 }
 
 const host = (url: URL, name: string) => url.hostname === name;
@@ -174,7 +177,19 @@ export const ABEMA_API_RULES: readonly CorsRule[] = [
     matches: url => ABEMA_REGION_CDN_HOSTS.includes(url.hostname) && path(url, /^\/region$/) },
 ];
 
-export const PROVIDER_CORS_RULES: readonly CorsRule[] = [TWITCH_MEDIA_RULE, ...ABEMA_API_RULES];
+// ABEMA media: the manifests and segments ABEMA's player frame requests from
+// its own origin, on the CDN family the frame accepts as its media origin
+// (abema-provider-frame-entry.ts). The CDN grants foreign origins its
+// successes; the grant here makes its error statuses readable too (#1279), so
+// the frame reads a 403 or 503 as the status Android's player reads, and the
+// shared core's retry rule and failure reason see the same answer.
+export const ABEMA_MEDIA_RULE: CorsRule = {
+  name: 'abema-media', patterns: ['https://*.akamaized.net/*'], methods: ['GET', 'HEAD'], headers: [],
+  matches: url => /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname),
+  origin: providerFrameOrigin('abema'),
+};
+
+export const PROVIDER_CORS_RULES: readonly CorsRule[] = [TWITCH_MEDIA_RULE, ...ABEMA_API_RULES, ABEMA_MEDIA_RULE];
 
 export interface ProviderRequest {
   url: string;
@@ -191,6 +206,9 @@ export interface CorsAdmission {
   headers: readonly string[];
   // For a request: its rule's exposed response headers, if any.
   exposed?: readonly string[];
+  // The origin granted, when the rule admits a provider frame's rather than
+  // the app's.
+  origin?: string;
 }
 
 const headerValues = (headers: Record<string, string>, name: string) =>
@@ -202,13 +220,16 @@ const providerUrl = (value: string) => {
 };
 
 // Admits only fetch/XHR requests from the app itself (exactly one Origin equal
-// to the app origin) whose URL and method match one rule. A preflight is
-// admitted only when its requested method and headers fit that rule.
+// to the app origin), or from the provider frame a rule names, whose URL and
+// method match one rule. A preflight is admitted only when its requested
+// method and headers fit that rule.
 export function admitCors(request: ProviderRequest, rules: readonly CorsRule[] = PROVIDER_CORS_RULES,
   origin = APP_ORIGIN): CorsAdmission | undefined {
   if (request.resourceType !== 'xhr') return undefined;
   const origins = headerValues(request.requestHeaders, 'origin');
-  if (origins.length !== 1 || origins[0] !== origin) return undefined;
+  if (origins.length !== 1) return undefined;
+  const from = (rule: CorsRule) => (rule.origin ?? origin) === origins[0];
+  const granted = (rule: CorsRule) => rule.origin ? { origin: rule.origin } : {};
   const url = providerUrl(request.url);
   if (!url) return undefined;
   if (request.method === 'OPTIONS') {
@@ -216,12 +237,13 @@ export function admitCors(request: ProviderRequest, rules: readonly CorsRule[] =
     const asked = headerValues(request.requestHeaders, 'access-control-request-headers');
     if (methods.length !== 1 || asked.length > 1) return undefined;
     const headers = (asked[0] ?? '').split(',').map(name => name.trim().toLowerCase()).filter(name => name !== '');
-    const rule = rules.find(candidate => candidate.methods.includes(methods[0]) && candidate.matches(url));
+    const rule = rules.find(candidate => from(candidate) && candidate.methods.includes(methods[0]) && candidate.matches(url));
     if (!rule || headers.some(name => !rule.headers.includes(name))) return undefined;
-    return { rule: rule.name, preflight: true, method: methods[0], headers };
+    return { rule: rule.name, preflight: true, method: methods[0], headers, ...granted(rule) };
   }
-  const rule = rules.find(candidate => candidate.methods.includes(request.method) && candidate.matches(url));
-  return rule ? { rule: rule.name, preflight: false, method: request.method, headers: [], ...(rule.exposed?.length ? { exposed: rule.exposed } : {}) } : undefined;
+  const rule = rules.find(candidate => from(candidate) && candidate.methods.includes(request.method) && candidate.matches(url));
+  return rule ? { rule: rule.name, preflight: false, method: request.method, headers: [], ...(rule.exposed?.length ? { exposed: rule.exposed } : {}),
+    ...granted(rule) } : undefined;
 }
 
 export function admitTwitchMedia(request: ProviderRequest, origin = APP_ORIGIN): boolean {

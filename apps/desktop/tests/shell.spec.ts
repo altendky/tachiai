@@ -306,3 +306,46 @@ test('the provider header rule strips Origin and grants only admitted requests, 
     await rm(userData, { recursive: true, force: true });
   }
 });
+
+// #1279: a provider frame's admitted request (ABEMA media) carries the frame's
+// own origin, loses it, and its answer, an error status included, is granted
+// to that origin only, so the frame reads the status Android's player reads.
+test('a provider frame\'s admitted request is granted to the frame origin at any status', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'tachiai-cors-root-'));
+  const userData = await mkdtemp(join(tmpdir(), 'tachiai-cors-data-'));
+  await writeFile(join(root, 'index.html'), '<!doctype html><title>fixture</title>');
+  await writeFile(join(root, 'abema-app-player.html'), '<!doctype html><title>frame fixture</title>');
+  const seen: { path: string; origin?: string }[] = [];
+  const server = createServer((request, response) => {
+    seen.push({ path: request.url ?? '', origin: request.headers.origin });
+    const status = request.url?.endsWith('/missing') ? 403 : request.url?.endsWith('/busy') ? 503 : 200;
+    response.writeHead(status, { 'Content-Type': 'text/plain' }); response.end('answer');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  const app = await launch(join('tests', 'cors-fixture-main.mjs'),
+    { TACHIAI_FIXTURE_ROOT: root, TACHIAI_FIXTURE_PORT: String(port), TACHIAI_DESKTOP_USER_DATA: userData });
+  try {
+    const page = await app.firstWindow();
+    await expect(page).toHaveURL('tachiai://app/harness/index.html');
+    const statuses = (base: string) => page.evaluate(async base => {
+      const status = async (path: string) => {
+        try { return (await fetch(base + path, { credentials: 'omit', redirect: 'error' })).status; } catch { return 'blocked'; }
+      };
+      return { origin: location.origin, ok: await status('/frame/segment'), missing: await status('/frame/missing'), busy: await status('/frame/busy') };
+    }, base);
+    const base = `http://127.0.0.1:${port}`;
+    // From the app's own origin the frame's rule grants nothing.
+    expect(await statuses(base)).toEqual({ origin: 'tachiai://app', ok: 'blocked', missing: 'blocked', busy: 'blocked' });
+    await page.goto('tachiai://abema/harness/abema-app-player.html');
+    expect(await statuses(base)).toEqual({ origin: 'tachiai://abema', ok: 200, missing: 403, busy: 503 });
+    // The app's requests keep their Origin; the frame's admitted ones lose it.
+    expect(seen.slice(0, 3).map(entry => entry.origin)).toEqual(['tachiai://app', 'tachiai://app', 'tachiai://app']);
+    expect(seen.slice(3).map(entry => entry.origin)).toEqual([undefined, undefined, undefined]);
+  } finally {
+    await app.close();
+    server.close();
+    await rm(root, { recursive: true, force: true });
+    await rm(userData, { recursive: true, force: true });
+  }
+});

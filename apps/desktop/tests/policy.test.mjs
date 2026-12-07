@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  APP_ENTRY, APP_ORIGIN, PROVIDER_CORS_RULES, admitCors, admitTwitchMedia, contentType, corsUrlPatterns,
+  ABEMA_MEDIA_RULE, APP_ENTRY, APP_ORIGIN, PROVIDER_CORS_RULES, admitCors, admitTwitchMedia, contentType, corsUrlPatterns,
   externalOpenAllowed, frameNavigationAllowed, isAppUrl, isTwitchMediaUrl, permissionAllowed, providerFrameOf, providerFrameOrigin,
   resolveAppAsset, withAllowedOrigin, withoutOrigin,
 } from '../dist/policy.js';
@@ -210,4 +210,30 @@ test('only fullscreen, media keys and clipboard writes are granted, and only to 
     assert.ok(!permissionAllowed(permission, url), `${permission} ${url}`);
   // A provider frame may use media keys and nothing else.
   assert.ok(permissionAllowed('mediaKeySystem', 'tachiai://abema/harness/abema-app-player.html'));
+});
+
+// #1279: ABEMA's player frame reads its media's error statuses, as Android's
+// player does, so its media requests are admitted from that frame's origin
+// only, on the CDN family the frame accepts, and granted to that origin.
+test('ABEMA media is admitted only from ABEMA\'s frame origin and granted to it', () => {
+  const frame = providerFrameOrigin('abema');
+  const media = (url, method = 'GET', origin = frame) => ({ url, method, resourceType: 'xhr', requestHeaders: { Origin: origin } });
+  const admitted = { rule: 'abema-media', preflight: false, method: 'GET', headers: [], origin: frame };
+  for (const url of ['https://vod-abematv.akamaized.net/program/OWNED/manifest.mpd', 'https://linear-abematv.akamaized.net/channel/x/1080/0.m4s',
+    'https://ds-vod-abematv.akamaized.net/program/OWNED/video/1080/00001.m4s?x=1'])
+    assert.deepEqual(admitCors(media(url)), admitted, url);
+  assert.equal(admitCors(media('https://vod-abematv.akamaized.net/a.m4s', 'HEAD'))?.rule, 'abema-media');
+  for (const value of [
+    media('https://vod-abematv.akamaized.net/a.m4s', 'POST'), media('https://vod-abematv.akamaized.net/a.m4s', 'GET', APP_ORIGIN),
+    media('https://vod-abematv.akamaized.net/a.m4s', 'GET', 'https://abema.tv'), media('https://example.akamaized.net/a.m4s'),
+    media('https://vod-abematv.akamaized.net.example/a.m4s'), media('http://vod-abematv.akamaized.net/a.m4s'),
+    media('https://vod-abematv.akamaized.net:444/a.m4s'), media('https://license.p-c3-e.abema-tv.com/abematv-dash', 'POST'),
+    media('https://ds-glb-linear-abematv.akamaized.net/region', 'GET', 'tachiai://twitch'),
+    { ...media('https://vod-abematv.akamaized.net/a.m4s'), resourceType: 'media' },
+  ]) assert.equal(admitCors(value), undefined, `${value.requestHeaders.Origin} ${value.method} ${value.url}`);
+  // The region CDN's /region is still the app's own request.
+  assert.equal(ruleOf(request('https://ds-glb-linear-abematv.akamaized.net/region')), 'abema-region-cdn');
+  assert.deepEqual(admitCors({ ...preflight('https://vod-abematv.akamaized.net/a.m4s', 'GET'), requestHeaders: { Origin: frame,
+    'Access-Control-Request-Method': 'GET' } }), { rule: 'abema-media', preflight: true, method: 'GET', headers: [], origin: frame });
+  assert.deepEqual(corsUrlPatterns([ABEMA_MEDIA_RULE]), ['https://*.akamaized.net/*']);
 });

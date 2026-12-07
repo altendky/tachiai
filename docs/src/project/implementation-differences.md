@@ -601,8 +601,13 @@ differ:
   inside the request, so Shaka still makes one attempt; Twitch reports only
   the last attempt's refusal. ABEMA's frame has no core, so the app sends it
   the rule as a table of retried outcomes, status ranges and waits. A
-  browser cannot tell a CORS or redirect refusal from a transport failure,
-  so it retries those as no answer; Android has neither. The plain web
+  provider's redirect is no answer on both (#1237), so both retry it the
+  same way. The desktop app grants its Twitch and ABEMA media requests'
+  answers at any status (#1185, #1279), so it reads the same statuses as
+  Android. The plain browser build has no such grant: an answer whose
+  provider omits CORS headers (possibly an error status from ABEMA's or
+  Twitch's CDN; not observed) reads there as no answer and is retried
+  instead of failing with its status. The plain web
   player and Android's progressive player keep one attempt. The user
   approved this rule for all platforms on 2026-12-07
   ([decision on #1279](https://github.com/altendky/tachiai/issues/1279#issuecomment-7471716840)),
@@ -905,7 +910,11 @@ server. For an exact list of provider requests (Twitch media, and ABEMA
 setup and metadata) its main process removes the request Origin, including on
 the CORS preflight, and grants the app origin on the response, at any
 status, so a provider's 403, 404 or 429 reaches the app with its status and
-gets Android's outcome rather than a network failure (#1185). For ABEMA's
+gets Android's outcome rather than a network failure (#1185). ABEMA's media
+(its manifests and segments on the `*-abematv.akamaized.net` CDN family) is
+admitted the same way, but only from ABEMA's frame origin and granted to
+that origin, so the frame reads the media's error status as Android's
+player does and the shared retry rule sees the same answer (#1279). For ABEMA's
 channel list it also exposes `Content-Encoding`, so the catalog skips its
 `Content-Length` check for the gzip body ABEMA sends. A browser page
 can only get that from an extension or DevTools interception, and the ABEMA

@@ -6,6 +6,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import java.io.IOException
 import net.fstab.tachiai.core.MediaAttemptOutcome
+import net.fstab.tachiai.platform.net.ProviderRedirectRefused
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -77,6 +78,16 @@ class CoreMediaRetryPolicyTest {
         assertEquals(MediaAttemptOutcome.Cancelled, mediaAttemptOutcome(
             NativeMediaLoadException("x", NativeMediaRequestFailure.PLAYBACK_INACTIVE), 0))
         assertEquals(MediaAttemptOutcome.Refused, mediaAttemptOutcome(IOException(), 0))
+    }
+
+    // A provider's redirect fails its request as one without an answer (#1237),
+    // as the browser's fetch with redirect: 'error' does, so both retry it.
+    @Test fun aRedirectIsANoAnswerAndIsRetried() {
+        val classified = nativeMediaRequestException(ProviderRedirectRefused())
+        assertEquals(NativeMediaRequestFailure.IO, classified.failure)
+        val redirect = NativeMediaLoadException("Native media open failed", classified.failure)
+        assertEquals(MediaAttemptOutcome.NoAnswer, mediaAttemptOutcome(redirect, 0))
+        assertEquals(0L, CoreMediaRetryPolicy { fail("A redirect is retried") }.delay(C.DATA_TYPE_MANIFEST, redirect, 1))
     }
 
     @Test fun aGivenUpLoadIsReportedAsMedia3WouldWithoutItsText() {

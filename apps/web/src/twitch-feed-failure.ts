@@ -10,6 +10,8 @@ import { AppCatalogError } from './app-services';
 // the core's neutral steps and events.
 export type FeedOutcomeCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
   'providerMediaFailureReason' | 'twitchCatalogFeedFailureReason' | 'twitchPreparationFailureReason'>;
+export type MediaRequestCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
+  'providerMediaFailureReason' | 'providerMediaResponseEvent'>;
 
 // The shared Twitch login's closed refusal as a preparation step: missing,
 // expired or superseded, unreadable, rejected, a request that failed before
@@ -41,10 +43,11 @@ export function twitchCatalogFeedReason(core: FeedOutcomeCore, error: unknown): 
 // A refused owned media request, observed before the player fails, as a
 // media event: an HTTP refusal, the media network policy, a request that
 // failed or timed out without a usable response, or the media size limit.
-// Undefined for a request that wasn't refused this way.
-export function twitchRequestReason(core: FeedOutcomeCore, http: number | undefined, refusal: MediaRefusal | undefined): FeedFailureReason | undefined {
+// Undefined for a request that wasn't refused this way. Which response
+// status is a refusal is the shared core's, as on Android (#1234).
+export function twitchRequestReason(core: MediaRequestCore, http: number | undefined, refusal: MediaRefusal | undefined): FeedFailureReason | undefined {
   let event: ProviderMediaEvent | undefined;
-  if (http !== undefined && http >= 400) event = 'httpRejected';
+  if (refusal === 'http-status') event = core.providerMediaResponseEvent(http ?? null) ?? undefined;
   else if (refusal === 'policy') event = 'sourceNotAllowed';
   else if (refusal === 'fetch-rejected' || refusal === 'fetch-timeout' || refusal === 'body-read') event = 'requestFailed';
   else if (refusal === 'body-limit') event = 'limitReached';

@@ -194,6 +194,60 @@ test('configured ABEMA resources map to replay, channel and slot scopes only', a
     { mode: 'live', sourceId, channelId: 'abema-news', slotId: 'SLOT_1' }, 'refused', 'refused', 'refused', 'refused']);
 });
 
+// The worker's module boundary (#1221) with owned chunks in the pinned
+// bundles' shape: its own source, re-pinned to these chunks, in a real worker.
+// ABEMA's legacy selector imports the guest application-key helper (2833)
+// through its module graph. Live selection gets an inert 2833 whose exports
+// refuse; the owned 2833 factory throws, so selection fails if it ever runs.
+test('live selection loads only an inert guest key helper and refuses at SOURCE when selection reads it', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { default: source } = await import('/harness/src/abema-app-worker.ts?raw') as { default: string };
+    const chunk = (id: number, modules: string) => `(globalThis.__LOADABLE_LOADED_CHUNKS__||=[]).push([[${id}],{${modules}}]);`;
+    const hex = async (bytes: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+      .map(value => value.toString(16).padStart(2, '0')).join('');
+    const url = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd';
+    const run = async (selector: string, contentType = 'channel') => {
+      const texts: Record<string, string> = {
+        'support.js': chunk(26, '1(){}'),
+        'utilities.js': chunk(9328, '2(){}'),
+        'application.js': chunk(5031, '60506(e,t){t.N={browser:{name:"Chrome"},os:{name:"Linux"}}},' +
+          '2833(){throw Error("guest key helper evaluated")},67578(e,t,r){const helper=r(2833);t.register=()=>helper.b2(helper.B9())},' +
+          '14405(e,t){t.default=()=>{}}'),
+        'legacy.js': chunk(8204, `21470(e,t,r){const user=r(67578);t.tw=o=>{${selector}}},68610(e,t){t.Y1={Streaming:"STREAMING"}},` +
+          '78307(e,t){t.rC={CLEARKEY:"https://license.p-c3-e.abema-tv.com/abematv-dash"}}'),
+      };
+      const artifacts = Object.entries(texts).map(([name, text]) => ({ name, bytes: new TextEncoder().encode(text).buffer }));
+      const pins = (await Promise.all(artifacts.map(async ({ name, bytes }) => `'${name}': [${bytes.byteLength}, '${await hex(bytes)}'],`))).join('\n');
+      const owned = source.replace(/(\/\/ abema-bundles:begin web-worker-pins[^\n]*\n)[\s\S]*?(\n\s*\/\/ abema-bundles:end web-worker-pins)/,
+        (_match, begin: string, end: string) => `${begin}const pins = {\n${pins}\n};${end}`);
+      if (owned === source) throw Error('Worker pins were not replaced');
+      const worker = new Worker(URL.createObjectURL(new Blob([owned], { type: 'text/javascript' })));
+      try {
+        return await new Promise<Record<string, unknown>>((resolve, reject) => {
+          worker.onmessage = event => resolve(JSON.parse(event.data));
+          worker.onerror = () => reject(Error('Worker failed'));
+          worker.postMessage({ id: crypto.randomUUID(), phase: 'live', artifacts, input: { contentType, contentId: 'abema-news', playlists: { dash: url },
+            mediaToken: 'OWNED_TOKEN', nonce: 'a'.repeat(32), navigator: { userAgent: 'Owned', platform: 'Linux', vendor: '', maxTouchPoints: 0 } } },
+          artifacts.map(item => item.bytes));
+        });
+      } finally { worker.terminate(); }
+    };
+    const outcome = (reply: Record<string, unknown>) => reply.outcome === 'READY' ? JSON.parse(reply.wire as string).uri : reply.reason;
+    const selected = 'return o.sourceParam.playlists.dash+"?t="+o.sourceParam.mediaToken';
+    return {
+      channel: outcome(await run(selected)),
+      slot: outcome(await run(selected, 'slot')),
+      // Selection that reaches the guest helper, even one that swallows the
+      // refusal, and any other refused module still fail the selection.
+      calledHelper: outcome(await run(`user.register();${selected}`)),
+      swallowedHelper: outcome(await run(`try{user.register()}catch{}${selected}`)),
+      licenseHelper: outcome(await run(`r(14405);${selected}`)),
+    };
+  });
+  const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=OWNED_TOKEN';
+  expect(result).toEqual({ channel: uri, slot: uri, calledHelper: 'SOURCE', swallowedHelper: 'SOURCE', licenseHelper: 'SOURCE' });
+});
+
 test.describe('unchanged actual pinned browser factories, with owned transport only', () => {
   test.skip(!publicDirectory, 'Explicit verified public runtime directory is required; no download fallback');
   test.beforeEach(async ({ page }) => {

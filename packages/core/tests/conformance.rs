@@ -107,6 +107,7 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    command_seek_step(reissues, report);
     catalog_access_text(access);
     catalog_duration(seconds);
     catalog_failure_notice(failure, retry_at_epoch_ms);
@@ -131,7 +132,10 @@ functions! {
     feed_waiting_apply(state, events);
     feed_waiting_message(kind, start_epoch_ms, last_checked_epoch_ms, now_epoch_ms, program, not_open);
     feed_waiting_signal(failure, channel);
+    provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
+    abema_setup_request_event(request);
+    feed_failure_http_status(reason, http_status);
     provider_startup_failure_reason(provider, startup);
     twitch_preparation_failure_reason(step, http_status, access_reached);
     provider_startup_feed_failure(provider, startup, route);
@@ -163,6 +167,9 @@ functions! {
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
+    picker_live_apply(state, events);
+    picker_live_visible(state);
+    picker_live_status_text(status);
     playback_notice_text(notice);
     playback_stopped_text(notice, cleanup_failed);
     viewer_stop_notice(stop, playback_retiring);
@@ -393,6 +400,7 @@ functions! {
     reveal_twitch_playback_uri(kind, resource, body);
     catalog_retry_at_ms(retry_at_ms, now_wall_ms);
     catalog_search_query(search);
+    provider_http_redirect(http_status, has_location);
     twitch_helix_cursor_step(visited, next);
     twitch_helix_exact_user(page, key);
     twitch_helix_exact_video(page, id);
@@ -403,10 +411,12 @@ functions! {
     twitch_helix_url_valid(url);
     twitch_helix_videos_owned(page, broadcaster_id);
     twitch_live_ids_step(ids, state, page);
+    twitch_live_batches(ids);
     abema_channel_lookup_id(input, imported_channel_id);
     abema_channel_page(offset, total);
     abema_channel_search(channels, search);
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
+    abema_metadata_read_failure(read, http_status);
     twitch_access_token_valid(token);
     twitch_activation_link(verification_uri, user_code);
     twitch_device_code_valid(device_code);

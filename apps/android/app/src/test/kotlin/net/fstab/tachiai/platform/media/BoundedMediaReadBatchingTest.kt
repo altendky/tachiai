@@ -22,6 +22,7 @@ class BoundedMediaReadBatchingTest {
         type: Int = C.DATA_TYPE_MEDIA,
         coalesce: Boolean = true,
         status: Int = 200,
+        location: String? = null,
     ) : AutoCloseable {
         var now = 1_000L
         var admitted = true
@@ -55,6 +56,7 @@ class BoundedMediaReadBatchingTest {
             override fun getLocalCertificates(): Array<Certificate>? = null
             override fun getServerCertificates(): Array<Certificate> = emptyArray()
             override fun getResponseCode() = status
+            override fun getHeaderField(name: String?) = if (name.equals("Location", true)) location else null
             override fun getContentLengthLong() = declaredLength
             override fun getInputStream() = stream()
         }
@@ -71,6 +73,34 @@ class BoundedMediaReadBatchingTest {
             admissions = 0
         }
         override fun close() { source.close(); requests.close() }
+    }
+
+    // #1234: the shared core decides which response status is a refusal.
+    @Test fun onlyAFullOrPartialAnswerOpensAndEveryOtherStatusIsAnHttpRefusal() {
+        for (status in listOf(200, 206)) Fixture(status = status).use { fixture ->
+            fixture.open()
+            assertFalse(status.toString(), fixture.events.contains(NativeMediaEvent.HTTP_REJECTED))
+        }
+        for (status in listOf(100, 204, 302, 304, 403, 404, 503, -1)) Fixture(status = status).use { fixture ->
+            assertThrows(status.toString(), IOException::class.java) { fixture.open() }
+            assertTrue(status.toString(), fixture.events.contains(NativeMediaEvent.HTTP_REJECTED))
+        }
+    }
+
+    // #1237: a redirect fails as a request without an answer, as on the web,
+    // never as an HTTP refusal showing its status; it is never followed.
+    @Test fun aRedirectFailsAsARequestWithoutAnAnswer() {
+        for (status in listOf(301, 302, 303, 307, 308)) Fixture(status = status, location = "https://elsewhere.example.test/").use { fixture ->
+            assertThrows(status.toString(), IOException::class.java) { fixture.open() }
+            assertFalse(status.toString(), fixture.events.contains(NativeMediaEvent.HTTP_REJECTED))
+            assertTrue(status.toString(), fixture.events.contains(NativeMediaEvent.REQUEST_FAILED))
+            assertEquals(0, fixture.inputReads)
+        }
+        // Without a Location (or a 304) the answer is an ordinary refusal.
+        for ((status, location) in listOf(302 to null, 304 to "https://elsewhere.example.test/")) Fixture(status = status, location = location).use { fixture ->
+            assertThrows(status.toString(), IOException::class.java) { fixture.open() }
+            assertTrue(status.toString(), fixture.events.contains(NativeMediaEvent.HTTP_REJECTED))
+        }
     }
 
     @Test fun fragmentedMediaFillsOnlyTheCallerSliceWithFreshAdmissionBeforeAndAfterTheBatch() {

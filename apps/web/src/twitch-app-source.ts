@@ -21,8 +21,10 @@ const livePermission = (permission: CorePermission): TwitchLivePermission =>
   ({ status: LIVE_STATUS[permission.status], reason: LIVE_REASON[permission.reason] });
 
 // Trusted browser adapter: signed sources never enter public setup or UI state.
+// liveChecked hears whether a live channel's check found it live or not live
+// (no such broadcaster is not live), as the picker shows it (#1223).
 export async function prepareTwitchAppSource(account: TwitchAccountRequests, resource: AppResource, signal: AbortSignal,
-  progress?: (phase: TwitchSourcePhase) => void): Promise<string> {
+  progress?: (phase: TwitchSourcePhase) => void, liveChecked?: (live: boolean) => void): Promise<string> {
   // Each request records only its step and numeric response status. Every
   // refusal keeps the original message and carries that closed classification.
   let phase: TwitchSourcePhase | undefined, status: number | undefined;
@@ -51,7 +53,12 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     { stage: STAGES[phase], phase, reason: stepReason(error), ...(status === undefined ? {} : { httpStatus: status }) };
   try {
     const catalog = new TwitchAppCatalog(observed), live = resource.intent === 'CHANNEL';
-    const user = live ? await catalog.liveIdentity(resource, signal) : undefined;
+    let user: Awaited<ReturnType<TwitchAppCatalog['liveIdentity']>> | undefined;
+    if (live) {
+      try { user = await catalog.liveIdentity(resource, signal); }
+      catch (error) { if (error instanceof TwitchLiveUnavailable && !signal.aborted) liveChecked?.(false); throw error; }
+      if (!signal.aborted) liveChecked?.(true);
+    }
     if (!live && (resource.intent !== 'VIDEO' || resource.kind !== 'video')) throw Error('Twitch resource unavailable.');
     // The core's request, answer and usher URI (#991).
     const kind = live ? 'live' : 'replay', identity = user?.login ?? resource.identity;

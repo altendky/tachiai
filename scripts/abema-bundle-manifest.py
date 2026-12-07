@@ -60,6 +60,9 @@ CONSUMERS = (
 )
 LOAD = re.compile(r"\b(?:__load|load|require)\((\d+)\)")
 ACCESS = re.compile(r"\b(?:__load|load|require)\((\d+)\)\s*\??\.\s*([A-Za-z_$][\w$]*)")
+# A refused module that the worker's live selection loads as an inert stand-in
+# (#1221). It must stay one of the manifest's refusals when IDs move.
+INERT = re.compile(r"\bNumber\(name\) === (\d+)")
 
 
 def bundles(manifest, key, value):
@@ -195,8 +198,12 @@ def module_errors(manifest, read):
     errors, modules, loaded, texts = [], {}, {}, {}
     for bundle in manifest["bundles"]:
         modules.update(bundle["modules"])
+    refusals = {str(value) for value in manifest["episodeRefusedModules"]}
     for path in CONSUMERS:
         text = texts[path] = read(path)
+        for module in INERT.findall(text):
+            if module not in refusals:
+                errors.append(f"{path}: gives module {module} an inert stand-in, which {MANIFEST} does not list as a refusal")
         for module in LOAD.findall(text):
             loaded.setdefault(module, set()).add(path)
             if module not in modules:
@@ -204,7 +211,6 @@ def module_errors(manifest, read):
         for module, export in ACCESS.findall(text):
             if module in modules and export not in modules[module]:
                 errors.append(f"{path}: uses {module}.{export}, which {MANIFEST} does not list")
-    refusals = {str(value) for value in manifest["episodeRefusedModules"]}
     for module, exports in modules.items():
         if not exports:
             if module not in refusals:
@@ -361,6 +367,11 @@ class SelfTest(unittest.TestCase):
         self.assertTrue(any("loads module 12345" in error for error in errors))
         errors = self.check(self.mutated(path, "load(60506).N", "load(60506).Q"))
         self.assertTrue(any("uses 60506.Q" in error for error in errors))
+
+    def test_inert_module_must_stay_a_refusal(self):
+        path = "apps/web/src/abema-app-worker.ts"
+        errors = self.check(self.mutated(path, "Number(name) === 2833", "Number(name) === 60506"))
+        self.assertTrue(any("gives module 60506 an inert stand-in" in error for error in errors))
 
     def test_manifest_module_without_consumer_fails(self):
         manifest = json.loads(json.dumps(self.manifest))

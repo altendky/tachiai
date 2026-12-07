@@ -508,6 +508,20 @@ or detaches a member. The web sets it when it observes the change, and treats
 Play that it runs itself as a feed joins (that feed's own start, or a saved
 offset's restore) as Android's `playReadyFeeds`.
 
+### Command seeks under Shaka's gap jumper
+
+A browser fires a seek's `seeking` event in a later task than the
+`currentTime` change. Until Shaka sees that event, its gap jumper still holds
+the previous seek's state. A segment append or its timer can then move a seek
+into unbuffered media on to the next buffered range, which happens most often
+when a queued skip runs right after Live's seek settles (#1251). The web's
+`seekTo` (`player-commands.ts`), used by the owned-media, Twitch and ABEMA
+protected players, listens for Shaka's `gapjumped` event while a command seek
+is pending. It asks the core's `command_seek_step` whether to seek the same
+target again. Android's Media3 lands a seek into unbuffered media where asked
+and has no such step. Both end at the requested position, so the visible
+result is the same.
+
 ### Feed failure reasons and waiting in the browser viewer
 
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))
@@ -551,6 +565,14 @@ check, route-named failures, automatic feed and route recovery, the ended
 state, the live-window check and detection of a removed provider or stream
 during playback. These are
 open parity work, not exceptions.
+
+Provider redirects (#1237) fail the same way on both, by different
+mechanisms. The web's provider fetches use `redirect: 'error'`, so the
+browser fails a redirect before the page sees it or its status. Android's
+native transports read the status and the shared core's
+`provider_http_redirect` (the Fetch standard's redirect statuses with a
+`Location`) fails the request there as one without an answer. Neither
+follows a redirect or shows its status.
 
 ### Controlled browser session history
 
@@ -816,7 +838,10 @@ connection. The events, fields and redaction are listed in the
 [desktop README](../../../apps/desktop/README.md).
 ABEMA's license exchange runs inside its provider frame on desktop and web,
 so their lines carry the key session's state, not the license request's HTTP
-status. Android's lines are not yet formatted by the core. There is no
+status. A failed ABEMA feed's line also names the step ABEMA's
+network-denied provider worker refused in (`worker`, such as `SOURCE`,
+[#1221](https://github.com/altendky/tachiai/issues/1221)), where Android's
+line names its last module; Android has no such worker. Android's lines are not yet formatted by the core. There is no
 user-visible difference.
 
 ### Desktop application
@@ -826,14 +851,21 @@ code built from `apps/web` and serves it from a secure `tachiai://app`
 scheme, so origin-local storage stays stable across restarts without a local
 server. For an exact list of provider requests (Twitch media, and ABEMA
 setup and metadata) its main process removes the request Origin, including on
-the CORS preflight, and grants the app origin on the response. For ABEMA's
+the CORS preflight, and grants the app origin on the response, at any
+status, so a provider's 403, 404 or 429 reaches the app with its status and
+gets Android's outcome rather than a network failure (#1185). For ABEMA's
 channel list it also exposes `Content-Encoding`, so the catalog skips its
 `Content-Length` check for the gzip body ABEMA sends. A browser page
 can only get that from an extension or DevTools interception, and the ABEMA
 setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The
 loopback browser builds use `abema.localhost` on the same port for the same
-separation. ABEMA's five pinned public runtime files are not shipped: like
+separation. The license server refuses `tachiai://abema`, so the license
+JSON POST, from that frame origin only, gets the same Origin removal, with the
+grant naming the frame origin
+([#1256](https://github.com/altendky/tachiai/issues/1256)). Android sends the
+same POST from its helper page at ABEMA's own origin, which the server
+accepts. ABEMA's five pinned public runtime files are not shipped: like
 Android, the main process fetches each from its pinned `abema.tv` URL through
 ABEMA's route, without cookies or redirects, verifies its exact size and
 SHA-256, and keeps it in a cache that is re-verified on every load (#886).
@@ -955,7 +987,11 @@ guest legacy channel path and its slot checks (`native-bootstrap.js`), split
 across the desktop owners: the app page reads the channel list, the public
 region page, its CDN check and the slot, while the network-denied worker runs
 only the unchanged legacy selector (`21470.tw`) and names the ClearKey
-endpoint (`78307.rC`). The licence goes through the same browser ClearKey owner
+endpoint (`78307.rC`). The selector's module graph imports the guest
+application-key helper (`2833`), which Android evaluates in the same page whose
+guest login calls it. The live worker instead gets an inert stand-in whose
+exports refuse, so that helper never runs during selection
+([#1221](https://github.com/altendky/tachiai/issues/1221)). The licence goes through the same browser ClearKey owner
 and unchanged response helper as desktop episodes, with `ct=channel` or
 `ct=slot`. Android's Media3 parser replaces a live manifest's `UTCTiming` with
 the device clock; desktop removes a live manifest's top-level standard

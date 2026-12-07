@@ -56,6 +56,55 @@ for (const source of ['a/manifest.mpd', 'a/master.m3u8']) {
   });
 }
 
+// A seek made just after another, into media not yet buffered (#1251). The
+// browser fires a seek's seeking event in a later task. Until Shaka sees it,
+// its gap jumper still holds the last seek's state, and a poll (each segment
+// append, its timer or a waiting event) moves the playhead on to the
+// buffered range. The second seek starts in the first one's seeked dispatch,
+// as the viewer's queued presses do, and a waiting event makes Shaka poll
+// before the new seeking event, as appends under load do. Shaka has the
+// last seek's appends only when one finished before it settled, so this
+// repeats until the gap jumper moved a seek.
+test('a seek made just after another lands where asked though Shaka\'s gap jumper moves it', async ({ page }) => {
+  await load(page);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.harness.current?.observe().positionMs ?? 0)).toBeGreaterThan(250);
+  const attempts = await page.evaluate(async () => {
+    const player = window.harness.current!, video = player.video as HTMLVideoElement;
+    const shakaPlayer = (player as unknown as { player: EventTarget }).player;
+    const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!;
+    let jumps = 0, poll = false;
+    shakaPlayer.addEventListener('gapjumped', () => { jumps++; });
+    Object.defineProperty(video, 'currentTime', { configurable: true, get() { return time.get!.call(this); },
+      set(value: number) { time.set!.call(this, value); if (poll) { poll = false; video.dispatchEvent(new Event('waiting')); } } });
+    const attempts = [];
+    for (let attempt = 0; attempt < 5 && !attempts.some(value => value.jumps > 0); attempt++) {
+      // Back near the start, then ahead into unbuffered media: Shaka refills from about 30 s.
+      const start = player.observe().positionMs!;
+      if (start > 1000 && await player.seekRelative(BigInt(500 - start)) !== 'completed') return [{ start: 'failed' }];
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const forward = player.seekRelative(30_000n);
+      const back = new Promise<{ result: string; from: number; unbuffered: boolean }>(resolve => video.addEventListener('seeked', () => {
+        const from = player.observe().positionMs!, target = video.currentTime - 10;
+        // The target lies before the only buffered media.
+        const unbuffered = video.buffered.length > 0 &&
+          Array.from({ length: video.buffered.length }, (_, index) => video.buffered.start(index)).every(start => start > target);
+        jumps = 0; poll = true;
+        void player.seekRelative(-10_000n).then(result => resolve({ result, from, unbuffered }));
+      }, { once: true }));
+      const [moved, { result, from, unbuffered }] = await Promise.all([forward, back]);
+      attempts.push({ forward: moved, back: result, movedMs: player.observe().positionMs! - from, jumps, unbuffered });
+    }
+    return attempts;
+  });
+  for (const attempt of attempts) {
+    expect(attempt).toMatchObject({ forward: 'completed', back: 'completed', unbuffered: true });
+    expect(attempt.movedMs).toBeGreaterThan(-10_200);
+    expect(attempt.movedMs).toBeLessThan(-9_500);
+  }
+  expect(attempts.some(attempt => attempt.jumps > 0)).toBe(true);
+});
+
 test('an unavailable manifest produces a safe failure and can be replaced', async ({ page }) => {
   const result = await page.evaluate(() => window.harness.open({
     id: 'missing', kind: 'fixture', manifest: '/harness/media/missing.mpd',

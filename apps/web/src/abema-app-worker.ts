@@ -105,7 +105,18 @@
       }
       let count = 0;
       stage = 'FACTORY';
+      // Episode and live selection never run the guest application-key helper
+      // (2833 in the pinned build), the license helper (14405), the device type
+      // lookup (44680) or the player modules (47994, 58482, 89206). Loading one
+      // refuses, except that live mode gets an inert 2833: the legacy selector
+      // imports it only through its module graph (21470 → 45324 → 17453 →
+      // 36939 → 46929 → 67578 → 2833), and 67578 reads b2/B9 only in a guest
+      // registration callback that selection never runs. 2833's factory never
+      // runs here, and reading either export refuses and fails the selection
+      // (#1221).
+      const inertGuestHelper = liveMode && Object.freeze(Object.create(null, { b2: { get: refuse }, B9: { get: refuse } }));
       const load = name => {
+        if (inertGuestHelper && Number(name) === 2833) return inertGuestHelper;
         if ((episodeMode || liveMode) && [14405, 2833, 44680, 47994, 58482, 89206].includes(Number(name))) return refuse();
         if (Object.hasOwn(cache, name)) return cache[name].exports;
         if (!Object.hasOwn(factories, name) || ++count > 4096) throw Error();

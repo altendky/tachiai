@@ -11,6 +11,7 @@ import java.nio.charset.CodingErrorAction
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 // The mandatory opener owns a credential-free System/imported route client.
 // No ambient URL.openConnection, cookie, authenticator or redirect fallback.
@@ -121,6 +122,7 @@ internal class AbemaMyListHttpTransport(
             connection.setRequestProperty("Authorization", "Bearer $token")
             check()
             val status = connection.responseCode
+            refuseProviderRedirect(connection, status)
             check()
             if (status !in 100..599) fail(AbemaCollectionFailure.INVALID_RESPONSE)
             if (status != 200) {

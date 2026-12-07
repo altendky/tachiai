@@ -64,6 +64,9 @@ internal fun pickerAssignEpisode(slot: PrototypeSlot, choice: ConfiguredFeedChoi
 
 internal fun pickerSetupRead(sources: List<ConfiguredSource>) = PickerAssignmentEvent.SetupRead(sources.map { it.core() })
 
+// The configured streams as the core's picker sees them, in order.
+internal fun pickerStreams(sources: List<ConfiguredSource>): List<PickerStream> = sources.map { it.core() }
+
 internal fun pickerSelection(assignments: ConfiguredFeedAssignments, sources: List<ConfiguredSource>,
     instances: List<ProviderInstance>, capabilities: PickerCapabilities): PickerSelection =
     corePickerSelection(assignments.core(), sources.map { it.core() }, instances.map { it.core() }, capabilities)

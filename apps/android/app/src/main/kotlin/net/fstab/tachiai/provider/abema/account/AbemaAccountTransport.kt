@@ -14,6 +14,7 @@ import net.fstab.tachiai.core.AbemaProfileAnswer
 import net.fstab.tachiai.core.abemaAccountContentType
 import net.fstab.tachiai.core.abemaProfileAnswer
 import net.fstab.tachiai.platform.network.providerTransportEvidence
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 internal sealed interface AbemaAccountProfileResult {
     class Identity(val id: String) : AbemaAccountProfileResult { override fun toString() = "AbemaAccountProfileResult.Identity(redacted)" }
@@ -177,7 +178,7 @@ internal class AbemaAccountHttpTransport(
                 try { connection.outputStream.use { checkCurrent(); it.write(bytes); checkCurrent() } }
                 finally { bytes.fill(0) }
             }
-            checkCurrent(); val status = connection.responseCode; checkCurrent()
+            checkCurrent(); val status = connection.responseCode; refuseProviderRedirect(connection, status); checkCurrent()
             if (connection.url.toExternalForm() != url.toExternalForm()) accountRefused()
             // Unknown success/refusal/redirect never opens a response body.
             if (status != 200 && !(body != null && status == 400)) return Reply(status, null)

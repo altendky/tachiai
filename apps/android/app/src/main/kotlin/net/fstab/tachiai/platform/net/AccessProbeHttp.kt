@@ -99,6 +99,7 @@ internal class AccessProbeHttp(
             }
             checkActive()
             val status = request.responseCode
+            refuseProviderRedirect(request, status)
             checkActive()
             val readableError = endpoint == AccessProbeEndpoint.TWITCH_ACCESS &&
                 (status == 400 || (inspectTwitchErrors && status in listOf(401, 403)))

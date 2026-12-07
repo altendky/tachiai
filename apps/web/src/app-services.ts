@@ -68,4 +68,9 @@ export interface AppAccounts {
   // A collection's episodes, newest first: its first page (of a group, or the
   // first group), or the page a cursor continues.
   episodes?(provider: AppProvider, parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal): Promise<AppEpisodePage>;
+  // The picker's live status (#1223): which of a Twitch instance's
+  // broadcasters (at most 100) are live now, and a saved login alias's
+  // broadcaster ID (undefined when Twitch has no such user).
+  liveIds?(provider: AppProvider, ids: string[], signal: AbortSignal): Promise<string[]>;
+  liveLogin?(provider: AppProvider, login: string, signal: AbortSignal): Promise<string | undefined>;
 }

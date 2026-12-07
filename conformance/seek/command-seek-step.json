@@ -1,0 +1,342 @@
+{
+  "function": "command_seek_step",
+  "description": "A command seek completes when it settles within tolerance and fails elsewhere; a gap jump that moves it before the player saw its seeking event issues it again, at most eight times (#1251).",
+  "cases": [
+    {
+      "name": "seeked, settled, landed, after 0 reissues",
+      "input": {
+        "reissues": 0,
+        "report": {
+          "kind": "seeked",
+          "settled": true,
+          "landed": true
+        }
+      },
+      "expected": "completed"
+    },
+    {
+      "name": "seeked, settled, missed, after 0 reissues",
+      "input": {
+        "reissues": 0,
+        "report": {
+          "kind": "seeked",
+          "settled": true,
+          "landed": false
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "seeked, not settled, landed, after 0 reissues",
+      "input": {
+        "reissues": 0,
+        "report": {
+          "kind": "seeked",
+          "settled": false,
+          "landed": true
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "seeked, not settled, missed, after 0 reissues",
+      "input": {
+        "reissues": 0,
+        "report": {
+          "kind": "seeked",
+          "settled": false,
+          "landed": false
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "seeked, settled, landed, after 8 reissues",
+      "input": {
+        "reissues": 8,
+        "report": {
+          "kind": "seeked",
+          "settled": true,
+          "landed": true
+        }
+      },
+      "expected": "completed"
+    },
+    {
+      "name": "seeked, settled, missed, after 8 reissues",
+      "input": {
+        "reissues": 8,
+        "report": {
+          "kind": "seeked",
+          "settled": true,
+          "landed": false
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "seeked, not settled, landed, after 8 reissues",
+      "input": {
+        "reissues": 8,
+        "report": {
+          "kind": "seeked",
+          "settled": false,
+          "landed": true
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "seeked, not settled, missed, after 8 reissues",
+      "input": {
+        "reissues": 8,
+        "report": {
+          "kind": "seeked",
+          "settled": false,
+          "landed": false
+        }
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "gap jump off target, before the seeking event, after 0 reissues",
+      "input": {
+        "reissues": 0,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": false
+        }
+      },
+      "expected": "reissue"
+    },
+    {
+      "name": "gap jump off target, after the seeking event, after 0 reissues",
+      "input": {
+        "reissues": 0,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, before the seeking event, after 0 reissues",
+      "input": {
+        "reissues": 0,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": false
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, after the seeking event, after 0 reissues",
+      "input": {
+        "reissues": 0,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump off target, before the seeking event, after 1 reissues",
+      "input": {
+        "reissues": 1,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": false
+        }
+      },
+      "expected": "reissue"
+    },
+    {
+      "name": "gap jump off target, after the seeking event, after 1 reissues",
+      "input": {
+        "reissues": 1,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, before the seeking event, after 1 reissues",
+      "input": {
+        "reissues": 1,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": false
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, after the seeking event, after 1 reissues",
+      "input": {
+        "reissues": 1,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump off target, before the seeking event, after 7 reissues",
+      "input": {
+        "reissues": 7,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": false
+        }
+      },
+      "expected": "reissue"
+    },
+    {
+      "name": "gap jump off target, after the seeking event, after 7 reissues",
+      "input": {
+        "reissues": 7,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, before the seeking event, after 7 reissues",
+      "input": {
+        "reissues": 7,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": false
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, after the seeking event, after 7 reissues",
+      "input": {
+        "reissues": 7,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump off target, before the seeking event, after 8 reissues",
+      "input": {
+        "reissues": 8,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": false
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump off target, after the seeking event, after 8 reissues",
+      "input": {
+        "reissues": 8,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, before the seeking event, after 8 reissues",
+      "input": {
+        "reissues": 8,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": false
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, after the seeking event, after 8 reissues",
+      "input": {
+        "reissues": 8,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump off target, before the seeking event, after 9 reissues",
+      "input": {
+        "reissues": 9,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": false
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump off target, after the seeking event, after 9 reissues",
+      "input": {
+        "reissues": 9,
+        "report": {
+          "kind": "gapJumped",
+          "landed": false,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, before the seeking event, after 9 reissues",
+      "input": {
+        "reissues": 9,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": false
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "gap jump within tolerance, after the seeking event, after 9 reissues",
+      "input": {
+        "reissues": 9,
+        "report": {
+          "kind": "gapJumped",
+          "landed": true,
+          "seekingSeen": true
+        }
+      },
+      "expected": "wait"
+    }
+  ]
+}

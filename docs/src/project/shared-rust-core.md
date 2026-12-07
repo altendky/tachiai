@@ -314,7 +314,7 @@ The core writes the English for its own messages once (#991; user decision
 startup, Status and pane notices, the viewer's transport and timing notices
 and the Status panel's transport status,
 Mark, the pair offset session's status line, the picker's selection and
-status lines, a catalog item's listed length (`catalog_duration_text`), the
+status lines and its live status labels, a catalog item's listed length (`catalog_duration_text`), the
 catalog and episode listing failures, the [viewer](#viewer)'s feed panes and
 pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), and the picker's lines about starting, stopping and
@@ -396,13 +396,14 @@ from Android's presentation rules with their tests turned into vectors under
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure` |
+| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure`; the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf` |
 | Which cause wins | `feed_failure_latch_apply` | `PrototypeFeedFailureLatch` |
 | Recovery actions | `feed_recovery_action`, `feed_recovery_action_text` | `FeedRecovery.kt` |
 | Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` and their text functions | Rendered with `Text.render` |
 | Provider startup | `provider_startup_failure_reason`, `provider_startup_feed_failure` | `PrototypeFeedFailure.kt` |
-| Provider outcomes | `provider_media_failure_reason`, `twitch_preparation_failure_reason` | `FeedCore.kt` (native media and DRM events), `PrototypeTwitchSession` (preparation phases); the web's `twitch-feed-failure.ts` |
+| Provider outcomes | `provider_media_failure_reason`, `twitch_preparation_failure_reason`, `abema_setup_request_event` | `FeedCore.kt` (native media and DRM events), `PrototypeTwitchSession` (preparation phases), `CachedPrototypeAbemaSession` (the helper's setup requests); the web's `twitch-feed-failure.ts` and `abema-feed-failure.ts` |
 | Waiting for live shows | `feed_waiting_signal`, `feed_failure_transient_while_waiting`, `feed_failure_rate_limited`, `feed_waiting_apply` | `FeedWaitingState` |
+| Media responses (#1234) | `provider_media_response_event` | `BoundedMediaDataSource` (which response status is an HTTP refusal); the web's `twitchRequestReason` |
 | Schedule lookups (#560) | `feed_airing_apply` | `FeedAiringLookup` (keeps titles) |
 | Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |
 | Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |
@@ -913,6 +914,7 @@ ported from Android's selection with its tests turned into vectors under
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
+| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
   restarts. `cleanup_recovery` raises a route's category before playback's;
@@ -928,6 +930,25 @@ category line are `playback_notice_text`'s `RecoveryDetails`.
   otherwise the route. The web confirms retirement as it happens, so it
   always names the route. `playback_stopped_text` adds "Playback cleanup
   reported a failure." after a stop whose cleanup failed.
+- **Live status** (#1223). Each Twitch channel (a broadcaster, or a login
+  alias, not one Refresh found unavailable) shows its live status instead of
+  its saved availability: `Checking` from when the picker is shown until its
+  check answers, then `Live` or `Offline`, or `Unknown` when the check or the
+  alias's lookup fails. One trigger rule serves every platform (user
+  decision, 2026-12-06): hosts report facts (`Setup` for a setup read,
+  `Shown` for the picker coming to or leaving the front, `Watch` for Watch
+  starting or ending, paused included), and the core checks when the picker
+  becomes visible (`picker_live_visible`: shown, Watch inactive), every
+  channel without a current result. A setup read while visible checks only
+  channels not shown yet; leaving the picker abandons the running checks.
+  Each check is one request per instance, which the host reads with
+  `twitch_live_batches` and `twitch_live_ids_step`, resolving aliases first,
+  and answers with `Resolved`, `Batch` and `Ended`. A result counts only for a
+  running check that asked for it, so a late answer never replaces a newer
+  check or the viewer's result (`Viewer`). A live or offline result less than
+  a minute old stays current. The state is never saved. Its labels are
+  `picker_live_status_text`: "checking…", "live", "offline" and "status
+  unknown".
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
   episode; checking the same stream keeps it. Unchecking the feed's stream,
@@ -1080,11 +1101,13 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Helix pages | `twitch_helix_following`, `twitch_helix_search`, `twitch_helix_users`, `twitch_helix_streams`, `twitch_helix_videos`, `twitch_helix_limits` | `TwitchCatalogMetadata.kt` | `twitch-app-catalog.ts` |
 | Twitch schedule | `twitch_helix_schedule_start` | `TwitchCatalogMetadata.kt` | not read yet |
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
-| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
+| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_live_batches`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
+| Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
+| ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
 | ABEMA HTTP rules | `abema_json_content_type`, `abema_retry_at_ms`, `abema_response_limits`, `abema_collection_continuation_valid`, `abema_collection_title_valid` | `AbemaChannelHttpTransport`, `AbemaMyListHttpTransport`, `AbemaCollectionTransport.kt` | `abema-app-catalog.ts`, `abema-my-list.ts` |
@@ -1149,7 +1172,8 @@ with their tests turned into vectors under `conformance/provider`:
   itself, so a 401 reaching its catalog needs access.
 - **Twitch paging and page checks.** A listing refuses a cursor it has
   followed before (kept as SHA-256 keys) or a 257th page. Live status reads
-  the listed broadcasters' streams together, at most 16 pages, refusing
+  the listed broadcasters' streams together (at most 100 to a request,
+  `twitch_live_batches`), at most 16 pages, refusing
   another broadcaster's stream or a repeated cursor (Following reads its
   followed live streams instead, below). An exact user or video
   lookup is one matching row or none on a single page; a channel's own
@@ -1364,6 +1388,16 @@ observes completion and applies existing lifetime/ownership checks. In
 particular, a live-default plan must use the player's default-position command;
 its observed target is not permission to use arbitrary seeking. Nothing in a
 plan establishes acoustic synchronization or extends a media budget.
+
+`command_seek_step` decides how a dispatched command seek ends, from what the
+host's media element reports (vectors in
+`conformance/seek/command-seek-step.json`). A seek completes when it settles
+within the host's tolerance and fails elsewhere. If a player's gap jumper
+moves it before the player has seen its `seeking` event, the host seeks the
+same target again, at most eight times (#1251). A jump after that event is the
+player's own. The web's `seekTo` (`player-commands.ts`) reports Shaka's
+`gapjumped` events. Android does not call it, because Media3 has no gap
+jumper that moves a pending seek.
 
 Android's existing timing snapshot retains buffered ranges, playback state and
 other platform observations for its current callers. Its adapter sends only

@@ -395,6 +395,7 @@ functions! {
     abema_channel_page(offset, total);
     abema_channel_search(channels, search);
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
+    abema_metadata_read_failure(read, http_status);
     twitch_access_token_valid(token);
     twitch_activation_link(verification_uri, user_code);
     twitch_device_code_valid(device_code);

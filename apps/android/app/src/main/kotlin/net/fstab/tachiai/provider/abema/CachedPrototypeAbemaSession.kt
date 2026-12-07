@@ -48,8 +48,10 @@ import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.platform.media.BoundedDashManifestParser
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
 import net.fstab.tachiai.platform.media.BoundedNativeDashPlayer
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 import net.fstab.tachiai.platform.media.NativeLiveSegmentCache
 import net.fstab.tachiai.platform.media.DeclaredDashMediaPolicy
+import net.fstab.tachiai.platform.media.DashManifestLoads
 import net.fstab.tachiai.platform.media.DashManifestPolicyEvent
 import net.fstab.tachiai.platform.media.NativeDashEvent
 import net.fstab.tachiai.platform.media.NativeDashManifestShape
@@ -935,7 +937,7 @@ internal class CachedPrototypeAbemaSession(
             while (true) {
                 val count = source.read(buffer, 0, buffer.size)
                 if (count < 0) break
-                check(body.size() + count <= 256 * 1024)
+                check(body.size() + count <= DASH_MANIFEST.bytes)
                 body.write(buffer, 0, count)
             }
             val initialization = checkNotNull(parseAbemaRequestInitialization(body.toString("UTF-8")))
@@ -987,6 +989,7 @@ internal class CachedPrototypeAbemaSession(
         try {
             val created = ViewerMainSteps.time("startPlayer") { BoundedNativeDashPlayer(view.context, checkNotNull(budget), source.kids,
                 allowedUri = policy::allows, manifestUri = source.uri, manifestParser = parser,
+                manifestLoads = DashManifestLoads(dynamic = !effectiveReplay),
                 exchange = { challenge -> broker(challenge, run, minOf(deadline, SystemClock.elapsedRealtime() + 30_000)) },
                 onEvent = { event, code ->
                     rememberNative(event, code)

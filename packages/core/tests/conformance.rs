@@ -135,6 +135,8 @@ functions! {
     provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
     media_request_limits();
+    dash_admission_limits();
+    dash_manifest_limits();
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     provider_startup_failure_reason(provider, startup);

@@ -243,9 +243,11 @@ export class AbemaProviderFrame implements PlayerSession {
         const { deadlineMs: _deadline, ...timeless } = packet;
         // The frame has no core, so it receives the core's limit for one
         // request, which its license request uses as Android's helper does (#1258),
-        // and its media request limits, as Android's player (#1263).
+        // its media request limits, as Android's player (#1263), and its
+        // limits on what one manifest may declare, as Android's (#1276).
         const wire = JSON.stringify({ source: this.source, packet: timeless, remainingMs: remaining,
           requestMs: this.core.abemaRequestLimits().requestMs, media: coreMediaTiming(this.core, this.routed() === true),
+          admission: { ...this.core.dashAdmissionLimits(), ...this.core.dashManifestLimits() },
           ...(this.scope ? { scope: this.scope } : {}) });
         if (wire.length > 32768) throw refused();
         this.initialized = true;

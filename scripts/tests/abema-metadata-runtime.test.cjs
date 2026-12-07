@@ -9,7 +9,10 @@ const assets = path.resolve(__dirname, '../../apps/android/app/src/main/assets/a
 // (AbemaHelperScripts.kt, #1258); its conformance vector states the value.
 const requestMs = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conformance/provider/abema/request-limits.json'), 'utf8'))
   .cases[0].expected.requestMs;
-const source = fs.readFileSync(path.join(assets, 'metadata-runtime.js'), 'utf8').replaceAll('__ABEMA_REQUEST_MS__', String(requestMs));
+const manifestBytes = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conformance/feed/dash-manifest-limits.json'), 'utf8'))
+  .cases[0].expected.bytes;
+const source = fs.readFileSync(path.join(assets, 'metadata-runtime.js'), 'utf8').replaceAll('__ABEMA_REQUEST_MS__', String(requestMs))
+  .replaceAll('__DASH_MANIFEST_BYTES__', String(manifestBytes));
 const nonce = '1234567890abcdef1234567890abcdef';
 const apiName = '__tachiaiGuest_' + nonce;
 let sequence = 0;
@@ -2102,13 +2105,16 @@ test('replay lengths sum period durations when the manifest has no total and ref
     duplicate: replayManifest('type="static" type="static" mediaPresentationDuration="PT1H"'),
     namespace: replayManifest().replace('urn:mpeg:dash:schema:mpd:2011', 'urn:private'), long: replayManifest('mediaPresentationDuration="P8D"'),
     zero: replayManifest('mediaPresentationDuration="PT0.4S"'), two: replayManifest() + replayManifest(), text: 'PRIVATE not xml',
-    status: 403, large: replayManifest().replace('<!-- generated -->', '<!--' + ' '.repeat(256 * 1024) + '-->') };
-  const ids = ['sum', ...Object.keys(bad)];
+    status: 403, large: replayManifest().replace('<!-- generated -->', '<!--' + ' '.repeat(manifestBytes) + '-->') };
+  // A long replay's manifest within the core's byte limit (#1276) is read.
+  const long = replayManifest('type="static" mediaPresentationDuration="PT7H40M"').replace('<!-- generated -->', '<!--' + ' '.repeat(1024 * 1024) + '-->');
+  const ids = ['sum', 'eight', ...Object.keys(bad)];
   const f = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest(...ids), wallMs: 3000000,
-    manifests: { sum: replayManifest('type="static"', periods), ...bad } });
+    manifests: { sum: replayManifest('type="static"', periods), eight: long, ...bad } });
   f.start(); await settle(); await settle(); await settle();
   assert.deepEqual(f.state(), { state: 'REPLAY_LENGTHS', failure: 'NONE' });
-  assert.deepEqual(replayLengths(f), { lengths: [{ channelId: 'sumo', slotId: 'sum', durationSeconds: 12240 }], unread: 0 });
+  assert.deepEqual(replayLengths(f), { lengths: [{ channelId: 'sumo', slotId: 'sum', durationSeconds: 12240 },
+    { channelId: 'sumo', slotId: 'eight', durationSeconds: 27600 }], unread: 0 });
   assert.equal(f.requests.filter(r => r.url.includes('akamaized.net')).length, ids.length);
 });
 test('replay lengths exclude live, in-progress, upcoming and unavailable broadcasts before their manifest', async () => {

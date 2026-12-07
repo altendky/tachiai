@@ -585,6 +585,30 @@ differ:
   type, so the Twitch player takes the advanced type (initialization or media
   segment) from its request filter. The plain web build has no routes and so
   neither limit, as Android on the System network.
+- What one DASH manifest may declare comes from the shared core
+  (`dash_admission_limits`, [#1276](https://github.com/altendky/tachiai/issues/1276)):
+  segments of one representation (24 h of 2 s segments), distinct files of
+  the manifest (8 h of 2 s segments in 12 representations) and their URLs'
+  characters. Both players count each file once, however many segment
+  references repeat it, and refuse a manifest over a limit before any of its
+  media is requested. Android keeps the declared files as URL text. ABEMA's
+  player frame also binds each file to the stream and byte range it serves
+  and counts those uses up to twice the files, as Android bounds the URLs it
+  generates. The frame has no core, so the app sends the limits with the
+  others.
+- The bounds on one DASH manifest's document and its loads come from the
+  shared core too (`dash_manifest_limits`, #1276): bytes and elements (the
+  structure plus one uncompressed timeline entry for each file the admission
+  limits admit, so an 8 h replay written out in full still fits), depth with
+  the root at 1, attributes per element without namespace declarations,
+  periods, representations, base URLs, key IDs, and loads (a replay's
+  manifest three times, a live one's 60 times in any minute). Android checks
+  the document in its ABEMA preflight and parser and every manifest read
+  (including the replay-length helper), and counts loads when each manifest
+  request opens; the browser checks the document in its policy's audit and
+  counts loads when it admits each manifest request. Android's failed
+  live-refresh retries (`NativeDashLoadErrorHandlingPolicy`) and Shaka's
+  retry parameters are each player's own and are not these limits.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

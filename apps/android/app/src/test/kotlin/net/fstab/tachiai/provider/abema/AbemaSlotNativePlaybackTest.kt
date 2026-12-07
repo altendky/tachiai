@@ -10,6 +10,7 @@ import java.security.cert.Certificate
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 import net.fstab.tachiai.platform.media.DeclaredDashMediaPolicy
 import net.fstab.tachiai.platform.media.NativePlaybackBudget
 import org.junit.Assert.*
@@ -132,7 +133,7 @@ class AbemaSlotNativePlaybackTest {
         for (phase in listOf(AbemaSlotSourcePhase.OPEN, AbemaSlotSourcePhase.READ, AbemaSlotSourcePhase.BYTE_LIMIT,
             AbemaSlotSourcePhase.UTF8)) {
             val bytes = when (phase) {
-                AbemaSlotSourcePhase.BYTE_LIMIT -> ByteArray(256 * 1024 + 1) { 32 }
+                AbemaSlotSourcePhase.BYTE_LIMIT -> ByteArray(DASH_MANIFEST.bytes + 1) { 32 }
                 AbemaSlotSourcePhase.UTF8 -> byteArrayOf(0xff.toByte())
                 else -> mpd().toByteArray()
             }
@@ -158,7 +159,7 @@ class AbemaSlotNativePlaybackTest {
                 assertEquals("Slot source unavailable", error.message); assertNull(error.cause)
                 val observed = observations.single(); assertEquals(phase, observed.phase); assertNull(observed.initialization)
                 assertEquals(when (phase) { AbemaSlotSourcePhase.OPEN -> 0; AbemaSlotSourcePhase.READ -> 8
-                    AbemaSlotSourcePhase.BYTE_LIMIT -> 256 * 1024 + 1; else -> 1 }, observed.bytes)
+                    AbemaSlotSourcePhase.BYTE_LIMIT -> DASH_MANIFEST.bytes + 1; else -> 1 }, observed.bytes)
                 assertEquals(1, calls); assertTrue(connection.disconnected)
                 if (phase == AbemaSlotSourcePhase.OPEN) assertFalse(connection.bodyRead) else assertTrue(inputClosed)
             } finally { requests.close() }
@@ -183,7 +184,7 @@ class AbemaSlotNativePlaybackTest {
     }
     @Test fun byteAndUtf8LimitsRefuseBeforePublishingEvenWhenTheInitializationPrefixLooksValid() {
         for (bytes in listOf(mpd().toByteArray() + byteArrayOf(0xff.toByte()),
-            mpd().toByteArray() + ByteArray(256 * 1024) { 32 })) {
+            mpd().toByteArray() + ByteArray(DASH_MANIFEST.bytes) { 32 })) {
             val connection = Connection(uri.toURL(), bytes); val requests = requests(connection)
             try {
                 assertThrows(IOException::class.java) { resolveAbemaSlotNativeSource(uri, requests, channel, slot) }

@@ -2,6 +2,7 @@ package net.fstab.tachiai.provider.abema
 
 import java.io.File
 import net.fstab.tachiai.core.abemaRequestLimits
+import net.fstab.tachiai.core.dashManifestLimits
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -18,8 +19,19 @@ class AbemaHelperScriptsTest {
             assertEquals(name, uses, source.split("__ABEMA_REQUEST_MS__").size - 1)
             val script = abemaHelperScript(source)
             assertFalse(name, script.contains("__ABEMA_REQUEST_MS__"))
-            assertEquals(name, source.replace("__ABEMA_REQUEST_MS__", limit.toString()), script)
+            assertEquals(name, source.replace("__ABEMA_REQUEST_MS__", limit.toString())
+                .replace("__DASH_MANIFEST_BYTES__", dashManifestLimits().bytes.toString()), script)
         }
+    }
+
+    // The replay length read takes the core's manifest byte limit (#1276),
+    // so it reads any manifest the players admit.
+    @Test fun theManifestReadTakesTheCoresByteLimit() {
+        val source = asset("metadata-runtime.js")
+        assertEquals(1, source.split("__DASH_MANIFEST_BYTES__").size - 1)
+        val script = abemaHelperScript(source)
+        assertFalse(script.contains("__DASH_MANIFEST_BYTES__"))
+        assertTrue(script.contains("parseManifestSeconds, null, ${dashManifestLimits().bytes}, 7000)"))
     }
 
     @Test fun aScriptWithoutTheTokenIsRefused() {

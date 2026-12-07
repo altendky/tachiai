@@ -916,6 +916,7 @@ ported from Android's selection with its tests turned into vectors under
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
 | Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
+| Watch in the background | `WatchPhase`, `WatchBackground`, `WatchLine`, `watch_background`, `PickerDestination`, `watch_navigation` | `PrototypeActivity.onPause` (`watchPhase`), `onResume` (`resumeLine`); its other activities pause it | `app-main.ts` (`onAppForeground`, `navigate`), `BrowserAppPlayback.background` |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
   restarts. `cleanup_recovery` raises a route's category before playback's;
@@ -950,6 +951,19 @@ category line are `playback_notice_text`'s `RecoveryDetails`.
   a minute old stays current. The state is never saved. Its labels are
   `picker_live_status_text`: "checking…", "live", "offline" and "status
   unknown".
+- **Watch in the background** (#1249). When the app leaves the foreground
+  (Android's activity pauses; desktop's window is hidden or minimized or the
+  web's tab is hidden; a covered window is not), `watch_background` decides
+  from where Watch is and the picker's line (`WatchLine`): a start is
+  abandoned and the startup line cleared (#1262), while an open "Stop
+  playback?" stays open, an open viewer
+  stops and the picker shows `StoppedInBackground`, and Android's account
+  handoff keeps waiting. Returning starts nothing again; the picker's live
+  status and the account section decide their own checks. Going to another
+  screen, `watch_navigation` keeps Watch for Episodes and its return to the
+  streams (part of Android's picker) and applies `watch_background` for
+  Providers, Routes and Open-source licenses (other activities on Android,
+  which pause the picker's).
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
   episode; checking the same stream keeps it. Unchecking the feed's stream,

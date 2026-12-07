@@ -17,15 +17,17 @@ test.beforeEach(async ({ page }) => {
 
 // A playback whose Watch the test drives: its startup steps, entry, exit and
 // end, and its recovery category.
-async function bootFake(page: Page, options: { change?: string; desktopRestart?: boolean; inputs?: number; routes?: boolean } = {}) {
+async function bootFake(page: Page, options: { change?: string; desktopRestart?: boolean; desktopWindow?: boolean; inputs?: number; routes?: boolean } = {}) {
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
     const fake = window.pickerFake = { watches: 0, recovery: undefined, restarts: 0 };
     ${options.desktopRestart ? 'window.tachiaiDesktop = { recovery: { restart: async () => { fake.restarts++; return { ok: false }; } } };' : ''}
+    // Desktop main's report of the app window's shown state (window-lifecycle.ts).
+    ${options.desktopWindow ? 'window.tachiaiDesktop = { window: { shown: async () => true, subscribe: listener => { fake.shown = listener; return () => {}; } } };' : ''}
     const store = new AppConfigStore();
     if (!(await store.read()).providers[1].streams.length) await store.changeConfig(config => { ${withSavedStreams('config')} ${options.change ?? ''} return config; });
-    void bootApp({ recovery: () => fake.recovery,
+    void bootApp({ recovery: () => fake.recovery, background: () => { fake.backgrounds = (fake.backgrounds ?? 0) + 1; },
       watch: (selection, sources, startup) => new Promise((resolve, reject) => {
         fake.watches++; fake.selection = selection; fake.startup = startup; fake.resolve = resolve; fake.reject = reject;
         startup.signal.addEventListener('abort', () => { fake.aborted = true; reject(Error('Stopped')); });
@@ -144,20 +146,22 @@ test('known availability shows on rows, and an unavailable item blocks Watch wit
 
 // A picker whose Twitch account the test drives: its live reads wait for
 // the test to answer them (#1223).
-async function bootLive(page: Page, change = '') {
+async function bootLive(page: Page, change = '', desktopWindow = false) {
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
     const fake = window.liveFake = { reads: [], logins: [], pending: [], hidden: false };
     // The tab's visibility, which the test switches.
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => fake.hidden ? 'hidden' : 'visible' });
+    // Desktop main's report of the app window's shown state (window-lifecycle.ts).
+    ${desktopWindow ? 'window.tachiaiDesktop = { window: { shown: async () => true, subscribe: listener => { fake.shown = listener; return () => {}; } } };' : ''}
     const store = new AppConfigStore();
     if (!(await store.read()).providers[1].streams.length) await store.changeConfig(config => { ${withSavedStreams('config')} ${change} return config; });
     const accounts = { sync() {}, observe() { return undefined; }, connect: async () => {}, validate: async () => {}, cancel() {},
       forget: async () => {}, subscribe: () => () => {},
       liveIds: (provider, ids) => new Promise((resolve, reject) => { fake.reads.push(ids); fake.pending.push({ resolve, reject }); }),
       liveLogin: async (provider, login) => { fake.logins.push(login); return login === 'alias' ? '104' : undefined; } };
-    void bootApp({ recovery: () => undefined, subscribe: () => () => {},
+    void bootApp({ recovery: () => undefined, subscribe: () => () => {}, background: () => { fake.backgrounds = (fake.backgrounds ?? 0) + 1; },
       watch: (selection, sources, startup) => new Promise(resolve => { fake.startup = startup; fake.resolve = resolve; }) }, accounts);
   ` }));
   await page.goto('app.html');
@@ -234,6 +238,42 @@ test('the picker checks again whenever it becomes visible, never while Watch is 
   await expect.poll(reads).toBe(3);
   await drive(page, "window.liveFake.pending[2].resolve([])");
   await expect(small('Chillhop Radio · Live')).toHaveText('offline');
+});
+
+// Android's pause and resume (#1249): desktop's hidden or minimized window
+// is the background, so the viewer stops; showing the window again is the
+// resume that checks the picker's live status again.
+test('a hidden desktop window stops the viewer and showing it checks live status again, as Android\'s resume does (#1223, #1249)', async ({ page }) => {
+  await page.clock.install();
+  await bootLive(page, '', true);
+  const small = (title: string) => page.locator('.source-row').filter({ hasText: title }).locator('small');
+  const reads = () => drive(page, 'window.liveFake.reads.length');
+  await expect.poll(reads).toBe(1);
+  await drive(page, "window.liveFake.pending[0].resolve(['100000002'])");
+  await expect(small('Chillhop Radio · Live')).toHaveText('live');
+  // A minute later, a covered window, whose page Chromium may report
+  // hidden, is still in the foreground: nothing to check on its return.
+  await page.clock.fastForward(61_000);
+  await drive(page, `window.liveFake.hidden = true; document.dispatchEvent(new Event('visibilitychange'))`);
+  await drive(page, `window.liveFake.hidden = false; document.dispatchEvent(new Event('visibilitychange'))`);
+  expect(await reads()).toBe(1);
+  // Hiding and showing the window checks again.
+  await drive(page, 'window.liveFake.shown(false)'); await drive(page, 'window.liveFake.shown(true)');
+  await expect.poll(reads).toBe(2);
+  await drive(page, "window.liveFake.pending[1].resolve(['100000002'])");
+  await expect(small('Chillhop Radio · Live')).toHaveText('live');
+  await watch(page).click(); await drive(page, 'window.liveFake.startup.entered()');
+  await page.clock.fastForward(61_000);
+  // Hidden with the viewer open: it stops, and nothing is checked while hidden.
+  await drive(page, 'window.liveFake.shown(false)');
+  expect(await drive(page, 'window.liveFake.backgrounds')).toBe(1);
+  await drive(page, 'window.liveFake.startup.exited(); window.liveFake.resolve()');
+  await expect(status(page)).toHaveText('Playback stopped while the app was in the background.');
+  expect(await reads()).toBe(2);
+  // Shown again: the picker is visible and checks.
+  await drive(page, 'window.liveFake.shown(true)');
+  await expect.poll(reads).toBe(3);
+  await expect(small('Chillhop Radio · Live')).toHaveText('checking…');
 });
 
 test('Watch needs only a resolved selection; an unsupported item says Android\'s text', async ({ page }) => {
@@ -326,8 +366,9 @@ test('while Watch starts the picker shows its status, and Back asks before stopp
   await page.getByRole('button', { name: 'Keep watching', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden(); await expect(status(page)).toHaveText('Using System network');
   expect(await drive(page, 'pickerFake.aborted')).toBeUndefined();
+  // Stop shows Android's stopToPicker line, which the ended start keeps.
   await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  await expect(status(page)).toBeHidden(); expect(await drive(page, 'pickerFake.aborted')).toBe(true);
+  await expect(status(page)).toHaveText('Playback stopped.'); expect(await drive(page, 'pickerFake.aborted')).toBe(true);
   await expect(watch(page)).toBeEnabled();
 
   // The viewer covers the picker; after it closes, cleanup blocks Watch until it ends.
@@ -353,6 +394,100 @@ test('while Watch starts the picker shows its status, and Back asks before stopp
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Providers', exact: true })).toBeVisible();
   expect(await drive(page, 'pickerFake.aborted')).toBe(true);
+});
+
+// Android opens Providers as another activity, which pauses the picker's:
+// the start is abandoned by the same rule as the background (#1249).
+test('leaving the picker for Providers while Watch starts abandons it and clears its line, as Android\'s pause does (#1262)', async ({ page }) => {
+  await bootFake(page);
+  await watch(page).click();
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'trying', ordinal: 1, count: 2, route: { kind: 'systemNetwork' } }, final: false })`);
+  await expect(status(page)).toHaveText('Trying 1 of 2 · System network');
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Providers', exact: true })).toBeVisible();
+  expect(await drive(page, 'pickerFake.aborted')).toBe(true);
+  // Back at the picker the startup line is cleared (#1262); nothing starts again.
+  await page.goBack();
+  await expect(page.locator('#picker')).toBeVisible();
+  await expect(status(page)).toBeHidden(); await expect(watch(page)).toBeEnabled();
+  expect(await drive(page, 'pickerFake.watches')).toBe(1); expect(await drive(page, 'pickerFake.backgrounds')).toBeUndefined();
+});
+
+// Android's onPause (#1249): the app leaving the foreground (desktop's hidden
+// or minimized window, or a hidden tab) ends Watch by the core's rule.
+test('a start the background ends is abandoned with its line cleared and Stop playback? kept, and nothing starts again on return, as on Android', async ({ page }) => {
+  await bootFake(page, { desktopWindow: true });
+  await watch(page).click();
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'trying', ordinal: 1, count: 2, route: { kind: 'systemNetwork' } }, final: false })`);
+  await expect(status(page)).toHaveText('Trying 1 of 2 · System network');
+  await page.keyboard.press('Escape');
+  const stop = page.getByRole('heading', { name: 'Stop playback?', exact: true });
+  await expect(stop).toBeVisible();
+  // Main reports the window hidden or minimized: the start ends, its line
+  // is cleared (#1262) and its dialog stays open.
+  await drive(page, 'pickerFake.shown(false)');
+  expect(await drive(page, 'pickerFake.aborted')).toBe(true);
+  await expect(status(page)).toBeHidden(); await expect(stop).toBeVisible();
+  // Watch does nothing in the background, as Android's paused activity starts none.
+  await drive(page, `document.getElementById('watch').click()`); expect(await drive(page, 'pickerFake.watches')).toBe(1);
+  await drive(page, 'pickerFake.shown(true)');
+  await expect(stop).toBeVisible(); await expect(status(page)).toBeHidden();
+  expect(await drive(page, 'pickerFake.watches')).toBe(1); expect(await drive(page, 'pickerFake.backgrounds')).toBeUndefined();
+  // Keep watching only closes it; nothing is starting any more.
+  await page.getByRole('button', { name: 'Keep watching', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(status(page)).toBeHidden(); await expect(watch(page)).toBeEnabled();
+  await watch(page).click(); expect(await drive(page, 'pickerFake.watches')).toBe(2);
+  await expect(status(page)).toHaveText('Checking provider connections…');
+  // Stop on return stops to the picker, as Android's stopToPicker.
+  await page.keyboard.press('Escape'); await expect(stop).toBeVisible();
+  await drive(page, 'pickerFake.shown(false)'); await drive(page, 'pickerFake.shown(true)');
+  await expect(stop).toBeVisible(); await expect(status(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden(); await expect(status(page)).toHaveText('Playback stopped.');
+  await expect(watch(page)).toBeEnabled(); expect(await drive(page, 'pickerFake.watches')).toBe(2);
+});
+
+test('a covered desktop window stays in the foreground: only main\'s hidden or minimized window ends Watch (#1249)', async ({ page }) => {
+  await bootFake(page, { desktopWindow: true });
+  const visibility = (state: 'hidden' | 'visible') => page.evaluate(state => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  await watch(page).click(); await drive(page, 'pickerFake.startup.entered()');
+  await expect(page.locator('#picker')).toBeHidden();
+  // A page Chromium reports hidden, as a covered window's may be, keeps playing.
+  await visibility('hidden');
+  expect(await drive(page, 'pickerFake.backgrounds')).toBeUndefined(); expect(await drive(page, 'pickerFake.aborted')).toBeUndefined();
+  await expect(page.locator('#picker')).toBeHidden();
+  await drive(page, 'pickerFake.shown(false)');
+  expect(await drive(page, 'pickerFake.backgrounds')).toBe(1);
+});
+
+test('an open viewer the background ends stops, and the picker says why on return, as on Android', async ({ page }) => {
+  await bootFake(page);
+  const visibility = (state: 'hidden' | 'visible') => page.evaluate(state => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  // The idle picker keeps everything.
+  await visibility('hidden'); await visibility('visible');
+  expect(await drive(page, 'pickerFake.backgrounds')).toBeUndefined();
+  await watch(page).click(); await drive(page, 'pickerFake.startup.entered()');
+  await expect(page.locator('#picker')).toBeHidden();
+  // A hidden tab stops the viewer as Stop does, without asking.
+  await visibility('hidden');
+  expect(await drive(page, 'pickerFake.backgrounds')).toBe(1); expect(await drive(page, 'pickerFake.aborted')).toBeUndefined();
+  await drive(page, 'pickerFake.startup.exited(); pickerFake.resolve()');
+  await visibility('visible');
+  await expect(page.locator('#picker')).toBeVisible();
+  await expect(status(page)).toHaveText('Playback stopped while the app was in the background.');
+  await expect(watch(page)).toBeEnabled(); expect(await drive(page, 'pickerFake.watches')).toBe(1);
+  // The line stays until the next Watch, whose own stop does not repeat it.
+  await watch(page).click(); await expect(status(page)).toHaveText('Checking provider connections…');
+  await drive(page, 'pickerFake.startup.entered()');
+  await drive(page, 'pickerFake.startup.exited(); pickerFake.resolve()');
+  await expect(page.locator('#picker')).toBeVisible(); await expect(status(page)).toBeHidden();
 });
 
 test('a cleanup failure blocks playback with Android\'s Recovery options', async ({ page }) => {

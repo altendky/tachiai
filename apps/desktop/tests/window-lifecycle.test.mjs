@@ -27,6 +27,26 @@ test('a hidden or minimized window is not shown; one not yet shown counts as sho
   assert.deepEqual(changes, [false, true, false, true]);
 });
 
+test('on macOS a covered window stays shown; only minimizing or hiding the app is not shown', () => {
+  // Electron's isVisible and show/hide events there follow occlusion.
+  const window = new FakeWindow(), changes = [];
+  let hidden = false;
+  const shown = new WindowShown(window, value => changes.push(value), () => hidden);
+  assert.equal(shown.shown(), true);
+  window.set(true, false, 'show');
+  // Fully covered: Electron reports it not visible and emits hide.
+  window.set(false, false, 'hide');
+  assert.equal(shown.shown(), true);
+  window.set(true, false, 'show');
+  window.set(false, true, 'minimize');
+  assert.equal(shown.shown(), false);
+  window.set(true, false, 'restore');
+  hidden = true; window.set(false, false, 'hide');
+  assert.equal(shown.shown(), false);
+  hidden = false; window.set(true, false, 'show');
+  assert.deepEqual(changes, [false, true, false, true]);
+});
+
 test('the window bridge answers only the app window top frame, with no arguments', () => {
   const sender = { id: 7, mainFrame: { processId: 1, routingId: 1 } }, handlers = new Map();
   installWindowIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, new Set([sender]), contents => contents === sender ? false : true);

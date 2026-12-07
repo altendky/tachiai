@@ -14,7 +14,7 @@ const slot = (id: string, title: string, durationSeconds?: number) =>
   ({ resource: { kind: 'slot', identity: 'sumo/' + id, intent: 'BROADCAST' }, title, ...(durationSeconds ? { durationSeconds } : {}) });
 const groups = [{ id: '189-85_eg1', title: '生中継・見逃し' }, { id: '189-85_eg2', title: 'ハイライト' }];
 
-async function boot(page: Page, options: { series?: boolean } = {}) {
+async function boot(page: Page, options: { series?: boolean; hold?: boolean } = {}) {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
@@ -29,7 +29,12 @@ async function boot(page: Page, options: { series?: boolean } = {}) {
         fake.calls.push({ instance: provider.id, parent, group: group ?? null, cursor: cursor ?? null });
         return new Promise((resolve, reject) => fake.queue.push({ resolve, reject }));
       } };
-    const playback = { async watch(selection, sources) { fake.watched.push(JSON.parse(JSON.stringify(selection))); } };
+    const playback = ${options.hold ? `{ recovery: () => undefined, subscribe: () => () => {},
+      // A start the test drives: its entry, and its abort.
+      watch: (selection, sources, startup) => new Promise((resolve, reject) => {
+        fake.watched.push(JSON.parse(JSON.stringify(selection))); fake.startup = startup; fake.resolve = resolve;
+        startup.signal.addEventListener('abort', () => { fake.aborted = true; reject(Error('Stopped')); });
+      }) }` : '{ async watch(selection, sources) { fake.watched.push(JSON.parse(JSON.stringify(selection))); } }'};
     const store = new AppConfigStore();
     if (!(await store.read()).providers[1].streams.length) await store.changeConfig(config => { ${withSavedStreams('config')} return config; });
     if (${options.series !== false} && !(await store.read()).providers[0].streams.some(stream => stream.id === '${SERIES}'))
@@ -117,6 +122,36 @@ test('a saved series offers Episodes; choosing episodes for A and B persists and
   await page.getByRole('checkbox', { name: 'Assign ABEMA大相撲2026 to feed B', exact: true }).check();
   await expect(page.locator('#app-selection-status')).toHaveText('Choose an episode for the selected collection with Episodes ›.');
   expect((await setup(page)).assignments).toEqual({ A: null, B: { itemId: SERIES, instanceId: abema } });
+});
+
+// Episodes is part of Android's picker (the core's watch_navigation, #1249):
+// opening it while Watch starts leaves the start running, and the viewer
+// closes it when it opens.
+test('Episodes opened while Watch starts leaves the start running, and the viewer closes it, as on Android', async ({ page }) => {
+  await boot(page, { hold: true });
+  const series = row(page, 'ABEMA大相撲2026'), status = page.locator('#app-picker-status');
+  await page.getByRole('checkbox', { name: 'Assign News · Live to feed A', exact: true }).check();
+  await page.locator('#watch').click();
+  await expect(status).toHaveText('Checking provider connections…');
+  await series.getByRole('button', { name: 'Episodes ›', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'ABEMA大相撲2026', exact: true })).toBeVisible();
+  expect(await fake(page, () => (window as any).episodesFake.aborted)).toBeUndefined();
+  await page.evaluate(() => (window as any).episodesFake.startup.progress({ status: { kind: 'trying', ordinal: 1, count: 2, route: { kind: 'systemNetwork' } }, final: false }));
+  await expect(status).toHaveText('Trying 1 of 2 · System network');
+  // Its Back returns to the streams, still starting.
+  await page.getByRole('button', { name: '‹ Back', exact: true }).click();
+  await expect(page.locator('.episodes-page')).toHaveCount(0);
+  await expect(page).toHaveURL(/#sources$/);
+  expect(await fake(page, () => (window as any).episodesFake.aborted)).toBeUndefined();
+  await expect(status).toHaveText('Trying 1 of 2 · System network');
+  // Opened again, the viewer covering the picker closes it.
+  await series.getByRole('button', { name: 'Episodes ›', exact: true }).click();
+  await expect(page.locator('.episodes-page')).toHaveCount(1);
+  await page.evaluate(() => (window as any).episodesFake.startup.entered());
+  await expect(page.locator('#picker')).toBeHidden();
+  await expect(page).toHaveURL(/#sources$/);
+  expect(await fake(page, () => (window as any).episodesFake.watched.length)).toBe(1);
+  expect(await fake(page, () => (window as any).episodesFake.aborted)).toBeUndefined();
 });
 
 test('Episodes groups, failures, Retry and an empty collection follow Android', async ({ page }) => {

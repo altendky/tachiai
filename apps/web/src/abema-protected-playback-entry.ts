@@ -1,4 +1,5 @@
 import { protectedReplayBinding } from './abema-protected-binding';
+import { mediaRequestTiming } from './media-request-timer';
 import { AbemaProtectedPlayback } from './abema-protected-playback';
 
 declare global {
@@ -17,22 +18,25 @@ declare global {
 let proof: AbemaProtectedPlayback | undefined, used = false, retired = false;
 const api = Object.freeze({
   // limits: the shared core's limits, which the host reads and sends as the
-  // app sends its player frame: requestMs for one ABEMA request (#1258). This
-  // page has no core of its own: its frozen runtime globals leave no fetch to
-  // load one.
+  // app sends its player frame: requestMs for one ABEMA request (#1258) and
+  // media for each media request (#1263). This page has no core of its own:
+  // its frozen runtime globals leave no fetch to load one.
   async prepare(value: unknown, limits: unknown): Promise<'ready' | 'refused'> {
     if (used || retired) return 'refused';
     used = true;
     try {
-      if (!limits || typeof limits !== 'object' || Object.keys(limits).join() !== 'requestMs') return 'refused';
-      const { requestMs } = limits as { requestMs: unknown };
+      if (!limits || typeof limits !== 'object' || Object.keys(limits).sort().join() !== 'media,requestMs') return 'refused';
+      const { requestMs, media } = limits as { requestMs: unknown; media: unknown };
       if (!Number.isSafeInteger(requestMs) || (requestMs as number) < 1 || (requestMs as number) > 120000) return 'refused';
+      if (!media || typeof media !== 'object' || Object.keys(media).sort().join() !== 'headersMs,stallMs') return 'refused';
+      const mediaTiming = mediaRequestTiming(media as { headersMs: number; stallMs: number });
       const binding = protectedReplayBinding(value);
       const take = window.__episodeTakeFetch, transform = window.__episodeOpaqueTransform;
       if (typeof take !== 'function' || typeof transform !== 'function') return 'refused';
       const fetch = take();
       delete window.__episodeTakeFetch;
-      proof = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { fetch, transform, requestMs: requestMs as number });
+      proof = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { fetch, transform, requestMs: requestMs as number,
+        media: mediaTiming });
       const result = await proof.prepare();
       (document.getElementById('play') as HTMLButtonElement).disabled = retired || result !== 'ready';
       return retired ? 'refused' : result;

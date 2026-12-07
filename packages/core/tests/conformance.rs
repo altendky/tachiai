@@ -134,6 +134,7 @@ functions! {
     feed_waiting_signal(failure, channel);
     provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
+    media_request_limits();
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     provider_startup_failure_reason(provider, startup);
@@ -157,6 +158,7 @@ functions! {
     route_transport_feed_failure(failure, transport);
     route_transport_retryable(evidence);
     route_walk_order(configured, skip);
+    routed_request_limits();
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).

@@ -549,6 +549,33 @@ differ:
   desktop app may not hold one; this is unverified.
 - The web refuses a provider whose route is not ready before the viewer opens,
   so no feed carries a provider startup failure.
+- Media manifest and segment requests use the shared core's limits
+  ([#1263](https://github.com/altendky/tachiai/issues/1263)). Android's
+  player limits connecting (5 s) and each wait for bytes (10 s). A browser
+  sees neither, so the ABEMA and Twitch web players limit the wait for the
+  response headers (15 s, connecting plus one read) and a stall in the body
+  (10 s, one read). Neither has an overall limit. Shaka's own connection,
+  stall and overall timers are off for these requests. A request that runs
+  out failed without an answer, which is a network failure on both
+  platforms. A media request refused with an HTTP status other than 200 or
+  206 is Android's HTTP rejection with that status (404 is a missing stream).
+  ABEMA's player frame reports either outcome to the app in its diagnostic,
+  and the app classifies it through the core.
+- A configured route adds the shared core's routed limits
+  (`routed_request_limits`, [#1263](https://github.com/altendky/tachiai/issues/1263)).
+  On Android these come from OkHttp through the route's local proxy: a 30 s
+  call timeout on every routed request except a media segment, and 30 s for a
+  media segment until its answer is accepted. The desktop route sidecar is a
+  CONNECT proxy. It carries end-to-end TLS, so it cannot see or time single
+  requests: it bounds the CONNECT exchange (15 s), the dial (30 s) and an idle
+  tunnel (5 min). The desktop page therefore applies the routed limits itself
+  while its provider's current route is not the System network. A manifest,
+  playlist or initialization segment ends 30 s after it starts, and a media
+  segment's headers wait at most 30 s, within the 15 s header limit every
+  request already has. Shaka gives its scheme plugin only the basic request
+  type, so the Twitch player takes the advanced type (initialization or media
+  segment) from its request filter. The plain web build has no routes and so
+  neither limit, as Android on the System network.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

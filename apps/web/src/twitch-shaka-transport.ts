@@ -1,6 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { createClosedBrowserFetch } from './twitch-transport';
 import type { MediaCheckpoint, MediaObserver, MediaRefusal } from './twitch-media-diagnostic';
+import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
 
 export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType, method: string) {
   const kinds = shaka.net.NetworkingEngine.RequestType;
@@ -10,11 +11,20 @@ export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType,
 
 // This diagnostic replaces Shaka's HTTPS scheme plugin, so no built-in XHR or
 // default Fetch implementation can follow redirects or send ambient cookies.
+// Each request has the shared core's media limits (#1263): its headers, then
+// each part of its body. Shaka's own timers are turned off where it is
+// configured, so running out is this plugin's fetch-timeout.
+// Shaka gives a scheme plugin only the basic request type; its request
+// filters also receive the advanced one. initSegment says whether a filter saw
+// the request as an initialization segment, which (as Android's
+// MEDIA_INITIALIZATION) is no media segment whose body may keep arriving.
 export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
-  beginObservation: (request: shaka.extern.Request) => MediaObserver): shaka.extern.SchemePlugin {
+  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming,
+  initSegment: (request: shaka.extern.Request) => boolean = () => false): shaka.extern.SchemePlugin {
+  const timing = mediaRequestTiming(limits);
   const plugin: shaka.extern.SchemePlugin = (uri, request, _type, progress, received) => {
     const controller = new AbortController();
-    let timeout: AbortSignal | undefined;
+    let timeout: MediaRequestTimer | undefined;
     const observe = beginObservation(request);
     const identity = twitchMediaRequest(_type, request.method);
     const state: { checkpoint: MediaCheckpoint } = { checkpoint: 'plugin-admission' };
@@ -39,9 +49,12 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
           headers.Range = value;
         }
         report('fetch');
-        timeout = AbortSignal.timeout(10_000);
+        // A media segment's body may keep arriving; any other request through a
+        // route, an initialization segment included, has an overall limit, as on Android.
+        timeout = new MediaRequestTimer(timing, _type === shaka.net.NetworkingEngine.RequestType.SEGMENT && !initSegment(request));
         const response = await fetcher(uri, { method: request.method, headers,
-          signal: AbortSignal.any([controller.signal, timeout]) });
+          signal: AbortSignal.any([controller.signal, timeout.signal]) });
+        timeout.progressed();
         report('response', undefined, Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : undefined);
         if (![200, 206].includes(response.status)) {
           report('response', 'http-status'); await response.body?.cancel(); throw new Error('Media refused');
@@ -62,9 +75,10 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
               let next: ReadableStreamReadResult<Uint8Array>;
               try { next = await reader.read(); }
               catch {
-                return deny('body', controller.signal.aborted ? 'fetch-aborted' : timeout?.aborted ? 'fetch-timeout' : 'body-read');
+                return deny('body', controller.signal.aborted ? 'fetch-aborted' : timeout?.expired ? 'fetch-timeout' : 'body-read');
               }
               if (next.done) break;
+              timeout?.progressed();
               size += next.value.byteLength;
               if (size > 32 * 1024 * 1024) deny('body', 'body-limit');
               chunks.push(next.value);
@@ -75,7 +89,7 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
               try { progress(now - lastProgress, next.value.byteLength, 0); } catch { deny('body', 'processing'); }
               lastProgress = now;
             }
-          } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+          } finally { timeout?.stop(); await reader.cancel().catch(() => {}); reader.releaseLock(); }
         } else await response.body?.cancel();
         let data: Uint8Array;
         try {
@@ -87,11 +101,11 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
         return { data, headers: responseHeaders, originalRequest: request, originalUri: uri,
           uri, status: response.status, timeMs: performance.now() - started };
       } catch {
-        if (!refusal) report(state.checkpoint, controller.signal.aborted ? 'fetch-aborted' : timeout?.aborted ? 'fetch-timeout' :
+        if (!refusal) report(state.checkpoint, controller.signal.aborted ? 'fetch-aborted' : timeout?.expired ? 'fetch-timeout' :
           state.checkpoint === 'fetch' ? 'fetch-rejected' : 'processing');
         throw new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK,
           controller.signal.aborted ? shaka.util.Error.Code.OPERATION_ABORTED : shaka.util.Error.Code.HTTP_ERROR);
-      }
+      } finally { timeout?.stop(); }
     })();
     return new shaka.util.AbortableOperation(promise, () => { controller.abort(); return Promise.resolve(); });
   };
@@ -99,10 +113,10 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
 }
 
 export function installTwitchMediaTransport(admit: (uri: string) => boolean,
-  beginObservation: (request: shaka.extern.Request) => MediaObserver): void {
+  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming): void {
   shaka.net.NetworkingEngine.unregisterScheme('http');
   shaka.net.NetworkingEngine.unregisterScheme('data');
   shaka.net.NetworkingEngine.unregisterScheme('https');
-  shaka.net.NetworkingEngine.registerScheme('https', createTwitchMediaPlugin(admit, beginObservation),
+  shaka.net.NetworkingEngine.registerScheme('https', createTwitchMediaPlugin(admit, beginObservation, limits),
     shaka.net.NetworkingEngine.PluginPriority.APPLICATION, true);
 }

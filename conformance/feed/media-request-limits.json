@@ -1,0 +1,16 @@
+{
+  "function": "media_request_limits",
+  "description": "The time limits for one media request (manifest or segment), as Android's player sets them: connect and each read; for a browser, the headers and a body stall.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "connectMs": 5000,
+        "readMs": 10000,
+        "headersMs": 15000,
+        "stallMs": 10000
+      }
+    }
+  ]
+}

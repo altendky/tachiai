@@ -1,5 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
-import { guardedDashFactory, type AbemaBoundary } from './abema-dash-policy';
+import { SHAKA_MEDIA_RETRY, type MediaRequestTiming } from './media-request-timer';
+import { guardedDashFactory, type AbemaBoundary, type AbemaMediaOutcome } from './abema-dash-policy';
 import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaLicenseOutcome, type AbemaProtectedBinding } from './abema-protected-dash-policy';
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
@@ -19,6 +20,8 @@ export type AbemaProtectedPlaybackOptions = {
   transform: (freshJSON: unknown, userId: string) => ArrayBuffer;
   // The shared core's limit for one ABEMA request, sent by the app (#1258).
   requestMs: number;
+  // The shared core's media request limits, sent by the app (#1263).
+  media: MediaRequestTiming;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
   scope?: Readonly<AbemaAppScope>;
 };
@@ -130,7 +133,7 @@ export class AbemaProtectedPlayback {
       player.configure({ ...(this.viewer ? { abrFactory: this.viewer.quality.factory(
         player.getConfiguration().abrFactory as unknown as QualityShaka.extern.AbrManager.Factory) as unknown as shaka.extern.AbrManager.Factory } : {}),
         abr: this.viewer ? { enabled: true, allowAudioFallback: false, restrictToScreenSize: true, restrictToElementSize: false } : { enabled: false },
-        manifest: { disableText: true, disableThumbnails: true, retryParameters: { maxAttempts: 1 }, raiseFatalErrorOnManifestUpdateRequestFailure: true,
+        manifest: { disableText: true, disableThumbnails: true, retryParameters: SHAKA_MEDIA_RETRY, raiseFatalErrorOnManifestUpdateRequestFailure: true,
           dash: { initialSegmentLimit: 1000, clockSyncUri: '' } },
         // The license request's only limit is the shared core's, set by the
         // policy as Android's helper times it (#1258); Shaka's own connection
@@ -140,7 +143,7 @@ export class AbemaProtectedPlayback {
           logLicenseExchange: false, preferredKeySystems: ['org.w3.clearkey'], parseInbandPsshEnabled: false,
           ignoreDuplicateInitData: true, renewalIntervalSec: 0, delayLicenseRequestUntilPlayed: false,
           initDataTransform: cdm.initDataTransform },
-        streaming: { retryParameters: { maxAttempts: 1 }, segmentPrefetchLimit: 0, preferNativeHls: false, preferNativeDash: false,
+        streaming: { retryParameters: SHAKA_MEDIA_RETRY, segmentPrefetchLimit: 0, preferNativeHls: false, preferNativeDash: false,
           useNativeHlsForFairPlay: false, fallbackToNativeHlsOnMseError: false, allowMediaSourceRecoveries: false, maxDisabledTime: 0,
           failureCallback: (_error: unknown) => { if (!this.ended) { try { policy.fail('RESOURCE'); } catch {} void this.close(); } } } });
       player.getNetworkingEngine()!.registerRequestFilter(async (type, request, context) => { await policy.admitPlayback(type, request, context); });
@@ -319,6 +322,9 @@ export class AbemaProtectedPlayback {
   }
 
   // How the license request ended, for the app's failure reason (#1258).
+  // How the first failing media request ended (#1263).
+  mediaOutcome(): AbemaMediaOutcome { return this.policy?.mediaOutcome() ?? { failure: 'NONE', http: 0 }; }
+
   licenseOutcome(): AbemaLicenseOutcome { return this.policy?.licenseOutcome() ?? { failure: 'NONE', http: 0 }; }
 
   evidence() {

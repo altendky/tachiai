@@ -22,6 +22,7 @@ import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLException
+import net.fstab.tachiai.core.routedRequestLimits
 import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.EventListener
@@ -30,6 +31,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+
+// The shared core's limits a configured route adds to each request (#1263):
+// the whole call, or a progressing media body's setup until it is accepted.
+internal val ROUTED_REQUEST_LIMITS = routedRequestLimits()
 
 internal enum class RoutedHttpsFailureCategory {
     TLS_HANDSHAKE, TLS_PEER, TLS_OTHER, SOCKET_TIMEOUT, DNS, CONNECT, PROTOCOL, INTERRUPTED_IO, IO, OTHER,
@@ -194,7 +199,7 @@ internal class RoutedHttpsConnection(
             val configured = client.newBuilder()
                 .connectTimeout(connectTimeout.takeIf { it > 0 }?.coerceAtMost(15_000)?.toLong() ?: 15_000L, TimeUnit.MILLISECONDS)
                 .readTimeout(readTimeout.takeIf { it > 0 }?.coerceAtMost(15_000)?.toLong() ?: 15_000L, TimeUnit.MILLISECONDS)
-                .callTimeout(if (progressingBody) 0L else 30L, TimeUnit.SECONDS)
+                .callTimeout(if (progressingBody) 0L else ROUTED_REQUEST_LIMITS.callMs.toLong(), TimeUnit.MILLISECONDS)
             // Typed request evidence is always available, independent of the
             // optional diagnostic observer. Preserve an existing listener.
             run {

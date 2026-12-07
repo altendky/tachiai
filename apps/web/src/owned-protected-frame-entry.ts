@@ -1,4 +1,5 @@
 import { AbemaProtectedPlayback } from './abema-protected-playback';
+import { mediaRequestTiming } from './media-request-timer';
 import type { OwnedProtectedFrameBridge } from './owned-protected-frame';
 import type { Observation, PlayerSession, Source, TimingCore } from './player';
 
@@ -58,7 +59,7 @@ const api = Object.freeze<OwnedProtectedFrameBridge>({
         // This owned endpoint returns only the documented PUBLIC synthetic key.
         // Its standard serializer executes here, producing a child ArrayBuffer.
         transform: fresh => new TextEncoder().encode(JSON.stringify(fresh)).buffer,
-        requestMs: core.abemaRequestLimits().requestMs,
+        requestMs: core.abemaRequestLimits().requestMs, media: mediaRequestTiming(core.mediaRequestLimits()),
         fixture: { manifest, licenseUri, media: uri => {
           const parsed = new URL(uri); return parsed.origin === location.origin &&
             parsed.pathname.startsWith(base + 'media/encrypted/') && !parsed.search && !parsed.hash;

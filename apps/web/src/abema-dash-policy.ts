@@ -1,6 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { createClosedBrowserFetch } from './twitch-transport';
 import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
+import { mediaRetryDelay, retryWait, type MediaAttemptOutcome, type MediaRetryTable } from './media-retry';
 
 export type AbemaBoundary = 'NONE' | 'EXPIRED' | 'CANCELLED' | 'MANIFEST' | 'PROTECTION' |
   'AUXILIARY' | 'EARLY_INDEX' | 'UNDECLARED' | 'RESOURCE' | 'LIMIT' | 'HTTP' | 'NETWORK';
@@ -127,7 +128,8 @@ export class AbemaDashPolicy {
   constructor(readonly manifest: string, readonly nonce: string, remainingMs: number,
     private readonly admitMedia = (uri: string) => abemaMediaUri(uri) && new URL(uri).origin === new URL(manifest).origin,
     private readonly now = () => performance.now(), private readonly providerLifetime = false,
-    private readonly dynamicSource = false, mediaLimits?: MediaRequestTiming, admission?: DashAdmission) {
+    private readonly dynamicSource = false, mediaLimits?: MediaRequestTiming, admission?: DashAdmission,
+    private readonly retry?: MediaRetryTable) {
     if (typeof providerLifetime !== 'boolean' || typeof dynamicSource !== 'boolean' || dynamicSource && !providerLifetime || !/^[a-f0-9]{32}$/.test(nonce) || !Number.isSafeInteger(remainingMs) ||
       remainingMs < 1 || !providerLifetime && remainingMs > 120000) throw new Error('Input refused');
     this.deadline = this.now() + remainingMs;
@@ -371,14 +373,7 @@ export class AbemaDashPolicy {
     if (request.method !== 'GET' || request.body !== null || !request.uris.length) this.fail('RESOURCE');
     if (type === types.MANIFEST) {
       if (request.uris.some((uri) => uri !== this.manifest) || Object.keys(request.headers).length) this.fail('MANIFEST');
-      // The core's load limits (#1276). A live manifest refreshes for the
-      // whole session, so only its rate is bounded.
-      const limits = this.admission;
-      if (!limits) this.fail('LIMIT');
-      if (this.dynamicSource) {
-        const now = this.now(); while (this.refreshes.length && this.refreshes[0] <= now - 60000) this.refreshes.shift();
-        if (this.refreshes.push(now) > limits.liveLoadsPerMinute) this.fail('LIMIT');
-      } else if (++this.manifests > limits.staticLoads) this.fail('LIMIT');
+      this.manifestLoad();
       this.issue(request, { kind: 'manifest', uris: JSON.stringify(request.uris), headers: JSON.stringify(Object.entries(request.headers)), owners: [] });
       return 'manifest';
     }
@@ -411,12 +406,94 @@ export class AbemaDashPolicy {
     return kind;
   }
 
+  // The core's load limits (#1276), for each attempt at the manifest, its
+  // retries (#1279) included. A live manifest refreshes for the whole
+  // session, so only its rate is bounded.
+  private manifestLoad(): void {
+    const limits = this.admission;
+    if (!limits) this.fail('LIMIT');
+    if (this.dynamicSource) {
+      const now = this.now(); while (this.refreshes.length && this.refreshes[0] <= now - 60000) this.refreshes.shift();
+      if (this.refreshes.push(now) > limits.liveLoadsPerMinute) this.fail('LIMIT');
+    } else if (++this.manifests > limits.staticLoads) this.fail('LIMIT');
+  }
+
   protected createMediaPlugin(fetcher = createClosedBrowserFetch((url, method) =>
     method === 'GET' && (url.href === this.manifest || this.admitMedia(url.href)))): shaka.extern.SchemePlugin {
     const plugin: shaka.extern.SchemePlugin = (uri, request, _type, progress, received) => {
       const cancel = new AbortController();
-      let owned = false, unanswered = false;
+      let owned = false, unanswered = false, answered: number | undefined, bodyArrived = false;
       let receipt: Receipt | undefined, timer: MediaRequestTimer | undefined;
+      // One attempt. A refusal of this policy latches as before; a failure
+      // without an answer, or an answer other than 200 or 206, is left for
+      // the retry rule.
+      const attempt = async (receipt: Receipt): Promise<shaka.extern.Response> => {
+        // The core's limits: the headers, then each part of the body.
+        // Only a media segment's body may keep arriving past a route's
+        // overall limit; a manifest or initialization segment's may not, as on Android.
+        timer = new MediaRequestTimer(this.mediaTiming!, receipt.kind === 'media');
+        let response: Response;
+        try {
+          response = await fetcher(uri, { method: 'GET', headers: receipt.wireHeaders,
+            signal: AbortSignal.any([cancel.signal, this.lifetime.signal, timer.signal]) });
+        } catch (error) { unanswered = true; throw error; }
+        timer.progressed();
+        this.unchanged(request, receipt, uri);
+        if (Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599) this.http = response.status;
+        if (![200, 206].includes(response.status)) {
+          answered = Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : 0;
+          await response.body?.cancel(); throw new Error('Media answered');
+        }
+        const ranged = receipt.range;
+        let rangedLength: number | undefined;
+        if (ranged) {
+          const receivedRange = /^bytes ([0-9]+)-([0-9]+)\/(?:[0-9]+|\*)$/.exec(response.headers.get('content-range') ?? '');
+          if (response.status !== 206 || !receivedRange || Number(receivedRange[1]) !== ranged.start ||
+              Number(receivedRange[2]) < Number(receivedRange[1]) || ranged.end !== null && Number(receivedRange[2]) !== ranged.end) {
+            await response.body?.cancel(); this.fail('RESOURCE');
+          }
+          rangedLength = Number(receivedRange[2]) - Number(receivedRange[1]) + 1;
+        } else if (response.status !== 200) { await response.body?.cancel(); this.fail('RESOURCE'); }
+        if (receipt.kind === 'manifest' && !['application/dash+xml', 'application/xml', 'text/xml'].includes(
+          (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase())) {
+          await response.body?.cancel(); this.fail('MANIFEST');
+        }
+        const maximum = uri === this.manifest ? this.admission?.bytes ?? 0 : 32 * 1024 * 1024;
+        const declared = response.headers.get('content-length');
+        if (declared !== null && (!/^[0-9]+$/.test(declared) || Number(declared) > maximum)) {
+          await response.body?.cancel(); this.fail('LIMIT');
+        }
+        const reader = response.body?.getReader();
+        if (!reader) this.fail('NETWORK');
+        const chunks: Uint8Array[] = [];
+        let size = 0;
+        try {
+          for (;;) {
+            let next: ReadableStreamReadResult<Uint8Array>;
+            try { next = await reader.read(); } catch (error) { unanswered = true; throw error; }
+            if (next.done) break;
+            bodyArrived = true;
+            timer.progressed();
+            size += next.value.byteLength;
+            if (!this.providerLifetime) this.bytes += next.value.byteLength;
+            if (size > maximum || this.providerLifetime && chunks.length >= 4096 || !this.providerLifetime && this.bytes > 64 * 1024 * 1024) this.fail('LIMIT');
+            chunks.push(next.value); progress(0, next.value.byteLength, 0);
+          }
+        } finally { timer.stop(); await reader.cancel().catch(() => {}); reader.releaseLock(); }
+        let data = new Uint8Array(size); let offset = 0;
+        for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
+        if (rangedLength !== undefined && (!Number.isSafeInteger(rangedLength) || size !== rangedLength)) this.fail('RESOURCE');
+        if (receipt.kind === 'manifest') { data = this.withoutClockSources(data); this.audit(data); this.counts.manifest++; }
+        else {
+          await this.settled();
+          this.unchanged(request, receipt, uri);
+          this.counts[receipt.kind === 'init' ? 'initialization' : 'segment']++;
+          if (request.streamDataCallback) await request.streamDataCallback(data);
+        }
+        this.unchanged(request, receipt, uri);
+        const responseHeaders = Object.fromEntries(response.headers.entries()); received(responseHeaders);
+        return { data, headers: responseHeaders, uri, originalUri: uri, originalRequest: request, status: response.status };
+      };
       const task = (async (): Promise<shaka.extern.Response> => {
         try {
           this.active();
@@ -431,72 +508,31 @@ export class AbemaDashPolicy {
           owned = true;
           if (++this.activeRequests > 4) this.fail('LIMIT');
           this.inflight.add(receipt);
-          // The core's limits: the headers, then each part of the body.
-          // Only a media segment's body may keep arriving past a route's
-          // overall limit; a manifest or initialization segment's may not, as on Android.
-          timer = new MediaRequestTimer(this.mediaTiming, receipt.kind === 'media');
-          let response: Response;
-          try {
-            response = await fetcher(uri, { method: 'GET', headers: receipt.wireHeaders,
-              signal: AbortSignal.any([cancel.signal, this.lifetime.signal, timer.signal]) });
-          } catch (error) { unanswered = true; throw error; }
-          timer.progressed();
-          this.unchanged(request, receipt, uri);
-          if (Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599) this.http = response.status;
-          if (![200, 206].includes(response.status)) {
-            if (this.boundary === 'NONE' && Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599)
-              this.mediaEnd = { failure: 'REFUSED', http: response.status };
-            await response.body?.cancel(); this.fail('HTTP');
-          }
-          const ranged = receipt.range;
-          let rangedLength: number | undefined;
-          if (ranged) {
-            const receivedRange = /^bytes ([0-9]+)-([0-9]+)\/(?:[0-9]+|\*)$/.exec(response.headers.get('content-range') ?? '');
-            if (response.status !== 206 || !receivedRange || Number(receivedRange[1]) !== ranged.start ||
-                Number(receivedRange[2]) < Number(receivedRange[1]) || ranged.end !== null && Number(receivedRange[2]) !== ranged.end) {
-              await response.body?.cancel(); this.fail('RESOURCE');
-            }
-            rangedLength = Number(receivedRange[2]) - Number(receivedRange[1]) + 1;
-          } else if (response.status !== 200) { await response.body?.cancel(); this.fail('RESOURCE'); }
-          if (receipt.kind === 'manifest' && !['application/dash+xml', 'application/xml', 'text/xml'].includes(
-            (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase())) {
-            await response.body?.cancel(); this.fail('MANIFEST');
-          }
-          const maximum = uri === this.manifest ? this.admission?.bytes ?? 0 : 32 * 1024 * 1024;
-          const declared = response.headers.get('content-length');
-          if (declared !== null && (!/^[0-9]+$/.test(declared) || Number(declared) > maximum)) {
-            await response.body?.cancel(); this.fail('LIMIT');
-          }
-          const reader = response.body?.getReader();
-          if (!reader) this.fail('NETWORK');
-          const chunks: Uint8Array[] = [];
-          let size = 0;
-          try {
-            for (;;) {
-              let next: ReadableStreamReadResult<Uint8Array>;
-              try { next = await reader.read(); } catch (error) { unanswered = true; throw error; }
+          // A failed attempt is tried again as the core's retry rule says
+          // (#1279), each attempt with its own limits; the feed fails only
+          // when the rule gives up.
+          for (let failed = 1; ; failed++) {
+            unanswered = false; answered = undefined; bodyArrived = false;
+            try { return await attempt(receipt); } catch (error) {
+              timer?.stop();
+              const stopped = cancel.signal.aborted || this.lifetime.signal.aborted;
+              const outcome: MediaAttemptOutcome = this.boundary !== 'NONE' ? { kind: 'refused' } : stopped ? { kind: 'cancelled' } :
+                answered !== undefined ? { kind: 'answered', httpStatus: answered } :
+                unanswered ? { kind: bodyArrived ? 'partialBody' : 'noAnswer' } : { kind: 'refused' };
+              const wait = mediaRetryDelay(this.retry, receipt.kind === 'manifest' ? 'manifest' : 'media', outcome, failed);
+              if (wait === undefined || !await retryWait(wait, AbortSignal.any([cancel.signal, this.lifetime.signal]))) {
+                if (answered !== undefined && this.boundary === 'NONE') {
+                  if (answered) this.mediaEnd = { failure: 'REFUSED', http: answered };
+                  this.fail('HTTP');
+                }
+                throw error;
+              }
+              this.active();
               this.unchanged(request, receipt, uri);
-              if (next.done) break;
-              timer.progressed();
-              size += next.value.byteLength;
-              if (!this.providerLifetime) this.bytes += next.value.byteLength;
-              if (size > maximum || this.providerLifetime && chunks.length >= 4096 || !this.providerLifetime && this.bytes > 64 * 1024 * 1024) this.fail('LIMIT');
-              chunks.push(next.value); progress(0, next.value.byteLength, 0);
+              if (receipt.kind === 'manifest') this.manifestLoad();
+              else if (!this.providerLifetime && ++this.requests > 64) this.fail('LIMIT');
             }
-          } finally { timer.stop(); await reader.cancel().catch(() => {}); reader.releaseLock(); }
-          let data = new Uint8Array(size); let offset = 0;
-          for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
-          if (rangedLength !== undefined && (!Number.isSafeInteger(rangedLength) || size !== rangedLength)) this.fail('RESOURCE');
-          if (receipt.kind === 'manifest') { data = this.withoutClockSources(data); this.audit(data); this.counts.manifest++; }
-          else {
-            await this.settled();
-            this.unchanged(request, receipt, uri);
-            this.counts[receipt.kind === 'init' ? 'initialization' : 'segment']++;
-            if (request.streamDataCallback) await request.streamDataCallback(data);
           }
-          this.unchanged(request, receipt, uri);
-          const responseHeaders = Object.fromEntries(response.headers.entries()); received(responseHeaders);
-          return { data, headers: responseHeaders, uri, originalUri: uri, originalRequest: request, status: response.status };
         } catch {
           // A request that failed, or ran out of time, without a usable answer;
           // not one this page cancelled or a policy refusal.

@@ -550,10 +550,11 @@ test('a live manifest keeps refreshing within its rate and drops only top-level 
     const nested = live(); let nestedRefused = false; try { await load(nested); } catch { nestedRefused = nested.policy.auxiliaryReason === 'UTC_TIMING'; }
     body = timed('http-xsdate');
     const replay = make({ fetch }); let replayRefused = false; try { await load(replay); } catch { replayRefused = replay.policy.auxiliaryReason === 'UTC_TIMING'; }
-    body = xml(); const counted = make({ fetch }); let fourth = false;
-    for (let count = 0; count < 3; count++) await load(counted);
-    try { await load(counted); } catch { fourth = counted.policy.boundary === 'LIMIT'; }
-    return { stripped, rated, recovered, nestedRefused, replayRefused, fourth };
+    // A replay's manifest loads: one and the core's six retries (#1279).
+    body = xml(); const counted = make({ fetch }); let eighth = false;
+    for (let count = 0; count < 7; count++) await load(counted);
+    try { await load(counted); } catch { eighth = counted.policy.boundary === 'LIMIT'; }
+    return { stripped, rated, recovered, nestedRefused, replayRefused, eighth };
   }, liveSource);
-  expect(result).toEqual({ stripped: true, rated: true, recovered: true, nestedRefused: true, replayRefused: true, fourth: true });
+  expect(result).toEqual({ stripped: true, rated: true, recovered: true, nestedRefused: true, replayRefused: true, eighth: true });
 });

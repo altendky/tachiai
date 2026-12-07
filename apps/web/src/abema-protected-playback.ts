@@ -1,6 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { SHAKA_MEDIA_RETRY, type MediaRequestTiming } from './media-request-timer';
 import { guardedDashFactory, type AbemaBoundary, type AbemaMediaOutcome, type DashAdmission } from './abema-dash-policy';
+import type { MediaRetryTable } from './media-retry';
 import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaLicenseOutcome, type AbemaProtectedBinding } from './abema-protected-dash-policy';
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
@@ -24,6 +25,8 @@ export type AbemaProtectedPlaybackOptions = {
   media: MediaRequestTiming;
   // The shared core's limits on what one manifest may declare, sent by the app (#1276).
   admission: DashAdmission;
+  // The shared core's retry rule for a failed media request, sent by the app (#1279).
+  retry?: MediaRetryTable;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
   scope?: Readonly<AbemaAppScope>;
 };

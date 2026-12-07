@@ -579,13 +579,31 @@ differ:
   limits admit, so an 8 h replay written out in full still fits), depth with
   the root at 1, attributes per element without namespace declarations,
   periods, representations, base URLs, key IDs, and loads (a replay's
-  manifest three times, a live one's 60 times in any minute). Android checks
+  manifest seven times, its one load and that load's retries, a live one's
+  60 times in any minute). Android checks
   the document in its ABEMA preflight and parser and every manifest read
   (including the replay-length helper), and counts loads when each manifest
   request opens; the browser checks the document in its policy's audit and
-  counts loads when it admits each manifest request. Android's failed
-  live-refresh retries (`NativeDashLoadErrorHandlingPolicy`) and Shaka's
-  retry parameters are each player's own and are not these limits.
+  counts loads when it admits each manifest request and each retry of it.
+- Which failed media requests are tried again comes from the shared core
+  (`media_retry_delay_ms` and `media_retry_limits`,
+  [#1279](https://github.com/altendky/tachiai/issues/1279)): a manifest,
+  playlist or segment of ABEMA's or Twitch's with no answer (a transport
+  failure, or the media request limits running out before any of its body)
+  or answered 408, 429 or 5xx, and a stale live manifest, up to six times,
+  after 0, 1, 2, 3, 4 and 5 s. A license, a partial body, Tachiai's own
+  refusal, any other status and a cancellation are not retried. Each attempt
+  has its own media request limits; the waits count toward neither. When
+  the rule gives up, the feed fails at once on both. Android's players take
+  the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
+  ends the feed itself rather than when a renderer runs out of data. The
+  browser's request plugins (ABEMA's policy and Twitch's transport) retry
+  inside the request, so Shaka still makes one attempt; Twitch reports only
+  the last attempt's refusal. ABEMA's frame has no core, so the app sends it
+  the rule as a table of retried outcomes, status ranges and waits. A
+  browser cannot tell a CORS or redirect refusal from a transport failure,
+  so it retries those as no answer; Android has neither. The plain web
+  player and Android's progressive player keep one attempt.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

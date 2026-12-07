@@ -1,6 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { createClosedBrowserFetch } from './twitch-transport';
-import type { MediaCheckpoint, MediaObserver, MediaRefusal } from './twitch-media-diagnostic';
+import type { MediaCheckpoint, MediaObservation, MediaObserver, MediaRefusal } from './twitch-media-diagnostic';
+import { mediaRetryDelay, retryWait, type MediaAttemptOutcome, type MediaRetryTable } from './media-retry';
 import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
 
 export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType, method: string) {
@@ -18,9 +19,12 @@ export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType,
 // filters also receive the advanced one. initSegment says whether a filter saw
 // the request as an initialization segment, which (as Android's
 // MEDIA_INITIALIZATION) is no media segment whose body may keep arriving.
+// A failed attempt is tried again as the shared core's retry rule says
+// (#1279), each with its own limits; only the last attempt's refusal is
+// observed, so a retried failure does not fail the feed.
 export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
   beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming,
-  initSegment: (request: shaka.extern.Request) => boolean = () => false): shaka.extern.SchemePlugin {
+  initSegment: (request: shaka.extern.Request) => boolean = () => false, retry?: MediaRetryTable): shaka.extern.SchemePlugin {
   const timing = mediaRequestTiming(limits);
   const plugin: shaka.extern.SchemePlugin = (uri, request, _type, progress, received) => {
     const controller = new AbortController();
@@ -29,9 +33,23 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
     const identity = twitchMediaRequest(_type, request.method);
     const state: { checkpoint: MediaCheckpoint } = { checkpoint: 'plugin-admission' };
     let refusal: MediaRefusal | undefined;
+    // This attempt's first refusal, held while a retry may follow and
+    // otherwise observed at once; its HTTP status; whether any of its body
+    // arrived; and how many attempts have failed before it.
+    let held: MediaObservation | undefined, answered: number | undefined, bodyArrived = false, failedBefore = 0;
+    const kind = _type === shaka.net.NetworkingEngine.RequestType.MANIFEST ? 'manifest' as const : 'media' as const;
+    const outcome = (why: MediaRefusal | undefined): MediaAttemptOutcome =>
+      why === 'http-status' && answered !== undefined ? { kind: 'answered', httpStatus: answered } :
+      why === 'fetch-aborted' || controller.signal.aborted ? { kind: 'cancelled' } :
+      why === 'fetch-timeout' || why === 'fetch-rejected' || why === 'body-read' ? { kind: bodyArrived ? 'partialBody' : 'noAnswer' } :
+      { kind: 'refused' };
+    const retried = () => mediaRetryDelay(retry, kind, outcome(refusal), failedBefore + 1);
     const report = (step: MediaCheckpoint, why?: MediaRefusal, http?: number) => {
       state.checkpoint = step; refusal ??= why;
-      observe({ ...identity, checkpoint: step, ...(refusal ? { refusal } : {}), ...(http === undefined ? {} : { http }) });
+      const event = { ...identity, checkpoint: step, ...(refusal ? { refusal } : {}), ...(http === undefined ? {} : { http }) };
+      if (!refusal || held) { if (!held) observe(event); }
+      else if (retried() === undefined) observe(event);
+      else held = event;
     };
     const deny = (step: MediaCheckpoint, why: MediaRefusal): never => { report(step, why); throw new Error('Media refused'); };
     const fetcher = createClosedBrowserFetch((url, method) => {
@@ -39,8 +57,8 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
       if (!allowed) report('fetch-admission', 'policy');
       return allowed;
     });
-    const promise = (async (): Promise<shaka.extern.Response> => {
-      try {
+    const attempt = async (): Promise<shaka.extern.Response> => {
+      {
         report('plugin-admission');
         if (request.body !== null || !admit(uri)) deny('plugin-admission', 'policy');
         const headers: Record<string, string> = {};
@@ -57,6 +75,7 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
         timeout.progressed();
         report('response', undefined, Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : undefined);
         if (![200, 206].includes(response.status)) {
+          answered = response.status;
           report('response', 'http-status'); await response.body?.cancel(); throw new Error('Media refused');
         }
         const responseHeaders = Object.fromEntries(response.headers.entries());
@@ -78,6 +97,7 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
                 return deny('body', controller.signal.aborted ? 'fetch-aborted' : timeout?.expired ? 'fetch-timeout' : 'body-read');
               }
               if (next.done) break;
+              bodyArrived = true;
               timeout?.progressed();
               size += next.value.byteLength;
               if (size > 32 * 1024 * 1024) deny('body', 'body-limit');
@@ -100,12 +120,25 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
         report('complete');
         return { data, headers: responseHeaders, originalRequest: request, originalUri: uri,
           uri, status: response.status, timeMs: performance.now() - started };
-      } catch {
-        if (!refusal) report(state.checkpoint, controller.signal.aborted ? 'fetch-aborted' : timeout?.expired ? 'fetch-timeout' :
-          state.checkpoint === 'fetch' ? 'fetch-rejected' : 'processing');
-        throw new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK,
-          controller.signal.aborted ? shaka.util.Error.Code.OPERATION_ABORTED : shaka.util.Error.Code.HTTP_ERROR);
-      } finally { timeout?.stop(); }
+      }
+    };
+    const promise = (async (): Promise<shaka.extern.Response> => {
+      for (;; failedBefore++) {
+        refusal = undefined; held = undefined; answered = undefined; bodyArrived = false;
+        try { return await attempt(); } catch {
+          if (!refusal) report(state.checkpoint, controller.signal.aborted ? 'fetch-aborted' : timeout?.expired ? 'fetch-timeout' :
+            state.checkpoint === 'fetch' ? 'fetch-rejected' : 'processing');
+          // A held refusal is one the rule retries; it is observed only if
+          // the wait is cut short or the request is no longer admitted.
+          const wait = held ? retried() : undefined;
+          timeout?.stop();
+          if (wait === undefined || !await retryWait(wait, controller.signal) || !admit(uri)) {
+            if (held) observe(held);
+            throw new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK,
+              controller.signal.aborted ? shaka.util.Error.Code.OPERATION_ABORTED : shaka.util.Error.Code.HTTP_ERROR);
+          }
+        } finally { timeout?.stop(); }
+      }
     })();
     return new shaka.util.AbortableOperation(promise, () => { controller.abort(); return Promise.resolve(); });
   };
@@ -113,10 +146,10 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
 }
 
 export function installTwitchMediaTransport(admit: (uri: string) => boolean,
-  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming): void {
+  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming, retry?: MediaRetryTable): void {
   shaka.net.NetworkingEngine.unregisterScheme('http');
   shaka.net.NetworkingEngine.unregisterScheme('data');
   shaka.net.NetworkingEngine.unregisterScheme('https');
-  shaka.net.NetworkingEngine.registerScheme('https', createTwitchMediaPlugin(admit, beginObservation, limits),
+  shaka.net.NetworkingEngine.registerScheme('https', createTwitchMediaPlugin(admit, beginObservation, limits, undefined, retry),
     shaka.net.NetworkingEngine.PluginPriority.APPLICATION, true);
 }

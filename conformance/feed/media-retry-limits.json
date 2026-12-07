@@ -1,0 +1,15 @@
+{
+  "function": "media_retry_limits",
+  "description": "The bounds of the media retry rule (#1279): six retries, waits growing by 1 s from none to at most 5 s.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "retries": 6,
+        "stepMs": 1000,
+        "maxDelayMs": 5000
+      }
+    }
+  ]
+}

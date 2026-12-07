@@ -198,7 +198,19 @@ export const ABEMA_LICENSE_RULE: CorsRule = {
   matches: url => host(url, ABEMA_LICENSE_HOST) && path(url, /^\/abematv-dash$/, true) && abemaLicenseQuery(url),
 };
 
-export const PROVIDER_CORS_RULES: readonly CorsRule[] = [TWITCH_MEDIA_RULE, ...ABEMA_API_RULES, ABEMA_LICENSE_RULE];
+// ABEMA media: the manifests and segments ABEMA's player frame requests from
+// its own origin, on the CDN family the frame accepts as its media origin
+// (abema-provider-frame-entry.ts). The CDN grants foreign origins its
+// successes; the grant here makes its error statuses readable too (#1279), so
+// the frame reads a 403 or 503 as the status Android's player reads, and the
+// shared core's retry rule and failure reason see the same answer.
+export const ABEMA_MEDIA_RULE: CorsRule = {
+  name: 'abema-media', origins: [providerFrameOrigin('abema')],
+  patterns: ['https://*.akamaized.net/*'], methods: ['GET', 'HEAD'], headers: [],
+  matches: url => /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname),
+};
+
+export const PROVIDER_CORS_RULES: readonly CorsRule[] = [TWITCH_MEDIA_RULE, ...ABEMA_API_RULES, ABEMA_LICENSE_RULE, ABEMA_MEDIA_RULE];
 
 export interface ProviderRequest {
   url: string;

@@ -2,6 +2,7 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { allowedTwitchMedia } from './twitch-proof';
 import { createTwitchMediaPlugin } from './twitch-shaka-transport';
 import type { MediaRequestTiming } from './media-request-timer';
+import type { MediaRetryTable } from './media-retry';
 import { TwitchMediaObservers, type MediaObserver } from './twitch-media-diagnostic';
 
 // One realm-wide scheme handler, routed by the exact request object. A URI is
@@ -36,10 +37,11 @@ export class TwitchMediaRoute {
   // Requests a filter saw as initialization segments (#1263).
   private readonly initSegments = new WeakSet<shaka.extern.Request>();
 
-  // limits: the shared core's media request limits (#1263).
-  constructor(private readonly current: () => boolean, limits: MediaRequestTiming, replay = false) {
+  // limits: the shared core's media request limits (#1263); retry: its
+  // retry rule (#1279).
+  constructor(private readonly current: () => boolean, limits: MediaRequestTiming, replay = false, retry?: MediaRetryTable) {
     this.plugin = createTwitchMediaPlugin(uri => this.active && allowedTwitchMedia(uri, replay),
-      request => this.observers.take(request), limits, request => this.initSegments.has(request));
+      request => this.observers.take(request), limits, request => this.initSegments.has(request), retry);
   }
 
   get active(): boolean { return !this.retired && this.current(); }

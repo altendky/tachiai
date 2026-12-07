@@ -26,6 +26,14 @@ internal class NativeMediaRequestException(val failure: NativeMediaRequestFailur
     init { require(httpStatus == null || failure == NativeMediaRequestFailure.HTTP_REJECTED && httpStatus in 100..599) }
 }
 
+// A media request's failure as the player receives it (#1279): the same
+// fixed message as before, and only the closed category and HTTP status the
+// retry rule needs. Never a URI, provider text or cause.
+internal class NativeMediaLoadException(message: String, val failure: NativeMediaRequestFailure,
+    val httpStatus: Int? = null) : IOException(message) {
+    init { require(httpStatus == null || failure == NativeMediaRequestFailure.HTTP_REJECTED && httpStatus in 100..599) }
+}
+
 internal fun nativeMediaRequestException(error: Exception, openPhase: NativeMediaOpenPhase? = null): NativeMediaRequestException {
     if (error is NativeMediaRequestException)
         return NativeMediaRequestException(error.failure, error.transportEvidence, openPhase ?: error.openPhase, error.httpStatus)

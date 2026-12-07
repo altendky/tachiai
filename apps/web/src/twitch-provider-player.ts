@@ -11,6 +11,7 @@ import { playbackFailureDiagnostic } from './diagnostics';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
 import { coreMediaTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
+import { mediaRetryTable } from './media-retry';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
 import { failureObservation, httpStatus, playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
 import type { FeedObservation } from './feed-failure';
@@ -129,7 +130,8 @@ export class TwitchProviderPlayer implements PlayerSession {
         if (typeof MediaSource === 'undefined' || !shaka.Player.isBrowserSupported()) throw refused();
         const player = this.player = this.options.createPlayer?.() ?? new shaka.Player();
         const current = () => this.current() && this.player === player;
-        const route = this.route = new TwitchMediaRoute(current, coreMediaTiming(this.core, this.options.routed?.() === true), replay);
+        const route = this.route = new TwitchMediaRoute(current, coreMediaTiming(this.core, this.options.routed?.() === true), replay,
+          mediaRetryTable(this.core));
         player.addEventListener('error', event => {
           if (!current()) return;
           this.evidence.sdk((event as Event & { detail?: unknown }).detail); this.fail(this.mediaFailure(this.behindLiveWindow()));

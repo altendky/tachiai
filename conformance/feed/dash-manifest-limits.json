@@ -15,7 +15,7 @@
         "baseUrls": 16,
         "baseUrlElements": 64,
         "keyIds": 16,
-        "staticLoads": 3,
+        "staticLoads": 7,
         "liveLoadsPerMinute": 60
       }
     }

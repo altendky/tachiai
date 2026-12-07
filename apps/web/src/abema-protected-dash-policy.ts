@@ -1,6 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import type { MediaRequestTiming } from './media-request-timer';
 import { AbemaDashPolicy, type AbemaBoundary, type DashAdmission } from './abema-dash-policy';
+import type { MediaRetryTable } from './media-retry';
 import { ABEMA_UNBOUNDED_MS, abemaAppScope, type AbemaAppScope } from './abema-app-scope';
 import { abemaLicenseAllowed, abemaLiveLicense, abemaLiveSource, abemaMediaSourceVerdict } from './abema-protected-binding';
 
@@ -23,8 +24,10 @@ export type AbemaProtectedFixture = { manifest: string; licenseUri: string; medi
 // helper also gives its license request (abemaRequestLimits, #1258). media:
 // the core's media request limits, as Android's player (#1263). admission:
 // the core's limits on what one manifest may declare, as Android's (#1276).
+// retry: the core's retry rule for a failed media request (#1279).
 type Options = { fetch: typeof fetch; transform: (freshProviderJson: unknown, userId: string) => ArrayBuffer;
-  cdm: AbemaProtectedCdmGate; requestMs: number; media: MediaRequestTiming; admission: DashAdmission; fixture?: AbemaProtectedFixture;
+  cdm: AbemaProtectedCdmGate; requestMs: number; media: MediaRequestTiming; admission: DashAdmission; retry?: MediaRetryTable;
+  fixture?: AbemaProtectedFixture;
   scope?: Readonly<AbemaAppScope> };
 // How the license request ended, as Android's helper reports its license
 // step (#1258): no failure, no HTTP answer, its timeout, or a failure after an
@@ -103,7 +106,7 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     const scope = options.scope ? abemaAppScope(options.scope) : undefined;
     const remaining = validate(binding, options.fixture, scope);
     // A live channel or slot is a dynamic provider manifest that refreshes.
-    super(binding.uri, binding.nonce, remaining, options.fixture?.media, options.fixture?.clock?.now, !!scope, !!binding.live, options.media, options.admission);
+    super(binding.uri, binding.nonce, remaining, options.fixture?.media, options.fixture?.clock?.now, !!scope, !!binding.live, options.media, options.admission, options.retry);
     if (typeof options.fetch !== 'function' || typeof options.transform !== 'function' || !options.cdm ||
       !Number.isSafeInteger(options.requestMs) || options.requestMs < 1 || options.requestMs > 120000 || !options.media || !options.admission) throw new Error('Dependency refused');
     this.binding = Object.freeze({ ...binding, ...(scope ? { scope } : {}) }); this.options = { ...options, ...(scope ? { scope } : {}) };

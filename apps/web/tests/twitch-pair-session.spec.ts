@@ -51,7 +51,8 @@ for (const refusal of ['fetch-rejected', 'http-status'] as const) test(`real pai
   await page.getByRole('button', {name: 'Start fresh trial'}).click();
   await expect(page.getByRole('button', {name: 'Prepare both feeds'})).toBeEnabled();
   await page.getByRole('button', {name: 'Prepare both feeds'}).click();
-  await expect.poll(() => page.evaluate(() => (window as any).twitchPairDiagnostic.snapshot().phase)).toBe('closed');
+  // A playlist without an answer is tried again after the core's waits (#1279).
+  await expect.poll(() => page.evaluate(() => (window as any).twitchPairDiagnostic.snapshot().phase), {timeout: 30000}).toBe('closed');
   const snapshot = await page.evaluate(() => (window as any).twitchPairDiagnostic.snapshot());
   expect(snapshot.diagnostics.B).toMatchObject({stage: 'player-load', media: {refusal, requestKind: 'manifest', method: 'GET'}});
   if (refusal === 'http-status') expect(snapshot.diagnostics.B.http).toBe(403);
@@ -59,7 +60,7 @@ for (const refusal of ['fetch-rejected', 'http-status'] as const) test(`real pai
   expect(snapshot.cleanup).toEqual({media: {A: 'destroyed', B: 'destroyed'}, grant: 'revoked'});
   expect(JSON.stringify(snapshot)).not.toContain('PRIVATE');
   await expect(page.locator('video')).toHaveCount(0);
-  expect(masters).toBe(2); expect(rejectedChildren).toBe(1); expect(revocations).toBe(1); expect(unexpected).toBe(0);
+  expect(masters).toBe(2); expect(rejectedChildren).toBe(refusal === 'fetch-rejected' ? 7 : 1); expect(revocations).toBe(1); expect(unexpected).toBe(0);
 });
 
 test('SDK-only pair failure omits an earlier successful media response status after cleanup', async ({page}) => {

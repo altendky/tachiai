@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.twitch
 import net.fstab.tachiai.platform.media.NativeMediaEvent
 import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
+import net.fstab.tachiai.presentation.failureHttpStatus
 import net.fstab.tachiai.presentation.feedReason
 import net.fstab.tachiai.presentation.providerMedia
 
@@ -26,7 +27,7 @@ internal class TwitchNativeEventDispatcher(
         val reason: PrototypeFailureReason? = event.providerMedia()?.feedReason(code)
         if (reason != null) {
             val value = PrototypeFeedFailure(reason,
-                httpStatus = if (event == NativeMediaEvent.HTTP_REJECTED) code.takeIf { it in 100..599 } else null,
+                httpStatus = reason.failureHttpStatus(code),
                 playerCode = if (event == NativeMediaEvent.PLAYER_FAILED) code.takeIf { it in 1000..9999 } else null)
             if (event == NativeMediaEvent.PLAYER_FAILED || event == NativeMediaEvent.LIMIT_REACHED)
                 rememberTerminal(value) else remember(value)

@@ -88,11 +88,12 @@ test('header edits remove Origin and replace every CORS response header with exa
   assert.deepEqual(withAllowedOrigin({}, APP_ORIGIN, { rule: 'x', preflight: true, method: 'GET', headers: ['authorization'] }),
     { 'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Allow-Methods': ['GET'], 'Access-Control-Allow-Headers': ['authorization'] });
   // ABEMA's channels answer gzip; the catalog must see that to skip its
-  // Content-Length check (#1180). No other rule exposes a header.
+  // Content-Length check (#1180), and a 429's Retry-After (#1185). No other
+  // rule exposes a header.
   const channels = admitCors({ url: 'https://api.abema.io/v1/channels', method: 'GET', resourceType: 'xhr', requestHeaders: { Origin: APP_ORIGIN } });
-  assert.deepEqual(channels, { rule: 'abema-channels', preflight: false, method: 'GET', headers: [], exposed: ['content-encoding'] });
+  assert.deepEqual(channels, { rule: 'abema-channels', preflight: false, method: 'GET', headers: [], exposed: ['content-encoding', 'retry-after'] });
   assert.deepEqual(withAllowedOrigin({ 'Content-Encoding': ['gzip'], 'Access-Control-Expose-Headers': ['x-private'] }, APP_ORIGIN, channels),
-    { 'Content-Encoding': ['gzip'], 'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Expose-Headers': ['content-encoding'] });
+    { 'Content-Encoding': ['gzip'], 'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Expose-Headers': ['content-encoding, retry-after'] });
   assert.deepEqual(PROVIDER_CORS_RULES.filter(rule => rule.exposed).map(rule => rule.name), ['abema-channels']);
 });
 
@@ -162,6 +163,64 @@ test('preflights are admitted only for a rule method and its listed headers', ()
     preflight('https://usher.ttvnw.net/api/x.m3u8', 'GET', 'authorization'),
     request(`${api}/v1/users/a`, 'OPTIONS'),
   ]) assert.equal(admitCors(value), undefined, JSON.stringify(value.requestHeaders));
+});
+
+// ABEMA's license exchange runs in the player frame, whose origin the license
+// server refuses (#1256). Only that frame's JSON POST and its preflight pass.
+test('the ABEMA license POST is admitted only from the ABEMA frame origin, and grants only that origin', () => {
+  const frame = providerFrameOrigin('abema');
+  const from = (origin, value) => ({ ...value, requestHeaders: { ...value.requestHeaders, Origin: origin } });
+  const license = 'https://license.p-c3-e.abema-tv.com/abematv-dash';
+  // Live channel and slot (abema-app-live.ts), replay program, and a replay
+  // template's optional keys (abema-app-replay.ts).
+  const live = `${license}?t=TOKEN&cid=abema-news&ct=channel`;
+  for (const url of [live, `${license}?t=TOKEN&cid=slot-1_A&ct=slot`, `${license}?t=TOKEN&ct=program&cid=394-72_s10_p8529`,
+    `${license}?t=TOKEN&ct=program&cid=394-72_s10_p8529&tt=a&tk=b&dt=c`]) {
+    assert.deepEqual(admitCors(from(frame, request(url, 'POST', { 'Content-Type': 'application/json' }))),
+      { rule: 'abema-license', preflight: false, method: 'POST', headers: [], origin: frame }, url);
+    assert.deepEqual(admitCors(from(frame, preflight(url, 'POST', 'content-type'))),
+      { rule: 'abema-license', preflight: true, method: 'POST', headers: ['content-type'], origin: frame }, url);
+  }
+  // The response grants the frame origin alone, never the app's, and exposes
+  // nothing beyond the safelisted headers (Content-Type, Content-Length).
+  assert.deepEqual(withAllowedOrigin({ 'Access-Control-Allow-Origin': ['https://abema.tv'] }, APP_ORIGIN,
+    admitCors(from(frame, preflight(live, 'POST', 'content-type')))),
+  { 'Access-Control-Allow-Origin': [frame], 'Access-Control-Allow-Methods': ['POST'], 'Access-Control-Allow-Headers': ['content-type'] });
+  assert.deepEqual(withAllowedOrigin({ 'Content-Type': ['application/json'], 'Access-Control-Allow-Origin': ['*'],
+    'Access-Control-Expose-Headers': ['x-private'] }, APP_ORIGIN, admitCors(from(frame, request(live, 'POST')))),
+  { 'Content-Type': ['application/json'], 'Access-Control-Allow-Origin': [frame] });
+  // The app origin and every other origin are refused, as are a missing or
+  // repeated Origin.
+  for (const origin of [APP_ORIGIN, 'https://abema.tv', 'tachiai://twitch', 'tachiai://abema:1', 'tachiai://Abema', 'null',
+    'http://abema.localhost:4201', 'http://127.0.0.1:4201']) {
+    assert.equal(admitCors(from(origin, request(live, 'POST'))), undefined, origin);
+    assert.equal(admitCors(from(origin, preflight(live, 'POST', 'content-type'))), undefined, origin);
+  }
+  assert.equal(admitCors({ ...request(live, 'POST'), requestHeaders: {} }), undefined);
+  assert.equal(admitCors({ ...request(live, 'POST'), requestHeaders: { Origin: frame, origin: frame } }), undefined);
+  // Other paths, hosts, queries, methods, headers and resource types.
+  for (const url of [license, `${license}/program/394-72_s10_p8529?t=TOKEN&ct=program&cid=x`,
+    'https://license.p-c3-e.abema-tv.com/widevine?t=TOKEN&cid=abema-news&ct=channel',
+    'https://license.p-c3-e.abema-tv.com/playready?t=TOKEN&cid=abema-news&ct=channel',
+    'https://license.p-c3-e.abema-tv.com/abematv-dash/?t=TOKEN&cid=abema-news&ct=channel',
+    'https://license.p-c3-e.abema-tv.com/abematv-hls?t=TOKEN&cid=abema-news&ct=channel',
+    'http://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=abema-news&ct=channel',
+    'https://license.p-c3-e.abema-tv.com:444/abematv-dash?t=TOKEN&cid=abema-news&ct=channel',
+    'https://license.p-c3-e.abema-tv.com.example/abematv-dash?t=TOKEN&cid=abema-news&ct=channel',
+    'https://api.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&cid=abema-news&ct=channel',
+    `${live}#x`, `${license}?cid=abema-news&ct=channel`, `${license}?t=&cid=abema-news&ct=channel`,
+    `${license}?t=TOKEN&cid=abema-news`, `${license}?t=TOKEN&cid=abema-news&ct=other`, `${license}?t=TOKEN&ct=channel`,
+    `${license}?t=TOKEN&cid=-x&ct=channel`, `${license}?t=TOKEN&cid=a%2Fb&ct=channel`, `${live}&t=OTHER`, `${live}&x=1`]) {
+    assert.equal(admitCors(from(frame, request(url, 'POST'))), undefined, url);
+    assert.equal(admitCors(from(frame, preflight(url, 'POST', 'content-type'))), undefined, url);
+  }
+  for (const value of [request(live), request(live, 'PUT'), request(live, 'HEAD'), preflight(live, 'GET'), preflight(live, 'PUT', 'content-type'),
+    preflight(live, 'POST', 'content-type, authorization'), preflight(live, 'POST', 'x-extra'), request(live, 'OPTIONS'),
+    { ...request(live, 'POST'), resourceType: 'media' }]) assert.equal(admitCors(from(frame, value)), undefined, JSON.stringify(value));
+  // The frame origin gets no other rule: ABEMA setup and Twitch media stay app-only.
+  for (const url of ['https://api.p-c3-e.abema-tv.com/v1/video/programs/394-72_s10_p8529', 'https://api.abema.io/v1/channels',
+    'https://usher.ttvnw.net/api/x.m3u8']) assert.equal(admitCors(from(frame, request(url))), undefined, url);
+  assert.ok(corsUrlPatterns(PROVIDER_CORS_RULES).includes(`${license}*`));
 });
 
 test('filter patterns cover every rule', () => {

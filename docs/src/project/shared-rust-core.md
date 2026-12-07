@@ -396,13 +396,14 @@ from Android's presentation rules with their tests turned into vectors under
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure` |
+| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure`; the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf` |
 | Which cause wins | `feed_failure_latch_apply` | `PrototypeFeedFailureLatch` |
 | Recovery actions | `feed_recovery_action`, `feed_recovery_action_text` | `FeedRecovery.kt` |
 | Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` and their text functions | Rendered with `Text.render` |
 | Provider startup | `provider_startup_failure_reason`, `provider_startup_feed_failure` | `PrototypeFeedFailure.kt` |
-| Provider outcomes | `provider_media_failure_reason`, `twitch_preparation_failure_reason` | `FeedCore.kt` (native media and DRM events), `PrototypeTwitchSession` (preparation phases); the web's `twitch-feed-failure.ts` |
+| Provider outcomes | `provider_media_failure_reason`, `twitch_preparation_failure_reason`, `abema_setup_request_event` | `FeedCore.kt` (native media and DRM events), `PrototypeTwitchSession` (preparation phases), `CachedPrototypeAbemaSession` (the helper's setup and license requests); the web's `twitch-feed-failure.ts` and `abema-feed-failure.ts` (the guest's setup requests and the player frame's license request, #1258) |
 | Waiting for live shows | `feed_waiting_signal`, `feed_failure_transient_while_waiting`, `feed_failure_rate_limited`, `feed_waiting_apply` | `FeedWaitingState` |
+| Media responses (#1234) | `provider_media_response_event` | `BoundedMediaDataSource` (which response status is an HTTP refusal); the web's `twitchRequestReason` and `abemaMediaRequestReason` (#1263) |
 | Schedule lookups (#560) | `feed_airing_apply` | `FeedAiringLookup` (keeps titles) |
 | Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |
 | Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |
@@ -1120,9 +1121,13 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
+| ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
 | ABEMA HTTP rules | `abema_json_content_type`, `abema_retry_at_ms`, `abema_response_limits`, `abema_collection_continuation_valid`, `abema_collection_title_valid` | `AbemaChannelHttpTransport`, `AbemaMyListHttpTransport`, `AbemaCollectionTransport.kt` | `abema-app-catalog.ts`, `abema-my-list.ts` |
+| Media request limits | `media_request_limits` (manifests and segments, ABEMA's and Twitch's, #1263) | `BoundedMediaDataSource.kt` (connect and read) | `media-request-timer.ts` (headers and stall), used by `abema-dash-policy.ts` and `twitch-shaka-transport.ts` |
+| Routed request limits | `routed_request_limits` (a configured route's whole-call and media-setup limits, #1263) | `RoutedHttpsConnection.kt` (OkHttp call timeout), `ProgressingMediaResponse.kt` (media setup) | `media-request-timer.ts` while the provider's route is not the System network (`app-playback.ts`) |
+| ABEMA request limit | `abema_request_limits` (one provider request: guest, profile, media token, program, gateway, region, channel, slot or license, #1258) | `AbemaHelperScripts.kt` (puts it in `native-bootstrap.js` and `metadata-runtime.js`) | `abema-app-guest.ts`; the player frame's license request (`abema-protected-dash-policy.ts`, sent by `abema-provider-frame.ts`) |
 | ABEMA strict JSON check | `abema_json_check` | `checkAbemaCollectionJson` (app-owned JSON) | not used |
 | ABEMA manifests | `abema_dash_classification`, `abema_dash_format_classification`, `abema_hls_classification`, `abema_first_hls_variant` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt` (diagnostic probe) | not used |
 | ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
@@ -1400,6 +1405,16 @@ observes completion and applies existing lifetime/ownership checks. In
 particular, a live-default plan must use the player's default-position command;
 its observed target is not permission to use arbitrary seeking. Nothing in a
 plan establishes acoustic synchronization or extends a media budget.
+
+`command_seek_step` decides how a dispatched command seek ends, from what the
+host's media element reports (vectors in
+`conformance/seek/command-seek-step.json`). A seek completes when it settles
+within the host's tolerance and fails elsewhere. If a player's gap jumper
+moves it before the player has seen its `seeking` event, the host seeks the
+same target again, at most eight times (#1251). A jump after that event is the
+player's own. The web's `seekTo` (`player-commands.ts`) reports Shaka's
+`gapjumped` events. Android does not call it, because Media3 has no gap
+jumper that moves a pending seek.
 
 Android's existing timing snapshot retains buffered ranges, playback state and
 other platform observations for its current callers. Its adapter sends only

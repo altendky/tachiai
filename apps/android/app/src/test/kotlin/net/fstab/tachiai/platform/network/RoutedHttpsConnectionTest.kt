@@ -34,6 +34,7 @@ import okio.ForwardingSource
 import okio.buffer
 import org.junit.Assert.*
 import org.junit.Test
+import net.fstab.tachiai.core.routedRequestLimits
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.*
 import net.fstab.tachiai.provider.catalog.*
@@ -51,7 +52,7 @@ class RoutedHttpsConnectionTest {
         val closes = AtomicInteger()
         val scheduled = AtomicReference<(() -> Unit)?>()
         fun create(cancel: () -> Unit) = MediaResponseSetupDeadline(cancel, now::get, { delay, action ->
-            assertEquals(30_000L, delay); scheduled.set(action)
+            assertEquals(routedRequestLimits().mediaSetupMs.toLong(), delay); scheduled.set(action)
             AutoCloseable { closes.incrementAndGet() }
         })
         fun fire() { now.set(31_000); checkNotNull(scheduled.get()).invoke() }
@@ -77,7 +78,7 @@ class RoutedHttpsConnectionTest {
                     alarm.fire() // Even an already queued alarm cannot cancel an accepted body.
                     assertFalse(call.get().isCanceled())
                 } else assertNull(alarm.scheduled.get())
-                assertEquals(TimeUnit.SECONDS.toNanos(if (media) 0L else 30L), timeout.get())
+                assertEquals(TimeUnit.MILLISECONDS.toNanos(if (media) 0L else routedRequestLimits().callMs.toLong()), timeout.get())
                 assertEquals('o'.code, input.read()); assertEquals('k'.code, input.read()); assertEquals(-1, input.read())
             } finally { connection.disconnect() }
             assertEquals(if (media) 1 else 0, alarm.closes.get())

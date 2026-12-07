@@ -174,6 +174,22 @@ impl FeedFailure {
     }
 }
 
+/// The HTTP status a failure carries, from the status of the request that
+/// failed: only an HTTP refusal or a missing stream names it, and only a
+/// refusal's status (100 to 599, not 200). The text shows it and the
+/// recovery action reads it, so every platform keeps the same one (#1185).
+#[export]
+pub fn feed_failure_http_status(
+    reason: FeedFailureReason,
+    http_status: Option<i32>,
+) -> Option<i32> {
+    let named = matches!(
+        reason,
+        FeedFailureReason::HttpRejected | FeedFailureReason::MediaNotFound
+    );
+    http_status.filter(|status| named && *status != 200 && (100..=599).contains(status))
+}
+
 /// Year 5138; matches the ABEMA bootstrap's own seconds bound (< 1e11 s).
 pub const MAX_SCHEDULED_START_EPOCH_MS: i64 = 99_999_999_999_000;
 

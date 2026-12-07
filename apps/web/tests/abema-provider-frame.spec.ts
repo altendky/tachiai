@@ -1,9 +1,14 @@
 import { expect, test, type Frame, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { localTextFormats, renderText } from '../src/core-text';
+import { feedFailureOf, type PlaybackFailure } from '../src/playback-failure';
+import type { TimingCore } from '../src/player';
 
 const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
 async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number;
-  app?: { episodeId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number; ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean } = {}) {
+  app?: { episodeId: string; sourceId: string }; live?: { channelId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number;
+  ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean; watch?: boolean; routed?: boolean } = {}) {
   if (options.navigate !== false) await page.goto('./');
   await page.evaluate(async options => {
     const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
@@ -15,6 +20,18 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
       (window as any).freshCalls++; signal?.addEventListener('abort', () => { (window as any).freshAborted = true; });
       const started = performance.now(), start = BigInt(Math.floor(started * 1000000)), wall = Date.now(), budget = options.hostBudgetMs ?? 120000;
       if (options.delayMs) await new Promise(resolve => setTimeout(resolve, options.delayMs));
+      // A live channel's selected clear MPD and its ct=channel license (#885).
+      if (options.live) {
+        const channel = options.live.channelId, token = 'PUBLIC_SYNTHETIC_TOKEN';
+        const live = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
+          licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=' + token + '&cid=' + channel + '&ct=channel',
+          request: { contentType: 'channel', contentId: channel, nonce: crypto.randomUUID().replaceAll('-', ''),
+            uri: 'https://ds-linear-abematv.akamaized.net/channel/' + channel + '/1080/playlist.mpd?t=' + token + '&enc=clear&dt=pc_chrome&ut=1',
+            mediaToken: token, clockSampleNs: (start + BigInt(Math.floor((performance.now() - started) * 1000000))).toString(),
+            deadlineNs: (start + BigInt(budget) * 1000000n).toString(), expiresAtMs: null } };
+        (window as any).lastSyntheticFresh = live;
+        return live;
+      }
       const id = options.packetEpisode ?? options.app?.episodeId ?? '394-72_s10_p8529';
       const packet = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
         licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_SYNTHETIC_TOKEN&ct=program&cid=' + id,
@@ -33,10 +50,24 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
       }, 0);
       return packet;
     };
-    const own = (window as any).providerFrame = new AbemaProviderFrame(options.app ? { id: options.app.sourceId, kind: 'provider' } : { id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
+    const selected = options.live ?? options.app;
+    const own = (window as any).providerFrame = new AbemaProviderFrame(selected ? { id: selected.sourceId, kind: 'provider' } : { id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
       core, () => { (window as any).providerChanges++; }, fresh, { lifetimeMs: options.lifetimeMs ?? 15000,
         ...(options.owned === false ? {} : { ownedFixture: true }), ...(options.app ? { scope: { mode: 'app', ...options.app } } : {}),
-        ...(options.ownership ? { signal: owner.signal.signal, current: () => owner.current } : {}) });
+        ...(options.live ? { scope: { mode: 'live', ...options.live } } : {}),
+        ...(options.ownership ? { signal: owner.signal.signal, current: () => owner.current } : {}),
+        ...(options.routed ? { routed: () => true } : {}) });
+    if (options.watch) {
+      // Every source ID the frame reports, and the app's own observation as
+      // often as timers allow while the feed loads, as the viewer polls it.
+      const ids: string[] = (window as any).reportedIds = [], states: string[] = (window as any).observedStates = [];
+      const snapshot = own.snapshot;
+      own.snapshot = (name: string, value: any) => {
+        if (name === 'snapshot') ids.push(JSON.parse(value.observation).id);
+        snapshot(name, value);
+      };
+      const poll = setInterval(() => { const state = own.observe().state; states.push(state); if (state !== 'loading') clearInterval(poll); }, 0);
+    }
     host.append(own.surface); (window as any).providerLoading = own.load();
   }, options);
 }
@@ -183,6 +214,26 @@ test('normal selected frame keeps its actual temporary CDM after the setup limit
   await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
 });
 
+// #1227: the app checks every observation against its own source. The frame
+// learns that source only from initialize, so it reports nothing before then
+// and the app may observe a starting feed at any moment.
+for (const mode of ['live', 'replay'] as const) test(`a ${mode} frame observed throughout its start reports only the app's source`, async ({ page }) => {
+  const app = configured('394-72_s10_p8530', 3);
+  await create(page, mode === 'live' ? { live: { channelId: 'abema-news', sourceId: app.sourceId }, watch: true } :
+    { app, expiryMs: 600000, watch: true });
+  expect(await ready(page)).toBe('completed');
+  const value = await observation(page);
+  expect(value.id).toBe(app.sourceId); expect(value.state).toBe('ready');
+  const watched = await page.evaluate(() => {
+    const ids: string[] = (window as any).reportedIds, states: string[] = (window as any).observedStates;
+    return { ids: [...new Set(ids)], reports: ids.length > 0, polled: states.filter(state => state === 'loading').length > 1,
+      failed: states.includes('failed') };
+  });
+  expect(watched).toEqual({ ids: [app.sourceId], reports: true, polled: true, failed: false });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
+});
+
 test('normal expected episode rejects a substituted or late fresh source before a child/CDM can exist', async ({ page }) => {
   await create(page, { app: configured('394-72_s10_p8530'), packetEpisode: '394-72_s10_p8529', expiryMs: 600000 });
   expect(await ready(page)).toBe('failed');
@@ -317,8 +368,9 @@ test('independent fresh leases admit duplicate ABEMA selections in separate CDM 
   await create(page); expect(await ready(page)).toBe('completed');
   const load = await page.evaluate(async () => {
     const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const second = (window as any).secondaryProviderFrame = new AbemaProviderFrame({ id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
-      {} as any, () => {}, async () => {
+      core, () => {}, async () => {
         const value = structuredClone((window as any).lastSyntheticFresh), start = BigInt(Math.ceil(performance.now() * 1000000));
         value.requestStartedNs = start.toString(); value.request.clockSampleNs = (start + 1n).toString();
         value.request.deadlineNs = (start + 120000000000n).toString(); value.request.expiresAtMs = Date.now() + 120000;
@@ -390,4 +442,118 @@ test('a changed public runtime member is refused before any downloaded factory o
       transform: typeof child.__episodeOpaqueTransform };
   });
   expect(result).toEqual({ chunks: 0, sessions: 0, transform: 'undefined' });
+});
+
+// The frame's license request ends as Android's helper's license step does
+// (#1258): the host takes how it ended from the frame's snapshot and asks the
+// shared core, so the viewer shows Android's text and status.
+const nodeCore: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
+const viewerText = (failure: PlaybackFailure) => renderText(nodeCore.feedFailureText(nodeCore.feedFailureMessage(
+  feedFailureOf(nodeCore, failure), true, null)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' }));
+for (const [name, answer, failure, text] of [
+  ['an HTTP 403', 'forbidden', { stage: 'media', phase: 'license', reason: 'http-rejected', httpStatus: 403 },
+    'The provider rejected a playback request. HTTP 403.'],
+  ['an HTTP 404', 'missing', { stage: 'media', phase: 'license', reason: 'media-not-found', httpStatus: 404 },
+    'The stream could not be found. A live channel may be offline. HTTP 404.'],
+  ['no answer', 'none', { stage: 'media', phase: 'license', reason: 'network-failed' }, 'Playback connection interrupted.'],
+  // Answered 200 but refused (Android: RESPONSE_VALIDATION_REFUSED in its LICENSE phase).
+  ['a refused 200 answer', 'unreadable', { stage: 'media', phase: 'license', reason: 'license-failed', httpStatus: 200 }, 'The video license could not be prepared.'],
+] as const) test(`a license request ending with ${name} fails the feed with Android's reason`, async ({ page }) => {
+  let requests = 0;
+  await page.route('**/harness/owned-protected-license', route => {
+    requests++;
+    return answer === 'none' ? route.abort('failed') :
+      route.fulfill({ status: answer === 'forbidden' ? 403 : answer === 'missing' ? 404 : 200,
+        contentType: answer === 'unreadable' ? 'text/plain' : 'application/json', body: '{"private":"PUBLIC_SYNTHETIC_BODY"}' });
+  });
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const result = await page.evaluate(() => ({ failure: (window as any).providerFrame.failure(), observed: (window as any).providerFrame.observe().state,
+    diagnostic: Object.keys((window as any).providerFrame.diagnostic()).sort() }));
+  expect(result.failure).toEqual(failure); expect(result.observed).toBe('failed');
+  // The host's own diagnostic keeps its shape; the outcome never leaves it.
+  expect(result.diagnostic).toEqual(['cleanup', 'decodedFrames', 'mediaAdvanceMs', 'mediaKeysDetached', 'sessionClosed', 'sessionCreated', 'updateAccepted', 'violation']);
+  expect(requests).toBe(1); expect(viewerText(result.failure)).toBe(text);
+  expect(JSON.stringify(result)).not.toContain('PUBLIC_SYNTHETIC');
+});
+
+// The frame's license request has the shared core's limit for one request,
+// which the app sends it, as Android's helper times its license request.
+test('a license request that outlives the core limit fails the feed as Android\'s timeout', async ({ page }) => {
+  test.setTimeout(90000);
+  let sent = 0;
+  await page.route('**/harness/owned-protected-license', () => { sent = Date.now(); });
+  await create(page, { app: configured('394-72_s10_p8530'), lifetimeMs: 60000, expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const waited = Date.now() - sent, failure = await page.evaluate(() => (window as any).providerFrame.failure());
+  expect(nodeCore.abemaRequestLimits().requestMs).toBe(15000);
+  expect(sent).toBeGreaterThan(0);
+  expect(waited).toBeGreaterThanOrEqual(nodeCore.abemaRequestLimits().requestMs - 500);
+  expect(waited).toBeLessThan(nodeCore.abemaRequestLimits().requestMs + 10000);
+  expect(failure).toEqual({ stage: 'timeout', phase: 'license', reason: 'preparation-timeout' });
+});
+
+// A media request that runs out of the core's limits (#1263), here its
+// manifest's headers, fails the feed as Android's REQUEST_FAILED does.
+test('a media request without headers within the core limit fails the feed as Android\'s network failure', async ({ page }) => {
+  test.setTimeout(90000);
+  let sent = 0;
+  await page.route('**/harness/media/encrypted/manifest.mpd', () => { sent = Date.now(); });
+  await create(page, { app: configured('394-72_s10_p8530'), lifetimeMs: 60000, expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const waited = Date.now() - sent, failure = await page.evaluate(() => (window as any).providerFrame.failure());
+  const limits = nodeCore.mediaRequestLimits();
+  expect(limits.headersMs).toBe(15000);
+  expect(sent).toBeGreaterThan(0);
+  expect(waited).toBeGreaterThanOrEqual(limits.headersMs - 500); expect(waited).toBeLessThan(limits.headersMs + 10000);
+  expect(failure).toEqual({ stage: 'media', phase: 'media', reason: 'network-failed' });
+  expect(viewerText(failure)).toBe('Playback connection interrupted.');
+});
+
+// A media request (manifest or segment) refused with an HTTP status fails the
+// feed as Android's HTTP_REJECTED with that status does (#1263): the frame's
+// diagnostic carries the status and the host asks the shared core.
+for (const [name, path, status, failure, text] of [
+  ['manifest HTTP 403', 'manifest.mpd', 403, { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403 },
+    'The provider rejected a playback request. HTTP 403.'],
+  ['manifest HTTP 404', 'manifest.mpd', 404, { stage: 'media', phase: 'media', reason: 'media-not-found', httpStatus: 404 },
+    'The stream could not be found. A live channel may be offline. HTTP 404.'],
+  ['manifest HTTP 503', 'manifest.mpd', 503, { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 503 },
+    'The provider rejected a playback request. HTTP 503.'],
+  ['segment HTTP 403', 'chunk-stream0-00002.m4s', 403, { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403 },
+    'The provider rejected a playback request. HTTP 403.'],
+] as const) test(`a ${name} fails the feed with Android's reason and status`, async ({ page }) => {
+  let refusals = 0;
+  await page.route('**/harness/media/encrypted/' + path, route => {
+    refusals++; return route.fulfill({ status, contentType: 'text/plain', body: 'PUBLIC_SYNTHETIC_REFUSAL' });
+  });
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 });
+  // A refused manifest fails preparation. A refused segment may be requested
+  // after preparation completes, while the feed plays; it fails the feed then,
+  // as Android's player fails on the segment's HTTP_REJECTED whenever it comes.
+  expect(await ready(page)).toMatch(path === 'manifest.mpd' ? /^failed$/ : /^(failed|completed)$/);
+  await expect.poll(() => page.evaluate(() => (window as any).providerFrame.observe().state), { timeout: 20000 }).toBe('failed');
+  const result = await page.evaluate(() => ({ failure: (window as any).providerFrame.failure(),
+    diagnostic: Object.keys((window as any).providerFrame.diagnostic()).sort() }));
+  expect(refusals).toBe(1);
+  expect(result.failure).toEqual(failure);
+  expect(nodeCore.providerMediaFailureReason('httpRejected', status)).toBe(status === 404 ? 'mediaNotFound' : 'httpRejected');
+  // The host's own diagnostic keeps its shape; the outcome never leaves it.
+  expect(result.diagnostic).toEqual(['cleanup', 'decodedFrames', 'mediaAdvanceMs', 'mediaKeysDetached', 'sessionClosed', 'sessionCreated', 'updateAccepted', 'violation']);
+  expect(viewerText(result.failure)).toBe(text);
+  expect(JSON.stringify(result)).not.toContain('PUBLIC_SYNTHETIC');
+});
+
+// Through a configured route the frame receives the core's routed limits too
+// (#1263) and plays as without one.
+test('a feed through a route sends the frame the routed media limits and plays', async ({ page }) => {
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000, routed: true });
+  expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).providerFrame.failure())).toBeUndefined();
+});
+
+test('a frame failure outside its license and media requests stays the player\'s failure', async ({ page }) => {
+  // An answered manifest the policy refuses (its type) is no request's failure.
+  await page.route('**/harness/media/encrypted/manifest.mpd', route => route.fulfill({ status: 200, contentType: 'text/plain', body: '' }));
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('failed');
+  const failure = await page.evaluate(() => (window as any).providerFrame.failure());
+  expect(failure).toEqual({ stage: 'media', phase: 'media' });
+  expect(viewerText(failure)).toBe(viewerText({ stage: 'media' }));
 });

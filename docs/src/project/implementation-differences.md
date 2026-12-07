@@ -508,6 +508,20 @@ or detaches a member. The web sets it when it observes the change, and treats
 Play that it runs itself as a feed joins (that feed's own start, or a saved
 offset's restore) as Android's `playReadyFeeds`.
 
+### Command seeks under Shaka's gap jumper
+
+A browser fires a seek's `seeking` event in a later task than the
+`currentTime` change. Until Shaka sees that event, its gap jumper still holds
+the previous seek's state. A segment append or its timer can then move a seek
+into unbuffered media on to the next buffered range, which happens most often
+when a queued skip runs right after Live's seek settles (#1251). The web's
+`seekTo` (`player-commands.ts`), used by the owned-media, Twitch and ABEMA
+protected players, listens for Shaka's `gapjumped` event while a command seek
+is pending. It asks the core's `command_seek_step` whether to seek the same
+target again. Android's Media3 lands a seek into unbuffered media where asked
+and has no such step. Both end at the requested position, so the visible
+result is the same.
+
 ### Feed failure reasons and waiting in the browser viewer
 
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))
@@ -544,6 +558,33 @@ differ:
   desktop app may not hold one; this is unverified.
 - The web refuses a provider whose route is not ready before the viewer opens,
   so no feed carries a provider startup failure.
+- Media manifest and segment requests use the shared core's limits
+  ([#1263](https://github.com/altendky/tachiai/issues/1263)). Android's
+  player limits connecting (5 s) and each wait for bytes (10 s). A browser
+  sees neither, so the ABEMA and Twitch web players limit the wait for the
+  response headers (15 s, connecting plus one read) and a stall in the body
+  (10 s, one read). Neither has an overall limit. Shaka's own connection,
+  stall and overall timers are off for these requests. A request that runs
+  out failed without an answer, which is a network failure on both
+  platforms. A media request refused with an HTTP status other than 200 or
+  206 is Android's HTTP rejection with that status (404 is a missing stream).
+  ABEMA's player frame reports either outcome to the app in its diagnostic,
+  and the app classifies it through the core.
+- A configured route adds the shared core's routed limits
+  (`routed_request_limits`, [#1263](https://github.com/altendky/tachiai/issues/1263)).
+  On Android these come from OkHttp through the route's local proxy: a 30 s
+  call timeout on every routed request except a media segment, and 30 s for a
+  media segment until its answer is accepted. The desktop route sidecar is a
+  CONNECT proxy. It carries end-to-end TLS, so it cannot see or time single
+  requests: it bounds the CONNECT exchange (15 s), the dial (30 s) and an idle
+  tunnel (5 min). The desktop page therefore applies the routed limits itself
+  while its provider's current route is not the System network. A manifest,
+  playlist or initialization segment ends 30 s after it starts, and a media
+  segment's headers wait at most 30 s, within the 15 s header limit every
+  request already has. Shaka gives its scheme plugin only the basic request
+  type, so the Twitch player takes the advanced type (initialization or media
+  segment) from its request filter. The plain web build has no routes and so
+  neither limit, as Android on the System network.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
@@ -837,14 +878,21 @@ code built from `apps/web` and serves it from a secure `tachiai://app`
 scheme, so origin-local storage stays stable across restarts without a local
 server. For an exact list of provider requests (Twitch media, and ABEMA
 setup and metadata) its main process removes the request Origin, including on
-the CORS preflight, and grants the app origin on the response. For ABEMA's
+the CORS preflight, and grants the app origin on the response, at any
+status, so a provider's 403, 404 or 429 reaches the app with its status and
+gets Android's outcome rather than a network failure (#1185). For ABEMA's
 channel list it also exposes `Content-Encoding`, so the catalog skips its
 `Content-Length` check for the gzip body ABEMA sends. A browser page
 can only get that from an extension or DevTools interception, and the ABEMA
 setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The
 loopback browser builds use `abema.localhost` on the same port for the same
-separation. ABEMA's five pinned public runtime files are not shipped: like
+separation. The license server refuses `tachiai://abema`, so the license
+JSON POST, from that frame origin only, gets the same Origin removal, with the
+grant naming the frame origin
+([#1256](https://github.com/altendky/tachiai/issues/1256)). Android sends the
+same POST from its helper page at ABEMA's own origin, which the server
+accepts. ABEMA's five pinned public runtime files are not shipped: like
 Android, the main process fetches each from its pinned `abema.tv` URL through
 ABEMA's route, without cookies or redirects, verifies its exact size and
 SHA-256, and keeps it in a cache that is re-verified on every load (#886).

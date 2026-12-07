@@ -13,6 +13,14 @@ import { routeBrowserOptions, installRouteAuth } from './abema-route-browser.mjs
 const require = createRequire(import.meta.url);
 const { strictJson } = require('./abema-episode-source-helper.cjs');
 const refused = () => new Error('EPISODE_PLAYBACK_REFUSED');
+// The shared core's limits for the proof page, which has no core of its own,
+// from its Node build: one ABEMA request's (#1258) and each media request's
+// (#1263). Only a real run reads them; the probe takes them as input.limits,
+// and the page validates them strictly.
+const proofLimits = () => {
+  const core = require('../../../build/core/node/tachiai_core_web.js'), { headersMs, stallMs } = core.mediaRequestLimits();
+  return { requestMs: core.abemaRequestLimits().requestMs, media: { headersMs, stallMs } };
+};
 const exact = (value, names) => value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join(',') === [...names].sort().join(',');
 const bounded = (value, maximum) => Number.isSafeInteger(value) && value >= 0 && value <= maximum;
@@ -121,8 +129,8 @@ export async function evaluatePlaybackProbe(page, input, routeAuth, chromeVersio
   try {
     // The renderer deadline is derived conservatively from the original host
     // deadline; host waits additionally respect its own monotonic remainder.
-    const prepared = await wait(page.evaluate(value => window.abemaProtectedProof.prepare(value),
-      { request: input.request, userId: input.userId, licenseUri: input.licenseUri, deadlineMs: input.deadlineMs }), Math.min(31000, remaining()));
+    const prepared = await wait(page.evaluate(([value, limits]) => window.abemaProtectedProof.prepare(value, limits),
+      [{ request: input.request, userId: input.userId, licenseUri: input.licenseUri, deadlineMs: input.deadlineMs }, input.limits]), Math.min(31000, remaining()));
     if (prepared === 'ready') {
       output.stage = 'PLAY'; output.outcome = 'PLAY_REFUSED';
       await wait(page.getByRole('button', { name: 'Play diagnostic', exact: true }).click(), Math.min(3000, remaining()));
@@ -229,7 +237,7 @@ export async function main() {
     for await (const chunk of process.stdin) { size += chunk.length; if (size > 32768) throw refused(); chunks.push(chunk); }
     packet = validatePlaybackPacket(strictJson(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)), 32768));
     output = { ...emptyPlaybackReceipt(packet.request.nonce), outcome: 'RUNTIME_REFUSED', stage: 'RUNTIME' };
-    const runtime = await readVerifiedRuntime(args[1]), proof = await readProofAssets();
+    const runtime = await readVerifiedRuntime(args[1]), proof = await readProofAssets(), limits = proofLimits();
     for (const [path, bytes] of runtime) proof.assets.set('/runtime' + path, { bytes, mime: 'text/javascript' });
     proof.assets.set('/runtime/prepare.js', { bytes: Buffer.from('(' + prepareRuntimeGlobals.toString() + ')();'), mime: 'text/javascript' });
     proof.assets.set('/runtime/adapter.js', { bytes: Buffer.from('(' + installOpaqueAdapter.toString() + ')();'), mime: 'text/javascript' });
@@ -253,7 +261,7 @@ export async function main() {
     const hostSample = performance.now();
     started = true;
     output = await evaluatePlaybackProbe(page, { request: packet.request, userId: packet.userId, licenseUri: packet.licenseUri,
-      deadlineMs, rendererNow: () => sample + performance.now() - hostSample }, routeAuth, chromeVersion);
+      limits, deadlineMs, rendererNow: () => sample + performance.now() - hostSample }, routeAuth, chromeVersion);
   } catch {
     if (started) output = { ...emptyPlaybackReceipt(packet.request.nonce), outcome: 'CLEANUP_REFUSED', stage: 'CLOSE',
       cleanupConfirmed: false, explicitClose: 'UNCONFIRMED', chromeVersion: output.chromeVersion };

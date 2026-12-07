@@ -108,6 +108,17 @@ selected channel or slot MPD and its declared media on the reviewed
 page and two region CDN requests; no other host, path, query or redirect is
 admitted, and all requests stay cookie-free on ABEMA's route.
 
+The license server refuses the player frame's origin, `tachiai://abema`
+([#1256](https://github.com/altendky/tachiai/issues/1256)). The desktop CORS
+relief therefore also covers that one existing destination: the JSON POST to
+`https://license.p-c3-e.abema-tv.com/abematv-dash` and its preflight, from the
+ABEMA frame origin only, with `Content-Type` as the only non-safelisted header
+and a query of `t`, `ct` (`channel`, `slot` or `program`) and `cid`, plus a
+replay template's `tt`, `tk` or `dt`. Main removes the request Origin and
+grants only the frame origin; it neither reads nor changes the license body.
+No other host, path or method is added, and the request stays cookie-free on
+ABEMA's route.
+
 ### Memory-only ABEMA device-authorization challenge
 
 The explicit guest diagnostic's device-authorization operation uses the existing

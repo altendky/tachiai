@@ -6,7 +6,8 @@ queue_rules:
       - base = main
       - -draft
     merge_method: merge
-    checks_timeout: 90 min
+    # CI wall time reaches 130 min while jobs wait for runners (#1273).
+    checks_timeout: 180 min
     max_checks_retries: 2
     # One merge-queue CI run tests up to three queued pull requests together;
     # a failing batch is split until the failing pull request is found.

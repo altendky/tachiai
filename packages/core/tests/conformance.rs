@@ -107,6 +107,7 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    command_seek_step(reissues, report);
     catalog_access_text(access);
     catalog_duration(seconds);
     catalog_failure_notice(failure, retry_at_epoch_ms);
@@ -131,7 +132,11 @@ functions! {
     feed_waiting_apply(state, events);
     feed_waiting_message(kind, start_epoch_ms, last_checked_epoch_ms, now_epoch_ms, program, not_open);
     feed_waiting_signal(failure, channel);
+    provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
+    media_request_limits();
+    abema_setup_request_event(request);
+    feed_failure_http_status(reason, http_status);
     provider_startup_failure_reason(provider, startup);
     twitch_preparation_failure_reason(step, http_status, access_reached);
     provider_startup_feed_failure(provider, startup, route);
@@ -153,6 +158,7 @@ functions! {
     route_transport_feed_failure(failure, transport);
     route_transport_retryable(evidence);
     route_walk_order(configured, skip);
+    routed_request_limits();
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
@@ -379,6 +385,7 @@ functions! {
     abema_json_check(body_text);
     abema_json_content_type(value);
     abema_my_list(body_text) -> Result;
+    abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);
     twitch_following_order(channels);
@@ -414,6 +421,7 @@ functions! {
     abema_channel_page(offset, total);
     abema_channel_search(channels, search);
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
+    abema_metadata_read_failure(read, http_status);
     twitch_access_token_valid(token);
     twitch_activation_link(verification_uri, user_code);
     twitch_device_code_valid(device_code);

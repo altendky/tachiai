@@ -97,7 +97,7 @@ class AbemaConfiguredEpisodePlaybackDeviceTest {
     private fun ownedJavascriptBindings(channel: Boolean) {
         val instrumentation = cachedInstrumentation()
         val context = instrumentation.targetContext
-        val script = context.assets.open("abema/native-bootstrap.js").bufferedReader().use { it.readText() }
+        val script = abemaHelperScript(context.assets.open("abema/native-bootstrap.js").bufferedReader().use { it.readText() })
         val nonce = "1234567890abcdef1234567890abcdef"
         for (id in listOf("fixture-A_123", "fixture-B_456")) {
             val view = AtomicReference<WebView>()

@@ -3,6 +3,7 @@ import { TwitchProofSession, TWITCH_CASES, isTwitchCase, allowedTwitchMedia, typ
 import type { TimingCore } from './player';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import { installTwitchMediaTransport, twitchMediaRequest } from './twitch-shaka-transport';
+import { loadMediaRequestTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
 import { TwitchMediaDiagnostics, TwitchMediaObservers, ownedMediaObserver } from './twitch-media-diagnostic';
 
 // Separate provider host: BrowserPlayer's fixture-only source type and origin
@@ -27,7 +28,7 @@ let mediaEvidence: TwitchMediaDiagnostics | undefined;
 const mediaObservers = new TwitchMediaObservers();
 const play = document.getElementById('play') as HTMLButtonElement;
 installTwitchMediaTransport((uri) => !stopped && !ownership.retiring && selected !== undefined &&
-  allowedTwitchMedia(uri, TWITCH_CASES[selected].kind === 'replay'), (request) => mediaObservers.take(request));
+  allowedTwitchMedia(uri, TWITCH_CASES[selected].kind === 'replay'), (request) => mediaObservers.take(request), await loadMediaRequestTiming());
 
 function stopPlayer(): Promise<void> {
   ++generation;
@@ -83,8 +84,8 @@ const proof = {
             stage: mediaDiagnostic?.stage === 'player-ready' ? 'player-playback' : mediaDiagnostic?.stage ?? 'player-playback', http: undefined };
         }
       });
-      owned.configure({ manifest: { retryParameters: { maxAttempts: 1 } },
-        streaming: { retryParameters: { maxAttempts: 1 }, preferNativeHls: false, preferNativeDash: false,
+      owned.configure({ manifest: { retryParameters: SHAKA_MEDIA_RETRY },
+        streaming: { retryParameters: SHAKA_MEDIA_RETRY, preferNativeHls: false, preferNativeDash: false,
           useNativeHlsForFairPlay: false, fallbackToNativeHlsOnMseError: false } });
       await owned.attach(video);
       if (stopped || preparation !== generation || player !== owned || ownership.retiring) throw new Error();

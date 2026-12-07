@@ -126,6 +126,8 @@
       try { await reader.cancel(); } catch {}
     }
   };
+  // Each request's time limit is the shared core's, put in place by the host
+  // (AbemaHelperScripts.kt) before this script runs.
   const fetchBytes = async (url, options = {}, maximum = 1024 * 1024) => {
     alive();
     if (expectedGateway && new URL(String(url)).hostname === 'streaming-api-cf.p-c2-x.abema-tv.com' &&
@@ -134,7 +136,7 @@
     controllers.add(controller);
     http = 0;
     let received = false;
-    const timer = setTimeout(() => { if (!stopped) { remember('TIMER_EXPIRED'); stop(true); } }, 15000);
+    const timer = setTimeout(() => { if (!stopped) { remember('TIMER_EXPIRED'); stop(true); } }, __ABEMA_REQUEST_MS__);
     try {
       const reply = await nativeFetch(url, { ...options, redirect: 'error', signal: controller.signal });
       alive();
@@ -241,7 +243,7 @@
     const timer = setTimeout(() => {
       if (!stopped) { remember('TIMER_EXPIRED'); stop(true); }
       expireCleanup(false);
-    }, 15000);
+    }, __ABEMA_REQUEST_MS__);
     const cancelBody = async () => {
       const owner = { reply, reader: null }; deviceCleanupOwners.add(owner);
       let pending;
@@ -778,7 +780,7 @@
       window.__CLIENT_REGION__ = region;
       installRamContext(load, identity);
       phase = 'CHANNEL_DEVICE';
-      const timer = setTimeout(() => { if (!stopped) { remember('TIMER_EXPIRED'); stop(true); } }, 15000);
+      const timer = setTimeout(() => { if (!stopped) { remember('TIMER_EXPIRED'); stop(true); } }, __ABEMA_REQUEST_MS__);
       let result;
       try { result = await load(44680).L().getDeviceTypeId(); }
       finally { clearTimeout(timer); }

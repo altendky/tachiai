@@ -57,16 +57,24 @@ run against real providers yet.
 - **Provider request rules.** Some provider servers refuse or do not grant
   this app's origin. For an exact list of requests, the main process removes
   the request `Origin` (also on the CORS preflight) and grants the app origin
-  on the response, so they behave as they would from a native client.
-  Everything else keeps ordinary CORS. The rules are in `src/policy.ts`:
+  on the response, so they behave as they would from a native client. An
+  error status is granted too, so the app sees a provider's 403, 404 or 429
+  rather than a CORS failure (#1185). Everything else keeps ordinary CORS. The rules are in `src/policy.ts`:
   - Twitch media: GET/HEAD to `ttvnw.net`, `twitchcdn.net` (and subdomains)
     and the replay CloudFront host, the rule the browser trials used through
     Headerly and the trial driver. OAuth, Helix and GraphQL are unchanged.
   - ABEMA setup and metadata: the guest login POST, profile, media-token and
     program GETs, playback resources and the channel list, each matched by
     exact host, path shape and method. ABEMA refused the guest and token
-    requests from other origins in the browser trials. Media segments and the
-    license endpoint already answered foreign origins and are not listed.
+    requests from other origins in the browser trials. The media CDN
+    answered the ABEMA frame origin too, so media is not listed.
+  - ABEMA license (#1256): the ClearKey JSON POST to
+    `license.p-c3-e.abema-tv.com/abematv-dash`, with only `Content-Type`, and
+    only from the ABEMA frame origin `tachiai://abema`, where the player runs.
+    Its query names the token, content type and content ID. The license
+    server answered localhost origins but refuses `tachiai://abema`. This rule
+    grants the frame origin, not the app origin; every other rule admits only
+    the app origin.
   - A preflight is admitted only for a rule's method and listed headers. The
     server no longer sees an Origin on it, so an admitted preflight answered
     outside 2xx is answered as allowed; the request itself still goes to the

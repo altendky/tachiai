@@ -261,17 +261,22 @@ export class BrowserAppPlayback implements AppPlayback {
         const feedOwner = entry.controller = new AbortController();
         const owned = () => current() && !feedOwner.signal.aborted && (source.service !== 'twitch' || account?.current() === true);
         const signal = AbortSignal.any([lifetime.signal, feedOwner.signal]);
+        // Whether this provider's requests go through a configured route, not
+        // the System network: its media requests then have the core's routed
+        // limits, as Android's routed connection (#1263).
+        const viaRoute = () => { const route = this.routes.current(source.service)?.route; return route !== undefined && route !== 'system'; };
         const routedSession = (inner: PlayerSession) => entry.session = new RoutedSession(inner, () => this.routes.ready(source.service), changed, () => feedOwner.abort());
         if (source.service === 'abema') {
           const scope = abemaAppResourceScope(publicSource.id, source.resource);
           return routedSession(new AbemaProviderFrame(publicSource, core, changed, requestSignal => {
-            const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]) };
+            const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), outcomes: core,
+              requestMs: core.abemaRequestLimits().requestMs };
             return scope.mode === 'live' ? prepareAbemaAppLive(scope, options) : prepareAbemaAppReplay(scope, options);
-          }, { scope, signal, current: owned }));
+          }, { scope, signal, current: owned, routed: viaRoute }));
         }
         return routedSession(new TwitchProviderPlayer(publicSource, core, changed, {
           resource: { kind: source.resource.intent === 'VIDEO' ? 'replay' : 'live', identity: source.resource.identity },
-          signal, current: owned,
+          signal, current: owned, routed: viaRoute,
           retirement: (): TwitchFeedRetirement | undefined => {
             if (!retiredByAccount.has(publicSource.id) && account?.current() !== false) return { kind: 'cancelled' };
             const reason = account?.observe?.().reason;

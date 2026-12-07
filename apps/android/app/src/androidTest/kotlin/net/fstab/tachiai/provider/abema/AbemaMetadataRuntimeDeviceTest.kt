@@ -118,7 +118,7 @@ class AbemaMetadataRuntimeDeviceTest {
         searchRequest: AbemaSearchRequest? = null) {
         val instrumentation = guestInstrumentation()
         val context = instrumentation.targetContext
-        val script = context.assets.open("abema/metadata-runtime.js").bufferedReader().use { it.readText() }
+        val script = abemaHelperScript(context.assets.open("abema/metadata-runtime.js").bufferedReader().use { it.readText() })
         val nonce = "1234567890abcdef1234567890abcdef"
         val requested = resourceId ?: AbemaMetadataRuntimePolicy.EPISODE_ID
         check(AbemaMetadataRuntimePolicy.validEpisodeId(requested))

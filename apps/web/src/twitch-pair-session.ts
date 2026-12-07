@@ -5,6 +5,7 @@ import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
+import { loadMediaRequestTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
 
 export type TwitchPairSide = 'A' | 'B';
 export type TwitchPairSelection = Readonly<Record<TwitchPairSide, TwitchCase>>;
@@ -170,7 +171,8 @@ export class TwitchPairSession {
       feed.mount.append(video);
       const player = feed.player = this.dependencies.createPlayer?.() ?? new shaka.Player();
       const current = () => this.current(feed, generation, player) && (this.prepared || ready());
-      const route = feed.route = new TwitchMediaRoute(current, replay);
+      const route = feed.route = new TwitchMediaRoute(current, await loadMediaRequestTiming(), replay);
+      if (!ready() || !current()) throw refused();
       player.addEventListener('error', event => {
         if (!this.current(feed, generation, player)) return;
         feed.failed = true;
@@ -182,8 +184,8 @@ export class TwitchPairSession {
         route.retire();
         void this.stopFeed(feed);
       });
-      player.configure({ manifest: { retryParameters: { maxAttempts: 1 } },
-        streaming: { retryParameters: { maxAttempts: 1 }, preferNativeHls: false, preferNativeDash: false,
+      player.configure({ manifest: { retryParameters: SHAKA_MEDIA_RETRY },
+        streaming: { retryParameters: SHAKA_MEDIA_RETRY, preferNativeHls: false, preferNativeDash: false,
           useNativeHlsForFairPlay: false, fallbackToNativeHlsOnMseError: false } });
       await player.attach(video);
       if (!ready() || !current()) throw refused();

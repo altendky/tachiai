@@ -36,6 +36,56 @@ pub enum ProviderMediaEvent {
     Stopped,
 }
 
+/// Android's player sets these on each media request (manifest or segment):
+/// at most 5 s to connect, then at most 10 s for each wait for bytes, the
+/// response's headers and every later read of its body. A request has no
+/// overall limit (#1263).
+const MEDIA_CONNECT_MS: i32 = 5_000;
+const MEDIA_READ_MS: i32 = 10_000;
+
+/// The time limits for one media request, ABEMA's or Twitch's. A request
+/// that runs out failed without a usable answer:
+/// [`ProviderMediaEvent::RequestFailed`].
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MediaRequestLimits {
+    /// Connecting, for a host that can time it apart (Android).
+    pub connect_ms: i32,
+    /// Each wait for bytes once connected, for a host that can time it
+    /// apart (Android).
+    pub read_ms: i32,
+    /// From sending the request to its response headers, for a host that
+    /// cannot see connecting (a browser): the longest Android waits for
+    /// them, connecting and then one read.
+    pub headers_ms: i32,
+    /// The longest the body may go without new bytes once its headers have
+    /// arrived: one read.
+    pub stall_ms: i32,
+}
+
+/// The time limits for one media request.
+#[export]
+pub fn media_request_limits() -> MediaRequestLimits {
+    MediaRequestLimits {
+        connect_ms: MEDIA_CONNECT_MS,
+        read_ms: MEDIA_READ_MS,
+        headers_ms: MEDIA_CONNECT_MS + MEDIA_READ_MS,
+        stall_ms: MEDIA_READ_MS,
+    }
+}
+
+/// The event for a media response's HTTP status (`None` when the status
+/// was unreadable or outside 100 to 599): a full (200) or partial (206)
+/// answer is no event; any other answer, a redirect included, is an HTTP
+/// refusal (#1234).
+#[export]
+pub fn provider_media_response_event(http_status: Option<i32>) -> Option<ProviderMediaEvent> {
+    match http_status {
+        Some(200 | 206) => None,
+        _ => Some(ProviderMediaEvent::HttpRejected),
+    }
+}
+
 /// The feed's reason for a media event; `http_status` is the refusal's
 /// status (404 is a missing stream).
 #[export]
@@ -58,6 +108,35 @@ pub fn provider_media_failure_reason(
     }
 }
 
+/// How one of ABEMA's setup requests ended for a feed's preparation (the
+/// guest, profile, media-token, program, playback-resource, region, channel
+/// or slot read): Android's cached helper and the web/desktop guest (#1185).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaSetupRequest {
+    /// The request failed before any HTTP answer.
+    NoAnswer,
+    /// ABEMA answered with this HTTP status.
+    Answered { http_status: i32 },
+}
+
+/// The media event for an ABEMA setup request, or `None` when it gives no
+/// reason: a request without an answer failed; any HTTP status (100 to 599)
+/// but 200 is a refusal, for [`provider_media_failure_reason`] with that
+/// status. A 200 and a status outside 100 to 599 give none.
+#[export]
+pub fn abema_setup_request_event(request: AbemaSetupRequest) -> Option<ProviderMediaEvent> {
+    match request {
+        AbemaSetupRequest::NoAnswer => Some(ProviderMediaEvent::RequestFailed),
+        AbemaSetupRequest::Answered { http_status }
+            if http_status != 200 && (100..=599).contains(&http_status) =>
+        {
+            Some(ProviderMediaEvent::HttpRejected)
+        }
+        AbemaSetupRequest::Answered { .. } => None,
+    }
+}
+
 /// A step of a Twitch feed's playback preparation and how it ended.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -74,7 +153,10 @@ pub enum TwitchPreparationStep {
     Validate,
     /// The playback access request answered with `http_status`.
     PlaybackAccess,
-    /// A request failed before Twitch answered.
+    /// A request failed before Twitch answered: a connection, timeout or
+    /// TLS failure, or a refused redirect. Whatever transport evidence the
+    /// host has, this is the step (#1238); the evidence decides only route
+    /// recovery.
     NetworkFailed,
     /// The preparation was cancelled.
     Cancelled,

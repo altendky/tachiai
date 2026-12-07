@@ -109,6 +109,9 @@ export interface CorsRule {
   matches(url: URL): boolean;
   // Response headers the page must read beyond the CORS-safelisted ones.
   exposed?: readonly string[];
+  // The origins whose requests this rule admits, and which its response then
+  // grants. Without it, the rule admits only the app origin.
+  origins?: readonly string[];
 }
 
 const host = (url: URL, name: string) => url.hostname === name;
@@ -130,8 +133,9 @@ export const TWITCH_MEDIA_RULE: CorsRule = {
 
 // ABEMA setup and metadata: the requests the app's ABEMA adapter makes from
 // the page. ABEMA refused the guest login and media-token preflights from
-// localhost and hosted origins. Media segments and the license endpoint
-// already answered foreign origins, so they are not listed.
+// localhost and hosted origins. The media CDN also answered the provider
+// frame origin, so media is not listed. The license endpoint answered
+// localhost but refuses the provider frame origin (#1256): see ABEMA_LICENSE_RULE.
 const ABEMA_SERVICE_HOST = 'api.p-c3-e.abema-tv.com';
 const ABEMA_PLAYBACK_HOST = 'streaming-api-cf.p-c2-x.abema-tv.com';
 // The two region resources the region page may name (abema-account-policy.ts ABEMA_REGION_HOSTS).
@@ -148,8 +152,9 @@ export const ABEMA_API_RULES: readonly CorsRule[] = [
   { name: 'abema-playback-resources', patterns: [`https://${ABEMA_PLAYBACK_HOST}/v1/playbackResources/*`], methods: ['GET'], headers: [],
     matches: url => host(url, ABEMA_PLAYBACK_HOST) && path(url, /^\/v1\/playbackResources\/[A-Za-z0-9_:.~-]{1,256}$/) },
   // The catalog compares Content-Length with the body only for an unencoded
-  // response, so it must see Content-Encoding (#1180): ABEMA sends gzip.
-  { name: 'abema-channels', patterns: ['https://api.abema.io/v1/channels'], methods: ['GET'], headers: [], exposed: ['content-encoding'],
+  // response, so it must see Content-Encoding (#1180): ABEMA sends gzip. A 429
+  // carries Retry-After, which the core's rule reads, as on Android (#1185).
+  { name: 'abema-channels', patterns: ['https://api.abema.io/v1/channels'], methods: ['GET'], headers: [], exposed: ['content-encoding', 'retry-after'],
     matches: url => host(url, 'api.abema.io') && path(url, /^\/v1\/channels$/) },
   // A broadcast slot (#885), as Android's guest slot preparation: the fixed
   // public region page, the region CDN check it names, then the slot itself.
@@ -173,7 +178,26 @@ export const ABEMA_API_RULES: readonly CorsRule[] = [
     matches: url => ABEMA_REGION_CDN_HOSTS.includes(url.hostname) && path(url, /^\/region$/) },
 ];
 
-export const PROVIDER_CORS_RULES: readonly CorsRule[] = [TWITCH_MEDIA_RULE, ...ABEMA_API_RULES];
+// ABEMA's ClearKey license exchange (#1256): the one JSON POST the player
+// frame's key session sends, from the frame origin, never the app's. Live
+// channels and slots name t, ct and cid; a replay program may add the
+// template's tt, tk or dt. The body is neither read nor changed.
+const ABEMA_LICENSE_HOST = 'license.p-c3-e.abema-tv.com';
+const ABEMA_LICENSE_QUERY: readonly string[] = ['t', 'ct', 'cid', 'tt', 'tk', 'dt'];
+const abemaLicenseQuery = (url: URL) => {
+  const names = [...url.searchParams.keys()];
+  return names.length === new Set(names).size && names.every(name => ABEMA_LICENSE_QUERY.includes(name)) &&
+    (url.searchParams.get('t') ?? '') !== '' &&
+    ['channel', 'slot', 'program'].includes(url.searchParams.get('ct') ?? '') &&
+    /^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/.test(url.searchParams.get('cid') ?? '');
+};
+export const ABEMA_LICENSE_RULE: CorsRule = {
+  name: 'abema-license', origins: [providerFrameOrigin('abema')],
+  patterns: [`https://${ABEMA_LICENSE_HOST}/abematv-dash*`], methods: ['POST'], headers: ['content-type'],
+  matches: url => host(url, ABEMA_LICENSE_HOST) && path(url, /^\/abematv-dash$/, true) && abemaLicenseQuery(url),
+};
+
+export const PROVIDER_CORS_RULES: readonly CorsRule[] = [TWITCH_MEDIA_RULE, ...ABEMA_API_RULES, ABEMA_LICENSE_RULE];
 
 export interface ProviderRequest {
   url: string;
@@ -190,6 +214,9 @@ export interface CorsAdmission {
   headers: readonly string[];
   // For a request: its rule's exposed response headers, if any.
   exposed?: readonly string[];
+  // The request's origin, when its rule names its own origins. The response
+  // grants this origin instead of the app's.
+  origin?: string;
 }
 
 const headerValues = (headers: Record<string, string>, name: string) =>
@@ -200,27 +227,32 @@ const providerUrl = (value: string) => {
   return url && url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash ? url : undefined;
 };
 
-// Admits only fetch/XHR requests from the app itself (exactly one Origin equal
-// to the app origin) whose URL and method match one rule. A preflight is
-// admitted only when its requested method and headers fit that rule.
+// Admits only fetch/XHR requests with exactly one Origin, whose URL and method
+// match one rule admitting that origin: the app origin, unless the rule names
+// its own origins. A preflight is admitted only when its requested method and
+// headers fit that rule.
 export function admitCors(request: ProviderRequest, rules: readonly CorsRule[] = PROVIDER_CORS_RULES,
   origin = APP_ORIGIN): CorsAdmission | undefined {
   if (request.resourceType !== 'xhr') return undefined;
   const origins = headerValues(request.requestHeaders, 'origin');
-  if (origins.length !== 1 || origins[0] !== origin) return undefined;
+  if (origins.length !== 1) return undefined;
+  const from = origins[0];
   const url = providerUrl(request.url);
   if (!url) return undefined;
+  const candidates = rules.filter(rule => (rule.origins ?? [origin]).includes(from));
+  const granted = (rule: CorsRule) => rule.origins ? { origin: from } : {};
   if (request.method === 'OPTIONS') {
     const methods = headerValues(request.requestHeaders, 'access-control-request-method');
     const asked = headerValues(request.requestHeaders, 'access-control-request-headers');
     if (methods.length !== 1 || asked.length > 1) return undefined;
     const headers = (asked[0] ?? '').split(',').map(name => name.trim().toLowerCase()).filter(name => name !== '');
-    const rule = rules.find(candidate => candidate.methods.includes(methods[0]) && candidate.matches(url));
+    const rule = candidates.find(candidate => candidate.methods.includes(methods[0]) && candidate.matches(url));
     if (!rule || headers.some(name => !rule.headers.includes(name))) return undefined;
-    return { rule: rule.name, preflight: true, method: methods[0], headers };
+    return { rule: rule.name, preflight: true, method: methods[0], headers, ...granted(rule) };
   }
-  const rule = rules.find(candidate => candidate.methods.includes(request.method) && candidate.matches(url));
-  return rule ? { rule: rule.name, preflight: false, method: request.method, headers: [], ...(rule.exposed?.length ? { exposed: rule.exposed } : {}) } : undefined;
+  const rule = candidates.find(candidate => candidate.methods.includes(request.method) && candidate.matches(url));
+  return rule ? { rule: rule.name, preflight: false, method: request.method, headers: [],
+    ...(rule.exposed?.length ? { exposed: rule.exposed } : {}), ...granted(rule) } : undefined;
 }
 
 export function admitTwitchMedia(request: ProviderRequest, origin = APP_ORIGIN): boolean {
@@ -239,11 +271,12 @@ export function withoutOrigin(headers: Record<string, string>): Record<string, s
   return Object.fromEntries(Object.entries(headers).filter(([key]) => key.toLowerCase() !== 'origin'));
 }
 
-// Replaces every response CORS header with exact grants for this admission.
+// Replaces every response CORS header with exact grants for this admission:
+// for its own origin when its rule names one, otherwise for `origin`.
 export function withAllowedOrigin(headers: Record<string, string[]>, origin = APP_ORIGIN,
   admission?: CorsAdmission): Record<string, string[]> {
   const kept = Object.entries(headers).filter(([key]) => !key.toLowerCase().startsWith('access-control-'));
-  const granted: Record<string, string[]> = { 'Access-Control-Allow-Origin': [origin] };
+  const granted: Record<string, string[]> = { 'Access-Control-Allow-Origin': [admission?.origin ?? origin] };
   if (admission?.preflight) {
     granted['Access-Control-Allow-Methods'] = [admission.method];
     if (admission.headers.length) granted['Access-Control-Allow-Headers'] = [admission.headers.join(', ')];

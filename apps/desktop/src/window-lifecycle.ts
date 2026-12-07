@@ -27,10 +27,21 @@ export interface ShownWindow {
 // window is not in the background, so there `appHidden` (the app hidden, as
 // Command-H does) replaces the window's visibility. Every other platform
 // passes none: isVisible there does not change with occlusion.
+//
+// The window's events can come before the app counts itself hidden, or not
+// at all when the window was already covered (#1292), so the app's own hide
+// and unhide (`subscribe`) are followed too.
+export interface AppHidden {
+  isHidden(): boolean;
+  // Calls `changed` after the app is hidden or unhidden; returns the unsubscribe.
+  subscribe(changed: () => void): () => void;
+}
+
 export class WindowShown {
   private opened = false;
+  private readonly unsubscribe?: () => void;
   constructor(private readonly window: ShownWindow, changed: (shown: boolean) => void,
-    private readonly appHidden?: () => boolean) {
+    private readonly appHidden?: AppHidden) {
     let last = true;
     // Each of these events follows the window's first showing.
     const update = () => {
@@ -41,13 +52,16 @@ export class WindowShown {
       changed(value);
     };
     for (const event of ['show', 'hide', 'minimize', 'restore'] as const) window.on(event, update);
+    this.unsubscribe = appHidden?.subscribe(update);
   }
   shown(): boolean {
     if (this.window.isMinimized()) return false;
-    if (this.appHidden) return !this.appHidden();
+    if (this.appHidden) return !this.appHidden.isHidden();
     if (this.window.isVisible()) this.opened = true;
     return this.window.isVisible() || !this.opened;
   }
+  // Stops following the app's hide and unhide once the window is gone.
+  close(): void { this.unsubscribe?.(); }
 }
 
 // Registers the bridge's handler: the asking window's shown state, only to

@@ -1305,9 +1305,13 @@ visible to the page), and on others also a fully covered one (macOS window
 occlusion; Windows native occlusion, the `CalculateNativeWinOcclusion`
 feature). On macOS Electron's `isVisible` and its window `show` and `hide`
 events also follow occlusion, so main there uses the window being minimized or
-the app being hidden (`app.isHidden`, as Command-H does) instead; a window
-hidden by `BrowserWindow.hide` alone is not recognised there, which the app
-never does. This macOS path has not been run on macOS. So that Chromium cannot
+the app being hidden (`app.isHidden`, as Command-H does) instead, read again
+on AppKit's `NSApplicationDidHideNotification` and
+`NSApplicationDidUnhideNotification` because the window's events can come
+before the app counts itself hidden, or not at all
+([#1292](https://github.com/altendky/tachiai/issues/1292)); a window hidden by
+`BrowserWindow.hide` alone is not recognised there, which the app never does.
+This macOS path has run only in the macOS CI tests. So that Chromium cannot
 otherwise throttle the page or pause its media when the window is covered, the
 app window sets `backgroundThrottling: false`: Electron then never marks the
 page hidden, covering macOS and Windows occlusion alike with one per-window

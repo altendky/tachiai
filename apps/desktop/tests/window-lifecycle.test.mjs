@@ -31,7 +31,7 @@ test('on macOS a covered window stays shown; only minimizing or hiding the app i
   // Electron's isVisible and show/hide events there follow occlusion.
   const window = new FakeWindow(), changes = [];
   let hidden = false;
-  const shown = new WindowShown(window, value => changes.push(value), () => hidden);
+  const shown = new WindowShown(window, value => changes.push(value), { isHidden: () => hidden, subscribe: () => () => {} });
   assert.equal(shown.shown(), true);
   window.set(true, false, 'show');
   // Fully covered: Electron reports it not visible and emits hide.
@@ -45,6 +45,24 @@ test('on macOS a covered window stays shown; only minimizing or hiding the app i
   assert.equal(shown.shown(), false);
   hidden = false; window.set(true, false, 'show');
   assert.deepEqual(changes, [false, true, false, true]);
+});
+
+test('on macOS the app\'s own hide and unhide are followed, whatever the window\'s events did (#1292)', () => {
+  const window = new FakeWindow(), changes = [], app = new EventEmitter();
+  let hidden = false;
+  const shown = new WindowShown(window, value => changes.push(value),
+    { isHidden: () => hidden, subscribe: changed => { app.on('changed', changed); return () => app.off('changed', changed); } });
+  window.set(true, false, 'show');
+  // The window's hide comes before the app counts itself hidden.
+  window.set(false, false, 'hide');
+  assert.deepEqual(changes, []);
+  hidden = true; app.emit('changed');
+  assert.deepEqual(changes, [false]);
+  // Unhidden with the window still covered: no window event follows.
+  hidden = false; app.emit('changed');
+  assert.deepEqual(changes, [false, true]);
+  shown.close();
+  assert.equal(app.listenerCount('changed'), 0);
 });
 
 test('the window bridge answers only the app window top frame, with no arguments', () => {

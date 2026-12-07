@@ -103,7 +103,10 @@ pub enum TwitchPreparationStep {
     Validate,
     /// The playback access request answered with `http_status`.
     PlaybackAccess,
-    /// A request failed before Twitch answered.
+    /// A request failed before Twitch answered: a connection, timeout or
+    /// TLS failure, or a refused redirect. Whatever transport evidence the
+    /// host has, this is the step (#1238); the evidence decides only route
+    /// recovery.
     NetworkFailed,
     /// The preparation was cancelled.
     Cancelled,

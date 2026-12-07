@@ -20,6 +20,7 @@ import net.fstab.tachiai.platform.network.ProgressingMediaResponse
 import net.fstab.tachiai.platform.network.RoutedHttpsConnection
 import net.fstab.tachiai.platform.network.ProviderTransportException
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 private const val MEDIA_BATCH_BYTES = 16 * 1024
 
@@ -241,7 +242,8 @@ internal class BoundedMediaRequests(
                 }
                 openFailureEvent = NativeMediaEvent.RESPONSE_OPEN_FAILED
                 val headers = costs?.begin(NativeMediaReadCostPhase.HEADERS)
-                val status = try { request.responseCode } finally { costs?.end(headers) }
+                // A redirect fails as an open without an answer (#1237).
+                val status = try { request.responseCode.also { refuseProviderRedirect(request, it) } } finally { costs?.end(headers) }
                 responseHttp = status
                 openFailureEvent = NativeMediaEvent.RESPONSE_POLICY_FAILED
                 checkActive()

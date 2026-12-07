@@ -236,12 +236,18 @@ internal class PrototypeTwitchSession(
                 // #271: a validation or access request that failed before any
                 // Twitch response, with the startup fallback's route availability
                 // classification, is a retryable network failure like ABEMA's.
-                // Provider, HTTP and sign-in refusals keep their own failure.
-                if (!closed.get() && active() && budget.active && twitchPreparationNetworkFailure(failure))
-                    twitchPreparationTransport(error)?.let { evidence ->
-                        diagnostics.observeNativeEvidence(NativeFailureStage.MEDIA_REQUEST_OPEN, evidence)
-                        remember(PrototypeFeedFailure(PrototypeFailureReason.NETWORK_FAILED))
-                    }
+                // #1238: without that evidence (a read timeout, TLS failure or
+                // refused redirect), playback access that Twitch never answered
+                // is the core's network failure too, as on the web; the evidence
+                // only decides route recovery. Provider, HTTP and sign-in
+                // refusals keep their own failure.
+                if (!closed.get() && active() && budget.active && twitchPreparationNetworkFailure(failure)) {
+                    val evidence = twitchPreparationTransport(error)
+                    evidence?.let { diagnostics.observeNativeEvidence(NativeFailureStage.MEDIA_REQUEST_OPEN, it) }
+                    if (evidence != null || twitchAccessUnanswered(error))
+                        twitchPreparationFailureReason(TwitchPreparationStep.NETWORK_FAILED, null, false)
+                            ?.let { remember(PrototypeFeedFailure(it.toPrototype())) }
+                }
                 handler.post {
                     if (!closed.get() && active() && budget.active) fail()
                     else if (!closed.get()) schedulePreparationCleanup()
@@ -357,6 +363,11 @@ internal fun twitchCatalogFeedFailure(failure: CatalogResult.Failure): Prototype
 // failure's cause chain: DNS, connect, or a timeout known to precede TLS.
 internal fun twitchPreparationTransport(error: Throwable): ProviderTransportEvidence? =
     generateSequence(error) { it.cause }.take(8).map(::providerTransportEvidence).firstOrNull { it.retryableAvailability }
+
+// #1238: playback access that failed before Twitch answered, anywhere in the
+// failure's cause chain.
+internal fun twitchAccessUnanswered(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(8).any { it is TwitchAccessUnanswered }
 
 // Only a preparation with no recorded refusal, or the catalog's own bare
 // network failure, may become a retryable route failure.

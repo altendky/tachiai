@@ -17,6 +17,7 @@ import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
 import net.fstab.tachiai.platform.network.providerTransportEvidence
 import net.fstab.tachiai.provider.twitch.*
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 // The endpoint names are the shared core's (#991).
 internal typealias TwitchHelixOperation = net.fstab.tachiai.core.TwitchHelixOperation
@@ -142,7 +143,7 @@ internal class TwitchHelixHttpTransport(
             http.setRequestProperty("Client-Id", SMART_TV_TWITCH_CLIENT_ID)
             http.setRequestProperty("Authorization", "Bearer $accessToken")
             stage = DeviceRequestStage.STATUS
-            checkActive(); val status = http.responseCode; checkActive()
+            checkActive(); val status = http.responseCode; refuseProviderRedirect(http, status); checkActive()
             if (status !in 100..599) throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE)
             if (status == 429) {
                 val deadline = twitchHelixRetryAtMs(http.getHeaderField("Ratelimit-Reset"), wallMs()); checkActive()

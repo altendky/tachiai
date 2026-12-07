@@ -51,6 +51,31 @@ test('Twitch live accepts a next-page cursor beside its one stream and refuses a
   expect(result).toEqual({ cursor: 'usher.ttvnw.net', extra: 'usher.ttvnw.net', wrongType: 'refused', list: 'refused' });
 });
 
+test('a Twitch live check reports live or not live for the picker (#1223)', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
+    const prepare = async (live: boolean | 'missing' | 'failed', resource = { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' as 'CHANNEL' | 'VIDEO' }) => {
+      const heard: boolean[] = [];
+      const account = { request: async (raw: string) => {
+        const url = new URL(raw);
+        if (url.hostname === 'gql.twitch.tv')
+          return Response.json({ data: { streamPlaybackAccessToken: { signature: 'signed', value: 'opaque', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: live === true ? [{ id: '9123', user_id: '123', user_login: 'sample', user_name: 'Live channel', type: 'live' }] : [], pagination: {} });
+        if (url.pathname === '/helix/videos') return Response.json({ data: [] });
+        if (live === 'failed') return new Response('', { status: 500 });
+        return Response.json({ data: live === 'missing' ? [] : [{ id: '123', login: 'sample', display_name: 'Sample' }] });
+      } };
+      try { await prepareTwitchAppSource(account, resource, new AbortController().signal, undefined, value => heard.push(value)); } catch { /* reported below */ }
+      return heard;
+    };
+    return { live: await prepare(true), offline: await prepare(false), missing: await prepare('missing'), failed: await prepare('failed'),
+      replay: await prepare(true, { kind: 'video', identity: '123', intent: 'VIDEO' }) };
+  });
+  // No such broadcaster is not live, as the picker's batch read finds it; a
+  // failed check and a replay say nothing.
+  expect(result).toEqual({ live: [true], offline: [false], missing: [false], failed: [], replay: [] });
+});
+
 test('Twitch resource parsing and explicit live refusal never dispatch an alternate source', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');

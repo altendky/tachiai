@@ -1,0 +1,62 @@
+{
+  "function": "picker_live_status_text",
+  "description": "A live channel's label in the picker (#1223), lower case like the saved availability labels.",
+  "cases": [
+    {
+      "name": "checking",
+      "input": {
+        "status": "checking"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "checking…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "live",
+      "input": {
+        "status": "live"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "offline",
+      "input": {
+        "status": "offline"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "status": "unknown"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "status unknown"
+          }
+        ]
+      }
+    }
+  ]
+}

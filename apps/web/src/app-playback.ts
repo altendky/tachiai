@@ -277,7 +277,9 @@ export class BrowserAppPlayback implements AppPlayback {
           // Account validity is rechecked by each source request and provider
           // invalidation retires the presentation. No diagnostic viewing cutoff.
           remainingMs: () => owned() ? 30000 : 0,
-          freshSource: (requestSignal, progress) => prepareTwitchAppSource(account!, source.resource, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), progress),
+          // A live channel's check also updates its status in the picker (#1223).
+          freshSource: (requestSignal, progress) => prepareTwitchAppSource(account!, source.resource, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), progress,
+            live => { if (current()) startup?.liveChecked?.(source.instanceId, source.resource, live); }),
         }));
       },
       onEnter: () => { entered = true; header.hidden = true; startup?.entered(); },

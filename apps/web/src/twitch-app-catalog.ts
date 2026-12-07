@@ -151,9 +151,10 @@ export class TwitchAppCatalog {
     if (exact.kind === 'refused') throw refused();
     return exact.kind === 'found' ? videoEntry(exact.video) : undefined;
   }
-  // Which of these broadcasters are live now (Android's liveIds): one stream
-  // read for all of them, following its pages while some are unaccounted for.
-  private async liveIds(ids: string[], signal?: AbortSignal): Promise<Set<string>> {
+  // Which of these broadcasters (at most 100) are live now (Android's
+  // liveIds): one stream read for all of them, following its pages while
+  // some are unaccounted for. The picker's live status reads it too (#1223).
+  async liveIds(ids: string[], signal?: AbortSignal): Promise<Set<string>> {
     if (!ids.length) return new Set();
     let state: Parameters<TwitchHelixCore['twitchLiveIdsStep']>[1] = null, after: string | null = null;
     for (;;) {

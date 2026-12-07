@@ -296,14 +296,19 @@ functions! {
     twitch_account_policy();
     twitch_admission_deadline_ms(began_ms);
     twitch_auth_failure_reconnects(failure);
+    twitch_auth_failure_text(failure);
     twitch_device_acceptance(poll_started_ms, token_lifetime_ms);
     twitch_device_challenge(expires_in, interval);
+    twitch_device_code_failure(status);
     twitch_device_deadline_ms(requested_at_ms, expires_ms);
     twitch_device_next_interval_ms(interval_ms, expires_ms, backoff);
     twitch_device_poll(status, error, message);
+    twitch_device_poll_failure(poll);
     twitch_device_wait(deadline_ms, now_ms, interval_ms);
     twitch_forget_notice(cleared, revocation_confirmed);
     twitch_lifetime_shape(field);
+    twitch_sign_in_failure_text(failure);
+    twitch_sign_in_outcome_text(failure);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
     twitch_token_response(response);
@@ -501,6 +506,7 @@ texts! {
     playback_notice_text(PlaybackNotice);
     cleanup_recovery_text(CleanupRecovery);
     twitch_forget_notice_text(TwitchForgetNotice);
+    twitch_sign_in_failure_text(TwitchSignInFailure);
     countdown_clock_text(CountdownClock);
     event_mark_notice_text(EventMarkNotice);
     live_notice_text(LiveNotice);

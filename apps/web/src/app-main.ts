@@ -726,6 +726,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       renderAbemaAccount(account.value, provider, abemaAccounts, picker);
     } else if (accountState && accounts) {
       const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
+      if (accountState.detail) account.value.append(node('p', accountState.detail));
       const actions = node('div', undefined, 'account-actions');
       const run = (action: () => Promise<void>) => { void action().catch(() => { error = 'Provider account action could not finish. Review its status and retry.'; notice(); }); };
       // Keyboard focus moves to Cancel with the activation, as remote focus does on Android.

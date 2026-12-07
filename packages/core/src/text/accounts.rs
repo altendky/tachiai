@@ -1,11 +1,12 @@
 //! The saved ABEMA account's texts: its status on the account screen, its
 //! help, the notices every screen shows while readiness renews it, and the
 //! approval browser's lines. Android's wording. Then the Twitch account's
-//! Forget notices.
+//! Forget notices and sign-in failures.
 
 use super::Text;
 use crate::{
-    AbemaAccountCompact, AbemaAccountProgress, AbemaAccountStatus, TwitchForgetNotice, export,
+    AbemaAccountCompact, AbemaAccountProgress, AbemaAccountStatus, TwitchAuthFailure,
+    TwitchForgetNotice, TwitchSignInFailure, export,
 };
 
 const RENEWING: &str = "Renewing the remembered ABEMA account…";
@@ -218,5 +219,69 @@ pub fn twitch_forget_notice_text(notice: TwitchForgetNotice) -> Text {
         TwitchForgetNotice::NotCleared => {
             "Twitch account could not be cleared. Access remains blocked. Retry Forget."
         }
+    })
+}
+
+/// The first of a failed Twitch sign-in's two lines: what happened (Android's
+/// `catalogPhaseMessage` for the failed phase).
+#[export]
+pub fn twitch_sign_in_outcome_text(failure: TwitchSignInFailure) -> Text {
+    use TwitchAuthFailure as A;
+    Text::from(match failure {
+        TwitchSignInFailure::Denied => "Twitch authorization declined.",
+        TwitchSignInFailure::ActivationExpired
+        | TwitchSignInFailure::Auth {
+            failure: A::Expired,
+        } => "Activation expired. Connect again for a new code.",
+        TwitchSignInFailure::InvalidCode => "Activation code rejected. Connect again.",
+        TwitchSignInFailure::Auth {
+            failure: A::Network,
+        } => "Twitch could not be reached. Check the saved route and retry.",
+        TwitchSignInFailure::Auth { .. } => {
+            "Twitch authorization could not be accepted. Reconnect to retry."
+        }
+    })
+}
+
+/// The second line: what to do (Android's `catalogFailureMessage`, or
+/// `catalogFailedPhaseMessage` without an authorization failure).
+#[export]
+pub fn twitch_sign_in_failure_text(failure: TwitchSignInFailure) -> Text {
+    match failure {
+        TwitchSignInFailure::Denied => {
+            Text::from("Twitch authorization was declined. Connect again when ready.")
+        }
+        TwitchSignInFailure::ActivationExpired => {
+            Text::from("Twitch activation expired. Connect again for a new code.")
+        }
+        TwitchSignInFailure::InvalidCode => {
+            Text::from("Twitch activation code was rejected. Connect again for a new code.")
+        }
+        TwitchSignInFailure::Auth { failure } => twitch_auth_failure_text(failure),
+    }
+}
+
+/// What to do about a Twitch authorization or validation failure (Android's
+/// `catalogFailureMessage`): the sign-in's second line, and the saved
+/// account's when its validation failed.
+#[export]
+pub fn twitch_auth_failure_text(failure: TwitchAuthFailure) -> Text {
+    use TwitchAuthFailure as A;
+    Text::from(match failure {
+        A::InvalidResponse => {
+            "Twitch returned an authorization response Tachiai could not validate. Reconnect to try again."
+        }
+        A::Rejected => "Twitch rejected the authorization request. Reconnect to try again.",
+        A::ClientMismatch => {
+            "Twitch authorization belongs to a different application. Reconnect this account."
+        }
+        A::UserMismatch => {
+            "Twitch authorization belongs to a different account. Reconnect this account."
+        }
+        A::ScopeMismatch => {
+            "Twitch did not grant exactly the required Following permission. Reconnect this account."
+        }
+        A::Expired => "Twitch authorization expired. Reconnect this account.",
+        A::Network => "Twitch authorization could not be checked. Check the saved route and retry.",
     })
 }

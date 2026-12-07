@@ -10,6 +10,7 @@ import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series'
 import { localPublicLink } from './app-public-links';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
+import { appForeground, onAppForeground } from './app-lifecycle';
 import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, Text } from '../../../build/core/web/tachiai_core_web.js';
 
 // The Twitch account section as Android's controller shows it, from the
@@ -120,7 +121,9 @@ export class BrowserAppAccounts implements AppAccounts {
     this.store = dependencies.twitch ?? new TwitchAppAccountStore();
     this.loadCore();
     dependencies.routes?.subscribe(() => this.routesChanged());
-    document.addEventListener('visibilitychange', this.schedule);
+    // Sign-in polls pause in the background: a hidden tab, or desktop's
+    // hidden or minimized window, not a covered one (app-lifecycle.ts).
+    onAppForeground(this.schedule);
     window.addEventListener('pageshow', this.schedule);
     window.addEventListener('pagehide', () => { clearTimeout(this.poll); for (const { account } of this.entries.values()) void account.cancel(); });
     window.addEventListener('focus', () => { for (const { account } of this.entries.values()) if (account.current()) void account.check(); });
@@ -131,7 +134,7 @@ export class BrowserAppAccounts implements AppAccounts {
   private changed = () => { for (const listener of this.listeners) { try { listener(); } catch {} } this.schedule(); };
   private schedule = () => {
     clearTimeout(this.poll);
-    if (document.visibilityState === 'hidden') return;
+    if (!appForeground()) return;
     const waiting = [...this.entries.values()].filter(({ account }) => account.observe().challenge);
     if (waiting.length) this.poll = setTimeout(() => {
       void Promise.all(waiting.map(async ({ account }) => {

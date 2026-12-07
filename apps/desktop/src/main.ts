@@ -150,12 +150,19 @@ function createWindow(target: Session): BrowserWindow {
       webviewTag: false,
       spellcheck: false,
       devTools: development,
+      // A covered window is not in the background (#1249): only a hidden or
+      // minimized one is, which main reports (window-lifecycle.ts) and the
+      // app stops playback for, as Android does. Without this Chromium hides
+      // the page of a fully covered window (macOS occlusion, Windows native
+      // occlusion), which throttles it and pauses its media.
+      backgroundThrottling: false,
     },
   });
   window.once('ready-to-show', () => window.show());
   const contents = window.webContents;
   appWindows.add(contents);
-  windowsShown.set(contents, new WindowShown(window, shown => { if (!contents.isDestroyed()) contents.send(WINDOW_CHANNELS.changed, shown); }));
+  windowsShown.set(contents, new WindowShown(window, shown => { if (!contents.isDestroyed()) contents.send(WINDOW_CHANNELS.changed, shown); },
+    process.platform === 'darwin' ? () => app.isHidden() : undefined));
   // The default menu's DevTools shortcut, kept for unpackaged runs (app-menu.ts).
   if (development) contents.on('before-input-event', (event, input) => {
     if (devToolsShortcut(input, process.platform)) { event.preventDefault(); contents.toggleDevTools(); }

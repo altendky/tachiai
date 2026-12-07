@@ -23,6 +23,17 @@ async function launch(main: string, env: Record<string, string>): Promise<Electr
   return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', ...gpu, main], cwd: desktop, env: { ...process.env, ...env } as Record<string, string> });
 }
 
+// Takes the app to the background and back as its user would (#1249): on
+// macOS by hiding the app, as Command-H does, since a window's own
+// visibility there also follows it being covered and main ignores it
+// (window-lifecycle.ts); elsewhere by hiding the window.
+const toBackground = (app: ElectronApplication) => app.evaluate(({ app, BrowserWindow }) => {
+  if (process.platform === 'darwin') app.hide(); else BrowserWindow.getAllWindows()[0].hide();
+});
+const toForeground = (app: ElectronApplication) => app.evaluate(({ app, BrowserWindow }) => {
+  if (process.platform === 'darwin') app.show(); else BrowserWindow.getAllWindows()[0].show();
+});
+
 test.describe('product shell', () => {
   let userData: string;
   test.beforeAll(() => { test.skip(!existsSync(join(webRoot, 'app.html')), `Build apps/web first; ${webRoot} has no app.html`); });
@@ -42,9 +53,11 @@ test.describe('product shell', () => {
       }))).toEqual({ secure: true, origin: 'tachiai://app', node: 'undefined', process: 'undefined' });
       const prefs = await app.evaluate(({ BrowserWindow }) => {
         const contents = BrowserWindow.getAllWindows()[0].webContents;
-        return { sandboxed: contents.getLastWebPreferences()?.sandbox, isolated: contents.getLastWebPreferences()?.contextIsolation };
+        return { sandboxed: contents.getLastWebPreferences()?.sandbox, isolated: contents.getLastWebPreferences()?.contextIsolation,
+          throttled: contents.getBackgroundThrottling() };
       });
-      expect(prefs).toEqual({ sandboxed: true, isolated: true });
+      // A covered window keeps its page visible and playing (#1249).
+      expect(prefs).toEqual({ sandboxed: true, isolated: true, throttled: false });
     } finally { await app.close(); }
   });
 
@@ -60,11 +73,56 @@ test.describe('product shell', () => {
       await expect.poll(status).toBe('MISSING');
       // The window is shown once its page has painted; hide it only after that.
       await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true);
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+      await toBackground(app);
       await expect.poll(() => page.evaluate(() => (globalThis as any).tachiaiDesktop.window.shown())).toBe(false);
       await expect.poll(status).toBe('PAUSED');
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+      await toForeground(app);
       await expect.poll(status).toBe('MISSING');
+    } finally { await app.close(); }
+  });
+
+  // Android's onPause (#1249): hiding the window with the viewer open stops it
+  // as Stop does, ends its display sleep blocker, and the picker says why.
+  // Showing the window again starts nothing. The open viewer's Twitch feed
+  // fails before reaching the network (no route process and no account).
+  test('hiding the window stops the open viewer and its display sleep blocker, as Android\'s background does', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      await page.evaluate(async () => {
+        const stream = { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Virtual Japan · Live', resource: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, availability: 'UNKNOWN' };
+        const twitch = 'c0000000-0000-4000-8000-000000000001';
+        const config = { schema: 1, providers: [{ id: twitch, service: 'twitch', defaultName: 'Twitch', customName: null, routes: ['system'], streams: [stream] }],
+          assignments: { A: { itemId: stream.id, instanceId: twitch }, B: null } };
+        await new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('tachiai-app-public', 1);
+          open.onupgradeneeded = () => open.result.createObjectStore('setup');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const tx = open.result.transaction('setup', 'readwrite');
+            tx.objectStore('setup').put(config, 'config'); tx.objectStore('setup').delete('bundle');
+            tx.oncomplete = () => { open.result.close(); resolve(); }; tx.onerror = () => reject(tx.error);
+          };
+        });
+        new BroadcastChannel('tachiai-app-public-v1').postMessage('committed');
+      });
+      const held = () => app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 64 }, (_, id) => id).filter(id => powerSaveBlocker.isStarted(id)).length);
+      const status = page.locator('#app-picker-status');
+      await expect(page.locator('#app-source-list input')).not.toHaveCount(0);
+      await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true);
+      await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+      await expect(page.locator('#viewer')).toBeVisible(); await expect(page.locator('#message-A')).toBeVisible();
+      await expect.poll(held).toBe(1);
+      await toBackground(app);
+      await expect(page.locator('#viewer')).toBeHidden();
+      await expect(status).toHaveText('Playback stopped while the app was in the background.');
+      await expect.poll(held).toBe(0);
+      await toForeground(app);
+      await expect.poll(() => page.evaluate(() => (globalThis as any).tachiaiDesktop.window.shown())).toBe(true);
+      await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('#watch')).toBeEnabled();
+      await expect(status).toHaveText('Playback stopped while the app was in the background.');
+      await expect(page.locator('#viewer')).toBeHidden(); expect(await held()).toBe(0);
     } finally { await app.close(); }
   });
 

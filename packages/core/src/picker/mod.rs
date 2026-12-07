@@ -13,12 +13,14 @@
 
 mod assignments;
 mod legacy;
+mod lifecycle;
 mod live;
 mod recovery;
 mod selection;
 
 pub use assignments::*;
 pub use legacy::*;
+pub use lifecycle::*;
 pub use live::*;
 pub use recovery::*;
 pub use selection::*;

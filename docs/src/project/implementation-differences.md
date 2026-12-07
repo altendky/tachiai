@@ -973,6 +973,42 @@ playing media and handlers, so by that rule, while only ABEMA's frames play,
 Chromium pauses or resumes their videos itself; this has not been tried with
 hardware keys.
 
+Leaving the foreground ends Watch as Android's does
+([#1249](https://github.com/altendky/tachiai/issues/1249), the user's decision
+of 2026-12-06, “Match Android fully”). Android's `onPause` and the app page
+ask the core's `watch_background` what happens. A start still checking
+connections and walking routes is abandoned, and the core clears the picker's
+startup line so the picker returns to its idle state
+([#1262](https://github.com/altendky/tachiai/issues/1262), the user's decision
+of 2026-12-06, on Android too: Android's `onResume` shows the picker again
+without it). A **Stop playback?** asked during the start stays open through
+the return. Its **Stop** then shows “Playback stopped.” as Android's
+`stopToPicker` does (also when asked during an ordinary start), and **Keep
+watching** only closes it. An open viewer, including one still preparing its
+feeds, stops as Stop stops it: its replay positions are saved, and its
+players, DRM sessions, routes, media session and keep-awake (main's
+`powerSaveBlocker`, or a browser's Screen Wake Lock) are released. The picker
+then shows “Playback stopped while the app was in the background.” Returning
+starts nothing again; the picker's live status
+([#1223](https://github.com/altendky/tachiai/issues/1223)) counts the picker
+visible only while the app is in the foreground, so the return checks it again
+as Android's resume does. Desktop's background is its window hidden or
+minimized, through the same `app-lifecycle.ts` signal as the ABEMA accounts
+(below); the web app's is a hidden tab. A covered desktop window is not in the
+background. The mechanisms differ: Android disposes the viewer synchronously
+in `onPause` and sets the picker's line in `onResume`, while the app page's
+stop is asynchronous and sets the line when the viewer's cleanup ends, which
+can be while the window is still hidden. Android also pauses when it opens
+another of its activities over the picker, such as Providers, Connections or
+Open-source licenses; the app page's matching screens replace the picker
+instead, so leaving the picker for a screen while Watch starts asks the core's
+`watch_navigation`: Providers, Routes (Android's Connections) and Open-source
+licenses take Android's pause (`watch_background`), which abandons the start
+and clears the picker's line, while Episodes and its return to the streams are
+part of Android's picker, so the start goes on and the viewer closes Episodes
+when it opens. While Watch starts the app page does not follow browser
+history, so Episodes' Back returns to the streams in place.
+
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's
 fixed-key fallback) saved routes are unavailable rather than stored weakly.
@@ -1222,21 +1258,38 @@ sign-in page returns, the core's `abema_sign_in_return` verifies a captured
 grant in the foreground and otherwise ends the sign-in at once with the
 status unchanged ([#1249](https://github.com/altendky/tachiai/issues/1249)).
 
-Desktop maps its own events onto the same ones (#1249). The app is in the
-background while its page is hidden or its window is hidden or minimized:
-`app-lifecycle.ts` in the web app combines the page's visibility with the
-window state main reports (`window-lifecycle.ts`), because Chromium reports a
-minimized or hidden window as a hidden page only on some platforms and window
-managers (under X11 without a window manager a hidden window stayed visible to
-the page). The page passes that signal to main's accounts through the account
-bridge. Android's sign-in browser takes the app to the background; desktop's
-sign-in is a separate window, so main treats the accounts as in the background
-while a sign-in window is open (the core's `abema_account_in_foreground`),
-whether or not the page is shown. Main counts each return to the foreground
-in the account's state; the shown provider page asks for the check on each
-return, as Android's section checks on resume. A grant verification that the
-background interrupts ends, and its grant waits for **Finish connection**, as
-on Android (above).
+Desktop maps its own events onto the same ones (#1249). The user's rule is
+that the app is in the background while its window is hidden or minimized; a
+window that is only covered by others is not. The signals differ by mechanism.
+In a browser tab `app-lifecycle.ts` uses the page's visibility
+(`visibilitychange`), the only signal there, so a tab that the browser reports
+hidden is in the background. In the desktop app it uses only the window state
+main reports (`window-lifecycle.ts`), never the page's visibility: Chromium
+reports a minimized or hidden window as a hidden page only on some platforms
+and window managers (under X11 without a window manager a hidden window stayed
+visible to the page), and on others also a fully covered one (macOS window
+occlusion; Windows native occlusion, the `CalculateNativeWinOcclusion`
+feature). On macOS Electron's `isVisible` and its window `show` and `hide`
+events also follow occlusion, so main there uses the window being minimized or
+the app being hidden (`app.isHidden`, as Command-H does) instead; a window
+hidden by `BrowserWindow.hide` alone is not recognised there, which the app
+never does. This macOS path has not been run on macOS. So that Chromium cannot
+otherwise throttle the page or pause its media when the window is covered, the
+app window sets `backgroundThrottling: false`: Electron then never marks the
+page hidden, covering macOS and Windows occlusion alike with one per-window
+setting. Disabling `CalculateNativeWinOcclusion` instead would apply to every
+window of the process and only on Windows, leaving macOS. The page is
+therefore not throttled while the window is hidden or minimized either;
+playback stops then by the rule above, and the sign-in polls of the Twitch
+account section pause on the same signal. The page passes that signal to
+main's accounts through the account bridge. Android's sign-in browser takes
+the app to the background; desktop's sign-in is a separate window, so main
+treats the accounts as in the background while a sign-in window is open (the
+core's `abema_account_in_foreground`), whether or not the page is shown. Main
+counts each return to the foreground in the account's state; the shown
+provider page asks for the check on each return, as Android's section checks
+on resume. A grant verification that the background interrupts ends, and its
+grant waits for **Finish connection**, as on Android (above).
 
 Both re-read the account's status when its saved grant
 expires (the core's `abema_account_expiry_wait_ms`); Android rechecks at
@@ -1360,8 +1413,9 @@ excluded for one. Its playback intent revision is the viewer's play
 generation (every Play, Pause and timing hold), and its settlement revision
 counts each finished Timing adjustment and transport move, standing in for
 Android's playback intent and timing settlement revisions. Android stops the
-guard while its activity is in the background and playback is held; a
-browser feed can keep playing in a hidden tab, and the guard keeps running
+guard while its activity is in the background and playback is held. The
+app's viewer on the web and desktop stops in the background as Android's does
+([#1249](https://github.com/altendky/tachiai/issues/1249)), so its guard stops
 with it. The web does not log the recovery, where Android logs
 `timing=OFFSET_RECOVERY`.
 

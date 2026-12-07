@@ -127,6 +127,10 @@ export class BrowserAppPlayback implements AppPlayback {
     this.listeners.add(changed); const off = this.accounts.subscribe(changed), offRoutes = this.routes.subscribe(changed);
     return () => { this.listeners.delete(changed); off(); offRoutes(); };
   }
+  // Android's onPause with the viewer open (#1249): the viewer stops as Stop
+  // stops it, saving its replay positions and releasing its players, routes,
+  // media session and keep-awake.
+  background() { void this.viewer?.stop(true).catch(() => {}); }
   // Android's recovery category once players could not confirm cleanup.
   recovery(): string | undefined {
     return this.failedCleanup || this.viewer?.blocked ? 'PLAYBACK_CLEANUP_UNCONFIRMED' : undefined;

@@ -131,6 +131,7 @@ functions! {
     feed_waiting_apply(state, events);
     feed_waiting_message(kind, start_epoch_ms, last_checked_epoch_ms, now_epoch_ms, program, not_open);
     feed_waiting_signal(failure, channel);
+    provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);

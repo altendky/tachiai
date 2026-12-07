@@ -20,6 +20,7 @@ async function fixture(page: Page, options: Options = {}) {
     const { ABEMA_SOURCE_ID, TWITCH_SOURCE_IDS } = await import('/harness/src/provider-catalogue.ts');
     const { ProviderDefaultQuality } = await import('/harness/src/provider-quality.ts');
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     if (options.realPlayer) {
       const nativeFetch = globalThis.fetch.bind(globalThis);
       // Exercise the actual SDK/router against an owned transport seam. No
@@ -127,7 +128,7 @@ async function fixture(page: Page, options: Options = {}) {
       } });
     const active: any[] = [];
     const create = (id = selected.A) => {
-      const player = runtime.factory({ id, kind: 'provider-diagnostic' }, {} as any, () => {});
+      const player = runtime.factory({ id, kind: 'provider-diagnostic' }, core, () => {});
       document.body.append(player.surface); active.push(player); return active.length - 1;
     };
     (window as any).providerTest = { runtime, selected, active, players, videos, abema, create,

@@ -187,9 +187,13 @@ export class DesktopAppRoutes implements AppRoutes {
   async advance(instanceId: string, service: AppService, ordinal: number): Promise<boolean> {
     try { return ok(await this.bridge.advance?.(instanceId, service, ordinal)); } catch { return false; }
   }
-  // Waits until main carries this provider's traffic through its route.
+  // Waits until main carries this provider's traffic through its route, and
+  // reads which route that is, so a feed's media limits follow it (#1263).
   async ready(service: AppService): Promise<boolean> {
-    try { return ok(await this.bridge.ready(service)); } catch { return false; }
+    let ready: boolean;
+    try { ready = ok(await this.bridge.ready(service)); } catch { return false; }
+    if (ready) await this.readCurrent();
+    return ready;
   }
   admission(instanceId: string, service: AppService): AppRouteAdmission {
     let binding: number | undefined, closed = false;

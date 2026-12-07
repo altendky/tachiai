@@ -14,11 +14,12 @@ const require = createRequire(import.meta.url);
 const { strictJson } = require('./abema-episode-source-helper.cjs');
 const refused = () => new Error('EPISODE_PLAYBACK_REFUSED');
 // The shared core's limits for the proof page, which has no core of its own,
-// from its Node build: one ABEMA request's (#1258). Only a real run reads them;
-// the probe takes them as input.limits, and the page validates them strictly.
+// from its Node build: one ABEMA request's (#1258) and each media request's
+// (#1263). Only a real run reads them; the probe takes them as input.limits,
+// and the page validates them strictly.
 const proofLimits = () => {
-  const core = require('../../../build/core/node/tachiai_core_web.js');
-  return { requestMs: core.abemaRequestLimits().requestMs };
+  const core = require('../../../build/core/node/tachiai_core_web.js'), { headersMs, stallMs } = core.mediaRequestLimits();
+  return { requestMs: core.abemaRequestLimits().requestMs, media: { headersMs, stallMs } };
 };
 const exact = (value, names) => value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join(',') === [...names].sort().join(',');

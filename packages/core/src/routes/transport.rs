@@ -6,6 +6,38 @@
 use crate::export;
 use crate::feed::{ProviderStartupFailure, TransportFailure};
 
+/// Android's routed provider requests (`RoutedHttpsConnection`, OkHttp
+/// through the route's local proxy): a request that waits on its whole
+/// answer, its body included, ends 30 s after it starts; a media segment,
+/// whose body may keep arriving, instead has 30 s until its answer is
+/// accepted and no overall limit after that (#1263). Requests on the System
+/// network have neither.
+const ROUTED_CALL_MS: i32 = 30_000;
+const ROUTED_MEDIA_SETUP_MS: i32 = 30_000;
+
+/// The time limits a configured route adds to each provider request. A
+/// request that runs out failed without a usable answer.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RoutedRequestLimits {
+    /// The whole request, from its start to the end of its body: every
+    /// routed request but a media segment (manifests, playlists,
+    /// initialization segments and control requests).
+    pub call_ms: i32,
+    /// A media segment, from its start until its answer (status and
+    /// headers) is accepted.
+    pub media_setup_ms: i32,
+}
+
+/// The time limits a configured route adds to each provider request.
+#[export]
+pub fn routed_request_limits() -> RoutedRequestLimits {
+    RoutedRequestLimits {
+        call_ms: ROUTED_CALL_MS,
+        media_setup_ms: ROUTED_MEDIA_SETUP_MS,
+    }
+}
+
 /// The request phase a transport failure was observed in.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

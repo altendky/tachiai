@@ -1,6 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { allowedTwitchMedia } from './twitch-proof';
 import { createTwitchMediaPlugin } from './twitch-shaka-transport';
+import type { MediaRequestTiming } from './media-request-timer';
 import { TwitchMediaObservers, type MediaObserver } from './twitch-media-diagnostic';
 
 // One realm-wide scheme handler, routed by the exact request object. A URI is
@@ -32,16 +33,21 @@ export class TwitchMediaRoute {
   private readonly observers = new TwitchMediaObservers();
   private readonly pending = new Set<shaka.extern.IAbortableOperation<shaka.extern.Response>>();
   private readonly plugin: shaka.extern.SchemePlugin;
+  // Requests a filter saw as initialization segments (#1263).
+  private readonly initSegments = new WeakSet<shaka.extern.Request>();
 
-  constructor(private readonly current: () => boolean, replay = false) {
+  // limits: the shared core's media request limits (#1263).
+  constructor(private readonly current: () => boolean, limits: MediaRequestTiming, replay = false) {
     this.plugin = createTwitchMediaPlugin(uri => this.active && allowedTwitchMedia(uri, replay),
-      request => this.observers.take(request));
+      request => this.observers.take(request), limits, request => this.initSegments.has(request));
   }
 
   get active(): boolean { return !this.retired && this.current(); }
 
-  bind(request: shaka.extern.Request, observer: MediaObserver): void {
+  // advanced: the request filter's advanced request type, when Shaka gave one.
+  bind(request: shaka.extern.Request, observer: MediaObserver, advanced?: shaka.net.NetworkingEngine.AdvancedRequestType): void {
     if (!this.active || claimed.has(request)) throw denied();
+    if (advanced === shaka.net.NetworkingEngine.AdvancedRequestType.INIT_SEGMENT) this.initSegments.add(request);
     // Guard streamed bytes as well as the final plugin response after retirement.
     const streamed = request.streamDataCallback;
     if (streamed) request.streamDataCallback = async data => {

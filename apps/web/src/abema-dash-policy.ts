@@ -1,11 +1,16 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { createClosedBrowserFetch } from './twitch-transport';
+import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
 
 export type AbemaBoundary = 'NONE' | 'EXPIRED' | 'CANCELLED' | 'MANIFEST' | 'PROTECTION' |
   'AUXILIARY' | 'EARLY_INDEX' | 'UNDECLARED' | 'RESOURCE' | 'LIMIT' | 'HTTP' | 'NETWORK';
 export type AbemaAuxiliaryReason = 'UTC_TIMING' | 'SEGMENT_BASE' | 'CONTENT_STEERING' | 'PATCH_LOCATION' |
   'XLINK' | 'XINCLUDE' | 'CHANGED_LOCATION' | 'TEMPLATE_INDEX' | 'REQUEST_TYPE' | 'DISPATCH_TYPE';
 export type AbemaUtcScheme = 'DIRECT' | 'HTTP_HEAD' | 'HTTP_XSDATE' | 'OTHER';
+// How a media request that ended playback ended (#1263); http is its refused
+// status (100 to 599, not 200 or 206) for REFUSED, else 0.
+export type AbemaMediaFailure = 'NONE' | 'NO_ANSWER' | 'REFUSED';
+export type AbemaMediaOutcome = { failure: AbemaMediaFailure; http: number };
 type Entry = { stream: shaka.extern.Stream; kind: 'init' | 'media'; uri: string; start: number; end: number | null };
 type Snapshot = { entries: Entry[]; streams: Set<shaka.extern.Stream> };
 type Receipt = { kind: 'manifest' | 'init' | 'media'; uris: string; headers: string;
@@ -63,15 +68,26 @@ export class AbemaDashPolicy {
   private readonly admitted = new WeakSet<shaka.extern.Request>();
   private readonly inflight = new Set<Receipt>();
   readonly counts = { manifest: 0, initialization: 0, segment: 0, deniedDrm: 0 };
+  // How the first failure's media request (manifest or segment) ended, if it
+  // was one: without a usable answer or out of time (Android's
+  // REQUEST_FAILED), or refused with an HTTP status other than 200 or 206
+  // (Android's HTTP_REJECTED with that status) (#1263).
+  private mediaEnd: AbemaMediaOutcome = { failure: 'NONE', http: 0 };
+  private readonly mediaTiming?: MediaRequestTiming;
 
+  // mediaLimits: the shared core's media request limits (#1263); a policy
+  // without them dispatches no media request.
   constructor(readonly manifest: string, readonly nonce: string, remainingMs: number,
     private readonly admitMedia = (uri: string) => abemaMediaUri(uri) && new URL(uri).origin === new URL(manifest).origin,
     private readonly now = () => performance.now(), private readonly providerLifetime = false,
-    private readonly dynamicSource = false) {
+    private readonly dynamicSource = false, mediaLimits?: MediaRequestTiming) {
     if (typeof providerLifetime !== 'boolean' || typeof dynamicSource !== 'boolean' || dynamicSource && !providerLifetime || !/^[a-f0-9]{32}$/.test(nonce) || !Number.isSafeInteger(remainingMs) ||
       remainingMs < 1 || !providerLifetime && remainingMs > 120000) throw new Error('Input refused');
     this.deadline = this.now() + remainingMs;
+    if (mediaLimits !== undefined) this.mediaTiming = mediaRequestTiming(mediaLimits);
   }
+
+  mediaOutcome(): AbemaMediaOutcome { return { ...this.mediaEnd }; }
 
   fail(boundary: AbemaBoundary): never {
     if (this.boundary === 'NONE') this.boundary = boundary;
@@ -320,11 +336,12 @@ export class AbemaDashPolicy {
     method === 'GET' && (url.href === this.manifest || this.admitMedia(url.href)))): shaka.extern.SchemePlugin {
     const plugin: shaka.extern.SchemePlugin = (uri, request, _type, progress, received) => {
       const cancel = new AbortController();
-      let owned = false;
-      let receipt: Receipt | undefined;
+      let owned = false, unanswered = false;
+      let receipt: Receipt | undefined, timer: MediaRequestTimer | undefined;
       const task = (async (): Promise<shaka.extern.Response> => {
         try {
           this.active();
+          if (!this.mediaTiming) this.fail('RESOURCE');
           receipt = this.receipts.get(request);
           this.receipts.delete(request); // One dispatch per successful admission.
           if (!receipt) this.fail('UNDECLARED');
@@ -335,11 +352,23 @@ export class AbemaDashPolicy {
           owned = true;
           if (++this.activeRequests > 4) this.fail('LIMIT');
           this.inflight.add(receipt);
-          const response = await fetcher(uri, { method: 'GET', headers: receipt.wireHeaders,
-            signal: AbortSignal.any([cancel.signal, this.lifetime.signal, AbortSignal.timeout(10000)]) });
+          // The core's limits: the headers, then each part of the body.
+          // Only a media segment's body may keep arriving past a route's
+          // overall limit; a manifest or initialization segment's may not, as on Android.
+          timer = new MediaRequestTimer(this.mediaTiming, receipt.kind === 'media');
+          let response: Response;
+          try {
+            response = await fetcher(uri, { method: 'GET', headers: receipt.wireHeaders,
+              signal: AbortSignal.any([cancel.signal, this.lifetime.signal, timer.signal]) });
+          } catch (error) { unanswered = true; throw error; }
+          timer.progressed();
           this.unchanged(request, receipt, uri);
           if (Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599) this.http = response.status;
-          if (![200, 206].includes(response.status)) { await response.body?.cancel(); this.fail('HTTP'); }
+          if (![200, 206].includes(response.status)) {
+            if (this.boundary === 'NONE' && Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599)
+              this.mediaEnd = { failure: 'REFUSED', http: response.status };
+            await response.body?.cancel(); this.fail('HTTP');
+          }
           const ranged = receipt.range;
           let rangedLength: number | undefined;
           if (ranged) {
@@ -365,14 +394,17 @@ export class AbemaDashPolicy {
           let size = 0;
           try {
             for (;;) {
-              const next = await reader.read(); this.unchanged(request, receipt, uri);
+              let next: ReadableStreamReadResult<Uint8Array>;
+              try { next = await reader.read(); } catch (error) { unanswered = true; throw error; }
+              this.unchanged(request, receipt, uri);
               if (next.done) break;
+              timer.progressed();
               size += next.value.byteLength;
               if (!this.providerLifetime) this.bytes += next.value.byteLength;
               if (size > maximum || this.providerLifetime && chunks.length >= 4096 || !this.providerLifetime && this.bytes > 64 * 1024 * 1024) this.fail('LIMIT');
               chunks.push(next.value); progress(0, next.value.byteLength, 0);
             }
-          } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+          } finally { timer.stop(); await reader.cancel().catch(() => {}); reader.releaseLock(); }
           let data = new Uint8Array(size); let offset = 0;
           for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
           if (rangedLength !== undefined && (!Number.isSafeInteger(rangedLength) || size !== rangedLength)) this.fail('RESOURCE');
@@ -387,9 +419,12 @@ export class AbemaDashPolicy {
           const responseHeaders = Object.fromEntries(response.headers.entries()); received(responseHeaders);
           return { data, headers: responseHeaders, uri, originalUri: uri, originalRequest: request, status: response.status };
         } catch {
+          // A request that failed, or ran out of time, without a usable answer;
+          // not one this page cancelled or a policy refusal.
+          if (this.boundary === 'NONE' && unanswered && !cancel.signal.aborted) this.mediaEnd = { failure: 'NO_ANSWER', http: 0 };
           if (this.boundary === 'NONE') { try { this.fail('NETWORK'); } catch {} }
           throw new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK, shaka.util.Error.Code.HTTP_ERROR);
-        } finally { if (receipt) this.inflight.delete(receipt); if (owned) this.activeRequests--; }
+        } finally { timer?.stop(); if (receipt) this.inflight.delete(receipt); if (owned) this.activeRequests--; }
       })();
       return new shaka.util.AbortableOperation(task, () => { cancel.abort(); return Promise.resolve(); });
     };

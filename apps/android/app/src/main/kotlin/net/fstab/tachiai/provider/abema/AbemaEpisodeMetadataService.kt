@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.*
 import android.os.Process
+import net.fstab.tachiai.core.AbemaMetadataRead
 
 // Non-exported, same-UID service in the dedicated guest process.
 // Binding configures the isolated profile; only a valid explicit START can
@@ -79,11 +80,8 @@ class AbemaEpisodeMetadataService : Service() {
             val outcome = when (result.category) {
                 "EXACT_EPISODE_METADATA" -> if (request.episode != null && entry != null) "OK" else "TEMPORARY"
                 "EXACT_SLOT_METADATA" -> if (request.slot != null && entry?.resource == request.slot.slot.resource) "OK" else "TEMPORARY"
-                "GUEST_EPISODE_HTTP_404", "GUEST_EPISODE_HTTP_410" -> if (request.episode != null) "NOT_FOUND" else "TEMPORARY"
-                "GUEST_EPISODE_HTTP_429" -> if (request.episode != null) "RATE_LIMITED" else "TEMPORARY"
-                "GUEST_SLOT_HTTP_404", "GUEST_SLOT_HTTP_410" -> if (request.slot != null) "NOT_FOUND" else "TEMPORARY"
-                "GUEST_SLOT_HTTP_429" -> if (request.slot != null) "RATE_LIMITED" else "TEMPORARY"
-                else -> "TEMPORARY"
+                else -> abemaMetadataReadOutcome(if (request.slot == null) AbemaMetadataRead.EPISODE else AbemaMetadataRead.SLOT,
+                    result.category)
             }
             send(reply, request, outcome, entry?.title.takeIf { outcome == "OK" })
         }

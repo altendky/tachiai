@@ -1,5 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { loadMediaRequestTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
+import { loadMediaRetry } from './media-retry';
 import { AbemaDashPolicy, abemaMediaUri, guardedDashFactory, loadDashAdmission, type AbemaBoundary } from './abema-dash-policy';
 import { playheadFormat, type PlayheadFormats } from './formats';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
@@ -32,8 +33,8 @@ export class AbemaPlayback {
       const parsed = new URL(uri);
       if (this.fixture ? uri !== this.fixture.manifest :
         !abemaMediaUri(uri.split('?')[0]) || !parsed.pathname.startsWith('/channel/abema-news/') || !parsed.pathname.endsWith('.mpd')) throw new Error();
-      const media = await loadMediaRequestTiming(), admission = await loadDashAdmission();
-      const policy = this.policy = new AbemaDashPolicy(uri, nonce, remainingMs, this.fixture?.media, undefined, false, false, media, admission);
+      const media = await loadMediaRequestTiming(), admission = await loadDashAdmission(), retry = await loadMediaRetry();
+      const policy = this.policy = new AbemaDashPolicy(uri, nonce, remainingMs, this.fixture?.media, undefined, false, false, media, admission, retry);
       const permissions = document as Document & { featurePolicy?: { allowsFeature(name: string): boolean }; permissionsPolicy?: { allowsFeature(name: string): boolean } };
       if ((permissions.permissionsPolicy ?? permissions.featurePolicy)?.allowsFeature('encrypted-media') !== false) policy.fail('PROTECTION');
       if (typeof MediaSource === 'undefined') policy.fail('RESOURCE');

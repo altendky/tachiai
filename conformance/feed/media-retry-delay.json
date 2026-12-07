@@ -1,0 +1,394 @@
+{
+  "function": "media_retry_delay_ms",
+  "description": "When a failed media request is tried again (#1279): the wait in ms before the next attempt after the failedAttempts-th failure in a row, or null when the feed fails. Manifests and media retry six times after 0 to 5 s, only without an answer or with HTTP 408, 429 or 5xx (a stale live manifest too); licenses, partial bodies, refusals and cancellations never.",
+  "cases": [
+    {
+      "name": "a segment without an answer, failure 1, waits 0 ms",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 1
+      },
+      "expected": 0
+    },
+    {
+      "name": "a segment without an answer, failure 2, waits 1000 ms",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 2
+      },
+      "expected": 1000
+    },
+    {
+      "name": "a segment without an answer, failure 3, waits 2000 ms",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 3
+      },
+      "expected": 2000
+    },
+    {
+      "name": "a segment without an answer, failure 4, waits 3000 ms",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 4
+      },
+      "expected": 3000
+    },
+    {
+      "name": "a segment without an answer, failure 5, waits 4000 ms",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 5
+      },
+      "expected": 4000
+    },
+    {
+      "name": "a segment without an answer, failure 6, waits 5000 ms",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 6
+      },
+      "expected": 5000
+    },
+    {
+      "name": "a segment without an answer gives up after six retries",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 7
+      },
+      "expected": null
+    },
+    {
+      "name": "no failure yet gives no wait",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "a manifest without an answer is retried at once",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 1
+      },
+      "expected": 0
+    },
+    {
+      "name": "a manifest's sixth failure waits 5 s",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 6
+      },
+      "expected": 5000
+    },
+    {
+      "name": "a manifest's seventh failure fails the feed",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 7
+      },
+      "expected": null
+    },
+    {
+      "name": "HTTP 408 is transient",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 408
+        },
+        "failedAttempts": 2
+      },
+      "expected": 1000
+    },
+    {
+      "name": "HTTP 429 is transient",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 429
+        },
+        "failedAttempts": 2
+      },
+      "expected": 1000
+    },
+    {
+      "name": "HTTP 500 is transient",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 500
+        },
+        "failedAttempts": 2
+      },
+      "expected": 1000
+    },
+    {
+      "name": "HTTP 503 is transient",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 503
+        },
+        "failedAttempts": 2
+      },
+      "expected": 1000
+    },
+    {
+      "name": "HTTP 599 is transient",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 599
+        },
+        "failedAttempts": 2
+      },
+      "expected": 1000
+    },
+    {
+      "name": "HTTP 301 fails at once",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 301
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "HTTP 400 fails at once",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 400
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "HTTP 401 fails at once",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 401
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "HTTP 403 fails at once",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 403
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "HTTP 404 fails at once",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 404
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "HTTP 410 fails at once",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 410
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "HTTP 416 fails at once",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 416
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "HTTP 600 fails at once",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 600
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "a stale live manifest is retried (#722)",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "stale"
+        },
+        "failedAttempts": 3
+      },
+      "expected": 2000
+    },
+    {
+      "name": "a stale media response is not",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "stale"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "partialBody manifest is not retried",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "partialBody"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "partialBody media is not retried",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "partialBody"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "refused manifest is not retried",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "refused"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "refused media is not retried",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "refused"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "cancelled manifest is not retried",
+      "input": {
+        "request": "manifest",
+        "outcome": {
+          "kind": "cancelled"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "cancelled media is not retried",
+      "input": {
+        "request": "media",
+        "outcome": {
+          "kind": "cancelled"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "a license without an answer is not retried",
+      "input": {
+        "request": "license",
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "a license's HTTP 503 is not retried",
+      "input": {
+        "request": "license",
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 503
+        },
+        "failedAttempts": 1
+      },
+      "expected": null
+    }
+  ]
+}

@@ -92,7 +92,7 @@ class DeclaredDashMediaPolicyTest {
     // The core's document and load bounds (#1276), which the browser's
     // player reads too; conformance/feed/dash-manifest-limits.json states them.
     @Test fun manifestLimitsAreTheCores() {
-        assertEquals(listOf(11_322_112, 181_004, 32, 64, 16, 64, 16, 64, 16, 3, 60), with(DASH_MANIFEST) {
+        assertEquals(listOf(11_322_112, 181_004, 32, 64, 16, 64, 16, 64, 16, 7, 60), with(DASH_MANIFEST) {
             listOf(bytes, elements, depth, attributes, periods, representations, baseUrls, baseUrlElements, keyIds,
                 staticLoads, liveLoadsPerMinute)
         })

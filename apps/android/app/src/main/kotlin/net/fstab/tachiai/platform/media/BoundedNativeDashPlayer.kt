@@ -29,7 +29,6 @@ import androidx.media3.exoplayer.drm.KeyRequestInfo
 import androidx.media3.exoplayer.drm.MediaDrmCallback
 import androidx.media3.exoplayer.drm.MediaDrmCallbackException
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.ParsingLoadable
 import androidx.media3.exoplayer.source.MediaSource
 import java.io.IOException
@@ -151,7 +150,8 @@ internal class BoundedNativeDashPlayer(
                     IOException("Native DRM exchange refused"))
             }
         }
-        val policy = DefaultLoadErrorHandlingPolicy(0)
+        // #1279: the core's retry rule; a load it gives up on ends the feed now.
+        val policy = CoreMediaRetryPolicy { error -> handler.post { if (!released) failed(mediaRetryGaveUp(error)) } }
         val manager = DefaultDrmSessionManager.Builder()
             .setUuidAndExoMediaDrmProvider(C.CLEARKEY_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
             .setMultiSession(false)
@@ -182,8 +182,9 @@ internal class BoundedNativeDashPlayer(
             DefaultDashChunkSource.Factory(DataSource.Factory { requests.create(C.DATA_TYPE_MEDIA) }),
             DataSource.Factory { manifests.create(C.DATA_TYPE_MANIFEST) })
             .setManifestParser(acceptedParser)
-            // #722: reloads a refused live manifest before failing the feed.
-            .setLoadErrorHandlingPolicy(NativeDashLoadErrorHandlingPolicy(policy))
+            // #722, #1279: reloads a refused live manifest, and retries a failed
+            // one, as the core says before failing the feed.
+            .setLoadErrorHandlingPolicy(policy)
             .setDrmSessionManagerProvider { prewarm ?: manager }
         player = quality.configure(ExoPlayer.Builder(context.applicationContext))
             .setMediaSourceFactory(sourceFactory)
@@ -244,12 +245,7 @@ internal class BoundedNativeDashPlayer(
                             manifest?.let { nativeDashPeriodHasDrm(it, newPosition.periodIndex) }))
                     } catch (_: RuntimeException) { }
                 }
-                override fun onPlayerError(error: PlaybackException) {
-                    diagnostics.recordPlayerError(error.errorCode)
-                    if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, observedFailure, error)
-                    if (!released) runCatching { onPlayerFailure(nativePlayerFailure(error)) }
-                    if (!released) { onEvent(NativeDashEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(observedFailure, ::close) }
-                }
+                override fun onPlayerError(error: PlaybackException) = failed(error)
             })
             player.addAnalyticsListener(object : AnalyticsListener {
                 override fun onDrmKeysLoaded(eventTime: AnalyticsListener.EventTime, keyRequestInfo: KeyRequestInfo) {
@@ -372,6 +368,14 @@ internal class BoundedNativeDashPlayer(
     override fun qualitySnapshot(): NativeQualitySnapshot? = if (timingActive()) quality.snapshot(player) else null
     override fun setQualityPreferences(preferences: NativeQualityPreferences): Boolean =
         Looper.myLooper() == player.applicationLooper && timingActive() && quality.request(player, preferences)
+
+    // A player error, or a load the core's retry rule gave up on (#1279).
+    private fun failed(error: PlaybackException) {
+        diagnostics.recordPlayerError(error.errorCode)
+        if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, observedFailure, error)
+        if (!released) runCatching { onPlayerFailure(nativePlayerFailure(error)) }
+        if (!released) { onEvent(NativeDashEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(observedFailure, ::close) }
+    }
 
     override fun close() {
         if (released) { if (!cleanup.pending) cleanup.close(); return }

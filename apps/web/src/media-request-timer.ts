@@ -59,7 +59,8 @@ export class MediaRequestTimer {
 
 // Shaka's retry parameters for media requests made through these limits:
 // one attempt, and none of Shaka's own connection, stall or overall timers,
-// which would otherwise end a request first and as a cancellation.
+// which would otherwise end a request first and as a cancellation. The
+// request plugins retry as the shared core's rule says (#1279).
 export const SHAKA_MEDIA_RETRY = Object.freeze({ maxAttempts: 1, connectionTimeout: 0, stallTimeout: 0, timeout: 0 });
 
 type LimitsCore = { default(): Promise<unknown>; mediaRequestLimits(): { headersMs: number; stallMs: number } };

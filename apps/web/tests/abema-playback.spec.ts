@@ -399,6 +399,7 @@ test('exact SDK reference/range/stream ownership, two snapshots and early index 
 });
 
 test('actual Fetch CORS and redirect refusal are not changed by browser interception', async ({ page }) => {
+  test.setTimeout(90000);
   const counts = { denied: 0, redirected: 0, forbidden: 0, cookie: false };
   const server = createServer((request, response) => {
     if (request.headers.cookie) counts.cookie = true;
@@ -418,12 +419,14 @@ test('actual Fetch CORS and redirect refusal are not changed by browser intercep
         const { AbemaPlayback } = await import('/harness/src/abema-playback.ts');
         const manifest = origin + path;
         const proof = new AbemaPlayback(document.body, { manifest, media: () => false });
-        await proof.prepare(manifest, 'a'.repeat(32), 10000);
+        await proof.prepare(manifest, 'a'.repeat(32), 30000);
         const evidence = proof.evidence(); await proof.close(); return evidence;
       }, { origin, path });
       expect(evidence.boundary).toBe('NETWORK'); expect(evidence.http).toBeUndefined();
     }
-    expect(counts).toEqual({ denied: 1, redirected: 1, forbidden: 0, cookie: false });
+    // A browser sees either refusal as a request without an answer, which the
+    // core's retry rule (#1279) tries again: the first attempt and six retries.
+    expect(counts).toEqual({ denied: 7, redirected: 7, forbidden: 0, cookie: false });
   } finally { server.closeAllConnections(); await new Promise<void>((yes) => server.close(() => yes())); }
 });
 

@@ -602,13 +602,43 @@ differ:
   limits admit, so an 8 h replay written out in full still fits), depth with
   the root at 1, attributes per element without namespace declarations,
   periods, representations, base URLs, key IDs, and loads (a replay's
-  manifest three times, a live one's 60 times in any minute). Android checks
+  manifest seven times, its one load and that load's retries, a live one's
+  60 times in any minute). Android checks
   the document in its ABEMA preflight and parser and every manifest read
   (including the replay-length helper), and counts loads when each manifest
   request opens; the browser checks the document in its policy's audit and
-  counts loads when it admits each manifest request. Android's failed
-  live-refresh retries (`NativeDashLoadErrorHandlingPolicy`) and Shaka's
-  retry parameters are each player's own and are not these limits.
+  counts loads when it admits each manifest request and each retry of it.
+- Which failed media requests are tried again comes from the shared core
+  (`media_retry_delay_ms` and `media_retry_limits`,
+  [#1279](https://github.com/altendky/tachiai/issues/1279)): a manifest,
+  playlist or segment of ABEMA's or Twitch's with no answer (a transport
+  failure, or the media request limits running out before any of its body)
+  or answered 408, 429 or 5xx, and a stale live manifest, up to six times,
+  after 0, 1, 2, 3, 4 and 5 s. A license, a partial body, Tachiai's own
+  refusal, any other status and a cancellation are not retried. Each attempt
+  has its own media request limits; the waits count toward neither. When
+  the rule gives up, the feed fails at once on both. Android's players take
+  the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
+  ends the feed itself rather than when a renderer runs out of data. The
+  browser's request plugins (ABEMA's policy and Twitch's transport) retry
+  inside the request, so Shaka still makes one attempt; Twitch reports only
+  the last attempt's refusal. ABEMA's frame has no core, so the app sends it
+  the rule as a table of retried outcomes, status ranges and waits. A
+  provider's redirect is no answer on both (#1237), so both retry it the
+  same way. The desktop app grants its Twitch and ABEMA media requests'
+  answers at any status (#1185, #1279), so it reads the same statuses as
+  Android. The plain browser build has no such grant: an answer whose
+  provider omits CORS headers (possibly an error status from ABEMA's or
+  Twitch's CDN; not observed) reads there as no answer and is retried
+  instead of failing with its status; the user accepted this as UX-029 in
+  the [UX variation register](ux-variations.md). The plain web
+  player and Android's progressive player keep one attempt. The user
+  approved this rule for all platforms on 2026-12-07
+  ([decision on #1279](https://github.com/altendky/tachiai/issues/1279#issuecomment-7471716840)),
+  including its visible changes on Android (no retry of 403, 404 and other
+  statuses, at most six retries, no resumed partial body, and failing at
+  once when the retries run out) and the slower failure on web and desktop,
+  where the retries mean a failure can take about 15 s longer to show.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
@@ -915,7 +945,11 @@ server. For an exact list of provider requests (Twitch media, and ABEMA
 setup and metadata) its main process removes the request Origin, including on
 the CORS preflight, and grants the app origin on the response, at any
 status, so a provider's 403, 404 or 429 reaches the app with its status and
-gets Android's outcome rather than a network failure (#1185). For ABEMA's
+gets Android's outcome rather than a network failure (#1185). ABEMA's media
+(its manifests and segments on the `*-abematv.akamaized.net` CDN family) is
+admitted the same way, but only from ABEMA's frame origin and granted to
+that origin, so the frame reads the media's error status as Android's
+player does and the shared retry rule sees the same answer (#1279). For ABEMA's
 channel list it also exposes `Content-Encoding`, so the catalog skips its
 `Content-Length` check for the gzip body ABEMA sends. A browser page
 can only get that from an extension or DevTools interception, and the ABEMA

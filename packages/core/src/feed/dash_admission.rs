@@ -63,9 +63,10 @@ const STRUCTURE_ELEMENTS: i64 = 8192;
 /// One uncompressed timeline entry at most: an `<S>` element with a 16-digit
 /// start and duration, its repeat and its indentation.
 const TIMELINE_ENTRY_BYTES: i64 = 64;
-/// How many manifests a source may load: a replay's (static) in all, and a
-/// live (dynamic) one's in any minute, one a second.
-const STATIC_LOADS: i32 = 3;
+/// How many manifests a source may load: a replay's (static) in all, its
+/// one load and that load's retries (#1279), and a live (dynamic) one's in
+/// any minute, one a second. Every attempt is a load.
+const STATIC_LOADS: i32 = 1 + super::media_retry::RETRIES;
 const LIVE_LOADS_PER_MINUTE: i32 = 60;
 
 /// The bounds on one DASH manifest's document and its loads, which both
@@ -95,7 +96,8 @@ pub struct DashManifestLimits {
     pub base_url_elements: i32,
     /// Distinct default key IDs of a protected manifest.
     pub key_ids: i32,
-    /// Loads of a replay's (static) manifest.
+    /// Loads of a replay's (static) manifest, each attempt counted: one
+    /// load and its retries.
     pub static_loads: i32,
     /// Loads of a live (dynamic) manifest in any minute.
     pub live_loads_per_minute: i32,

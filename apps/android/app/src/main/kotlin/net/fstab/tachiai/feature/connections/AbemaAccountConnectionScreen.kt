@@ -28,6 +28,8 @@ import net.fstab.tachiai.core.abemaAccountCompact
 import net.fstab.tachiai.core.abemaAccountCompactText
 import net.fstab.tachiai.core.abemaAccountDetailText
 import net.fstab.tachiai.core.abemaAccountHelpText
+import net.fstab.tachiai.core.AbemaSignInFinishLine
+import net.fstab.tachiai.core.abemaSignInFinishText
 import net.fstab.tachiai.core.render
 
 @Composable
@@ -116,13 +118,15 @@ internal fun AbemaAccountConnectionHost(state: AbemaAccountConnectionState, flow
 internal fun AbemaAccountConnectionFlow(state: AbemaAccountConnectionState, onContinue: () -> Unit,
     onCancel: () -> Unit, ready: Boolean = true, enabled: Boolean = true) {
     val canCancel = enabled && ready && state.progress != AbemaAccountProgress.FORGETTING
-    AlertDialog(onDismissRequest = { if (canCancel) onCancel() }, title = { Text("ABEMA sign-in") },
+    // Its text is the shared core's (#1249), which desktop shows too.
+    fun line(value: AbemaSignInFinishLine) = abemaSignInFinishText(value).render()
+    AlertDialog(onDismissRequest = { if (canCancel) onCancel() }, title = { Text(line(AbemaSignInFinishLine.TITLE)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(abemaAccountDetailText(state.status.core(), state.progress.core()).render())
-            Text("Enter your email address and code only on ABEMA’s page. Tachiai checks the account when you return.")
+            Text(line(AbemaSignInFinishLine.INSTRUCTIONS))
         } },
-        confirmButton = { TextButton(onContinue, enabled = enabled && ready && state.canContinue) { Text("Finish connection") } },
-        dismissButton = { TextButton(onCancel, enabled = canCancel) { Text("Cancel") } },
+        confirmButton = { TextButton(onContinue, enabled = enabled && ready && state.canContinue) { Text(line(AbemaSignInFinishLine.FINISH)) } },
+        dismissButton = { TextButton(onCancel, enabled = canCancel) { Text(line(AbemaSignInFinishLine.CANCEL)) } },
         properties = DialogProperties(dismissOnClickOutside = false))
 }
 

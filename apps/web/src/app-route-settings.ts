@@ -82,7 +82,7 @@ export class AppRouteSettings {
     if (this.busy) { const status = node('p', 'Processing…'); status.setAttribute('role', 'status'); container.append(status); }
     const add = section(this.draft ? 'Import preview' : 'Add route');
     const help = (title: string, text: string) => {
-      const control = button('ⓘ', () => this.info(title, text)); control.className = 'icon-button'; control.setAttribute('aria-label', title + ' info'); return control;
+      const control = button('ⓘ', () => this.info(title, text)); control.className = 'icon-button'; control.setAttribute('aria-label', 'Info about ' + title); return control;
     };
     if (!this.draft) {
       const setup = node('div'); setup.className = 'button-stack';

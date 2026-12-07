@@ -48,6 +48,26 @@ test.describe('product shell', () => {
     } finally { await app.close(); }
   });
 
+  // Android's background (#1249): a hidden window pauses the ABEMA accounts,
+  // which main reports as Paused until the window is shown again.
+  test('hiding the window takes the app to the background and showing it returns it', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      const status = () => page.evaluate(async () => ((await (globalThis as any).tachiaiDesktop.abemaAccount
+        .status('00000000-0000-4000-8000-000000000001')) as { status: string }).status);
+      await expect.poll(status).toBe('MISSING');
+      // The window is shown once its page has painted; hide it only after that.
+      await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true);
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+      await expect.poll(() => page.evaluate(() => (globalThis as any).tachiaiDesktop.window.shown())).toBe(false);
+      await expect.poll(status).toBe('PAUSED');
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+      await expect.poll(status).toBe('MISSING');
+    } finally { await app.close(); }
+  });
+
   test('the Open-source licenses screen adds the desktop package\'s own notices', async () => {
     const notices = join(userData, 'native-licenses');
     await mkdir(join(notices, 'openconnect'), { recursive: true });

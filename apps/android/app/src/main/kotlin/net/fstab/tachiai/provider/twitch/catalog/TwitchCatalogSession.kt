@@ -10,6 +10,7 @@ import net.fstab.tachiai.core.TwitchValidationProof
 import net.fstab.tachiai.core.TwitchValidationStatus
 import net.fstab.tachiai.core.twitchAdmissionDeadlineMs
 import net.fstab.tachiai.core.twitchAuthFailureReconnects
+import net.fstab.tachiai.core.twitchSignInRevokes
 import net.fstab.tachiai.core.twitchValidationDeadlineMs
 import net.fstab.tachiai.core.twitchValidationPlan
 import net.fstab.tachiai.core.twitchValidationProof
@@ -237,6 +238,21 @@ internal class TwitchCatalogSession(
                 }
             }
         } catch (error: TwitchCatalogStoreException) { if (!bestEffort) throw error; true }
+
+    // A Connect that ended without keeping the access token its poll was
+    // issued asks Twitch to revoke it (the shared core's
+    // twitch_sign_in_revokes, #1245): never the saved account's token, best
+    // effort, and its answer is not shown. Only the store read holds the
+    // operation lock.
+    fun revokeUnsaved(accessToken: String) {
+        if (closed) return
+        val saved = try { synchronized(operationLock) { store.read()?.credentials?.accessToken == accessToken } }
+            catch (_: Exception) { return }
+        if (!twitchSignInRevokes(true, saved)) return
+        val transport = try { transportFactory { !closed } } catch (_: Exception) { return }
+        try { transport.revoke(accessToken) } catch (_: Exception) { }
+        finally { try { transport.close() } catch (_: Throwable) { retainUncertain(transport) } }
+    }
 
     fun beginConnection(): TwitchCatalogConnectionAttempt = synchronized(operationLock) {
         endLocalLease()

@@ -1,0 +1,26 @@
+{
+  "function": "twitch_sign_in_revokes",
+  "description": "Whether a Connect that has ended asks Twitch to revoke its issued access token (#1245): one was issued and the saved account does not hold it. Best effort on both platforms; its answer is not shown.",
+  "cases": [
+    {
+      "name": "cancelled or failed after the token was issued",
+      "input": {"tokenIssued": true, "tokenSaved": false},
+      "expected": true
+    },
+    {
+      "name": "saved: the account keeps it",
+      "input": {"tokenIssued": true, "tokenSaved": true},
+      "expected": false
+    },
+    {
+      "name": "no token was issued",
+      "input": {"tokenIssued": false, "tokenSaved": false},
+      "expected": false
+    },
+    {
+      "name": "the saved account holds a token this Connect did not issue",
+      "input": {"tokenIssued": false, "tokenSaved": true},
+      "expected": false
+    }
+  ]
+}

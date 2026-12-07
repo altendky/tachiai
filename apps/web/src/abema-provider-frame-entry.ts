@@ -35,9 +35,11 @@ type Runtime = Window & { __episodeTakeFetch?: () => typeof fetch; __episodeOpaq
 let used = false, retired = false, failed = false, session: PlayerSession | undefined, owner: AbemaProtectedPlayback | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined, closure: Promise<'confirmed' | 'unconfirmed'> | undefined;
 let changed = () => {};
-let sourceId = ABEMA_SOURCE_ID;
+// The source is the app's, known only once initialize names it. Before then
+// this frame has nothing to observe and reports no source at all (#1227).
+let sourceId: string | undefined;
 const lifetime = new AbortController();
-const empty = (): Observation => ({ id: sourceId, state: failed ? 'failed' : retired ? 'disposed' : 'loading',
+const empty = (id: string): Observation => ({ id, state: failed ? 'failed' : retired ? 'disposed' : 'loading',
   paused: true, seeking: false, width: 0, height: 0, volume: 1, muted: true, seekable: false, qualities: [],
   quality: new ProviderDefaultQuality().snapshot(), playheadFormats: { basis: 'last-sdk-buffered-playhead' }, decodedFrames: 0, mediaAdvanceMs: 0 });
 const parse = (wire: string) => {
@@ -146,7 +148,10 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       if (!current()) return 'cancelled'; notify(); return result;
     } catch { failed = true; await api.close(); return 'failed'; }
   },
-  observe: () => JSON.stringify(session?.observe() ?? empty()),
+  observe: () => {
+    if (sourceId === undefined) throw Error();
+    return JSON.stringify(session?.observe() ?? empty(sourceId));
+  },
   diagnostic: () => {
     const value = owner?.evidence();
     return JSON.stringify({ sessionCreated: value?.cdm.sessions === 1, updateAccepted: value?.cdm.updateAccepted ?? false,
@@ -172,7 +177,10 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
 });
 Object.defineProperty(window, 'abemaProviderFrame', { value: api });
 let service: ProviderFrameService | undefined, snapshots: ReturnType<typeof setInterval> | undefined, acknowledged = 0;
-const publish = (changed: boolean) => service?.emit('snapshot', { observation: api.observe(), diagnostic: api.diagnostic(), changed, acknowledged });
+// Snapshots begin once initialize has named the source; every one is the app's.
+const publish = (changed: boolean) => {
+  if (sourceId !== undefined) service?.emit('snapshot', { observation: api.observe(), diagnostic: api.diagnostic(), changed, acknowledged });
+};
 // Commands carry the app's sequence number; snapshots report the last applied.
 const command = (apply: (value: unknown) => void) => (message: unknown) => {
   if (!exact(message, ['sequence', 'value']) || !Number.isSafeInteger(message.sequence) || (message.sequence as number) <= acknowledged) return;

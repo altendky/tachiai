@@ -167,6 +167,9 @@ functions! {
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
+    picker_live_apply(state, events);
+    picker_live_visible(state);
+    picker_live_status_text(status);
     playback_notice_text(notice);
     playback_stopped_text(notice, cleanup_failed);
     viewer_stop_notice(stop, playback_retiring);
@@ -379,6 +382,7 @@ functions! {
     reveal_twitch_playback_uri(kind, resource, body);
     catalog_retry_at_ms(retry_at_ms, now_wall_ms);
     catalog_search_query(search);
+    provider_http_redirect(http_status, has_location);
     twitch_helix_cursor_step(visited, next);
     twitch_helix_exact_user(page, key);
     twitch_helix_exact_video(page, id);
@@ -389,6 +393,7 @@ functions! {
     twitch_helix_url_valid(url);
     twitch_helix_videos_owned(page, broadcaster_id);
     twitch_live_ids_step(ids, state, page);
+    twitch_live_batches(ids);
     abema_channel_lookup_id(input, imported_channel_id);
     abema_channel_page(offset, total);
     abema_channel_search(channels, search);

@@ -1,0 +1,150 @@
+{
+  "function": "provider_http_redirect",
+  "description": "Whether a provider answer is a redirect, which every host fails as a request without an answer (#1237): the Fetch standard's redirect statuses with a Location, as the web's redirect: 'error' and Android's WebView helpers refuse them.",
+  "cases": [
+    {
+      "name": "a 301 naming a Location is a redirect",
+      "input": {
+        "httpStatus": 301,
+        "hasLocation": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a 302 naming a Location is a redirect",
+      "input": {
+        "httpStatus": 302,
+        "hasLocation": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a 303 naming a Location is a redirect",
+      "input": {
+        "httpStatus": 303,
+        "hasLocation": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a 307 naming a Location is a redirect",
+      "input": {
+        "httpStatus": 307,
+        "hasLocation": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a 308 naming a Location is a redirect",
+      "input": {
+        "httpStatus": 308,
+        "hasLocation": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a 301 without a Location is an ordinary answer",
+      "input": {
+        "httpStatus": 301,
+        "hasLocation": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a 302 without a Location is an ordinary answer",
+      "input": {
+        "httpStatus": 302,
+        "hasLocation": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a 307 without a Location is an ordinary answer",
+      "input": {
+        "httpStatus": 307,
+        "hasLocation": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a 300 is not a redirect status",
+      "input": {
+        "httpStatus": 300,
+        "hasLocation": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a 304 is not a redirect status",
+      "input": {
+        "httpStatus": 304,
+        "hasLocation": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a 305 is not a redirect status",
+      "input": {
+        "httpStatus": 305,
+        "hasLocation": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a 306 is not a redirect status",
+      "input": {
+        "httpStatus": 306,
+        "hasLocation": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a 309 is not a redirect status",
+      "input": {
+        "httpStatus": 309,
+        "hasLocation": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a 399 is not a redirect status",
+      "input": {
+        "httpStatus": 399,
+        "hasLocation": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a 200 naming a Location is an ordinary answer",
+      "input": {
+        "httpStatus": 200,
+        "hasLocation": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a 206 naming a Location is an ordinary answer",
+      "input": {
+        "httpStatus": 206,
+        "hasLocation": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a 404 naming a Location is an ordinary answer",
+      "input": {
+        "httpStatus": 404,
+        "hasLocation": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a 500 naming a Location is an ordinary answer",
+      "input": {
+        "httpStatus": 500,
+        "hasLocation": true
+      },
+      "expected": false
+    }
+  ]
+}

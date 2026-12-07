@@ -4,7 +4,7 @@ import type { DesktopAbemaAccounts } from './app-abema-account-desktop';
 import { admittedTwitchAppApi, TwitchAppAccount, type TwitchAppAccountObservation } from './twitch-app-account';
 import { createClosedBrowserFetch } from './twitch-transport';
 import { TwitchAppAccountStore, type TwitchAppAccountStorage } from './twitch-app-account-store';
-import { TwitchAppCatalog, type TwitchAppQuery } from './twitch-app-catalog';
+import { TwitchAppCatalog, TwitchLiveUnavailable, type TwitchAppQuery } from './twitch-app-catalog';
 import { AbemaAppCatalog, AbemaAppChannelError, type AbemaAppChannelQuery } from './abema-app-catalog';
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
 import { localPublicLink } from './app-public-links';
@@ -444,6 +444,17 @@ export class BrowserAppAccounts implements AppAccounts {
   }
   refresh(provider: AppProvider, resource: AppResource, signal: AbortSignal) {
     return provider.service === 'abema' ? this.publicAbema(provider, catalog => catalog.refresh(resource, signal)) : new TwitchAppCatalog(this.owned(provider)).refresh(resource, signal);
+  }
+  // The picker's live status (#1223), with the instance's Twitch account as
+  // its other Helix reads; without one the check fails.
+  async liveIds(provider: AppProvider, ids: string[], signal: AbortSignal) {
+    if (provider.service !== 'twitch' || !this.canDiscover(provider)) throw Error('Catalogue unavailable.');
+    return [...await new TwitchAppCatalog(this.owned(provider)).liveIds(ids, signal)];
+  }
+  async liveLogin(provider: AppProvider, login: string, signal: AbortSignal) {
+    if (provider.service !== 'twitch' || !this.canDiscover(provider)) throw Error('Catalogue unavailable.');
+    try { return (await new TwitchAppCatalog(this.owned(provider)).user('login', login, signal)).id; }
+    catch (error) { if (error instanceof TwitchLiveUnavailable) return undefined; throw error; }
   }
   // A pair past Twitch's stated expiry stays discoverable: its next request refreshes it.
   canDiscover(provider: AppProvider) {

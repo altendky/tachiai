@@ -18,6 +18,7 @@ import net.fstab.tachiai.platform.network.*
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
 internal interface TwitchCatalogTransport : AutoCloseable {
     fun device(): DeviceAuthResponse
@@ -128,6 +129,7 @@ internal class TwitchCatalogAuthTransport(
             stage = DeviceRequestStage.STATUS
             checkActive()
             val status = request.responseCode
+            refuseProviderRedirect(request, status)
             checkActive()
             // A revocation's answer carries nothing Tachiai reads.
             if (endpoint == TwitchCatalogAuthEndpoint.REVOKE) return DeviceAuthResponse(status, emptyMap())

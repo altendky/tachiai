@@ -226,6 +226,11 @@ internal interface ProviderCatalog : AutoCloseable {
         CatalogResult.Failure(CatalogFailure.UNSUPPORTED)
     // Thread-safe: ends a running replayLengths call early, so a listing can proceed.
     fun cancelReplayLengths() {}
+    // Optional (#1223), for the picker's live status: which of these
+    // broadcaster IDs (1 to 100) are live now, and a saved login alias's
+    // broadcaster ID (null when the provider has no such user).
+    fun liveIds(ids: List<String>): CatalogResult<Set<String>> = CatalogResult.Failure(CatalogFailure.UNSUPPORTED)
+    fun liveLogin(login: String): CatalogResult<String?> = CatalogResult.Failure(CatalogFailure.UNSUPPORTED)
     override fun close() {}
 }
 

@@ -13,6 +13,13 @@ import { routeBrowserOptions, installRouteAuth } from './abema-route-browser.mjs
 const require = createRequire(import.meta.url);
 const { strictJson } = require('./abema-episode-source-helper.cjs');
 const refused = () => new Error('EPISODE_PLAYBACK_REFUSED');
+// The shared core's limits for the proof page, which has no core of its own,
+// from its Node build: one ABEMA request's (#1258) and each media request's
+// (#1263).
+const proofLimits = () => {
+  const core = require('../../../build/core/node/tachiai_core_web.js'), { headersMs, stallMs } = core.mediaRequestLimits();
+  return { requestMs: core.abemaRequestLimits().requestMs, media: { headersMs, stallMs } };
+};
 const exact = (value, names) => value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join(',') === [...names].sort().join(',');
 const bounded = (value, maximum) => Number.isSafeInteger(value) && value >= 0 && value <= maximum;
@@ -121,8 +128,8 @@ export async function evaluatePlaybackProbe(page, input, routeAuth, chromeVersio
   try {
     // The renderer deadline is derived conservatively from the original host
     // deadline; host waits additionally respect its own monotonic remainder.
-    const prepared = await wait(page.evaluate(value => window.abemaProtectedProof.prepare(value),
-      { request: input.request, userId: input.userId, licenseUri: input.licenseUri, deadlineMs: input.deadlineMs }), Math.min(31000, remaining()));
+    const prepared = await wait(page.evaluate(([value, limits]) => window.abemaProtectedProof.prepare(value, limits),
+      [{ request: input.request, userId: input.userId, licenseUri: input.licenseUri, deadlineMs: input.deadlineMs }, proofLimits()]), Math.min(31000, remaining()));
     if (prepared === 'ready') {
       output.stage = 'PLAY'; output.outcome = 'PLAY_REFUSED';
       await wait(page.getByRole('button', { name: 'Play diagnostic', exact: true }).click(), Math.min(3000, remaining()));

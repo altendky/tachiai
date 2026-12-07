@@ -22,7 +22,7 @@ function fail(category: AbemaAppChannelFailure): never { throw new AbemaAppChann
 // abema-app-series.ts also loads it to classify a refused metadata read.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaChannelCore = Pick<Core, 'abemaChannelLookupId' | 'abemaChannelPage' | 'abemaChannelSearch' | 'abemaChannelStatusPlan' |
-  'abemaChannels' | 'abemaJsonContentType' | 'abemaMetadataReadFailure' | 'abemaResponseLimits' | 'abemaRetryAtMs' | 'catalogSearchQuery'>;
+  'abemaChannels' | 'abemaJsonContentType' | 'abemaMetadataReadFailure' | 'abemaRequestLimits' | 'abemaResponseLimits' | 'abemaRetryAtMs' | 'catalogSearchQuery'>;
 let loadingCore: Promise<AbemaChannelCore> | undefined, loadedCore: AbemaChannelCore | undefined;
 export function loadAbemaChannelCore(): Promise<AbemaChannelCore> {
   const loading = loadingCore ??= (async () => {

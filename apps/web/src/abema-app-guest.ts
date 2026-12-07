@@ -15,8 +15,10 @@ import { diagnostic } from './diagnostics';
 // as Android's metadata runtime: guest login and profile, no media token, and
 // it never prepares a source. outcomes: the shared core's rule for a
 // request's failure (#991), which a playback guest's failure reason needs; a
-// metadata guest's failure has no feed to name.
-export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean; outcomes?: AbemaAppOutcomeCore }
+// metadata guest's failure has no feed to name. requestMs: the shared core's
+// limit for one provider request (abemaRequestLimits, #1258).
+export interface AbemaAppGuestOptions { signal: AbortSignal; requestMs: number; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean;
+  outcomes?: AbemaAppOutcomeCore }
 export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' |
   'region' | 'channel' | 'slot' | 'selection' | 'source' | 'closed';
 export interface AbemaAppGuestDiagnostic { phase: AbemaAppGuestPhase; guestAccepted: boolean; profileMatched: boolean; tokenAccepted: boolean }
@@ -85,7 +87,8 @@ export class AbemaAppGuest {
   private readonly externalAbort = () => this.close();
   private constructor(private readonly options: AbemaAppGuestOptions) {
     const budget = options.lifetimeMs ?? 120000;
-    if (!Number.isSafeInteger(budget) || budget < 1 || budget > 120000 || options.signal.aborted) throw refused();
+    if (!Number.isSafeInteger(budget) || budget < 1 || budget > 120000 || options.signal.aborted ||
+      !Number.isSafeInteger(options.requestMs) || options.requestMs < 1 || options.requestMs > 120000) throw refused();
     this.started = this.lastClock; this.deadline = this.lastClock + budget; this.expiry = this.lastWall + budget;
     this.signal = AbortSignal.any([options.signal, this.life.signal]); this.fetch = options.fetch ?? fetch.bind(window);
     this.timer = setTimeout(() => this.expire(), budget); options.signal.addEventListener('abort', this.externalAbort, { once: true });
@@ -133,12 +136,25 @@ export class AbemaAppGuest {
     try { return await this.fetch(uri, init); }
     catch (error) { if (!this.signal.aborted) this.networkFailed = true; throw error; }
   }
+  // Each provider request, from sending it to the end of its answer, has the
+  // shared core's limit, as Android's helper times each request (#1258);
+  // running out is the guest's timeout, as there.
+  private async timed<T>(work: () => Promise<T>): Promise<T> {
+    const timer = setTimeout(() => this.expire(), this.options.requestMs);
+    try { return await work(); } finally { clearTimeout(timer); }
+  }
+  // One provider request's answer: its status logged, and only a direct 200 read.
+  private async answer(uri: string, init: RequestInit, maximum: number): Promise<string> {
+    return this.timed(async () => {
+      this.active(); this.status = undefined;
+      const response = await this.request(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
+      this.status = httpStatus(response.status); this.logStep(response.status);
+      this.active(); if (response.status !== 200 || response.redirected) throw refused();
+      return await abemaAppBody(response, maximum, this.signal);
+    });
+  }
   private async json(uri: string, init: RequestInit, maximum = 65536, nodes?: number): Promise<Record<string, unknown>> {
-    this.active(); this.status = undefined;
-    const response = await this.request(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
-    this.status = httpStatus(response.status); this.logStep(response.status);
-    this.active(); if (response.status !== 200 || response.redirected) throw refused();
-    const value = abemaAppJson(await abemaAppBody(response, maximum, this.signal), maximum, nodes); this.active();
+    const value = abemaAppJson(await this.answer(uri, init, maximum), maximum, nodes); this.active();
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused(); return value as Record<string, unknown>;
   }
   private async prepare(): Promise<void> {
@@ -227,11 +243,7 @@ export class AbemaAppGuest {
   }
   // Bounded provider text (the public region page and region CDN check).
   private async text(uri: string, maximum: number): Promise<string> {
-    this.active(); this.status = undefined;
-    const response = await this.request(uri, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
-    this.status = httpStatus(response.status); this.logStep(response.status);
-    this.active(); if (response.status !== 200 || response.redirected) throw refused();
-    const text = await abemaAppBody(response, maximum, this.signal); this.active(); return text;
+    const text = await this.answer(uri, { method: 'GET' }, maximum); this.active(); return text;
   }
   // Guest live channel or broadcast slot (#885), as Android's guest legacy
   // channel path. Only one source per guest.

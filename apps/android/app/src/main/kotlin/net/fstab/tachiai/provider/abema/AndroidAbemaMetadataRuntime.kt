@@ -225,7 +225,7 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
         }
         prepared.timing.mark(AbemaPreparationPhase.BUNDLES_READY)
         files["/_tachiai/guest/index.html"] = context.assets.open("abema/metadata-runtime.html").use { it.readBytes() }
-        files["/_tachiai/guest/control.js"] = context.assets.open("abema/metadata-runtime.js").use { it.readBytes() }
+        files["/_tachiai/guest/control.js"] = abemaHelperScript(context, "abema/metadata-runtime.js")
         val resourceArgument = if (request.operation == AbemaMetadataRuntimeOperation.FETCH_EPISODE)
                 ", " + JSONObject.quote(request.episodeId) else if (request.operation == AbemaMetadataRuntimeOperation.FETCH_SERIES)
                 ", " + checkNotNull(request.seriesRequest).let { JSONObject().put("seriesId", it.seriesId).put("offset", it.offset)

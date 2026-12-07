@@ -17,11 +17,11 @@ export type PlaybackFailureStage = 'account' | 'identity' | 'stream' | 'gql' | '
 // The step in progress when the feed failed. Twitch source requests, ABEMA
 // guest setup steps (an ABEMA live channel or broadcast reads the region,
 // channel or slot instead of the program and gateway), then the owned
-// media/frame load after a source exists.
+// media/frame load after a source exists, and ABEMA's license request in it.
 export type PlaybackFailurePhase = 'setup' | 'source' | 'identity' | 'stream' | 'gql' | 'confirm' |
-  'runtime' | 'guest' | 'profile' | 'token' | 'program' | 'gateway' | 'region' | 'channel' | 'slot' | 'selection' | 'media';
+  'runtime' | 'guest' | 'profile' | 'token' | 'program' | 'gateway' | 'region' | 'channel' | 'slot' | 'selection' | 'media' | 'license';
 export const PLAYBACK_FAILURE_PHASES = closed<PlaybackFailurePhase>()(['setup', 'source', 'identity', 'stream', 'gql', 'confirm',
-  'runtime', 'guest', 'profile', 'token', 'program', 'gateway', 'region', 'channel', 'slot', 'selection', 'media']);
+  'runtime', 'guest', 'profile', 'token', 'program', 'gateway', 'region', 'channel', 'slot', 'selection', 'media', 'license']);
 // The step ABEMA's provider worker (abema-app-worker.ts) refused in: its
 // closed reply, never the provider error behind it.
 export type AbemaWorkerStage = 'INPUT' | 'INTEGRITY' | 'GLOBALS' | 'REGISTRATION' | 'FACTORY' | 'GUEST_DTO' | 'SOURCE';

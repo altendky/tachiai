@@ -373,6 +373,7 @@ functions! {
     abema_json_check(body_text);
     abema_json_content_type(value);
     abema_my_list(body_text) -> Result;
+    abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);
     twitch_following_order(channels);

@@ -150,7 +150,7 @@ export async function fetchAbemaAppSeriesPage(request: AbemaAppSeriesRequest, ge
 // One page through a fresh anonymous metadata guest, closed afterwards.
 export async function guestAbemaAppSeriesPage(request: AbemaAppSeriesRequest, signal: AbortSignal): Promise<AbemaAppSeriesPage> {
   let guest: AbemaAppGuest;
-  try { guest = await AbemaAppGuest.prepare({ signal, metadata: true }); }
+  try { guest = await AbemaAppGuest.prepare({ signal, metadata: true, requestMs: (await loadAbemaChannelCore()).abemaRequestLimits().requestMs }); }
   catch { throw new AppEpisodesError('TEMPORARY'); }
   try { return await fetchAbemaAppSeriesPage(request, (uri, maximum) => guest.contentList(uri, maximum)); }
   catch (error) { throw error instanceof AppEpisodesError ? error : new AppEpisodesError('TEMPORARY'); }

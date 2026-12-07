@@ -1,6 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { guardedDashFactory, type AbemaBoundary } from './abema-dash-policy';
-import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaProtectedBinding } from './abema-protected-dash-policy';
+import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaLicenseOutcome, type AbemaProtectedBinding } from './abema-protected-dash-policy';
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerSession, Source, TimingCore } from './player';
@@ -17,6 +17,8 @@ import { ABEMA_UNBOUNDED_MS, abemaAppScope, abemaAppTimer, type AbemaAppScope } 
 export type AbemaProtectedPlaybackOptions = {
   fetch: typeof fetch;
   transform: (freshJSON: unknown, userId: string) => ArrayBuffer;
+  // The shared core's limit for one ABEMA request, sent by the app (#1258).
+  requestMs: number;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
   scope?: Readonly<AbemaAppScope>;
 };
@@ -130,7 +132,11 @@ export class AbemaProtectedPlayback {
         abr: this.viewer ? { enabled: true, allowAudioFallback: false, restrictToScreenSize: true, restrictToElementSize: false } : { enabled: false },
         manifest: { disableText: true, disableThumbnails: true, retryParameters: { maxAttempts: 1 }, raiseFatalErrorOnManifestUpdateRequestFailure: true,
           dash: { initialSegmentLimit: 1000, clockSyncUri: '' } },
-        drm: { servers: { 'org.w3.clearkey': this.binding.licenseUri }, clearKeys: {}, retryParameters: { maxAttempts: 1 },
+        // The license request's only limit is the shared core's, set by the
+        // policy as Android's helper times it (#1258); Shaka's own connection
+        // (10 s) and stall timers would otherwise end it first.
+        drm: { servers: { 'org.w3.clearkey': this.binding.licenseUri }, clearKeys: {},
+          retryParameters: { maxAttempts: 1, connectionTimeout: 0, stallTimeout: 0, timeout: 0 },
           logLicenseExchange: false, preferredKeySystems: ['org.w3.clearkey'], parseInbandPsshEnabled: false,
           ignoreDuplicateInitData: true, renewalIntervalSec: 0, delayLicenseRequestUntilPlayed: false,
           initDataTransform: cdm.initDataTransform },
@@ -311,6 +317,9 @@ export class AbemaProtectedPlayback {
     // Standard native property, independent of SDK destroy resolution.
     try { return !!this.provider && !!this.video && this.video.mediaKeys === null; } catch { return false; }
   }
+
+  // How the license request ended, for the app's failure reason (#1258).
+  licenseOutcome(): AbemaLicenseOutcome { return this.policy?.licenseOutcome() ?? { failure: 'NONE', http: 0 }; }
 
   evidence() {
     const advance = this.lastDecoded && this.firstMs !== undefined ? this.lastDecoded.positionMs - this.firstMs : 0;

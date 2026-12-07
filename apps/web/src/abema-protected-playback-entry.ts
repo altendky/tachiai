@@ -6,7 +6,7 @@ declare global {
     __episodeTakeFetch?: () => typeof fetch;
     __episodeOpaqueTransform?: (value: unknown, userId: string) => ArrayBuffer;
     abemaProtectedProof?: {
-      prepare(value: unknown): Promise<'ready' | 'refused'>;
+      prepare(value: unknown, limits: unknown): Promise<'ready' | 'refused'>;
       play(): Promise<'playing' | 'refused'>;
       evidence(): ReturnType<AbemaProtectedPlayback['evidence']> | null;
       close(): Promise<'confirmed' | 'unconfirmed'>;
@@ -16,16 +16,23 @@ declare global {
 
 let proof: AbemaProtectedPlayback | undefined, used = false, retired = false;
 const api = Object.freeze({
-  async prepare(value: unknown): Promise<'ready' | 'refused'> {
+  // limits: the shared core's limits, which the host reads and sends as the
+  // app sends its player frame: requestMs for one ABEMA request (#1258). This
+  // page has no core of its own: its frozen runtime globals leave no fetch to
+  // load one.
+  async prepare(value: unknown, limits: unknown): Promise<'ready' | 'refused'> {
     if (used || retired) return 'refused';
     used = true;
     try {
+      if (!limits || typeof limits !== 'object' || Object.keys(limits).join() !== 'requestMs') return 'refused';
+      const { requestMs } = limits as { requestMs: unknown };
+      if (!Number.isSafeInteger(requestMs) || (requestMs as number) < 1 || (requestMs as number) > 120000) return 'refused';
       const binding = protectedReplayBinding(value);
       const take = window.__episodeTakeFetch, transform = window.__episodeOpaqueTransform;
       if (typeof take !== 'function' || typeof transform !== 'function') return 'refused';
       const fetch = take();
       delete window.__episodeTakeFetch;
-      proof = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { fetch, transform });
+      proof = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { fetch, transform, requestMs: requestMs as number });
       const result = await proof.prepare();
       (document.getElementById('play') as HTMLButtonElement).disabled = retired || result !== 'ready';
       return retired ? 'refused' : result;

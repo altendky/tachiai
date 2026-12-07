@@ -15,6 +15,7 @@ import net.fstab.tachiai.core.mediaRetryLimits
 // The shared core's retry rule (#1279), which the browser's players apply too.
 internal val MEDIA_RETRY = mediaRetryLimits()
 
+@UnstableApi
 internal fun mediaRetryRequest(dataType: Int): MediaRetryRequest = when (dataType) {
     C.DATA_TYPE_MANIFEST -> MediaRetryRequest.MANIFEST
     C.DATA_TYPE_DRM -> MediaRetryRequest.LICENSE

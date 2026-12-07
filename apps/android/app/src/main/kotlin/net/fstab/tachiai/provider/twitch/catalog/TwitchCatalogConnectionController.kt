@@ -224,6 +224,13 @@ internal class TwitchCatalogConnectionController(
         }
     }
     fun connect() = start(TwitchCatalogConnectionOperation.CONNECT) { token ->
+        // Twitch is asked to revoke an issued token this Connect did not keep,
+        // however it ended (#1245); Cancel does not stop that request.
+        var issued: String? = null
+        try { connect(token) { issued = it } }
+        finally { issued?.let { value -> CoroutineScope(SupervisorJob() + io).launch { runCatching { session.revokeUnsaved(value) } } } }
+    }
+    private suspend fun connect(token: Long, issued: (String) -> Unit) {
         val attempt = session.beginConnection()
         val request = binding.transport { current(token) && foreground.isForeground }
         active.set(request)
@@ -234,7 +241,7 @@ internal class TwitchCatalogConnectionController(
             onActivation = { activation -> if (current(token)) publish { it.copy(activation = activation) } },
             onResponseShape = { shape ->
                 debugLog("endpoint=${shape.endpoint.name} lifetime=${shape.lifetime.name} scopes=${shape.scopes.name} refresh=${shape.refresh.name}")
-            }) }
+            }, onTokenIssued = issued) }
         finally { active.compareAndSet(request, null) }
         if (result is TwitchCatalogAuthorizationResult.Approved) {
             check(current(token) && foreground.isForeground && matchesOwner())

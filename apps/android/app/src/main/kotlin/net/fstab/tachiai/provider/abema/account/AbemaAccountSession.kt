@@ -40,6 +40,8 @@ internal class AbemaAccountSession(private val store: AbemaAccountGrantStore,
         }
         status
     }
+    // The loaded grant's expiry, for a section that shows it connected.
+    fun expiresAtMs(): Long? = synchronized(lock) { record?.grant?.expiresAtMs }
     fun load() {
         val run = synchronized(lock) { validatedRevision = null; loadedRevision = null; ++generation }
         try {

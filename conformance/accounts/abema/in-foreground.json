@@ -1,0 +1,38 @@
+{
+  "function": "abema_account_in_foreground",
+  "description": "Whether the ABEMA account section is in the foreground (#1249): its app is shown (not hidden or minimized) and no ABEMA sign-in page covers it.",
+  "cases": [
+    {
+      "name": "shown with no sign-in page",
+      "input": {
+        "appShown": true,
+        "signInShown": false
+      },
+      "expected": true
+    },
+    {
+      "name": "a sign-in page is shown",
+      "input": {
+        "appShown": true,
+        "signInShown": true
+      },
+      "expected": false
+    },
+    {
+      "name": "hidden or minimized",
+      "input": {
+        "appShown": false,
+        "signInShown": false
+      },
+      "expected": false
+    },
+    {
+      "name": "hidden with a sign-in page",
+      "input": {
+        "appShown": false,
+        "signInShown": true
+      },
+      "expected": false
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+// The app window's shown state, which the page's foreground follows (#1249):
+// hidden or minimized is not shown, as Android's activity in the background.
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import test from 'node:test';
+import { APP_ENTRY } from '../dist/policy.js';
+import { WINDOW_CHANNELS, WindowShown, installWindowIpc } from '../dist/window-lifecycle.js';
+
+class FakeWindow extends EventEmitter {
+  visible = false; minimized = false;
+  isVisible() { return this.visible; }
+  isMinimized() { return this.minimized; }
+  set(visible, minimized, event) { this.visible = visible; this.minimized = minimized; this.emit(event); }
+}
+
+test('a hidden or minimized window is not shown; one not yet shown counts as shown', () => {
+  const window = new FakeWindow(), changes = [];
+  const shown = new WindowShown(window, value => changes.push(value));
+  assert.equal(shown.shown(), true);
+  window.set(true, false, 'show');
+  window.set(true, true, 'minimize');
+  assert.equal(shown.shown(), false);
+  window.set(true, false, 'restore');
+  window.set(false, false, 'hide');
+  window.set(true, false, 'show');
+  window.set(true, false, 'show');
+  assert.deepEqual(changes, [false, true, false, true]);
+});
+
+test('the window bridge answers only the app window top frame, with no arguments', () => {
+  const sender = { id: 7, mainFrame: { processId: 1, routingId: 1 } }, handlers = new Map();
+  installWindowIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, new Set([sender]), contents => contents === sender ? false : true);
+  assert.deepEqual([...handlers.keys()], [WINDOW_CHANNELS.shown]);
+  const app = { sender, senderFrame: { url: APP_ENTRY, origin: 'tachiai://app', parent: null, processId: 1, routingId: 1 } };
+  assert.equal(handlers.get(WINDOW_CHANNELS.shown)(app), false);
+  assert.throws(() => handlers.get(WINDOW_CHANNELS.shown)(app, 'x'), /Refused/);
+  assert.throws(() => handlers.get(WINDOW_CHANNELS.shown)({ sender: { id: 8, mainFrame: sender.mainFrame }, senderFrame: app.senderFrame }), /Refused/);
+});

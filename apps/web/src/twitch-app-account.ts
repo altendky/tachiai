@@ -23,7 +23,7 @@ export type TwitchAccountCore = Pick<typeof import('../../../build/core/web/tach
   'twitchAccountPolicy' | 'twitchAdmissionDeadlineMs' | 'twitchAuthFailureReconnects' | 'twitchDeviceAcceptance' | 'twitchDeviceChallenge' |
   'twitchDeviceDeadlineMs' | 'twitchDeviceNextIntervalMs' | 'twitchDevicePoll' | 'twitchDeviceWait' | 'twitchTokenResponse' |
   'twitchValidationPlan' | 'twitchValidationResponse' | 'twitchValidationStatus' | 'twitchActivationLink' | 'twitchDeviceCodeValid' |
-  'twitchDeviceForm' | 'twitchOauthUrl' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
+  'twitchDeviceForm' | 'twitchOauthUrl' | 'twitchSignInRevokes' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
   'revealTwitchValidateAuthorization' | 'twitchDeviceCodeFailure' | 'twitchDevicePollFailure'>;
 let loadingCore: Promise<TwitchAccountCore> | undefined;
 export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
@@ -199,6 +199,9 @@ const refreshLock = (instanceId: string) => 'tachiai-twitch-refresh-' + instance
 interface Attempt {
   generation: number; abort: AbortController; work?: Promise<unknown>; candidate?: string; reservation?: string;
   committed?: string; adopted?: boolean; cleanup?: Promise<boolean>; tokenRequested?: boolean; tokenParsed?: boolean;
+  // Whether no token Twitch may have issued to this attempt is left unrevoked;
+  // only Forget reports it.
+  revocationSettled?: boolean;
   previous?: Saved; previousCurrent?: boolean; restored?: Saved;
   retiring?: { token: string; work: Promise<boolean> };
   localOnlyCleanup?: boolean;
@@ -457,17 +460,33 @@ export class TwitchAppAccount {
     }
     catch { return false; }
   }
+  // An operation that ends without keeping its grant puts back the record
+  // it reserved. A Connect then asks Twitch to revoke the access token its
+  // poll was issued unless the saved record holds it (the core's
+  // twitch_sign_in_revokes, #1245), best effort: as on Android, the sign-in
+  // ends with its own outcome whatever Twitch answers; a Forget that ended
+  // it still reports an unconfirmed revocation. Answers whether the local
+  // record was put back.
   private async cleanup(attempt: Attempt): Promise<boolean> {
     if (!attempt.cleanup) attempt.cleanup = (async () => {
       if (attempt.adopted) return true;
       const revision = attempt.committed ?? attempt.reservation;
-      if (revision) attempt.restored = await this.write(revision, attempt.previous?.document ?? this.cleared()) ?? attempt.restored;
-      if (!attempt.candidate) return !attempt.tokenRequested || attempt.tokenParsed === true;
-      // Never revoke a credential already owned by a newer durable revision.
-      const saved = await this.read();
-      if (saved?.grant?.accessToken === attempt.candidate) return true;
-      if (attempt.localOnlyCleanup) return false;
-      return this.revoke(attempt.candidate);
+      let restored = true;
+      if (revision) {
+        try { attempt.restored = await this.write(revision, attempt.previous?.document ?? this.cleared()) ?? attempt.restored; }
+        catch { restored = false; }
+      }
+      const candidate = attempt.candidate;
+      if (!candidate) attempt.revocationSettled = !attempt.tokenRequested || attempt.tokenParsed === true;
+      else {
+        // Never revoke a credential already owned by a newer durable revision.
+        let saved: boolean | undefined;
+        try { saved = (await this.read())?.grant?.accessToken === candidate; } catch {}
+        // Local-only Forget makes no request; an unreadable record might hold it.
+        attempt.revocationSettled = saved === true ||
+          (saved !== undefined && !attempt.localOnlyCleanup && this.loaded().twitchSignInRevokes(true, saved) && await this.revoke(candidate));
+      }
+      return restored;
     })().catch(() => false);
     return attempt.cleanup;
   }
@@ -481,7 +500,10 @@ export class TwitchAppAccount {
       if (!attempt.signIn) this.accountFailure = undefined;
       return value;
     }).catch(async error => {
-      const cleaned = await this.cleanup(attempt), reason = !cleaned ? 'cleanup-unconfirmed' : error instanceof AccountFailure ? error.reason : 'storage-failed';
+      // A reserved record that could not be put back leaves the local record
+      // uncertain: a storage failure, which Forget clears.
+      const cleaned = await this.cleanup(attempt), reason = !cleaned ? 'storage-failed' : error instanceof AccountFailure ? error.reason : 'storage-failed';
+      if (!cleaned) this.localRecordUncertain = true;
       diagnostic('twitchAccount', [['state', state], ['outcome', 'FAILED'], ['failure', reason]]);
       if (this.operation === attempt && attempt.generation === this.generation) {
         this.invalidate(reason); this.state = 'failed';
@@ -884,7 +906,8 @@ export class TwitchAppAccount {
       this.stored = restored;
       if ((operation?.previousCurrent ?? challenge?.previousCurrent) && restored.grant) { try { this.adopt(restored); } catch {} }
     }
-    if (!this.forgetting) { this.state = !clean ? 'failed' : this.current() ? 'connected' : 'disconnected'; this.reason = !clean ? 'cleanup-unconfirmed' : this.current() ? undefined : 'cancelled'; this.publish(); }
+    if (!clean) this.localRecordUncertain = true;
+    if (!this.forgetting) { this.state = !clean ? 'failed' : this.current() ? 'connected' : 'disconnected'; this.reason = !clean ? 'storage-failed' : this.current() ? undefined : 'cancelled'; this.publish(); }
   }
   forget(options: { localOnly?: boolean } = {}): Promise<'revoked' | 'unconfirmed' | 'no-grant-held'> {
     if (this.disposed) return Promise.resolve('unconfirmed');
@@ -909,7 +932,7 @@ export class TwitchAppAccount {
       finally { this.writes--; }
       await operation?.work?.catch(() => {});
       const token = previous?.grant?.accessToken, retiring = previous?.retiring;
-      const pending = operation ? await this.cleanup(operation) : true;
+      const pending = operation ? await this.cleanup(operation) && operation.revocationSettled !== false : true;
       const revoked = token && !(operation?.candidate === token && !operation.adopted) ? !this.forgettingLocalOnly && await this.revoke(token) : true;
       const retired = retiring ? !this.forgettingLocalOnly && (operation?.retiring?.token === retiring ? await operation.retiring.work : await this.revoke(retiring)) : true;
       this.stored = undefined; this.localRecordUncertain = false; this.state = 'disconnected';

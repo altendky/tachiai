@@ -50,12 +50,14 @@ async function openViewer(page: Page) {
     // flags.stall: a feed that finishes a seek keeps reporting that it is
     // seeking, so the moved feed still settles, until the flag clears.
     // flags.hold: a seek does not finish until the flag clears, so the move
-    // holds the feeds.
+    // holds the feeds. seeks: each seek's start and finish, by its delta.
     class StallingPlayer extends BrowserPlayer {
       stalled = false;
       async seekRelative(...args) {
+        seeks.push(['start', Number(args[0])]);
         const result = await super.seekRelative(...args);
         while (flags.hold) await new Promise(resolve => setTimeout(resolve, 20));
+        seeks.push(['end', Number(args[0])]);
         this.stalled = flags.stall; return result;
       }
       observe() { const value = super.observe(); return this.stalled && flags.stall ? { ...value, seeking: true } : value; }
@@ -70,7 +72,7 @@ async function openViewer(page: Page) {
     }
     const sources = [['replay-a', 'a'], ['replay-b', 'b'], ['live-b', 'b']].map(([id, media]) =>
       ({ id, label: (id.startsWith('live') ? 'Live' : 'Replay') + ' ' + id.slice(-1).toUpperCase(), kind: 'fixture', manifest: '/harness/media/' + media + '/manifest.mpd' }));
-    const positions = new Map(), calls = [], flags = { failRead: false, stall: false, hold: false };
+    const positions = new Map(), calls = [], seeks = [], flags = { failRead: false, stall: false, hold: false };
     const store = {
       async read(items) { calls.push(['read', items]); if (flags.failRead) throw Error('Synthetic'); return new Map(items.filter(item => positions.has(item)).map(item => [item, positions.get(item)])); },
       async record(values) { calls.push(['record', values]); for (const { item, positionMs } of values) { positions.delete(item); positions.set(item, positionMs); } },
@@ -90,7 +92,7 @@ async function openViewer(page: Page) {
       onEnter() { document.querySelector('.app-header').hidden = true; },
       onExit() { document.querySelector('.app-header').hidden = false; document.getElementById('picker').hidden = false; },
     });
-    window.transportOwned = { viewer, positions, calls, flags, offsets, observe: mountedViewerObservation,
+    window.transportOwned = { viewer, positions, calls, seeks, flags, offsets, observe: mountedViewerObservation,
       offsetKey: async (a, b) => (await PairOffsetIdentity.forPair(feed(a), feed(b))).key,
       start: (A, B) => { stopped = viewer.watch({ A, B }).catch(() => {}); },
       stop: async () => { await viewer.stop(); await stopped; } };
@@ -293,10 +295,17 @@ test('skips pressed after a queued Live stay queued and run after it', async ({ 
   await expect.poll(async () => (await observe(page)).skipping, { timeout: 10000 }).toBe(true);
   await page.locator('#live').click();
   await page.getByRole('button', { name: 'Back 10 seconds', exact: true }).click();
-  await stall(page, false, 'hold'); await settled(page);
-  // Live ran first, then the skip pressed after it.
-  await expect.poll(async () => (await observe(page)).skipping, { timeout: 10000 }).toBe(false);
-  await expect(page.locator('#position-time')).toHaveText(/^−0:(09|1[01])$/, { timeout: 10000 });
+  await stall(page, false, 'hold');
+  // Live ran once the skip had finished, then the skip pressed after it, once
+  // Live had finished. Where the feed lands is the player's, not the
+  // controller's (#1235): a slow seek falls further behind the moving live
+  // point, and Shaka's gap jumping can carry a seek made just after another.
+  const seeks = () => page.evaluate(() => (window as any).transportOwned.seeks as [string, number][]);
+  await expect.poll(async () => (await seeks()).length, { timeout: 10000 }).toBe(6);
+  const live = (await seeks())[2][1];
+  expect(live).toBeGreaterThan(0);
+  expect(await seeks()).toEqual([['start', 10000], ['end', 10000], ['start', live], ['end', live], ['start', -10000], ['end', -10000]]);
+  await settled(page);
 });
 
 test('Play/Pause drops presses queued while a skip settles', async ({ page }) => {

@@ -603,7 +603,13 @@ differ:
   the rule as a table of retried outcomes, status ranges and waits. A
   browser cannot tell a CORS or redirect refusal from a transport failure,
   so it retries those as no answer; Android has neither. The plain web
-  player and Android's progressive player keep one attempt.
+  player and Android's progressive player keep one attempt. The user
+  approved this rule for all platforms on 2026-12-07
+  ([decision on #1279](https://github.com/altendky/tachiai/issues/1279#issuecomment-7471716840)),
+  including its visible changes on Android (no retry of 403, 404 and other
+  statuses, at most six retries, no resumed partial body, and failing at
+  once when the retries run out) and the slower failure on web and desktop,
+  where the retries mean a failure can take about 15 s longer to show.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

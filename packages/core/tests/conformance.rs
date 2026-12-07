@@ -107,6 +107,7 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    command_seek_step(reissues, report);
     catalog_access_text(access);
     catalog_duration(seconds);
     catalog_failure_notice(failure, retry_at_epoch_ms);

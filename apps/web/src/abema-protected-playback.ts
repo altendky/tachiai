@@ -204,7 +204,7 @@ export class AbemaProtectedPlayback {
       pause: () => { viewer.wantsPlaying = false; ++viewer.playIntent; if (ready()) this.video!.pause(); },
       relativePlan: plan,
       seekRelative: (delta, full = false, accepted) => ready() ? dispatchRelativeSeek(plan(delta), delta, full,
-        (seconds, tolerance, dispatched) => seekTo(this.video!, this.player!, viewer.lifetime.signal, ready, seconds, tolerance, dispatched), accepted) : Promise.resolve('unavailable'),
+        (seconds, tolerance, dispatched) => seekTo(core, this.video!, this.player!, viewer.lifetime.signal, ready, seconds, tolerance, dispatched), accepted) : Promise.resolve('unavailable'),
       setGain: (volume, muted) => { if (ready() && Number.isFinite(volume) && volume >= 0 && volume <= 1 && typeof muted === 'boolean') {
         this.video!.volume = volume; this.video!.muted = muted;
       } },

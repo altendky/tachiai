@@ -1,4 +1,5 @@
 import type { CommandResult, Observation, RelativePlan, TimingCore } from './player';
+import type { CommandSeekReport } from '../../../build/core/web/tachiai_core_web.js';
 
 // Shared owned/ad-free media commands. This does not grant provider seeking.
 export function relativePlan(core: TimingCore, observation: Observation, deltaMs: bigint, signal?: AbortSignal): RelativePlan {
@@ -34,28 +35,52 @@ export function dispatchRelativeSeek(plan: RelativePlan, deltaMs: bigint, fullSt
   return dispatch(Number(absoluteMs) / 1000, Math.min(100, movement / 2), accepted);
 }
 
-export interface MediaErrorSource {
-  addEventListener(type: 'error', listener: () => void): void;
-  removeEventListener(type: 'error', listener: () => void): void;
+// The player's error and gap-jump events.
+export interface PlayerEventSource {
+  addEventListener(type: 'error' | 'gapjumped', listener: () => void): void;
+  removeEventListener(type: 'error' | 'gapjumped', listener: () => void): void;
 }
 
-export function seekTo(video: HTMLVideoElement, errors: MediaErrorSource, lifetime: AbortSignal,
+// Seeks to `seconds` and settles when the element reports where it landed.
+// The player's gap jumper can move a seek it has not yet seen to the next
+// buffered range, from the previous seek's state (#1251). The core then has
+// the target sought again, so it lands where asked, as Android's Media3 does.
+export function seekTo(core: TimingCore, video: HTMLVideoElement, player: PlayerEventSource, lifetime: AbortSignal,
   isReady: () => boolean, seconds: number, toleranceMs: number, dispatched?: () => void): Promise<CommandResult> {
   return new Promise(resolve => {
-    let settled = false;
+    let settled = false, reissues = 0, seekingSeen = false;
     const finish = (result: CommandResult) => {
       if (settled) return;
       settled = true; clearTimeout(timer);
       video.removeEventListener('seeked', seeked); video.removeEventListener('error', failed);
-      errors.removeEventListener('error', failed); lifetime.removeEventListener('abort', cancelled);
+      video.removeEventListener('seeking', seeking, { capture: true });
+      player.removeEventListener('error', failed); player.removeEventListener('gapjumped', jumped);
+      lifetime.removeEventListener('abort', cancelled);
       resolve(result);
     };
-    const seeked = () => finish(isReady() && !video.seeking && Math.abs(video.currentTime - seconds) <= toleranceMs / 1000 ? 'completed' : 'failed');
+    const landed = () => Math.abs(video.currentTime - seconds) <= toleranceMs / 1000;
+    const step = (report: CommandSeekReport) => {
+      switch (core.commandSeekStep(reissues, report)) {
+        case 'completed': finish('completed'); break;
+        case 'failed': finish('failed'); break;
+        case 'reissue':
+          ++reissues; seekingSeen = false;
+          try { video.currentTime = seconds; } catch { failed(); }
+          break;
+        case 'wait': break;
+      }
+    };
+    const seeked = () => step({ kind: 'seeked', settled: isReady() && !video.seeking, landed: landed() });
+    // Capturing, so this runs before the player's own seeking listener.
+    const seeking = () => { seekingSeen = true; };
+    const jumped = () => step({ kind: 'gapJumped', landed: landed(), seekingSeen });
     const failed = () => finish('failed');
     const cancelled = () => finish('cancelled');
     const timer = window.setTimeout(() => finish('failed'), 5000);
     video.addEventListener('seeked', seeked); video.addEventListener('error', failed);
-    errors.addEventListener('error', failed); lifetime.addEventListener('abort', cancelled, { once: true });
+    video.addEventListener('seeking', seeking, { capture: true });
+    player.addEventListener('error', failed); player.addEventListener('gapjumped', jumped);
+    lifetime.addEventListener('abort', cancelled, { once: true });
     if (lifetime.aborted) cancelled();
     else {
       try {

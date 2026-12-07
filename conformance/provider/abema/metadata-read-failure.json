@@ -1,0 +1,222 @@
+{
+  "function": "abema_metadata_read_failure",
+  "description": "A failed ABEMA metadata read's catalog failure (#1229): Android's AbemaSeriesMetadataService and AbemaEpisodeMetadataService for the metadata runtime's <READ>_HTTP_<status> categories, and the web's series content list.",
+  "cases": [
+    {
+      "name": "a series read's 404 is not found",
+      "input": {
+        "read": "series",
+        "httpStatus": 404
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a series read's 410 is not found",
+      "input": {
+        "read": "series",
+        "httpStatus": 410
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a series read's 429 is rate limited",
+      "input": {
+        "read": "series",
+        "httpStatus": 429
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "a episode read's 404 is not found",
+      "input": {
+        "read": "episode",
+        "httpStatus": 404
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a episode read's 410 is not found",
+      "input": {
+        "read": "episode",
+        "httpStatus": 410
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a episode read's 429 is rate limited",
+      "input": {
+        "read": "episode",
+        "httpStatus": 429
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "a slot read's 404 is not found",
+      "input": {
+        "read": "slot",
+        "httpStatus": 404
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a slot read's 410 is not found",
+      "input": {
+        "read": "slot",
+        "httpStatus": 410
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a slot read's 429 is rate limited",
+      "input": {
+        "read": "slot",
+        "httpStatus": 429
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "a schedule read's 404 is not found",
+      "input": {
+        "read": "schedule",
+        "httpStatus": 404
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a schedule read's 410 is not found",
+      "input": {
+        "read": "schedule",
+        "httpStatus": 410
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a schedule read's 429 is rate limited",
+      "input": {
+        "read": "schedule",
+        "httpStatus": 429
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "a search read's 404 is not found",
+      "input": {
+        "read": "search",
+        "httpStatus": 404
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a search read's 410 is not found",
+      "input": {
+        "read": "search",
+        "httpStatus": 410
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "a search read's 429 is rate limited",
+      "input": {
+        "read": "search",
+        "httpStatus": 429
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "a replay's lengths have no not-found: 404",
+      "input": {
+        "read": "replayLengths",
+        "httpStatus": 404
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a replay's lengths have no not-found: 410",
+      "input": {
+        "read": "replayLengths",
+        "httpStatus": 410
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a replay's lengths' 429 is rate limited",
+      "input": {
+        "read": "replayLengths",
+        "httpStatus": 429
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "a series read's 401 is temporary",
+      "input": {
+        "read": "series",
+        "httpStatus": 401
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a series read's 403 is temporary",
+      "input": {
+        "read": "series",
+        "httpStatus": 403
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a series read's 400 is temporary",
+      "input": {
+        "read": "series",
+        "httpStatus": 400
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a series read's 500 is temporary",
+      "input": {
+        "read": "series",
+        "httpStatus": 500
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a series read's 503 is temporary",
+      "input": {
+        "read": "series",
+        "httpStatus": 503
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a series read's 302 is temporary",
+      "input": {
+        "read": "series",
+        "httpStatus": 302
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a slot read's 403 is temporary",
+      "input": {
+        "read": "slot",
+        "httpStatus": 403
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a read without a status is temporary",
+      "input": {
+        "read": "series",
+        "httpStatus": null
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "an answered but unusable read is temporary",
+      "input": {
+        "read": "episode",
+        "httpStatus": 200
+      },
+      "expected": "temporary"
+    }
+  ]
+}

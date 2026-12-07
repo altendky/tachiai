@@ -1,0 +1,111 @@
+{
+  "function": "provider_media_response_event",
+  "description": "A media response's status as a media event (Android BoundedMediaDataSource and the web's Twitch media refusals, #1234): 200 and 206 are accepted; anything else, including a redirect or an unreadable status, is an HTTP refusal.",
+  "cases": [
+    {
+      "name": "a full answer is accepted",
+      "input": {
+        "httpStatus": 200
+      },
+      "expected": null
+    },
+    {
+      "name": "a partial answer is accepted",
+      "input": {
+        "httpStatus": 206
+      },
+      "expected": null
+    },
+    {
+      "name": "a missing media item (404) is an HTTP refusal",
+      "input": {
+        "httpStatus": 404
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a forbidden request (403) is an HTTP refusal",
+      "input": {
+        "httpStatus": 403
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a rate limit (429) is an HTTP refusal",
+      "input": {
+        "httpStatus": 429
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a server error (500) is an HTTP refusal",
+      "input": {
+        "httpStatus": 500
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "an unavailable server (503) is an HTTP refusal",
+      "input": {
+        "httpStatus": 503
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a permanent redirect (301) is an HTTP refusal",
+      "input": {
+        "httpStatus": 301
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a redirect (302) is an HTTP refusal",
+      "input": {
+        "httpStatus": 302
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "not modified (304) is an HTTP refusal",
+      "input": {
+        "httpStatus": 304
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "no content (204) is an HTTP refusal",
+      "input": {
+        "httpStatus": 204
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "created (201) is an HTTP refusal",
+      "input": {
+        "httpStatus": 201
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "an informational answer (100) is an HTTP refusal",
+      "input": {
+        "httpStatus": 100
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "the highest status (599) is an HTTP refusal",
+      "input": {
+        "httpStatus": 599
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "an unreadable status is an HTTP refusal",
+      "input": {
+        "httpStatus": null
+      },
+      "expected": "httpRejected"
+    }
+  ]
+}

@@ -74,6 +74,18 @@ pub fn media_request_limits() -> MediaRequestLimits {
     }
 }
 
+/// The event for a media response's HTTP status (`None` when the status
+/// was unreadable or outside 100 to 599): a full (200) or partial (206)
+/// answer is no event; any other answer, a redirect included, is an HTTP
+/// refusal (#1234).
+#[export]
+pub fn provider_media_response_event(http_status: Option<i32>) -> Option<ProviderMediaEvent> {
+    match http_status {
+        Some(200 | 206) => None,
+        _ => Some(ProviderMediaEvent::HttpRejected),
+    }
+}
+
 /// The feed's reason for a media event; `http_status` is the refusal's
 /// status (404 is a missing stream).
 #[export]

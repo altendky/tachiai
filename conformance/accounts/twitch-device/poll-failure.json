@@ -1,0 +1,83 @@
+{
+  "function": "twitch_device_poll_failure",
+  "text": "twitch_sign_in_failure_text",
+  "description": "How a device poll answer ends a Twitch sign-in (#1240; Android's TwitchCatalogDeviceFlow). Granted goes on to the token answer; pending and slowDown keep polling. `text` is the second line both platforms show.",
+  "cases": [
+    {
+      "name": "granted",
+      "input": {
+        "poll": "granted"
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "pending",
+      "input": {
+        "poll": "pending"
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "slowDown",
+      "input": {
+        "poll": "slowDown"
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "denied",
+      "input": {
+        "poll": "denied"
+      },
+      "expected": {
+        "kind": "denied"
+      },
+      "text": "Twitch authorization was declined. Connect again when ready."
+    },
+    {
+      "name": "expired",
+      "input": {
+        "poll": "expired"
+      },
+      "expected": {
+        "kind": "activationExpired"
+      },
+      "text": "Twitch activation expired. Connect again for a new code."
+    },
+    {
+      "name": "invalidCode",
+      "input": {
+        "poll": "invalidCode"
+      },
+      "expected": {
+        "kind": "invalidCode"
+      },
+      "text": "Twitch activation code was rejected. Connect again for a new code."
+    },
+    {
+      "name": "rejected",
+      "input": {
+        "poll": "rejected"
+      },
+      "expected": {
+        "kind": "auth",
+        "failure": "rejected"
+      },
+      "text": "Twitch rejected the authorization request. Reconnect to try again."
+    },
+    {
+      "name": "invalidResponse",
+      "input": {
+        "poll": "invalidResponse"
+      },
+      "expected": {
+        "kind": "auth",
+        "failure": "invalidResponse"
+      },
+      "text": "Twitch returned an authorization response Tachiai could not validate. Reconnect to try again."
+    }
+  ]
+}

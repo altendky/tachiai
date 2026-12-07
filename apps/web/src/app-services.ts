@@ -37,6 +37,8 @@ export class AppEpisodesError extends Error {
 
 export interface AppAccountView {
   status: string;
+  // A second line under the status: what to do after a failed sign-in.
+  detail?: string;
   busy: boolean;
   connected: boolean;
   saved?: boolean;

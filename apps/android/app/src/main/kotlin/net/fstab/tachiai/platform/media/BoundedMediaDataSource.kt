@@ -16,6 +16,8 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.ProviderMediaEvent
+import net.fstab.tachiai.core.providerMediaResponseEvent
 import net.fstab.tachiai.platform.network.ProgressingMediaResponse
 import net.fstab.tachiai.platform.network.RoutedHttpsConnection
 import net.fstab.tachiai.platform.network.ProviderTransportException
@@ -251,7 +253,8 @@ internal class BoundedMediaRequests(
                 responseHttp = status
                 openFailureEvent = NativeMediaEvent.RESPONSE_POLICY_FAILED
                 checkActive()
-                if (status !in listOf(200, 206)) {
+                // The shared core decides which status is a refusal (#1234).
+                if (providerMediaResponseEvent(status.takeIf { it in 100..599 }) == ProviderMediaEvent.HTTP_REJECTED) {
                     report(NativeMediaEvent.HTTP_REJECTED, status)
                     // Only bounded manifest-404 classification. No redirects, raw
                     // body logging, decoder exposure or provider knowledge here.

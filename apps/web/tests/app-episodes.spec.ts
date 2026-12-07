@@ -224,6 +224,8 @@ test('ABEMA series pages use the exact content-list chain, newest first, with co
       const key = requested.at(-1)!;
       if (key.startsWith('series/missing')) return { status: 404 };
       if (key.startsWith('series/limited')) return { status: 429 };
+      if (key.startsWith('series/gone')) return { status: 410 };
+      if (key.startsWith('series/forbidden')) return { status: 403 };
       if (key.startsWith('series/broken')) return { status: 200, value: { id: 'other' } };
       return key in replies ? { status: 200, value: structuredClone(replies[key]) as Record<string, unknown> } : { status: 500 };
     };
@@ -237,6 +239,7 @@ test('ABEMA series pages use the exact content-list chain, newest first, with co
       routes: ['system'], streams: [] } as any;
     return { requested, first: { ...first, cursor: typeof first.cursor }, second,
       reused, missing: await failure('missing'), limited: await failure('limited'), broken: await failure('broken'),
+      gone: await failure('gone'), forbidden: await failure('forbidden'),
       parents: [abemaAppSeriesParent(series), abemaAppSeriesParent({ kind: 'season', identity: '189-85/189-85_s1', intent: 'COLLECTION' }),
         abemaAppSeriesParent({ kind: 'slot_group', identity: 'x', intent: 'COLLECTION' }) ?? null, abemaAppSeriesParent({ kind: 'series', identity: '../x', intent: 'COLLECTION' }) ?? null],
       offered: [accounts.collectionEpisodes(abema, series), accounts.collectionEpisodes(abema, { kind: 'slot_group', identity: 'x', intent: 'COLLECTION' }),
@@ -255,7 +258,8 @@ test('ABEMA series pages use the exact content-list chain, newest first, with co
   groups: [{ id: '189-85_eg1', title: '生中継・見逃し' }, { id: '189-85_eg2', title: 'ハイライト' }], group: '189-85_eg1' });
   // A row already shown is not repeated when a newer item shifts the page.
   expect(result.second).toEqual({ entries: [episode(11)], groups: [{ id: '189-85_eg1', title: '生中継・見逃し' }, { id: '189-85_eg2', title: 'ハイライト' }], group: '189-85_eg1' });
-  expect([result.reused, result.missing, result.limited, result.broken]).toEqual(['INVALID_INPUT', 'NOT_FOUND', 'RATE_LIMITED', 'TEMPORARY']);
+  expect([result.reused, result.missing, result.limited, result.broken, result.gone, result.forbidden])
+    .toEqual(['INVALID_INPUT', 'NOT_FOUND', 'RATE_LIMITED', 'TEMPORARY', 'NOT_FOUND', 'TEMPORARY']);
   expect(result.parents).toEqual([{ seriesId: '189-85' }, { seriesId: '189-85', seasonId: '189-85_s1' }, null, null]);
   expect(result.offered).toEqual([true, false, false]);
 });

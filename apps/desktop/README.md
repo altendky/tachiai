@@ -57,8 +57,9 @@ run against real providers yet.
 - **Provider request rules.** Some provider servers refuse or do not grant
   this app's origin. For an exact list of requests, the main process removes
   the request `Origin` (also on the CORS preflight) and grants the app origin
-  on the response, so they behave as they would from a native client.
-  Everything else keeps ordinary CORS. The rules are in `src/policy.ts`:
+  on the response, so they behave as they would from a native client. An
+  error status is granted too, so the app sees a provider's 403, 404 or 429
+  rather than a CORS failure (#1185). Everything else keeps ordinary CORS. The rules are in `src/policy.ts`:
   - Twitch media: GET/HEAD to `ttvnw.net`, `twitchcdn.net` (and subdomains)
     and the replay CloudFront host, the rule the browser trials used through
     Headerly and the trial driver. OAuth, Helix and GraphQL are unchanged.

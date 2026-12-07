@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.*
 import android.os.Process
+import net.fstab.tachiai.core.AbemaMetadataRead
 
 // Same-UID, nonexported, no work on bind. The existing process coordinator
 // exclusively owns routes, runtime admission and uncertain-cleanup retention.
@@ -72,9 +73,7 @@ class AbemaSeriesMetadataService : Service() {
             if (result.category != "EXACT_SERIES_PAGE") android.util.Log.i("TachiaiAbemaSeriesRuntime", result.category)
             val outcome = when (result.category) {
                 "EXACT_SERIES_PAGE" -> if (result.seriesPage != null) "OK" else "TEMPORARY"
-                "GUEST_SERIES_HTTP_404", "GUEST_SERIES_HTTP_410" -> "NOT_FOUND"
-                "GUEST_SERIES_HTTP_429" -> "RATE_LIMITED"
-                else -> "TEMPORARY"
+                else -> abemaMetadataReadOutcome(AbemaMetadataRead.SERIES, result.category)
             }
             send(reply, AbemaSeriesMetadataIpc.Result(request.nonce, outcome, result.seriesPage.takeIf { outcome == "OK" }), request.page.seriesId)
         }
@@ -88,9 +87,7 @@ class AbemaSeriesMetadataService : Service() {
             if (result.category != "SCHEDULE_SNAPSHOT") android.util.Log.i("TachiaiAbemaScheduleRuntime", result.category)
             val outcome = when (result.category) {
                 "SCHEDULE_SNAPSHOT" -> if (result.scheduleSnapshot != null) "OK" else "TEMPORARY"
-                "GUEST_SCHEDULE_HTTP_404", "GUEST_SCHEDULE_HTTP_410" -> "NOT_FOUND"
-                "GUEST_SCHEDULE_HTTP_429" -> "RATE_LIMITED"
-                else -> "TEMPORARY"
+                else -> abemaMetadataReadOutcome(AbemaMetadataRead.SCHEDULE, result.category)
             }
             try { reply.send(Message.obtain().apply {
                 what = AbemaScheduleMetadataIpc.RESULT
@@ -110,9 +107,7 @@ class AbemaSeriesMetadataService : Service() {
             if (result.category != "SEARCH_PAGE") android.util.Log.i("TachiaiAbemaSearchRuntime", result.category)
             val outcome = when (result.category) {
                 "SEARCH_PAGE" -> if (result.searchReply != null) "OK" else "TEMPORARY"
-                "GUEST_SEARCH_HTTP_404", "GUEST_SEARCH_HTTP_410" -> "NOT_FOUND"
-                "GUEST_SEARCH_HTTP_429" -> "RATE_LIMITED"
-                else -> "TEMPORARY"
+                else -> abemaMetadataReadOutcome(AbemaMetadataRead.SEARCH, result.category)
             }
             try { reply.send(Message.obtain().apply {
                 what = AbemaSearchMetadataIpc.RESULT
@@ -131,8 +126,7 @@ class AbemaSeriesMetadataService : Service() {
             if (result.category != "REPLAY_LENGTHS") android.util.Log.i("TachiaiAbemaReplayRuntime", result.category)
             val outcome = when (result.category) {
                 "REPLAY_LENGTHS" -> if (result.replayLengths != null) "OK" else "TEMPORARY"
-                "GUEST_REPLAY_HTTP_429" -> "RATE_LIMITED"
-                else -> "TEMPORARY"
+                else -> abemaMetadataReadOutcome(AbemaMetadataRead.REPLAY_LENGTHS, result.category)
             }
             try { reply.send(Message.obtain().apply {
                 what = AbemaReplayLengthIpc.RESULT

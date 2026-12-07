@@ -266,7 +266,9 @@
     };
     return load;
   }
-  async function boundedReply(url, options, project, prefix = '', maximum = 65536, timeout = 15000) {
+  // The default time limit is the shared core's one-request limit, put in
+  // place by the host (AbemaHelperScripts.kt) before this script runs.
+  async function boundedReply(url, options, project, prefix = '', maximum = 65536, timeout = __ABEMA_REQUEST_MS__) {
     alive();
     const controller = new AbortController();
     controllers.add(controller);
@@ -332,7 +334,7 @@
   // can inspect a refusal body. Success bodies are never opened or decoded.
   async function tokenReply(url, options, challengeDeadline) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), __ABEMA_REQUEST_MS__);
     controllers.add(controller);
     const parts = [];
     let reader;

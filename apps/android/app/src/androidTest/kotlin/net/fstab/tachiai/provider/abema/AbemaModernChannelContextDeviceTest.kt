@@ -85,7 +85,7 @@ class AbemaModernChannelContextDeviceTest {
             identity.verify(bytes)
             bytes
         }
-        val control = context.assets.open("abema/native-bootstrap.js").use { it.readBytes() }
+        val control = abemaHelperScript(context, "abema/native-bootstrap.js")
         check(control.size in 1..128 * 1024)
         onMain { configureAbemaCachedPlaybackProfile(context) }
         // One fresh realm per case; provider singleton caches cannot cross cases.

@@ -94,8 +94,12 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     used = true;
     try {
       const input: unknown = parse(wire);
-      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'scope'] : ['source', 'packet', 'remainingMs']) || !exact(input.source, ['id', 'kind']) ||
-        !Number.isSafeInteger(input.remainingMs) || (input.remainingMs as number) < 1 || !exact(input.packet, ['request', 'userId', 'licenseUri'])) throw Error();
+      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'requestMs', 'scope'] : ['source', 'packet', 'remainingMs', 'requestMs']) ||
+        !exact(input.source, ['id', 'kind']) || !Number.isSafeInteger(input.remainingMs) || (input.remainingMs as number) < 1 ||
+        !Number.isSafeInteger(input.requestMs) || (input.requestMs as number) < 1 || (input.requestMs as number) > 120000 ||
+        !exact(input.packet, ['request', 'userId', 'licenseUri'])) throw Error();
+      // The shared core's limit for one ABEMA request, as the app read it (#1258).
+      const requestMs = input.requestMs as number;
       // The app sends the time left; this document's own clock sets the deadline.
       input.packet.deadlineMs = performance.now() + (input.remainingMs as number);
       const scope = app ? abemaAppScope(input.scope) : undefined;
@@ -133,7 +137,7 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
           } };
       } else options = app ? await loadAbemaAppOpaqueRuntime(current, lifetime.signal) : await runtime(current);
       if (!current()) return 'cancelled';
-      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, ...(scope ? { scope } : {}) });
+      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, ...(scope ? { scope } : {}) });
       session = owner.providerViewer(scope ? { id: scope.sourceId, kind: 'provider' } : { id: ABEMA_SOURCE_ID, kind: 'provider-diagnostic' }, input.packet, notify);
       const result = await session.load();
       if (!current()) return 'cancelled'; notify(); return result;
@@ -147,7 +151,7 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     const value = owner?.evidence();
     return JSON.stringify({ sessionCreated: value?.cdm.sessions === 1, updateAccepted: value?.cdm.updateAccepted ?? false,
       sessionClosed: value?.cdm.sessionClosed ?? false, mediaKeysDetached: owner?.providerMediaKeysDetached() ?? false,
-      violation: value?.cdm.violation ?? false,
+      violation: value?.cdm.violation ?? false, license: owner?.licenseOutcome() ?? { failure: 'NONE', http: 0 },
       decodedFrames: Math.min(1000000, value?.frames ?? 0), mediaAdvanceMs: value?.advancedMs ?? 0 });
   },
   play: () => !retired && session ? session.play() : Promise.resolve('unavailable'),

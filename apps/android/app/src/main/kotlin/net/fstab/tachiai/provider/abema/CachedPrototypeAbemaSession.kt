@@ -591,7 +591,7 @@ internal class CachedPrototypeAbemaSession(
             }
             val resources = mapOf(
                 "/_tachiai/native/index.html" to view.context.assets.open("abema/native-bootstrap.html").use { it.readBytes() },
-                "/_tachiai/native/control.js" to view.context.assets.open("abema/native-bootstrap.js").use { it.readBytes() },
+                "/_tachiai/native/control.js" to abemaHelperScript(view.context, "abema/native-bootstrap.js"),
                 "/_tachiai/native/bundle.js" to prepared.bytes,
                 "/_tachiai/native/support.js" to support.bytes,
                 "/_tachiai/native/legacy.js" to legacy.bytes,

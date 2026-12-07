@@ -5,13 +5,14 @@ import androidx.media3.common.util.UnstableApi
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
-import java.net.URLDecoder
-import java.net.URLEncoder
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import net.fstab.tachiai.core.AbemaMediaSource
+import net.fstab.tachiai.core.AbemaMediaUrlVerdict
+import net.fstab.tachiai.core.abemaMediaSourceVerdict
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
 import net.fstab.tachiai.platform.media.DASH_MANIFEST
 
@@ -20,44 +21,23 @@ internal enum class AbemaSlotUriPolicy { ALLOWED, SIZE, AUTHORITY, USER_INFO, FR
 internal fun validAbemaSlotSourceOwner(channelId: String, slotId: String) =
     validAbemaChannelIdentity(channelId) && Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}").matches(slotId)
 
-// The existing approved CDN family, not arbitrary Akamai hosts. MPD-declared
-// files may have a different path: no guessed /slot/ root or neighbour wildcard.
-internal fun abemaSlotCdnUriPolicy(uri: URI): AbemaSlotUriPolicy = when {
-    uri.toString().length > 2048 -> AbemaSlotUriPolicy.SIZE
-    uri.scheme != "https" || !AbemaCdnApprovalPolicy.approvedHost(uri.host) || uri.port != -1 -> AbemaSlotUriPolicy.AUTHORITY
-    uri.rawUserInfo != null -> AbemaSlotUriPolicy.USER_INFO
-    uri.rawFragment != null -> AbemaSlotUriPolicy.FRAGMENT
-    uri.toString().any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() || it == '\\' } ||
-        uri.rawPath == null || uri.rawPath != uri.path || !Regex("[A-Za-z0-9_./~$-]+").matches(uri.rawPath) ||
-        uri.rawPath.split('/').any { it == "." || it == ".." } || uri.normalize() != uri -> AbemaSlotUriPolicy.PATH
-    else -> AbemaSlotUriPolicy.ALLOWED
-}
-
-internal fun allowsAbemaSlotDeclaredMedia(uri: URI) = abemaSlotCdnUriPolicy(uri) == AbemaSlotUriPolicy.ALLOWED
-
-// Closed initial legacy query. The owning JS binds t to its fresh media-token
-// response; native syntax checks never claim freshness or provider entitlement.
-private fun selectedSlotQuery(uri: URI): Boolean = runCatching {
-    val pairs = uri.rawQuery?.takeIf { it.isNotEmpty() }?.split('&') ?: return false
-    if (pairs.size !in 5..6 || pairs.any { it.count { char -> char == '=' } != 1 }) return false
-    val fields = pairs.map { it.substringBefore('=') to it.substringAfter('=') }
-    if (fields.map { it.first }.distinct().size != fields.size) return false
-    val query = fields.toMap()
-    if (query.keys != setOf("t", "enc", "dt", "ut", "ccf") && query.keys != setOf("t", "enc", "dt", "ut", "ccf", "sw")) return false
-    if (query["enc"] != "clear" || query["dt"] !in setOf("pc_chrome", "pc_unknown") || query["ut"] != "1" ||
-        query["ccf"] != "0" || query["sw"] != null && query["sw"] != "0") return false
-    val raw = checkNotNull(query["t"])
-    val token = URLDecoder.decode(raw, "UTF-8")
-    safeAbemaSeriesText(token, 2048) && URLEncoder.encode(token, "UTF-8") == raw
-}.getOrDefault(false)
-
-internal fun abemaSlotSelectedSourcePolicy(uri: URI, channelId: String, slotId: String): AbemaSlotUriPolicy {
-    if (!validAbemaSlotSourceOwner(channelId, slotId)) return AbemaSlotUriPolicy.SLOT_OWNER
-    val common = abemaSlotCdnUriPolicy(uri)
-    if (common != AbemaSlotUriPolicy.ALLOWED) return common
-    if (!uri.rawPath.endsWith(".mpd") || slotId !in uri.rawPath.split('/')) return AbemaSlotUriPolicy.SLOT_SOURCE
-    return if (selectedSlotQuery(uri)) AbemaSlotUriPolicy.ALLOWED else AbemaSlotUriPolicy.QUERY
-}
+// The selected catch-up manifest on the approved CDN family, with the legacy
+// selector's closed query. The owning JS binds t to its fresh media-token
+// response; native syntax checks never claim freshness or provider
+// entitlement. The shared core holds the rule (#991); declared files use
+// allowsAbemaDeclaredMedia.
+internal fun abemaSlotSelectedSourcePolicy(uri: URI, channelId: String, slotId: String): AbemaSlotUriPolicy =
+    when (abemaMediaSourceVerdict(uri.toString(), AbemaMediaSource.Slot(channelId, slotId), null)) {
+        AbemaMediaUrlVerdict.ALLOWED -> AbemaSlotUriPolicy.ALLOWED
+        AbemaMediaUrlVerdict.SIZE -> AbemaSlotUriPolicy.SIZE
+        AbemaMediaUrlVerdict.AUTHORITY -> AbemaSlotUriPolicy.AUTHORITY
+        AbemaMediaUrlVerdict.USER_INFO -> AbemaSlotUriPolicy.USER_INFO
+        AbemaMediaUrlVerdict.FRAGMENT -> AbemaSlotUriPolicy.FRAGMENT
+        AbemaMediaUrlVerdict.PATH -> AbemaSlotUriPolicy.PATH
+        AbemaMediaUrlVerdict.QUERY -> AbemaSlotUriPolicy.QUERY
+        AbemaMediaUrlVerdict.OWNER -> AbemaSlotUriPolicy.SLOT_OWNER
+        AbemaMediaUrlVerdict.SOURCE -> AbemaSlotUriPolicy.SLOT_SOURCE
+    }
 
 internal fun allowsAbemaSlotSource(uri: URI, channelId: String, slotId: String) =
     abemaSlotSelectedSourcePolicy(uri, channelId, slotId) == AbemaSlotUriPolicy.ALLOWED

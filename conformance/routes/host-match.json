@@ -1,0 +1,1712 @@
+{
+  "function": "route_host_match",
+  "description": "How a host falls under a route host list (Go routebridge hostmatch.Claims and Permits; desktop routeProviderOf). Claimed: the host, lowered with one trailing dot removed, is an exact entry or under a pattern even when the grammar refuses it, so it is refused rather than sent another way. Permitted: the host exactly as given is a lowercase multi-label DNS name, not an IP address, matching an entry. Cases use the desktop provider lists; Go's test also checks that no host is claimed by both.",
+  "cases": [
+    {
+      "name": "ABEMA's page (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "abema.tv"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "an upper-case host with a trailing dot (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "ABEMA.TV."
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "ABEMA's API (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "api.p-c3-e.abema-tv.com"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "ABEMA's channel list (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "api.abema.io"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "the playback gateway (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "streaming-api-cf.p-c2-x.abema-tv.com"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "the license host (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "license.p-c3-e.abema-tv.com"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "the image host (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "image.p-c2-x.abema-tv.com"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "the gateway-selected replay CDN (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "vod-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "the historical replay CDN (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "ds-vod-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "the News CDN (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "linear-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "a region CDN (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "ds-glb-linear-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "a CDN name of the longest label (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "a CDN label over 63 characters (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a nested CDN name (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "x.y-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an underscore in the CDN label (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "a_b-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an empty CDN prefix (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a CDN prefix ending in a hyphen (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "a--abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "an upper-case CDN name (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "VOD-ABEMATV.AKAMAIZED.NET"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a dotted lookalike of the CDN (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "vod.abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a lookalike CDN domain (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "vod-abematv.akamaized.net.example"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "the misspelled CDN domain (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "vod-abematv.akamized.net"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a punycode CDN label (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "xn--vd-fka-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "a non-ASCII CDN label (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "vöd-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a dotless capital I in the CDN domain (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "VOD-ABEMATV.AKAMAİZED.NET"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a Cyrillic lookalike of ABEMA's page (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "abemа.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "Twitch's sign-in (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "id.twitch.tv"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "Twitch's Helix API (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "api.twitch.tv"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "Twitch's GQL (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "gql.twitch.tv"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "an upper-case Twitch CDN host with a trailing dot (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "Usher.TTVNW.net."
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a nested Twitch CDN host (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "video-edge-1.abc.ttvnw.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "Twitch's CDN apex (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "ttvnw.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "an underscore under Twitch's CDN (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "a_b.ttvnw.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "Twitch's static CDN (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "static.twitchcdn.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "Twitch's static CDN apex (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "twitchcdn.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "an underscore under the static CDN (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "x_y.twitchcdn.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "Twitch's fixed storyboard distribution (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "dgeft87wbj63p.cloudfront.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "a storyboard distribution (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "d1m7jfoe9zdc1j.cloudfront.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "a storyboard label too short (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "d123.cloudfront.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a storyboard label of 32 (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cloudfront.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "a storyboard label over 32 (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cloudfront.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a name under a storyboard distribution (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "dx.dgeft87wbj63p.cloudfront.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an underscore in a storyboard label (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "d_bad_name_here.cloudfront.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an upper-case storyboard label (Twitch's list)",
+      "input": {
+        "hosts": [
+          "id.twitch.tv",
+          "api.twitch.tv",
+          "gql.twitch.tv",
+          "ttvnw.net",
+          "*.ttvnw.net",
+          "twitchcdn.net",
+          "*.twitchcdn.net",
+          "dgeft87wbj63p.cloudfront.net",
+          "d*.cloudfront.net"
+        ],
+        "host": "D1M7JFOE9ZDC1J.cloudfront.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "another CloudFront distribution (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "other.cloudfront.net"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an unrelated host (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "example.com"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "Twitch's website (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "www.twitch.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "Twitch's apex (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "twitch.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "ABEMA's sign-in (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "auth.abema.tv"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "a lookalike suffix of ABEMA's page (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "abema.tv.example"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a lookalike prefix of ABEMA's page (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "evilabema.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a lookalike prefix of Twitch's CDN (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "evilttvnw.net"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a lookalike suffix of Twitch's CDN (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "ttvnw.net.example"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a lookalike suffix of ABEMA's API (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "api.p-c3-e.abema-tv.com.example"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "another ABEMA-owned host (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "other.abema-tv.com"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "ABEMA's account gateway (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "gateway.p-c2-x.abema-tv.com"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "an underscore under ABEMA's domain (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "a_b.abema-tv.com"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "ABEMA's provider apex (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "abema-tv.com"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a hyphenated lookalike of ABEMA's domain (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "evil-abema-tv.com"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a subdomain of ABEMA's page (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "www.abema.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a loopback address (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "127.0.0.1"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a documentation address (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "192.0.2.1"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an IPv6 address (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "::1"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an IPv6 address in brackets (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "[::1]"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an address with a trailing dot (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "192.0.2.1."
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a single label (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "localhost"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "nothing (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": ""
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a lone dot (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "."
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "user information before the host (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "user@abema.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an explicit port (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "abema.tv:443"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a CDN host with a port (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "vod-abematv.akamaized.net:443"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "two trailing dots (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "abema.tv.."
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a leading dot (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": ".abema.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an empty label (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "api..abema.io"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a space (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "abema.tv "
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an encoded dot (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "abema%2Etv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a path after the host (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "abema.tv/x"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "a host over 253 characters under ABEMA's domain (ABEMA's list)",
+      "input": {
+        "hosts": [
+          "abema.tv",
+          "api.p-c3-e.abema-tv.com",
+          "api.abema.io",
+          "streaming-api-cf.p-c2-x.abema-tv.com",
+          "license.p-c3-e.abema-tv.com",
+          "*-abematv.akamaized.net",
+          "image.p-c2-x.abema-tv.com",
+          "auth.abema.tv",
+          "*.abema-tv.com"
+        ],
+        "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.abema-tv.com"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an exact entry",
+      "input": {
+        "hosts": [
+          "abema.tv"
+        ],
+        "host": "abema.tv"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "an exact entry does not cover a subdomain",
+      "input": {
+        "hosts": [
+          "abema.tv"
+        ],
+        "host": "www.abema.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "an empty list",
+      "input": {
+        "hosts": [],
+        "host": "abema.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "the CDN pattern alone",
+      "input": {
+        "hosts": [
+          "*-abematv.akamaized.net"
+        ],
+        "host": "vod-abematv.akamaized.net"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "a non-pattern wildcard is only text",
+      "input": {
+        "hosts": [
+          "*.example.com"
+        ],
+        "host": "a.example.com"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    },
+    {
+      "name": "the fixture's loopback host",
+      "input": {
+        "hosts": [
+          "owned-abema.localhost"
+        ],
+        "host": "owned-abema.localhost"
+      },
+      "expected": {
+        "claimed": true,
+        "permitted": true
+      }
+    },
+    {
+      "name": "the fixture list does not cover ABEMA",
+      "input": {
+        "hosts": [
+          "owned-abema.localhost"
+        ],
+        "host": "abema.tv"
+      },
+      "expected": {
+        "claimed": false,
+        "permitted": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+import { readFileSync } from 'node:fs';
+import { test, expect } from '@playwright/test';
+
+// The provider frame's copy of the shared core's ABEMA media, CDN and license
+// rules must give every one of the core's own answers (#991).
+const vectors = (name: string) => JSON.parse(readFileSync(new URL(`../../../conformance/provider/abema/${name}.json`, import.meta.url), 'utf8'));
+const suites = ['cdn-host', 'media-source', 'replay-source-bound', 'declared-media', 'license'].map(name => vectors(name));
+
+test.beforeEach(async ({ page }) => { await page.goto('./'); });
+
+test('the provider frame applies the shared core ABEMA media rules', async ({ page }) => {
+  const mismatches = await page.evaluate(async (suites) => {
+    const rules = await import('/harness/src/abema-protected-binding.ts');
+    const run: Record<string, (input: any) => unknown> = {
+      abema_cdn_host: input => rules.abemaCdnHost(input.host),
+      abema_media_source_verdict: input => rules.abemaMediaSourceVerdict(input.url, input.source, input.mediaToken),
+      abema_replay_source_bound: input => rules.abemaReplaySourceBound(input.url, input.advertised, input.episodeId, input.mediaToken),
+      abema_declared_media_verdict: input => rules.abemaDeclaredMediaVerdict(input.url, input.manifest),
+      abema_license_allowed: input => rules.abemaLicenseAllowed(input.url, input.method, input.binding, input.mediaToken),
+    };
+    const failed: string[] = [];
+    for (const suite of suites) for (const item of suite.cases) {
+      const actual = run[suite.function](item.input);
+      if (actual !== item.expected) failed.push(`${suite.function}: ${item.name}: ${String(actual)}`);
+    }
+    return failed;
+  }, suites);
+  expect(mismatches).toEqual([]);
+  expect(suites.reduce((count, suite) => count + suite.cases.length, 0)).toBeGreaterThan(200);
+});

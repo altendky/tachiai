@@ -18,6 +18,8 @@ import okhttp3.CookieJar
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.RouteHostPurpose
+import net.fstab.tachiai.core.routePurposeHosts
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.provider.abema.account.AbemaApprovalBrowserPolicy
@@ -26,37 +28,33 @@ import net.fstab.tachiai.provider.abema.account.AbemaApprovalBrowserPolicy
 // `d[a-z0-9]{8,32}.cloudfront.net`, the shape TwitchSeekPreviews accepts.
 internal const val TWITCH_STORYBOARD_ROUTE_HOSTS = "d*.cloudfront.net"
 
-// This CONNECT layer only admits the union of already-reviewed native
-// and helper HTTPS hosts. Provider adapters still enforce exact URI,
-// source identity, request method and media-origin policies above it.
-private const val PLAYBACK_HOSTS = "abema.tv,api.p-c3-e.abema-tv.com,api.abema.io," +
-    "streaming-api-cf.p-c2-x.abema-tv.com,license.p-c3-e.abema-tv.com,*-abematv.akamaized.net," +
-    "id.twitch.tv,gql.twitch.tv,ttvnw.net,*.ttvnw.net,twitchcdn.net,*.twitchcdn.net,dgeft87wbj63p.cloudfront.net," +
-    // Scrub-preview sprites (#673), user-approved 2026-11-24.
-    "image.p-c2-x.abema-tv.com,$TWITCH_STORYBOARD_ROUTE_HOSTS"
-
 // A route owner in another process derives allowed hosts from this closed
-// purpose itself; a lease client never supplies a host list.
+// purpose itself; a lease client never supplies a host list. The shared core
+// holds each purpose's list (#991): this CONNECT layer only admits the union
+// of already-reviewed native and helper HTTPS hosts, and provider adapters
+// still enforce exact URI, source identity, request method and media-origin
+// policies above it.
 internal enum class RoutePurpose { PLAYBACK, TWITCH_CATALOG, TWITCH_CONTINUE_WATCHING, ABEMA_CATALOG, ABEMA_GUEST, ABEMA_GUEST_PROFILE, ABEMA_EPISODE_METADATA, ABEMA_GUEST_EPISODE, ABEMA_GUEST_DEVICE_AUTHORIZATION, ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION, ABEMA_ACCOUNT_COLLECTION, ABEMA_ACCOUNT_BOOTSTRAP, ABEMA_ACCOUNT_SESSION, ABEMA_GUEST_SERIES, ABEMA_GUEST_SLOT, ABEMA_GUEST_REPLAY_LENGTH, ABEMA_APPROVAL_BROWSER;
-    val allowedHosts: String get() = when (this) {
-        TWITCH_CATALOG -> "id.twitch.tv,api.twitch.tv"
-        TWITCH_CONTINUE_WATCHING -> "gql.twitch.tv"
-        ABEMA_CATALOG -> "api.abema.io"
-        ABEMA_GUEST -> "abema.tv"
-        ABEMA_GUEST_PROFILE -> "abema.tv,api.p-c3-e.abema-tv.com"
-        ABEMA_EPISODE_METADATA -> "api.p-c3-e.abema-tv.com"
-        ABEMA_GUEST_EPISODE -> "abema.tv,api.p-c3-e.abema-tv.com"
-        ABEMA_GUEST_SERIES, ABEMA_GUEST_SLOT -> "abema.tv,api.p-c3-e.abema-tv.com"
+    val allowedHosts: String get() = routePurposeHosts(when (this) {
+        PLAYBACK -> RouteHostPurpose.PLAYBACK
+        TWITCH_CATALOG -> RouteHostPurpose.TWITCH_CATALOG
+        TWITCH_CONTINUE_WATCHING -> RouteHostPurpose.TWITCH_CONTINUE_WATCHING
+        ABEMA_CATALOG -> RouteHostPurpose.ABEMA_CATALOG
+        ABEMA_GUEST -> RouteHostPurpose.ABEMA_GUEST
+        ABEMA_GUEST_PROFILE -> RouteHostPurpose.ABEMA_GUEST_PROFILE
+        ABEMA_EPISODE_METADATA -> RouteHostPurpose.ABEMA_EPISODE_METADATA
+        ABEMA_GUEST_EPISODE -> RouteHostPurpose.ABEMA_GUEST_EPISODE
+        ABEMA_GUEST_DEVICE_AUTHORIZATION -> RouteHostPurpose.ABEMA_GUEST_DEVICE_AUTHORIZATION
+        ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION -> RouteHostPurpose.ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION
+        ABEMA_ACCOUNT_COLLECTION -> RouteHostPurpose.ABEMA_ACCOUNT_COLLECTION
+        ABEMA_ACCOUNT_BOOTSTRAP -> RouteHostPurpose.ABEMA_ACCOUNT_BOOTSTRAP
+        ABEMA_ACCOUNT_SESSION -> RouteHostPurpose.ABEMA_ACCOUNT_SESSION
+        ABEMA_GUEST_SERIES -> RouteHostPurpose.ABEMA_GUEST_SERIES
+        ABEMA_GUEST_SLOT -> RouteHostPurpose.ABEMA_GUEST_SLOT
         // Replay lengths (#672) also read catch-up manifests from playback's CDN family.
-        ABEMA_GUEST_REPLAY_LENGTH -> "abema.tv,api.p-c3-e.abema-tv.com,*-abematv.akamaized.net"
-        ABEMA_GUEST_DEVICE_AUTHORIZATION -> "abema.tv,api.p-c3-e.abema-tv.com"
-        ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION -> "abema.tv,api.p-c3-e.abema-tv.com"
-        ABEMA_ACCOUNT_COLLECTION -> "api.p-c3-e.abema-tv.com"
-        ABEMA_ACCOUNT_BOOTSTRAP -> "abema.tv,api.p-c3-e.abema-tv.com"
-        ABEMA_ACCOUNT_SESSION -> "abema.tv,api.p-c3-e.abema-tv.com"
-        ABEMA_APPROVAL_BROWSER -> AbemaApprovalBrowserPolicy.HOSTS
-        PLAYBACK -> PLAYBACK_HOSTS
-    }
+        ABEMA_GUEST_REPLAY_LENGTH -> RouteHostPurpose.ABEMA_GUEST_REPLAY_LENGTH
+        ABEMA_APPROVAL_BROWSER -> RouteHostPurpose.ABEMA_APPROVAL_BROWSER
+    }).joinToString(",")
 }
 
 // Shares one actual backend close between construction rollback and its ready

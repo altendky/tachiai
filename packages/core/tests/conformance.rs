@@ -150,10 +150,14 @@ functions! {
     route_engine_apply(capabilities, state, steps);
     route_engine_run(capabilities, steps);
     route_for(state, query);
+    route_host_list_valid(hosts);
+    route_host_match(hosts, host);
     route_pane_notice(from, trying, change);
     route_pool(instance);
     route_pool_repin(instance, choice, configuration);
     route_pool_resolve(pool, expected_proof);
+    route_provider_hosts(provider);
+    route_purpose_hosts(purpose);
     route_recovery_pass_apply(state, events);
     route_startup_status(progress);
     route_status_line(route, switching, exhausted, trying);
@@ -360,6 +364,11 @@ functions! {
     abema_source_binding_uri(text, owner, expected_id);
     abema_account_content_type(value);
     abema_approval_navigation_allowed(url);
+    abema_cdn_host(host);
+    abema_declared_media_verdict(url, manifest);
+    abema_license_allowed(url, method, binding, media_token);
+    abema_media_source_verdict(url, source, media_token);
+    abema_replay_source_bound(url, advertised, episode_id, media_token);
     abema_approval_policy();
     abema_approval_region_reply(status, allow_origins);
     abema_approval_region_request_allowed(url, header_names, origins);

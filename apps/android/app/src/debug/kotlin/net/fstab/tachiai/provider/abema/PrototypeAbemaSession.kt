@@ -308,7 +308,7 @@ internal class PrototypeAbemaSession(
     private fun createNative(source: AbemaNativeDashSource, run: Long) {
         val selectedBudget = checkNotNull(budget)
         val policy = DeclaredDashMediaPolicy(source.uri) { uri ->
-            if (replay) abemaReplayCdnUriPolicy(uri) == AbemaReplayUriPolicy.ALLOWED
+            if (replay) allowsAbemaDeclaredMedia(uri, source.uri)
             else abemaNewsCdnUriPolicy(uri) == AbemaNewsMediaUriPolicy.ALLOWED
         }
         val transitions = if (replay) null else AbemaManifestTransitionPolicy(source.kids)

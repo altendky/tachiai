@@ -2,6 +2,7 @@
 // are unit-tested directly and the Electron wiring stays thin.
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 import type { AppRouteKind } from '#shared/app-route-profile';
+import type { TachiaiCore } from './core.js';
 
 export const APP_SCHEME = 'tachiai';
 export const APP_ORIGIN = 'tachiai://app';
@@ -329,62 +330,32 @@ export function frameNavigationAllowed(value: string): boolean {
 // Imported routes (#830). The app session's only proxy is the route
 // dispatcher, which sends each provider with an imported route only to that
 // route and everything else direct. Main also cancels a routed provider's
-// requests while its route is not ready. The host tokens use the route
-// engine's grammar (routebridge internal/hostmatch): exact hosts, "*.suffix"
-// for the three listed CDN families, "*-abematv.akamaized.net" and
-// "d*.cloudfront.net". Derived from Android's route purposes (RouteSession.kt):
-// ABEMA is the union of its guest, metadata, catalog and playback hosts and
-// its approval browser's (AbemaApprovalBrowserPolicy.kt: auth.abema.tv and
-// every *.abema-tv.com host), which the desktop sign-in window uses (#882);
-// Twitch is playback plus the catalog's Helix host.
+// requests while its route is not ready. Each provider's host list is the
+// shared core's (route_provider_hosts, #991): ABEMA is the union of its
+// guest, metadata, catalog and playback hosts and its approval browser's
+// (auth.abema.tv and every *.abema-tv.com host), which the desktop sign-in
+// window uses (#882); Twitch is playback plus the catalog's Helix host. The
+// core also matches a host against a list as the route engine's grammar
+// does (routebridge internal/hostmatch); both are checked on the vectors in
+// conformance/routes.
 export type RouteProvider = 'abema' | 'twitch';
 export const ROUTE_PROVIDERS: readonly RouteProvider[] = ['abema', 'twitch'];
 // Every kind a saved route can be; a sidecar build runs some of them.
 export const ROUTE_KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
-export const ROUTE_PROVIDER_HOSTS: Readonly<Record<RouteProvider, readonly string[]>> = {
-  abema: ['abema.tv', 'api.p-c3-e.abema-tv.com', 'api.abema.io', 'streaming-api-cf.p-c2-x.abema-tv.com',
-    'license.p-c3-e.abema-tv.com', '*-abematv.akamaized.net', 'image.p-c2-x.abema-tv.com', 'auth.abema.tv', '*.abema-tv.com'],
-  twitch: ['id.twitch.tv', 'api.twitch.tv', 'gql.twitch.tv', 'ttvnw.net', '*.ttvnw.net', 'twitchcdn.net', '*.twitchcdn.net',
-    'dgeft87wbj63p.cloudfront.net', 'd*.cloudfront.net'],
-};
-
-// The route sidecar's own patterns; anything else in a host list is exact.
-const ROUTE_SUFFIX_PATTERNS = ['*.ttvnw.net', '*.twitchcdn.net', '*.abema-tv.com'];
-const ROUTE_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-
-// Mirrors routebridge hostmatch.Permits, which the dispatcher uses.
-export function routeHostMatches(pattern: string, host: string): boolean {
-  if (host.length > 253 || !ROUTE_HOST.test(host) || /^[0-9.]+$/.test(host)) return false;
-  if (pattern === host) return true;
-  if (pattern === '*-abematv.akamaized.net') {
-    const prefix = host.endsWith('-abematv.akamaized.net') ? host.slice(0, -'-abematv.akamaized.net'.length) : '';
-    return prefix !== '' && !prefix.includes('.');
-  }
-  if (pattern === 'd*.cloudfront.net') return /^d[a-z0-9]{8,32}\.cloudfront\.net$/.test(host);
-  return ROUTE_SUFFIX_PATTERNS.includes(pattern) && host.endsWith(pattern.slice(1)) && host.length > pattern.length - 1;
-}
-
-// Mirrors routebridge hostmatch.Claims: whether host falls under pattern at
-// all, even when the grammar refuses the name (such as "a_b.ttvnw.net"). Case
-// and one trailing dot are ignored.
-export function routeHostClaims(pattern: string, host: string): boolean {
-  const name = host.toLowerCase().replace(/\.$/, '');
-  if (name === '' || /^[0-9.]+$/.test(name) || name.includes(':')) return false;
-  if (pattern === name) return true;
-  if (pattern === '*-abematv.akamaized.net') return name.endsWith('-abematv.akamaized.net');
-  if (pattern === 'd*.cloudfront.net') return name.endsWith('.cloudfront.net') && name.startsWith('d');
-  return ROUTE_SUFFIX_PATTERNS.includes(pattern) && name.endsWith(pattern.slice(1));
-}
+export type RouteHosts = Readonly<Record<RouteProvider, readonly string[]>>;
+// The core functions the route host rules use.
+export type RouteHostCore = Pick<TachiaiCore, 'routeProviderHosts' | 'routeHostMatch'>;
+export const routeProviderHosts = (core: RouteHostCore): RouteHosts =>
+  ({ abema: core.routeProviderHosts('abema'), twitch: core.routeProviderHosts('twitch') });
 
 // The provider whose hosts include this one, by claim: a name under a
 // provider's pattern is that provider's even when the grammar refuses it, so
 // it is refused rather than sent elsewhere.
-export type RouteHosts = Readonly<Record<RouteProvider, readonly string[]>>;
-export function routeProviderOf(host: string, hosts: RouteHosts = ROUTE_PROVIDER_HOSTS): RouteProvider | undefined {
-  return ROUTE_PROVIDERS.find(provider => hosts[provider].some(pattern => routeHostClaims(pattern, host)));
+export function routeProviderOf(core: RouteHostCore, host: string, hosts: RouteHosts): RouteProvider | undefined {
+  return ROUTE_PROVIDERS.find(provider => core.routeHostMatch([...hosts[provider]], host).claimed);
 }
 
-export const routeAllowedHosts = (provider: RouteProvider, hosts: RouteHosts = ROUTE_PROVIDER_HOSTS) => hosts[provider].join(',');
+export const routeAllowedHosts = (provider: RouteProvider, hosts: RouteHosts) => hosts[provider].join(',');
 
 // Unpackaged test runs only: provider host sets under .localhost, which
 // resolves to loopback, so a routing fixture never names or reaches a real

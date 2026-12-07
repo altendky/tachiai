@@ -1,5 +1,5 @@
 import { AbemaProtectedPlayback } from './abema-protected-playback';
-import { protectedAppBinding } from './abema-protected-binding';
+import { abemaCdnHost, protectedAppBinding } from './abema-protected-binding';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { ProviderDefaultQuality } from './provider-quality';
 import type { AbemaProviderFrameBridge } from './abema-provider-frame';
@@ -24,7 +24,7 @@ const validLocation = (() => {
       [...query.keys()].some(key => key !== 'mediaOrigin' && !(owned && key === 'owned'))) return false;
     const url = new URL(mediaOrigin);
     return url.origin === mediaOrigin && url.protocol === 'https:' && !url.port && !url.username && !url.password &&
-      /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname);
+      abemaCdnHost(url.hostname);
   } catch { return false; }
 })();
 if (app && validLocation) {

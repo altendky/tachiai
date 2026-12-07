@@ -25,6 +25,7 @@ internal fun mediaRetryRequest(dataType: Int): MediaRetryRequest = when (dataTyp
 // How one attempt failed, from the closed category our data source throws.
 // A failure after part of the body arrived is a partial body; anything this
 // app does not recognize is a refusal, so it is never retried.
+@UnstableApi
 internal fun mediaAttemptOutcome(error: IOException, bytesLoaded: Long): MediaAttemptOutcome {
     val failure = (error as? NativeMediaLoadException)?.failure
     return when {

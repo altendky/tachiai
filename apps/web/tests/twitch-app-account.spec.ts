@@ -872,10 +872,46 @@ test('a failed sign-in shows the core\'s two lines, as Android does', async ({ p
     manager.sync([provider]);
     for (let wait = 0; wait < 50 && manager.observe(provider)?.busy; wait++) await new Promise(resolve => setTimeout(resolve, 20));
     await manager.connect(provider).catch(() => {});
-    const { status, detail } = manager.observe(provider)!; manager.sync([]); return { status, detail };
+    const { status, progress, message } = manager.observe(provider)!; manager.sync([]); return { status, progress, message };
   });
-  expect(view).toEqual({ status: 'Twitch authorization could not be accepted. Reconnect to retry.',
-    detail: 'Twitch rejected the authorization request. Reconnect to try again.' });
+  // Android's section (#1244): the status stays the saved account's; the
+  // failure's two lines follow the actions.
+  expect(view).toEqual({ status: 'No saved Twitch account.', progress: 'Twitch authorization could not be accepted. Reconnect to retry.',
+    message: 'Twitch rejected the authorization request. Reconnect to try again.' });
+});
+
+test('the account section shows Android\'s status, progress and message lines', async ({ page }) => {
+  await fixture(page);
+  const views = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose();
+    const route = crypto.randomUUID(), current = { route, name: { kind: 'imported', title: 'Japan' } };
+    const routes = { runsSavedRoutes: true, configured: (provider: { routes: string[] }) => provider.routes.length > 0, name: () => 'Japan',
+      current: () => current, walk: () => undefined, subscribe: () => () => {}, evidence: async () => undefined, advance: async () => true,
+      ready: async () => true, admission: () => ({ admit: async () => true, close() {} }) };
+    const manager = new BrowserAppAccounts({ routes, createAccount: (id: string, store: unknown, wrap?: (transport: typeof fetch) => typeof fetch) =>
+      new TwitchAppAccount(id, { ...f.options, store, fetch: wrap ? wrap(f.options.fetch) : f.options.fetch }) });
+    const provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [route] };
+    const view = () => { const { status, progress, message } = manager.observe(provider)!; return { status, progress, message }; };
+    manager.sync([provider]);
+    for (let wait = 0; wait < 50 && manager.observe(provider)?.busy; wait++) await new Promise(resolve => setTimeout(resolve, 20));
+    const idle = view();
+    await manager.connect(provider); const waiting = view();
+    manager.cancel(provider); await new Promise(resolve => setTimeout(resolve, 100));
+    const cancelled = view();
+    await manager.connect(provider); f.clock.mono += 1000; await (manager as any).entries.get(f.id).account.poll();
+    const connected = view();
+    await manager.forget(provider); const forgotten = view();
+    manager.sync([]); return { idle, waiting, cancelled, connected, forgotten };
+  });
+  expect(views).toEqual({
+    idle: { status: 'No saved Twitch account.' },
+    waiting: { status: 'No saved Twitch account.', progress: 'Waiting for Twitch approval.' },
+    cancelled: { status: 'No saved Twitch account.', progress: 'Twitch action cancelled.' },
+    connected: { status: 'Twitch account validated for this foreground session.', progress: 'Twitch authorization validated.' },
+    forgotten: { status: 'No saved Twitch account.', progress: 'Twitch authorization validated.', message: 'Twitch account forgotten on this device.' },
+  });
 });
 
 // Android's 10-second connect and 15-second read timeouts and 30-second
@@ -1005,7 +1041,7 @@ test('local inspection reads known and expired saved grants without transport or
       return { outcome, observed, forgotten, current: f.account.current(), id: f.account.userId(),
         noTransport: JSON.stringify(before) === JSON.stringify(f.counts), tombstone: (await f.record()).grant === null };
     }, expired);
-    expect(result).toEqual({ outcome: 'disconnected', observed: { state: 'disconnected', connected: false, hasSavedGrant: true },
+    expect(result).toEqual({ outcome: 'disconnected', observed: { state: 'disconnected', connected: false, hasSavedGrant: true, accountState: 'unverified', read: true },
       forgotten: 'unconfirmed', current: false, id: undefined, noTransport: true, tombstone: true });
   }
 });
@@ -1102,7 +1138,7 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
   const connected = await page.evaluate(() => { const f = (window as any).accountTest;
     return { view: f.manager.observe(f.provider), connection: f.manager.connectionStatus(f.provider), discover: f.manager.canDiscover(f.provider),
       admitted: f.manager.get(f.id) !== undefined, sent: [...f.sent], readies: [...f.readies] }; });
-  expect(connected).toMatchObject({ view: { status: 'Connected · owned_account', busy: false, connected: true, saved: true },
+  expect(connected).toMatchObject({ view: { status: 'Twitch account validated for this foreground session.', busy: false, connected: true, saved: true },
     connection: 'Using Japan', discover: true, admitted: true, sent: ['/oauth2/validate true'] });
   // The route is awaited before the first check, and each request is admitted over it.
   expect(connected.readies.slice(0, 2)).toEqual(['twitch ready', 'twitch true']);
@@ -1121,7 +1157,8 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
     return { checked, view, lookup, sent: [...f.sent], untouched: JSON.stringify(before) === JSON.stringify(f.counts),
       connection: f.manager.connectionStatus(f.provider), discover: f.manager.canDiscover(f.provider) };
   });
-  expect(down).toMatchObject({ checked: 'failed', view: { status: 'Twitch could not be reached. Check the connection and retry.', connected: false, saved: true },
+  expect(down).toMatchObject({ checked: 'failed', view: { status: 'Twitch account unavailable temporarily. Check the saved route and retry.',
+    message: 'Twitch authorization could not be checked. Check the saved route and retry.', connected: false, saved: true },
     lookup: 'refused', sent: [], untouched: true, connection: 'Connection stopped', discover: false });
   // On desktop a check whose request failed with route-unavailability
   // evidence walks on to the next route, then checks again over it.
@@ -1151,7 +1188,7 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
     const value = { view: f.browser.observe(provider), admitted: f.browser.get(f.id) !== undefined, sent: [...f.sent], connection: f.browser.connectionStatus(provider) };
     f.browser.suspend(); return value;
   });
-  expect(browser).toMatchObject({ view: { status: 'Saved Twitch account. The selected route is unavailable in this browser.', busy: true, connected: false },
+  expect(browser).toMatchObject({ view: { status: 'Saved route unavailable. Catalog access is blocked; local Forget remains available.', busy: true, connected: false },
     admitted: false, sent: [], connection: 'All configured routes failed' });
   // Forget revokes over the route once it is ready again.
   const forgotten = await page.evaluate(async () => {
@@ -1188,7 +1225,7 @@ test('the desktop app asks for a route for an instance without one', async ({ pa
     manager.sync([provider]); await new Promise(resolve => setTimeout(resolve, 50));
     const value = { view: manager.observe(provider), admitted: manager.get(f.id) !== undefined, counts: { ...f.counts } }; manager.suspend(); return value;
   });
-  expect(view).toMatchObject({ view: { status: 'Not connected. Choose a route to use this provider.', connected: false }, admitted: false,
+  expect(view).toMatchObject({ view: { status: 'Saved route unavailable. Catalog access is blocked; local Forget remains available.', connected: false }, admitted: false,
     counts: { device: 0, token: 0, validate: 0, revoke: 0, api: 0 } });
 });
 

@@ -74,6 +74,7 @@ for (const [name, modules] of [['browser modules', web], ['Node modules', node]]
       [BEFORE_CORE.setupUnread]);
     assert.equal(renderText(core.catalogFailureText(core.catalogFailureNotice('temporary', null))), BEFORE_CORE.catalogUnloaded);
     assert.equal(renderText(core.collectionEpisodesFailureText(core.collectionEpisodesFailure('temporary'))), BEFORE_CORE.episodesUnloaded);
+    assert.equal(renderText(core.twitchAccountStatusText('reading')), BEFORE_CORE.twitchAccountReading);
   });
 
   test(`${name}: every conformance vector passes`, () => {

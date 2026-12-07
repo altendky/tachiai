@@ -1,0 +1,173 @@
+{
+  "function": "twitch_sign_in_progress_text",
+  "description": "The Twitch sign-in's progress line (#1244; Android's catalogPhaseMessage), below the actions on every platform. A failure is its outcome line.",
+  "cases": [
+    {
+      "name": "ready",
+      "input": {
+        "progress": {
+          "kind": "ready"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Ready to connect."
+          }
+        ]
+      }
+    },
+    {
+      "name": "requesting",
+      "input": {
+        "progress": {
+          "kind": "requesting"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Requesting Twitch activation…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "waiting",
+      "input": {
+        "progress": {
+          "kind": "waiting"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Waiting for Twitch approval."
+          }
+        ]
+      }
+    },
+    {
+      "name": "paused",
+      "input": {
+        "progress": {
+          "kind": "paused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch polling paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "validating",
+      "input": {
+        "progress": {
+          "kind": "validating"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Validating Twitch authorization…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "succeeded",
+      "input": {
+        "progress": {
+          "kind": "succeeded"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization validated."
+          }
+        ]
+      }
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "progress": {
+          "kind": "cancelled"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch action cancelled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "browserUnavailable",
+      "input": {
+        "progress": {
+          "kind": "browserUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Selected browser unavailable. Use another installed browser."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed {\"kind\": \"denied\"}",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "denied"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch authorization declined."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed {\"kind\": \"auth\", \"failure\": \"network\"}",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "auth",
+            "failure": "network"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch could not be reached. Check the saved route and retry."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -17,7 +17,7 @@ import { BEFORE_CORE, renderText } from './core-text';
 import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
-import { abemaAccountHelp, abemaCompactStatus, desktopAbemaAccounts, type AbemaAccountView,
+import { abemaAccountHelp, abemaCompactStatus, abemaUnopenedStatus, desktopAbemaAccounts, type AbemaAccountView,
   type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
 // One status line of Watch's startup walk (the route engine's
@@ -632,7 +632,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Fills the provider's account section (Android's AbemaAccountConnectionScreen).
   const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts, core: PickerCore) => {
     const observed = bridge.observe(provider.id);
-    const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? 'STORAGE_FAILED' : 'MISSING',
+    const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? abemaUnopenedStatus(core, provider.id) : 'MISSING',
       progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false,
       myList: observed ? 'NOT_VERIFIED' : 'CHECKING' };
     // The account uses this instance's route, so it needs one.
@@ -726,7 +726,6 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       renderAbemaAccount(account.value, provider, abemaAccounts, picker);
     } else if (accountState && accounts) {
       const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
-      if (accountState.detail) account.value.append(node('p', accountState.detail));
       const actions = node('div', undefined, 'account-actions');
       const run = (action: () => Promise<void>) => { void action().catch(() => { error = 'Provider account action could not finish. Review its status and retry.'; notice(); }); };
       // Keyboard focus moves to Cancel with the activation, as remote focus does on Android.
@@ -753,6 +752,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         });
         account.value.append(canvas, code, link);
       }
+      // Below the actions and activation, as on Android: the sign-in's
+      // progress line, then the last action's message (#1244).
+      if (accountState.progress) account.value.append(node('p', accountState.progress));
+      if (accountState.message) account.value.append(node('p', accountState.message));
     } else {
       const accountRow = node('div', undefined, 'settings-row'), connect = button(provider.service === 'abema' ? 'Connect by email' : 'Connect Twitch', () => {}); connect.disabled = true;
       accountRow.append(node('span', 'Not connected', 'row-copy'), connect); account.value.append(accountRow, node('p', 'Account connection is not available yet.', 'muted'));

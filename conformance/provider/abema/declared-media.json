@@ -1,0 +1,206 @@
+{
+  "function": "abema_declared_media_verdict",
+  "description": "Whether playback may request a file its selected manifest declares (Android DeclaredDashMediaPolicy's admission for slot, replay and channel playback; web abemaMediaUri and its same-origin rule), the stricter of the two: the canonical https form on the manifest's own CDN host, a plain path, and no query or fragment at all, not even an empty one. source when the manifest itself is not a media URL.",
+  "cases": [
+    {
+      "name": "a segment beside the manifest",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/video/1080/0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "an initialization segment elsewhere on the manifest's host",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/other/init.mp4",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a channel segment",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/0001.m4s",
+        "manifest": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a segment with a tilde and dollar",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/x/~seg$1.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a segment on another family host",
+      "input": {
+        "url": "https://ds-vod-abematv.akamaized.net/program/394-72_s10_p8529/0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a segment outside the family",
+      "input": {
+        "url": "https://example.com/program/394-72_s10_p8529/0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a segment with a query",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/video/1080/0001.m4s?x=1",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a segment with an empty query",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/video/1080/0001.m4s?",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a segment with the manifest's query",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/video/1080/0001.m4s?t=TOKEN&enc=clear",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a segment with a fragment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/video/1080/0001.m4s#x",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "fragment"
+    },
+    {
+      "name": "a segment with an empty fragment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/video/1080/0001.m4s#",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "fragment"
+    },
+    {
+      "name": "a segment with an explicit default port",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net:443/program/394-72_s10_p8529/0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a segment with user information",
+      "input": {
+        "url": "https://user@vod-abematv.akamaized.net/program/394-72_s10_p8529/0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "userInfo"
+    },
+    {
+      "name": "a segment over http",
+      "input": {
+        "url": "http://vod-abematv.akamaized.net/program/394-72_s10_p8529/0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a segment on an upper-case host",
+      "input": {
+        "url": "https://VOD-ABEMATV.akamaized.net/program/394-72_s10_p8529/0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a segment with a dot-dot segment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/../0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a segment with an escaped dot-dot segment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/%2e%2e/0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a segment with an escaped slash",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program%2f0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a segment with a repeated slash",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program//0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a segment with a backslash",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program\\0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a segment with a control character",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/\u00010001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a segment with a format character",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/​0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a segment over 2048 characters",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "manifest": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear"
+      },
+      "expected": "size"
+    },
+    {
+      "name": "a segment of a manifest outside the family",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/video/1080/0001.m4s",
+        "manifest": "https://example.com/program/394-72_s10_p8529/manifest.mpd"
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a segment of a manifest with a port",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/video/1080/0001.m4s",
+        "manifest": "https://vod-abematv.akamaized.net:443/program/394-72_s10_p8529/manifest.mpd"
+      },
+      "expected": "source"
+    }
+  ]
+}

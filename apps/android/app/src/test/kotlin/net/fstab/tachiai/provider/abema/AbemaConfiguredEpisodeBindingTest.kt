@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AbemaConfiguredEpisodeBindingTest {
-    private fun source(id: String) = "https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd?t=synthetic"
+    private fun source(id: String) = "https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd?t=synthetic&enc=clear"
     private fun binding(id: String, uri: String = source(id)) = "{\"episodeId\":${JSONObject.quote(id)},\"uri\":${JSONObject.quote(uri)}}"
 
     @Test fun twoExactProgramsHaveIndependentMetadataAndNativeSourceAdmission() {

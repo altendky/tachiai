@@ -43,7 +43,9 @@ test('missing or malformed static capability refuses without guest operations or
 
 test('independent replay admission binds eligibility, exact stream, token, advertisement and license template', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { ABEMA_APP_REPLAY: id, eligibleAbemaAppReplay, validateAbemaAppSelection } = await import('/harness/src/abema-app-replay.ts');
+    const { ABEMA_APP_REPLAY: id, eligibleAbemaAppReplay, validateAbemaAppSelection: validate } = await import('/harness/src/abema-app-replay.ts');
+    const core = await (await import('/harness/src/abema-media-core.ts')).loadAbemaMediaCore();
+    const validateAbemaAppSelection = (...rest: Parameters<typeof validate> extends [any, ...infer R] ? R : never) => validate(core, ...rest);
     const end = Math.floor(Date.now() / 1000) + 600, nonce = 'a'.repeat(32), token = 'OWNED_TOKEN';
     const metadata = { id, playback: { arin: 'OWNED_ARIN' }, label: { free: true }, freeEndAt: end,
       terms: [{ onDemandType: 3, endAt: end }] };
@@ -156,9 +158,11 @@ test('the public region page must return Japan, NONE division and a reviewed CDN
 
 test('live selection binds the selector output to its channel or slot MPD and composes the ct license', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { validateAbemaAppLiveSelection } = await import('/harness/src/abema-app-live.ts');
+    const { validateAbemaAppLiveSelection: validate } = await import('/harness/src/abema-app-live.ts');
+    const core = await (await import('/harness/src/abema-media-core.ts')).loadAbemaMediaCore();
+    const validateAbemaAppLiveSelection = (raw: unknown, expected: Parameters<typeof validate>[2]) => validate(core, raw, expected);
     const token = 'OWNED_TOKEN', nonce = 'a'.repeat(32), clearKey = 'https://license.p-c3-e.abema-tv.com/abematv-dash';
-    const channel = { nonce, contentType: 'channel' as const, contentId: 'abema-news', mediaToken: token };
+    const channel = { nonce, contentType: 'channel' as const, channelId: 'abema-news', contentId: 'abema-news', mediaToken: token };
     const uri = 'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=' + token + '&enc=clear&dt=pc_chrome&ut=1&sw=0';
     const selected = { nonce, contentType: 'channel', contentId: 'abema-news', uri, clearKey };
     const slotUri = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=' + token + '&enc=clear&dt=pc_unknown&ut=1&ccf=0';

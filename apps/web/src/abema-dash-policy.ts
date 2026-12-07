@@ -1,4 +1,5 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
+import { abemaDeclaredMediaVerdict } from './abema-protected-binding';
 import { createClosedBrowserFetch } from './twitch-transport';
 import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
 
@@ -125,7 +126,8 @@ export class AbemaDashPolicy {
   // on what one manifest may declare (#1276); a policy without them admits
   // no manifest.
   constructor(readonly manifest: string, readonly nonce: string, remainingMs: number,
-    private readonly admitMedia = (uri: string) => abemaMediaUri(uri) && new URL(uri).origin === new URL(manifest).origin,
+    // The shared core's declared-media rule (#991): the manifest's own CDN host, no query.
+    private readonly admitMedia = (uri: string) => abemaDeclaredMediaVerdict(uri, manifest) === 'allowed',
     private readonly now = () => performance.now(), private readonly providerLifetime = false,
     private readonly dynamicSource = false, mediaLimits?: MediaRequestTiming, admission?: DashAdmission) {
     if (typeof providerLifetime !== 'boolean' || typeof dynamicSource !== 'boolean' || dynamicSource && !providerLifetime || !/^[a-f0-9]{32}$/.test(nonce) || !Number.isSafeInteger(remainingMs) ||

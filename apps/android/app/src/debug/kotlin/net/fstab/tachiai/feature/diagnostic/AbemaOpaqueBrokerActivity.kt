@@ -78,8 +78,9 @@ import net.fstab.tachiai.provider.abema.probeAbemaNativeAccess
 import net.fstab.tachiai.provider.abema.resolveAbemaNewsNativeSource
 import net.fstab.tachiai.provider.abema.AbemaNativeDashSource
 import net.fstab.tachiai.provider.abema.AbemaManifestTransitionPolicy
+import net.fstab.tachiai.core.AbemaMediaUrlVerdict
+import net.fstab.tachiai.core.abemaDeclaredMediaVerdict
 import net.fstab.tachiai.provider.abema.AbemaReplayUriPolicy
-import net.fstab.tachiai.provider.abema.abemaReplayCdnUriPolicy
 import net.fstab.tachiai.provider.abema.abemaReplaySelectedSourcePolicy
 import net.fstab.tachiai.provider.abema.resolveAbemaReplayNativeSource
 import net.fstab.tachiai.provider.abema.abemaReplayMuteOriginalVideoScript
@@ -653,9 +654,10 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                     }, maximumDurationMs = durationMs)
                     val mediaPolicy = DeclaredDashMediaPolicy(source.uri) {
                         if (nativeReplay) {
-                            val verdict = abemaReplayCdnUriPolicy(it)
-                            if (verdict != AbemaReplayUriPolicy.ALLOWED) Log.d("TachiaiAbemaPlayback", "replayDeclaredPathPolicy=${verdict.name}")
-                            return@DeclaredDashMediaPolicy verdict == AbemaReplayUriPolicy.ALLOWED
+                            // The shared core's declared-media rule (#991); a closed category only.
+                            val verdict = abemaDeclaredMediaVerdict(it.toString(), source.uri.toString())
+                            if (verdict != AbemaMediaUrlVerdict.ALLOWED) Log.d("TachiaiAbemaPlayback", "replayDeclaredPathPolicy=${verdict.name}")
+                            return@DeclaredDashMediaPolicy verdict == AbemaMediaUrlVerdict.ALLOWED
                         }
                         val verdict = abemaNewsCdnUriPolicy(it)
                         if (verdict != AbemaNewsMediaUriPolicy.ALLOWED)

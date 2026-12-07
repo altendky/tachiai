@@ -1,8 +1,8 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import type { MediaRequestTiming } from './media-request-timer';
-import { AbemaDashPolicy, abemaMediaUri, type AbemaBoundary, type DashAdmission } from './abema-dash-policy';
+import { AbemaDashPolicy, type AbemaBoundary, type DashAdmission } from './abema-dash-policy';
 import { ABEMA_UNBOUNDED_MS, abemaAppScope, type AbemaAppScope } from './abema-app-scope';
-import { abemaLiveLicense, abemaLiveSource } from './abema-protected-binding';
+import { abemaLicenseAllowed, abemaLiveLicense, abemaLiveSource, abemaMediaSourceVerdict } from './abema-protected-binding';
 
 // episodeId is the licensed content id: the replay's episode, or for live the
 // channel or slot named by `live`. A live channel's expiresAtMs is Infinity.
@@ -43,18 +43,6 @@ const bytesOf = (value: shaka.extern.Request['body']): Uint8Array => value insta
   value && ArrayBuffer.isView(value) && value.buffer instanceof ArrayBuffer ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : new Uint8Array();
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((value, index) => value === b[index]);
 
-function query(raw: string): Map<string, string> {
-  const result = new Map<string, string>();
-  for (const pair of raw.slice(1).split('&')) {
-    const index = pair.indexOf('='), name = pair.slice(0, index);
-    if (index < 1 || !name || decodeURIComponent(name) !== name || result.has(name) || result.size >= 64) throw new Error('Binding refused');
-    const value = decodeURIComponent(pair.slice(index + 1).replaceAll('+', ' '));
-    if (!value || value.length > 8192 || /[\x00-\x20\x7f]/.test(value)) throw new Error('Binding refused');
-    result.set(name, value);
-  }
-  return result;
-}
-
 // Field-by-field scope equality; both sides were already validated.
 export const sameAbemaScope = (a?: Readonly<AbemaAppScope>, b?: Readonly<AbemaAppScope>): boolean => a === b || !!a && !!b &&
   JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
@@ -82,18 +70,12 @@ function validate(binding: AbemaProtectedBinding, fixture?: AbemaProtectedFixtur
         !manifest.pathname.endsWith('.mpd') || typeof fixture.media !== 'function') throw new Error('Fixture refused');
   } else if (content) {
     try {
-      abemaLiveSource(binding.uri, content.type, content.id, binding.mediaToken);
-      abemaLiveLicense(binding.licenseUri, content.type, content.id, binding.mediaToken);
+      abemaLiveSource(binding.uri, content.type, live!.channelId, content.id, binding.mediaToken);
+      abemaLiveLicense(binding.licenseUri, content.type, live!.channelId, content.id, binding.mediaToken);
     } catch { throw new Error('Binding refused'); }
-    if (!abemaMediaUri(binding.uri.split('?')[0])) throw new Error('Binding refused');
-  } else {
-    const base = binding.uri.split('?')[0], selected = query(manifest.search), licensing = query(license.search);
-    if (binding.uri.length > 2048 || !abemaMediaUri(base) || !manifest.pathname.endsWith('.mpd') ||
-        !manifest.pathname.split('/').some(part => part === binding.episodeId || part.startsWith(binding.episodeId + '.')) ||
-        selected.get('t') !== binding.mediaToken || selected.get('enc') !== 'clear' || selected.has('dtid') ||
-        license.origin !== 'https://license.p-c3-e.abema-tv.com' || license.pathname !== '/abematv-dash' ||
-        license.port || [...licensing.keys()].some(name => !['t', 'ct', 'cid', 'tt', 'tk', 'dt'].includes(name)) ||
-        licensing.get('t') !== binding.mediaToken || licensing.get('ct') !== 'program' || licensing.get('cid') !== binding.episodeId) throw new Error('Binding refused');
+  } else if (abemaMediaSourceVerdict(binding.uri, { kind: 'episode', episodeId: binding.episodeId }, binding.mediaToken) !== 'allowed' ||
+      !abemaLicenseAllowed(binding.licenseUri, 'POST', { kind: 'episode', episodeId: binding.episodeId }, binding.mediaToken)) {
+    throw new Error('Binding refused');
   }
   return remaining;
 }

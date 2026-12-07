@@ -454,6 +454,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
 | The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
+| Route host allowlists | `route_purpose_hosts`, `route_provider_hosts`, `route_host_list_valid`, `route_host_match` | `RoutePurpose.allowedHosts`; the Go route bridge keeps its own matcher (`internal/hostmatch`), tested against the same vectors in `conformance/routes` |
 
 ### Engine
 
@@ -1128,6 +1129,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
+| ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt` | `abema-app-live.ts`, `abema-app-replay.ts`; the provider frame's tested copy in `abema-protected-binding.ts` |
 
 - **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
   object whose `data` is an array of at most 100 objects. Only the listed
@@ -1161,6 +1163,21 @@ with their tests turned into vectors under `conformance/provider`:
 - **Rate limits.** `Ratelimit-Reset` of 1 to 20 ASCII digits is the reset in
   epoch seconds; otherwise a minute from now. The result stays within the
   next day and not before now.
+- **ABEMA media URLs.** Each rule is the stricter of Android's and the web's
+  before the move. A media URL is `https://` on the CDN family (one lowercase
+  label of 1 to 55 letters, digits or hyphens, not starting with a hyphen,
+  then `-abematv.akamaized.net`) with no port, not even `:443`, no user
+  information or fragment, and a plain path without escapes, repeated
+  slashes or dot segments. A selected manifest is the content's own `.mpd`
+  with its closed query: a replay's `t` and `enc=clear` without `dtid`, a
+  channel's legacy selector keys, a broadcast slot's with `ccf=0`. A replay
+  is also bound to the provider's advertised manifest with only `t` and
+  `enc=clear` added, where the host has it (the web; Android's embedded
+  runtime builds the selection from it). Declared files stay on the
+  manifest's host with no query. The ClearKey license is a `POST` or its
+  preflight to the exact endpoint, bound to the content. Route host
+  allowlists are tables of the purposes' hosts; matching lowercases a host
+  and drops one trailing dot, as the Go route bridge does.
 - **Twitch catalog requests.** Each request is a fixed `GET
   https://api.twitch.tv/helix/…` URL with its fields form-encoded (as Java's
   `URLEncoder` and `URLSearchParams` write them) in a fixed order: listed

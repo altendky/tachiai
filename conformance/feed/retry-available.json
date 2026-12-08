@@ -1,0 +1,150 @@
+{
+  "function": "feed_retry_available",
+  "description": "Whether a feed can be retried now (Android's canRetryFeed): the viewer can start feeds, and it holds the feed's route or the route engine found every configured route failed.",
+  "cases": [
+    {
+      "name": "a held route with active playback",
+      "input": {
+        "availability": {
+          "playbackActive": true,
+          "routeHeld": true,
+          "routesExhausted": false,
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a held route without a failure",
+      "input": {
+        "availability": {
+          "playbackActive": true,
+          "routeHeld": true,
+          "routesExhausted": false,
+          "failure": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "inactive playback refuses even a held route",
+      "input": {
+        "availability": {
+          "playbackActive": false,
+          "routeHeld": true,
+          "routesExhausted": false,
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "no route held and none exhausted",
+      "input": {
+        "availability": {
+          "playbackActive": true,
+          "routeHeld": false,
+          "routesExhausted": false,
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "routes exhausted with the exhausted failure retries from the top",
+      "input": {
+        "availability": {
+          "playbackActive": true,
+          "routeHeld": false,
+          "routesExhausted": true,
+          "failure": {
+            "reason": "routesExhausted",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "routes exhausted but another failure stands",
+      "input": {
+        "availability": {
+          "playbackActive": true,
+          "routeHeld": false,
+          "routesExhausted": true,
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "routes exhausted before the failure is recorded",
+      "input": {
+        "availability": {
+          "playbackActive": true,
+          "routeHeld": false,
+          "routesExhausted": true,
+          "failure": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "routes exhausted with inactive playback",
+      "input": {
+        "availability": {
+          "playbackActive": false,
+          "routeHeld": false,
+          "routesExhausted": true,
+          "failure": {
+            "reason": "routesExhausted",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          }
+        }
+      },
+      "expected": false
+    }
+  ]
+}

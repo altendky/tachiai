@@ -52,11 +52,12 @@ an earlier queued timeout retains generic cleanup uncertainty.
 For this timeout only, debug builds also emit the closed `TachiaiNativeRelease`
 log entry with `event=PLAYER_RELEASE_TIMEOUT`, `code=1003` and numeric `elapsedMs`.
 This measures the release call itself, excluding preceding transport cleanup;
-it is capped at 60,000 ms, with -1 for an unavailable/invalid monotonic clock.
+it is capped at 60,000 ms, and left out for an unavailable/invalid monotonic
+clock.
 The duration is ephemeral log evidence, not a new persisted journal field. The
 v1 journal schema and retention are unchanged. When cleanup then waits for the
 late release, debug builds log `event=PLAYER_RELEASE_LATE` with
-`completed=true|false` and numeric `waitedMs` (-1 when unavailable), under the
+`completed=true|false` and numeric `waitedMs` (left out when unavailable), under the
 same tag. `completed=false` is followed by the existing unconfirmed-cleanup
 failure.
 This instrumentation does not establish that an earlier generic release failure
@@ -699,15 +700,18 @@ cause of that occurrence.
 
 Cached ABEMA playback logs a closed `playerFailure` line under
 `TachiaiCachedAbema` before `native=PLAYER_FAILED`:
-`playerFailure code=… name=… source=… manifestStale=… causes=…`. `name` is the
-Media3 error-code constant. `source` is `SOURCE`, `RENDERER`, `DRM`,
+`playerFailure code=… name=… source=… manifestStale=…`. `name` is the
+Media3 error-code constant, or `REDACTED` for one over 40 characters
+(#1316). `source` is `SOURCE`, `RENDERER`, `DRM`,
 `UNEXPECTED`, `REMOTE` or `UNKNOWN`; any license or DRM-session exception
 reads `DRM`. `manifestStale` is true when the feed failed because its live
 manifest refreshes kept being refused as out of sync or older than the previous
-one. `causes` is the exception class chain, at most eight class names.
-The viewer's `failure=` line under `TachiaiPrototype` adds the same record,
+one. The exception class chain is no longer logged (#1316): class names are
+not closed values.
+The viewer's `failure=` line under `TachiaiPrototype` adds the same fields,
 `periodBoundaryAgeMs` (time since the player crossed a period or the live
-period count changed) and the automatic-recovery decision. No message, URL,
+period count changed, left out when unknown) and the automatic-recovery
+decision. No message, URL,
 header, token or response body is logged.
 
 A live feed that was playing and fails with 2000 from its source is retried

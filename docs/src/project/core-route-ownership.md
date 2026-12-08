@@ -546,7 +546,8 @@ Ported from `act/PrototypeActivity.kt:652-960` and 2963-2973.
   stopped, none has a recovery action, none is waiting, and no switch is active
   or pending (`act/PrototypeActivity.kt:2306-2307`), or on `PlaybackStopped`.
   Releasing the last holder of a key emits `StopRoute`. Android's whole-run
-  release is kept ([D8](#d8-hold-release)).
+  release is kept ([D8](#d8-hold-release)). A released run's feeds name no
+  route, as Android's viewer stops the run there (#1308).
 
 ### R7. Automatic route recovery: trigger
 

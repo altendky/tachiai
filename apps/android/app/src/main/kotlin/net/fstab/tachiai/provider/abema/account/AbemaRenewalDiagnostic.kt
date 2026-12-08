@@ -1,5 +1,8 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.DiagnosticField
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.platform.network.ProviderStartupCleanupAdmission
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
@@ -50,6 +53,16 @@ internal data class AbemaRenewalDiagnostic(
     // One logcat line of the same closed fields: enum names and a Boolean only.
     fun logFields(): String = fields().entries.joinToString(" ") { (key, value) ->
         key.removePrefix("diagnostic").replaceFirstChar(Char::lowercaseChar) + "=" + value
+    }
+
+    // The same fields for the core's diagnostic line (#1316), in the same order.
+    fun diagnosticFields(): List<DiagnosticField> = fields().let { fields ->
+        diagnosticFields(DiagnosticKey.PHASE to fields["diagnosticPhase"], DiagnosticKey.REASON to fields["diagnosticReason"],
+            DiagnosticKey.PROGRESS to fields["diagnosticProgress"], DiagnosticKey.REGION to fields["diagnosticRegion"],
+            DiagnosticKey.ACCOUNT to fields["diagnosticAccount"], DiagnosticKey.TRANSPORT to fields["diagnosticTransport"],
+            DiagnosticKey.TRANSPORT_PHASE to fields["diagnosticTransportPhase"],
+            DiagnosticKey.TRANSPORT_CANCELLED to fields["diagnosticTransportCancelled"],
+            DiagnosticKey.STARTUP to fields["diagnosticStartup"], DiagnosticKey.CLEANUP to fields["diagnosticCleanup"])
     }
 
     companion object {

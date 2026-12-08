@@ -100,8 +100,8 @@ engine an ordinary lease already retired. An unconfirmed lease close logs
 `NO_REPLY` or `RELEASE_FAILED`. The owner now allows a lease close up to 4 s,
 inside the leasing process's 5 s wait for its verdict, rather than 2 s.
 The approval browser logs the first failed step of an unconfirmed cleanup as
-`CLEANUP_UNCONFIRMED check=…` under `TachiaiAbemaApproval`, for example
-`ROUTE_CLOSE detail=BACKEND` or `REGION_CHECK detail=REQUEST_RUNNING`.
+`event=CLEANUP_UNCONFIRMED check=…` under `TachiaiAbemaApproval`, for example
+`check=ROUTE_CLOSE detail=BACKEND` or `check=REGION_CHECK detail=REQUEST_RUNNING`.
 No configuration, key, host or `Network` is logged. Only the ordinary process (`process=main`) starts
 engines; an engine event from another process would be a second device.
 
@@ -627,9 +627,9 @@ grant or exception text):
 
 | Tag | Line | Process |
 | --- | --- | --- |
-| `TachiaiAbemaApproval` | `RENDERER_GONE crashed=<Boolean>` | approval browser |
-| `TachiaiAbemaApproval` | `PAGE_COMMIT_TIMEOUT` | approval browser |
-| `TachiaiAbemaApproval` | `APPROVAL_END automatic=… success=…` plus the frozen diagnostic fields | approval browser |
+| `TachiaiAbemaApproval` | `event=RENDERER_GONE crashed=<Boolean>` | approval browser |
+| `TachiaiAbemaApproval` | `event=PAGE_COMMIT_TIMEOUT` | approval browser |
+| `TachiaiAbemaApproval` | `event=APPROVAL_END automatic=… success=…` plus the frozen diagnostic fields | approval browser |
 | `TachiaiAbemaRenewal` | `BROWSER_RESULT result=…` plus the diagnostic fields | approval browser |
 | `TachiaiAbemaRenewal` | `OPERATION_RESULT result=… cleanupConfirmed=…` plus the diagnostic fields, and `OPERATION_PRODUCER …` when the browser supplied one | default |
 | `TachiaiAbemaRenewal` | `JOB_JOINED early=…`, `JOB_STOPPED early=…` and `JOB_SETTLED outcome=… early=… disposition=…` | default (job path only) |

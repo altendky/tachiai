@@ -132,6 +132,10 @@ functions! {
     feed_failure_rate_limited(failure);
     feed_failure_transient_while_waiting(failure);
     feed_recovery_action(failure);
+    feed_retry_available(availability);
+    feed_retry_plan(request);
+    feed_failure_plan(input);
+    feed_viewer_plan(input);
     feed_waiting_apply(state, events);
     feed_waiting_message(kind, start_epoch_ms, last_checked_epoch_ms, now_epoch_ms, program, not_open);
     feed_waiting_signal(failure, channel);
@@ -242,6 +246,7 @@ functions! {
     pair_offset_requested_delta_ms(origin, delta_ms);
     pair_offset_restore_delta_ms(saved_a, saved_b, a, b);
     pair_offset_restores_after_resume(resumed, feeds);
+    pair_offset_restore_step(input);
     pair_offset_resume_baseline_ms(resumed, a, b);
     pair_offset_retry_apply(state, events);
     pair_offset_session_apply(state, events);

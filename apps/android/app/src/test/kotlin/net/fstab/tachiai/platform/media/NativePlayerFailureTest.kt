@@ -25,8 +25,8 @@ class NativePlayerFailureTest {
         assertTrue(failure.manifestStale)
         assertEquals(listOf(ExoPlaybackException::class.java.name, DashManifestStaleException::class.java.name),
             failure.causeClasses)
-        assertEquals("playerFailure code=2000 name=ERROR_CODE_IO_UNSPECIFIED source=SOURCE manifestStale=true " +
-            "causes=androidx.media3.exoplayer.ExoPlaybackException>androidx.media3.exoplayer.dash.DashManifestStaleException",
+        // The class chain is not a closed value, so no line carries it (#1316).
+        assertEquals("playerFailure code=2000 name=ERROR_CODE_IO_UNSPECIFIED source=SOURCE manifestStale=true",
             failure.closedSummary())
     }
 
@@ -42,8 +42,7 @@ class NativePlayerFailureTest {
             PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
         val summary = nativePlayerFailure(error).closedSummary()
         assertFalse(summary.contains("token") || summary.contains("http") || summary.contains("secret"))
-        assertTrue(summary.endsWith("causes=androidx.media3.exoplayer.ExoPlaybackException>java.io.IOException>" +
-            "java.lang.IllegalStateException"))
+        assertFalse(summary.contains("causes=") || summary.contains("java."))
         assertFalse(nativePlayerFailure(error).manifestStale)
     }
 

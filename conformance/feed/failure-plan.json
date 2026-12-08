@@ -1,0 +1,266 @@
+{
+  "function": "feed_failure_plan",
+  "description": "What a feed failure does besides its pane (Android's failFeed): whether the waiting state takes it, whether automatic recovery may schedule an attempt, and what it forgets or records.",
+  "cases": [
+    {
+      "name": "a passing failure in an open viewer",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": true,
+          "resumed": true,
+          "closing": false,
+          "explicitPlaybackHeld": false
+        }
+      },
+      "expected": {
+        "waitingAllowed": true,
+        "automaticRecoveryAllowed": true,
+        "forgetReplayPosition": false,
+        "notAiringChecked": false
+      }
+    },
+    {
+      "name": "a held playback still waits but schedules no automatic attempt",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": true,
+          "resumed": true,
+          "closing": false,
+          "explicitPlaybackHeld": true
+        }
+      },
+      "expected": {
+        "waitingAllowed": true,
+        "automaticRecoveryAllowed": false,
+        "forgetReplayPosition": false,
+        "notAiringChecked": false
+      }
+    },
+    {
+      "name": "an unavailable retry ends waiting and automatic recovery",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": false,
+          "resumed": true,
+          "closing": false,
+          "explicitPlaybackHeld": false
+        }
+      },
+      "expected": {
+        "waitingAllowed": false,
+        "automaticRecoveryAllowed": false,
+        "forgetReplayPosition": false,
+        "notAiringChecked": false
+      }
+    },
+    {
+      "name": "the background ends waiting and automatic recovery",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": true,
+          "resumed": false,
+          "closing": false,
+          "explicitPlaybackHeld": false
+        }
+      },
+      "expected": {
+        "waitingAllowed": false,
+        "automaticRecoveryAllowed": false,
+        "forgetReplayPosition": false,
+        "notAiringChecked": false
+      }
+    },
+    {
+      "name": "a closing viewer ends waiting and automatic recovery",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": true,
+          "resumed": true,
+          "closing": true,
+          "explicitPlaybackHeld": false
+        }
+      },
+      "expected": {
+        "waitingAllowed": false,
+        "automaticRecoveryAllowed": false,
+        "forgetReplayPosition": false,
+        "notAiringChecked": false
+      }
+    },
+    {
+      "name": "an ended replay forgets its session position",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "replayEnded",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": true,
+          "resumed": true,
+          "closing": false,
+          "explicitPlaybackHeld": false
+        }
+      },
+      "expected": {
+        "waitingAllowed": true,
+        "automaticRecoveryAllowed": true,
+        "forgetReplayPosition": true,
+        "notAiringChecked": false
+      }
+    },
+    {
+      "name": "an ended broadcast keeps its position",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "broadcastEnded",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": true,
+          "resumed": true,
+          "closing": false,
+          "explicitPlaybackHeld": false
+        }
+      },
+      "expected": {
+        "waitingAllowed": true,
+        "automaticRecoveryAllowed": true,
+        "forgetReplayPosition": false,
+        "notAiringChecked": false
+      }
+    },
+    {
+      "name": "a channel that isn't airing records its check",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "channelNotAiring",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": true,
+          "resumed": true,
+          "closing": false,
+          "explicitPlaybackHeld": false
+        }
+      },
+      "expected": {
+        "waitingAllowed": true,
+        "automaticRecoveryAllowed": true,
+        "forgetReplayPosition": false,
+        "notAiringChecked": true
+      }
+    },
+    {
+      "name": "a channel that isn't open records its check",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "channelNotOpen",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": true,
+          "resumed": true,
+          "closing": false,
+          "explicitPlaybackHeld": false
+        }
+      },
+      "expected": {
+        "waitingAllowed": true,
+        "automaticRecoveryAllowed": true,
+        "forgetReplayPosition": false,
+        "notAiringChecked": true
+      }
+    },
+    {
+      "name": "a show not live yet records no check time",
+      "input": {
+        "input": {
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "retryAvailable": true,
+          "resumed": true,
+          "closing": false,
+          "explicitPlaybackHeld": false
+        }
+      },
+      "expected": {
+        "waitingAllowed": true,
+        "automaticRecoveryAllowed": true,
+        "forgetReplayPosition": false,
+        "notAiringChecked": false
+      }
+    }
+  ]
+}

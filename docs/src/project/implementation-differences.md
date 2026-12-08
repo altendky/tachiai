@@ -805,6 +805,13 @@ WebAssembly, so it keeps a TypeScript copy of the same rules
 The desktop matches route hosts with the core's tables; Android's Go route
 bridge keeps its own matcher, tested against the same vectors.
 
+The app page's guest also builds its ABEMA requests and reads the program,
+channel list, region page and slot with the core
+([#1300](https://github.com/altendky/tachiai/issues/1300)), following
+Android's `native-bootstrap.js`; desktop main's CORS rules for those requests
+match the core's request grammar. The guest passes its capabilities to the
+slot plan (continuous broadcast playback, no Premium and no Chase authority).
+
 ### Route engine on web and desktop
 
 The web and desktop apps run the shared core's route ownership engine
@@ -1145,7 +1152,10 @@ series or season through the same three content-list requests as Android's
 series operation (#622), newest first, one page per fresh anonymous guest
 (guest login and profile, without a media token). The app page makes them
 with the guest bearer, as it does its other ABEMA metadata, and desktop main
-grants CORS only to those three exact request shapes. Android runs each page in
+grants CORS only to those three requests as the shared core builds them.
+The core builds the requests and reads the answers as Android's metadata
+runtime does ([#1300](https://github.com/altendky/tachiai/issues/1300)); the
+web asks newest first only. Android runs each page in
 its metadata runtime, account-bound when an account is saved, and first runs
 the account readiness check (#581); the web lists as a guest, as its ABEMA
 playback prepares, so it has no account check. A chosen episode is saved in

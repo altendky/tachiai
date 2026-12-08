@@ -1,0 +1,644 @@
+{
+  "function": "abema_replay_eligibility",
+  "description": "A replay's free window (Android's native-bootstrap.js replay eligibility), for a configured episode or the fixed diagnostic sample.",
+  "cases": [
+    {
+      "name": "a free configured episode",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "arin": "OWNED_ARIN",
+          "expiresAtMs": 1800000600000
+        }
+      }
+    },
+    {
+      "name": "the earliest term closes the window",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000540},{\"onDemandType\":\"VIDEO_ON_DEMAND_TYPE_ADVERTISING\",\"endAt\":1800000600}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "arin": "OWNED_ARIN",
+          "expiresAtMs": 1800000540000
+        }
+      }
+    },
+    {
+      "name": "empty informational records",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"partnerService\":{\"id\":\"\",\"name\":\"\"},\"externalProvider\":{\"type\":0,\"originalId\":\"\"},\"trialWatching\":{},\"mediaStatus\":{\"drm\":false,\"downloadOnlyDrm\":false},\"externalContent\":{\"link\":\"\",\"marks\":{\"gambling\":false}},\"partnerContentViewingAuthorities\":[],\"rentalInfo\":null}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "arin": "OWNED_ARIN",
+          "expiresAtMs": 1800000600000
+        }
+      }
+    },
+    {
+      "name": "another episode",
+      "input": {
+        "bodyText": "{\"id\":\"foreign\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "not free",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":false},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "free stated as a string",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":\"true\"},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a closed free window",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000000,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a free window in milliseconds",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600000,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a mistyped DRM state",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"mediaStatus\":{\"drm\":1}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "download-only DRM",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"mediaStatus\":{\"downloadOnlyDrm\":true}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a rental",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"rentalInfo\":{}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a precedence term",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"precedenceTerm\":{}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a device restriction",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"deviceRestriction\":[]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "an enabled trial",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"trialWatching\":{\"enabled\":true}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a trial with other fields",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"trialWatching\":{\"enabled\":false,\"x\":1}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a partner service",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"partnerService\":{\"id\":\"partner\"}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a partner service with a null ID",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"partnerService\":{\"id\":null}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a partner service with another field",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"partnerService\":{\"x\":\"\"}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "an external provider",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"externalProvider\":{\"type\":1}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "an unknown external provider by name",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"externalProvider\":{\"type\":\"EXTERNAL_PROVIDER_TYPE_UNKNOWN\"}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "arin": "OWNED_ARIN",
+          "expiresAtMs": 1800000600000
+        }
+      }
+    },
+    {
+      "name": "a gambling mark",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"externalContent\":{\"marks\":{\"gambling\":true}}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "null marks",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"externalContent\":{\"marks\":null}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "an external link of 2049 units",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"externalContent\":{\"link\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "external content with another field",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"externalContent\":{\"x\":\"\"}}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a partner viewing authority",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"partnerContentViewingAuthorities\":[\"owned\"]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "null partner viewing authorities",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"partnerContentViewingAuthorities\":null}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "no terms for a configured episode",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "empty terms for a configured episode",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "65 terms",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600},{\"onDemandType\":3,\"endAt\":1800000600}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a term with another field",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000600,\"x\":1}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a term that is not advertising",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":1,\"endAt\":1800000600}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a closed term",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000000}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "the sample needs its end",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"endAt\":1800000720}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "arin": "OWNED_ARIN",
+          "expiresAtMs": 1800000600000
+        }
+      }
+    },
+    {
+      "name": "the sample's end closes the window",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"endAt\":1800000570}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "arin": "OWNED_ARIN",
+          "expiresAtMs": 1800000570000
+        }
+      }
+    },
+    {
+      "name": "the sample without its end",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "the sample with its terms",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"endAt\":1800000720,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000590}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "arin": "OWNED_ARIN",
+          "expiresAtMs": 1800000590000
+        }
+      }
+    },
+    {
+      "name": "the sample with empty terms",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"endAt\":1800000720,\"terms\":[]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "arin": "OWNED_ARIN",
+          "expiresAtMs": 1800000600000
+        }
+      }
+    },
+    {
+      "name": "the sample with a null term",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"endAt\":1800000720,\"terms\":[null]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "the sample with null terms",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"endAt\":1800000720,\"terms\":null}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": false,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "ineligible"
+        }
+      }
+    },
+    {
+      "name": "a dot playback resource",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"..\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "no playback resource",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a playback resource with a slash",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"a/b\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a bad requested episode",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}]}",
+        "episodeId": "../x",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an array answer",
+      "input": {
+        "bodyText": "[]",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "over the value limit",
+      "input": {
+        "bodyText": "{\"id\":\"394-72_s10_p8529\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"freeEndAt\":1800000600,\"terms\":[{\"onDemandType\":3,\"endAt\":1800000660}],\"x\":[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]}",
+        "episodeId": "394-72_s10_p8529",
+        "configured": true,
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "responseLimit"
+        }
+      }
+    }
+  ]
+}

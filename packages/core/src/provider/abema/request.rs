@@ -1,0 +1,274 @@
+//! The ABEMA requests the app makes for metadata and live setup, built and
+//! checked once (#1300): the guest login, a program, its playback resources,
+//! the channel list, a broadcast slot, a series' content-list chain and the
+//! region page with its CDN check. Ported from Android's
+//! `AbemaSeriesTransport.kt` and `AbemaMetadataRuntimePolicy.kt` and the
+//! requests its embedded runtime makes (`metadata-runtime.js`,
+//! `native-bootstrap.js`).
+//!
+//! Each request has one URL, written exactly; the check admits only those
+//! URLs, so a route or CORS guard can call it. Methods, headers, credentials
+//! and origins stay with the host. A profile URL names the guest's private
+//! user ID and the media token's query the device's settings, so neither is
+//! here.
+
+use super::valid_id;
+use crate::export;
+
+const GUEST: &str = "https://abema.tv/api/auth/login/guest";
+const PROGRAM: &str = "https://api.p-c3-e.abema-tv.com/v1/video/programs/";
+const PLAYBACK_RESOURCES: &str =
+    "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/";
+const CHANNELS: &str = "https://api.abema.io/v1/channels";
+const SLOT: &str = "https://api.p-c3-e.abema-tv.com/v1/media/slots/";
+const SLOT_QUERY: &str = "?include=payperview";
+const CONTENTLIST: &str = "https://api.p-c3-e.abema-tv.com/v1/contentlist/";
+const SERIES_QUERY: &str = "?includes=liveEvent%2Cslot";
+const REGION_PAGE: &str = "https://abema.tv/now-on-air/abema-news";
+const REGION_GLOBAL: &str = "https://ds-glb-linear-abematv.akamaized.net/region";
+const REGION_JAPAN: &str = "https://ds-linear-abematv.akamaized.net/region";
+/// Rows on one content-list page, and the last offset a page may start at.
+const SERIES_PAGE: i32 = 20;
+const SERIES_MAX_OFFSET: i32 = 9980;
+/// The longest URL the check reads.
+const MAX_URL_BYTES: usize = 4096;
+
+/// One of the app's ABEMA metadata or live setup requests.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AbemaRequest {
+    /// The anonymous guest login (`POST`).
+    Guest,
+    /// An episode's program: IDs are `[A-Za-z0-9][A-Za-z0-9_-]*`, at most
+    /// 128 characters.
+    Program { episode_id: String },
+    /// A program's playback resources, by its `arin`: 1 to 256 of
+    /// `[A-Za-z0-9_:.~-]`, not `.` or `..`.
+    PlaybackResources { arin: String },
+    /// The public channel list.
+    Channels,
+    /// A broadcast slot with its pay-per-view details; IDs at most 64
+    /// characters.
+    Slot { slot_id: String },
+    /// A series' structure: its seasons and episode groups.
+    SeriesStructure { series_id: String },
+    /// An episode group's sections in a season, for a non-premium viewer.
+    SeriesSections { group_id: String, season_id: String },
+    /// One page of an episode group's contents in a season: 20 rows from
+    /// `offset` (a multiple of 20, at most 9,980), newest first or oldest
+    /// first, of 1 to 4 distinct viewing types from 1 to 99 in the given
+    /// order.
+    SeriesContents {
+        group_id: String,
+        season_id: String,
+        newest: bool,
+        offset: i32,
+        viewing_types: Vec<i32>,
+    },
+    /// The public region page.
+    RegionPage,
+    /// The region CDN check the region page names: the global host or the
+    /// Japanese one.
+    RegionCheck { global: bool },
+}
+
+/// The endpoint a request reads.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaRequestOperation {
+    Guest,
+    Program,
+    PlaybackResources,
+    Channels,
+    Slot,
+    SeriesStructure,
+    SeriesSections,
+    SeriesContents,
+    RegionPage,
+    RegionCheck,
+}
+
+fn valid_arin(value: &str) -> bool {
+    (1..=256).contains(&value.len())
+        && value != "."
+        && value != ".."
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_:.~-".contains(&byte))
+}
+
+/// Android's `validAbemaViewingTypes`.
+fn valid_viewing_types(types: &[i32]) -> bool {
+    (1..=4).contains(&types.len())
+        && types.iter().all(|kind| (1..=99).contains(kind))
+        && types
+            .iter()
+            .enumerate()
+            .all(|(at, kind)| !types[..at].contains(kind))
+}
+
+fn url_of(request: &AbemaRequest) -> Option<String> {
+    let series = |value: &str| valid_id(value, 128);
+    Some(match request {
+        AbemaRequest::Guest => GUEST.to_owned(),
+        AbemaRequest::Program { episode_id } => {
+            series(episode_id).then(|| format!("{PROGRAM}{episode_id}"))?
+        }
+        AbemaRequest::PlaybackResources { arin } => {
+            valid_arin(arin).then(|| format!("{PLAYBACK_RESOURCES}{arin}"))?
+        }
+        AbemaRequest::Channels => CHANNELS.to_owned(),
+        AbemaRequest::Slot { slot_id } => {
+            valid_id(slot_id, 64).then(|| format!("{SLOT}{slot_id}{SLOT_QUERY}"))?
+        }
+        AbemaRequest::SeriesStructure { series_id } => {
+            series(series_id).then(|| format!("{CONTENTLIST}series/{series_id}{SERIES_QUERY}"))?
+        }
+        AbemaRequest::SeriesSections {
+            group_id,
+            season_id,
+        } => (series(group_id) && series(season_id)).then(|| {
+            format!(
+                "{CONTENTLIST}episodeGroups/{group_id}/sections?seasonId={season_id}&premiumUser=false"
+            )
+        })?,
+        AbemaRequest::SeriesContents {
+            group_id,
+            season_id,
+            newest,
+            offset,
+            viewing_types,
+        } => {
+            let valid = series(group_id)
+                && series(season_id)
+                && (0..=SERIES_MAX_OFFSET).contains(offset)
+                && offset % SERIES_PAGE == 0
+                && valid_viewing_types(viewing_types);
+            if !valid {
+                return None;
+            }
+            let order = if *newest { "desc" } else { "asc" };
+            let types = viewing_types
+                .iter()
+                .map(i32::to_string)
+                .collect::<Vec<_>>()
+                .join("%2C");
+            format!(
+                "{CONTENTLIST}episodeGroups/{group_id}/contents?seasonId={season_id}&orderType={order}\
+                 &limit={SERIES_PAGE}&offset={offset}&includes=liveEvent%2Cslot&viewingTypes={types}"
+            )
+        }
+        AbemaRequest::RegionPage => REGION_PAGE.to_owned(),
+        AbemaRequest::RegionCheck { global } => {
+            (if *global { REGION_GLOBAL } else { REGION_JAPAN }).to_owned()
+        }
+    })
+}
+
+/// The URL of `request`, or `None` when an ID, offset or viewing type is
+/// refused.
+#[export]
+pub fn abema_request_url(request: AbemaRequest) -> Option<String> {
+    url_of(&request)
+}
+
+/// The request `url` would be, read part by part; the caller compares its
+/// canonical URL.
+fn parsed(url: &str) -> Option<AbemaRequest> {
+    if url.len() > MAX_URL_BYTES {
+        return None;
+    }
+    match url {
+        GUEST => return Some(AbemaRequest::Guest),
+        CHANNELS => return Some(AbemaRequest::Channels),
+        REGION_PAGE => return Some(AbemaRequest::RegionPage),
+        REGION_GLOBAL => return Some(AbemaRequest::RegionCheck { global: true }),
+        REGION_JAPAN => return Some(AbemaRequest::RegionCheck { global: false }),
+        _ => {}
+    }
+    if let Some(episode_id) = url.strip_prefix(PROGRAM) {
+        return Some(AbemaRequest::Program {
+            episode_id: episode_id.to_owned(),
+        });
+    }
+    if let Some(arin) = url.strip_prefix(PLAYBACK_RESOURCES) {
+        return Some(AbemaRequest::PlaybackResources {
+            arin: arin.to_owned(),
+        });
+    }
+    if let Some(slot_id) = url.strip_prefix(SLOT) {
+        return Some(AbemaRequest::Slot {
+            slot_id: slot_id.strip_suffix(SLOT_QUERY)?.to_owned(),
+        });
+    }
+    let list = url.strip_prefix(CONTENTLIST)?;
+    if let Some(series_id) = list.strip_prefix("series/") {
+        return Some(AbemaRequest::SeriesStructure {
+            series_id: series_id.strip_suffix(SERIES_QUERY)?.to_owned(),
+        });
+    }
+    let (path, query) = list.strip_prefix("episodeGroups/")?.split_once('?')?;
+    let (group_id, step) = path.split_once('/')?;
+    let fields: Vec<(&str, &str)> = query
+        .split('&')
+        .map(|pair| pair.split_once('='))
+        .collect::<Option<_>>()?;
+    let field = |at: usize, name: &str| {
+        fields
+            .get(at)
+            .filter(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_owned())
+    };
+    let season_id = field(0, "seasonId")?;
+    let group_id = group_id.to_owned();
+    match step {
+        "sections" => Some(AbemaRequest::SeriesSections {
+            group_id,
+            season_id,
+        }),
+        "contents" => {
+            let number = |text: String| {
+                (!text.is_empty() && text.len() <= 4 && text.bytes().all(|b| b.is_ascii_digit()))
+                    .then(|| text.parse::<i32>().ok())
+                    .flatten()
+            };
+            Some(AbemaRequest::SeriesContents {
+                group_id,
+                season_id,
+                newest: field(1, "orderType")? == "desc",
+                offset: number(field(3, "offset")?)?,
+                viewing_types: field(5, "viewingTypes")?
+                    .split("%2C")
+                    .map(|kind| number(kind.to_owned()))
+                    .collect::<Option<_>>()?,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The endpoint `url` reads, when it is exactly the URL of one of these
+/// requests ([`abema_request_url`]); `None` for any other host, port, user
+/// information, path, field, order, encoding or fragment.
+#[export]
+pub fn abema_request_operation(url: String) -> Option<AbemaRequestOperation> {
+    let request = parsed(&url).filter(|request| url_of(request).as_deref() == Some(&url))?;
+    Some(match request {
+        AbemaRequest::Guest => AbemaRequestOperation::Guest,
+        AbemaRequest::Program { .. } => AbemaRequestOperation::Program,
+        AbemaRequest::PlaybackResources { .. } => AbemaRequestOperation::PlaybackResources,
+        AbemaRequest::Channels => AbemaRequestOperation::Channels,
+        AbemaRequest::Slot { .. } => AbemaRequestOperation::Slot,
+        AbemaRequest::SeriesStructure { .. } => AbemaRequestOperation::SeriesStructure,
+        AbemaRequest::SeriesSections { .. } => AbemaRequestOperation::SeriesSections,
+        AbemaRequest::SeriesContents { .. } => AbemaRequestOperation::SeriesContents,
+        AbemaRequest::RegionPage => AbemaRequestOperation::RegionPage,
+        AbemaRequest::RegionCheck { .. } => AbemaRequestOperation::RegionCheck,
+    })
+}
+
+/// Whether `url` is exactly the URL of one of these requests.
+#[export]
+pub fn abema_request_url_valid(url: String) -> bool {
+    abema_request_operation(url).is_some()
+}

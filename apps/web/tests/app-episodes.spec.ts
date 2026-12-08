@@ -261,8 +261,8 @@ test('ABEMA series pages use the exact content-list chain, newest first, with co
       if (key.startsWith('series/limited')) return { status: 429 };
       if (key.startsWith('series/gone')) return { status: 410 };
       if (key.startsWith('series/forbidden')) return { status: 403 };
-      if (key.startsWith('series/broken')) return { status: 200, value: { id: 'other' } };
-      return key in replies ? { status: 200, value: structuredClone(replies[key]) as Record<string, unknown> } : { status: 500 };
+      if (key.startsWith('series/broken')) return { status: 200, body: JSON.stringify({ id: 'other' }) };
+      return key in replies ? { status: 200, body: JSON.stringify(replies[key]) } : { status: 500 };
     };
     const catalog = new AbemaAppSeriesCatalog(request => fetchAbemaAppSeriesPage(request, get));
     const series = { kind: 'series', identity: '189-85', intent: 'COLLECTION' } as const, signal = new AbortController().signal;

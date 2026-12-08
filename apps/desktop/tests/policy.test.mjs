@@ -148,6 +148,20 @@ test('ABEMA setup and metadata requests are admitted only in their exact shapes'
     request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('limit=20', 'limit=200')}`), request(`${list}/episodeGroups/S_eg1/other?${contents}`),
     request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('1%2C3', '1%2C3%2C4%2C5%2C6')}`),
   ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);
+  // Find streams' Schedule and ABEMA search (#946): exactly the requests the app builds.
+  const search = `${api}/v1/search/modules`;
+  assert.equal(ruleOf(request(`${api}/v1/timetable/dataSet`)), 'abema-timetable');
+  assert.equal(admitCors(preflight(`${api}/v1/timetable/dataSet`, 'GET', 'authorization'))?.rule, 'abema-timetable');
+  assert.equal(ruleOf(request(`${search}?query=%E5%A4%A7%E7%9B%B8%E6%92%B2+a&device=WEB_MOBILE&itemLimit=8`)), 'abema-search');
+  assert.equal(ruleOf(request(`${search}/episode?query=sumo&device=WEB_MOBILE&limit=20&offset=40`)), 'abema-search');
+  assert.equal(admitCors(preflight(`${search}?query=sumo&device=WEB_MOBILE&itemLimit=8`, 'GET', 'authorization'))?.rule, 'abema-search');
+  for (const value of [
+    request(`${api}/v1/timetable/dataSet?x=1`), request(`${api}/v1/timetable/dataSet`, 'POST'), request(`${api}/v1/timetable/other`),
+    request(`${search}?query=sumo&device=WEB_MOBILE&itemLimit=8&x=1`), request(`${search}?query=a%20b&device=WEB_MOBILE&itemLimit=8`),
+    request(`${search}?query=&device=WEB_MOBILE&itemLimit=8`), request(`${search}?query=sumo&device=WEB&itemLimit=8`),
+    request(`${search}/spot?query=sumo&device=WEB_MOBILE&limit=20&offset=0`), request(`${search}/episode?query=sumo&device=WEB_MOBILE&limit=20&offset=30`),
+    request(`${search}/episode?query=sumo&device=WEB_MOBILE&limit=20&offset=10000`), request(`${search}?query=sumo&device=WEB_MOBILE&itemLimit=8`, 'POST'),
+  ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);
   for (const value of [
     request('https://abema.tv/api/auth/login/guest'), request('https://abema.tv/api/auth/login/guest?x=1', 'POST'),
     request('https://abema.tv/api/auth/login/other', 'POST'), request(`${api}/v1/users/a/b`), request(`${api}/v1/users/a?x=1`),

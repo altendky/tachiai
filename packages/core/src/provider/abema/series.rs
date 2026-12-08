@@ -18,12 +18,14 @@ const STRUCTURE: Reach = Reach {
     bytes: 256 * 1024,
     depth: 24,
     values: 50_000,
+    items: 1000,
 };
 const SECTIONS: Reach = reply::reach(64 * 1024);
 const CONTENTS: Reach = Reach {
     bytes: 512 * 1024,
     depth: 24,
     values: 50_000,
+    items: 1000,
 };
 const MAX_SEASONS: usize = 64;
 const MAX_GROUPS: usize = 16;

@@ -1,10 +1,10 @@
 //! The ABEMA requests the app makes for metadata and live setup, built and
 //! checked once (#1300): the guest login, a program, its playback resources,
-//! the channel list, a broadcast slot, a series' content-list chain and the
-//! region page with its CDN check. Ported from Android's
-//! `AbemaSeriesTransport.kt` and `AbemaMetadataRuntimePolicy.kt` and the
-//! requests its embedded runtime makes (`metadata-runtime.js`,
-//! `native-bootstrap.js`).
+//! the channel list, a broadcast slot, a series' content-list chain, the
+//! timetable, a search and the region page with its CDN check. Ported from
+//! Android's `AbemaSeriesTransport.kt`, `AbemaSearchTransport.kt` and
+//! `AbemaMetadataRuntimePolicy.kt` and the requests its embedded runtime
+//! makes (`metadata-runtime.js`, `native-bootstrap.js`).
 //!
 //! Each request has one URL, written exactly; the check admits only those
 //! URLs, so a route or CORS guard can call it. Methods, headers, credentials
@@ -14,6 +14,7 @@
 
 use super::valid_id;
 use crate::export;
+use crate::provider::text;
 
 const GUEST: &str = "https://abema.tv/api/auth/login/guest";
 const PROGRAM: &str = "https://api.p-c3-e.abema-tv.com/v1/video/programs/";
@@ -24,6 +25,23 @@ const SLOT: &str = "https://api.p-c3-e.abema-tv.com/v1/media/slots/";
 const SLOT_QUERY: &str = "?include=payperview";
 const CONTENTLIST: &str = "https://api.p-c3-e.abema-tv.com/v1/contentlist/";
 const SERIES_QUERY: &str = "?includes=liveEvent%2Cslot";
+const TIMETABLE: &str = "https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet";
+const SEARCH: &str = "https://api.p-c3-e.abema-tv.com/v1/search/modules";
+/// The result groups a search continues through (Android's
+/// `ABEMA_SEARCH_MODULE_IDS`).
+pub(super) const SEARCH_MODULES: [&str; 6] = [
+    "ppv",
+    "nowonair",
+    "package",
+    "episode",
+    "timeshift",
+    "scheduled",
+];
+/// Rows of one result group a search continuation reads, and the last offset.
+const SEARCH_PAGE: i32 = 20;
+const SEARCH_MAX_OFFSET: i32 = 9980;
+/// The longest search query, in UTF-16 units.
+const SEARCH_QUERY_UNITS: usize = 160;
 const REGION_PAGE: &str = "https://abema.tv/now-on-air/abema-news";
 const REGION_GLOBAL: &str = "https://ds-glb-linear-abematv.akamaized.net/region";
 const REGION_JAPAN: &str = "https://ds-linear-abematv.akamaized.net/region";
@@ -70,6 +88,18 @@ pub enum AbemaRequest {
     /// The region CDN check the region page names: the global host or the
     /// Japanese one.
     RegionCheck { global: bool },
+    /// The timetable of every channel (Android's Schedule).
+    Timetable,
+    /// A search (Android's `AbemaSearchRequest`): the summary of every result
+    /// group (`module_id` `None`, `offset` 0), or 20 rows of one result group
+    /// from `offset`, a multiple of 20 of at most 9,980. The query is 1 to 160
+    /// UTF-16 units without surrounding white space or a control, format or
+    /// lone surrogate character (`safeAbemaSeriesText`).
+    Search {
+        query: String,
+        module_id: Option<String>,
+        offset: i32,
+    },
 }
 
 /// The endpoint a request reads.
@@ -86,6 +116,8 @@ pub enum AbemaRequestOperation {
     SeriesContents,
     RegionPage,
     RegionCheck,
+    Timetable,
+    Search,
 }
 
 fn valid_arin(value: &str) -> bool {
@@ -105,6 +137,57 @@ fn valid_viewing_types(types: &[i32]) -> bool {
             .iter()
             .enumerate()
             .all(|(at, kind)| !types[..at].contains(kind))
+}
+
+/// Android's `safeAbemaSeriesText` for a search query.
+fn search_query(value: &str) -> bool {
+    (1..=SEARCH_QUERY_UNITS).contains(&text::utf16_len(value))
+        && value.trim_matches(text::kotlin_space) == value
+        && !value
+            .chars()
+            .any(|character| character.is_control() || text::is_format(character))
+}
+
+/// Java's `URLEncoder.encode(value, "UTF-8")`, as the browser's
+/// `URLSearchParams` also writes a value: letters, digits and `.-*_` kept,
+/// space as `+`, every other byte `%XX`.
+pub(super) fn form_encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-' | b'*' | b'_' => {
+                out.push(char::from(byte));
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// A form-encoded value's text, when it is well-formed UTF-8; the caller
+/// compares its canonical encoding.
+fn form_decode(value: &str) -> Option<String> {
+    let mut bytes = Vec::new();
+    let mut rest = value.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        match byte {
+            b'+' => {
+                bytes.push(b' ');
+                rest = tail;
+            }
+            b'%' => {
+                let hex = std::str::from_utf8(tail.get(..2)?).ok()?;
+                bytes.push(u8::from_str_radix(hex, 16).ok()?);
+                rest = &tail[2..];
+            }
+            _ => {
+                bytes.push(byte);
+                rest = tail;
+            }
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 fn url_of(request: &AbemaRequest) -> Option<String> {
@@ -162,6 +245,30 @@ fn url_of(request: &AbemaRequest) -> Option<String> {
         AbemaRequest::RegionCheck { global } => {
             (if *global { REGION_GLOBAL } else { REGION_JAPAN }).to_owned()
         }
+        AbemaRequest::Timetable => TIMETABLE.to_owned(),
+        AbemaRequest::Search {
+            query,
+            module_id,
+            offset,
+        } => {
+            if !search_query(query) {
+                return None;
+            }
+            let query = form_encode(query);
+            match module_id {
+                None => (*offset == 0).then(|| {
+                    format!("{SEARCH}?query={query}&device=WEB_MOBILE&itemLimit=8")
+                })?,
+                Some(module) => (SEARCH_MODULES.contains(&module.as_str())
+                    && (0..=SEARCH_MAX_OFFSET).contains(offset)
+                    && offset % SEARCH_PAGE == 0)
+                    .then(|| {
+                        format!(
+                            "{SEARCH}/{module}?query={query}&device=WEB_MOBILE&limit={SEARCH_PAGE}&offset={offset}"
+                        )
+                    })?,
+            }
+        }
     })
 }
 
@@ -184,7 +291,30 @@ fn parsed(url: &str) -> Option<AbemaRequest> {
         REGION_PAGE => return Some(AbemaRequest::RegionPage),
         REGION_GLOBAL => return Some(AbemaRequest::RegionCheck { global: true }),
         REGION_JAPAN => return Some(AbemaRequest::RegionCheck { global: false }),
+        TIMETABLE => return Some(AbemaRequest::Timetable),
         _ => {}
+    }
+    if let Some(search) = url.strip_prefix(SEARCH) {
+        let (module, fields) = search.split_once('?')?;
+        let module_id = match module {
+            "" => None,
+            _ => Some(module.strip_prefix('/')?.to_owned()),
+        };
+        let query = fields.strip_prefix("query=")?.split('&').next()?;
+        let offset = fields
+            .rsplit_once("&offset=")
+            .map_or(Some(0), |(_, offset)| {
+                (!offset.is_empty()
+                    && offset.len() <= 4
+                    && offset.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| offset.parse().ok())
+                .flatten()
+            })?;
+        return Some(AbemaRequest::Search {
+            query: form_decode(query)?,
+            module_id,
+            offset,
+        });
     }
     if let Some(episode_id) = url.strip_prefix(PROGRAM) {
         return Some(AbemaRequest::Program {
@@ -264,6 +394,8 @@ pub fn abema_request_operation(url: String) -> Option<AbemaRequestOperation> {
         AbemaRequest::SeriesContents { .. } => AbemaRequestOperation::SeriesContents,
         AbemaRequest::RegionPage => AbemaRequestOperation::RegionPage,
         AbemaRequest::RegionCheck { .. } => AbemaRequestOperation::RegionCheck,
+        AbemaRequest::Timetable => AbemaRequestOperation::Timetable,
+        AbemaRequest::Search { .. } => AbemaRequestOperation::Search,
     })
 }
 

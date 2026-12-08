@@ -64,8 +64,9 @@ run against real providers yet.
     and the replay CloudFront host, the rule the browser trials used through
     Headerly and the trial driver. OAuth, Helix and GraphQL are unchanged.
   - ABEMA setup and metadata: the guest login POST, profile, media-token and
-    program GETs, playback resources and the channel list, each matched by
-    exact host, path shape and method. ABEMA refused the guest and token
+    program GETs, playback resources and the channel list, and Find streams'
+    timetable and search (#946), each matched by exact host, path shape and
+    method. ABEMA refused the guest and token
     requests from other origins in the browser trials. The media CDN
     answered the ABEMA frame origin too, so media is not listed.
   - ABEMA license (#1256): the ClearKey JSON POST to
@@ -236,6 +237,12 @@ run against real providers yet.
     the list and its tokens. The page gets the entries through the bridge's
     `myList` call and the list's access in the status; never the account.
     Browsing never changes ABEMA's list or the saved account.
+  - **History** (#946) is read the same way with its own binding, as
+    Android's: Android's fixed `GET
+    https://api.p-c3-e.abema-tv.com/v1/video/viewing/histories` (20 entries
+    with live events), its first page proving its access separately from My
+    List's, its own single-use tokens and the bridge's `history` call. The
+    requests and both lists' pages are the shared core's rules.
   - Nothing here logs a URL, header, id or token.
 - **Twitch grants** (#975). Each provider instance's Twitch grant record is
   encrypted with `safeStorage` like saved routes, with the same keyring and

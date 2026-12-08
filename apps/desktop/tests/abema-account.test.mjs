@@ -377,7 +377,7 @@ function memoryStore() {
 // The window and the route: replies by URL suffix, and the attempt for the test to drive.
 function host(replies = {}) {
   const value = {
-    attempt: undefined, windows: 0, closes: 0, resets: 0, requests: [], lists: [], openResult: true, currentRoute: 'system',
+    attempt: undefined, windows: 0, closes: 0, resets: 0, requests: [], lists: [], histories: [], openResult: true, currentRoute: 'system',
     route: () => value.currentRoute, cleared: [],
     // Automatic renewals: each hidden browser's attempt and when it began;
     // `renewWith` answers it (a grant, undefined, 'hang' or a function).
@@ -397,9 +397,12 @@ function host(replies = {}) {
     async request(_id, url, bearer, signal, response) {
       value.requests.push({ path: new URL(url).pathname, bearer });
       if (new URL(url).pathname === '/v1/mylist') value.lists.push({ url, response });
+      if (new URL(url).pathname === '/v1/video/viewing/histories') value.histories.push({ url, response });
       const list = typeof replies.myList === 'function' ? replies.myList(url) : replies.myList;
+      const history = typeof replies.history === 'function' ? replies.history(url) : replies.history;
       const reply = url.endsWith('/email') ? replies.email ?? { status: 200, body: '{"email":"a@example.com"}' } :
         new URL(url).pathname === '/v1/mylist' ? list ?? { status: 200, body: '{"mylist":[]}' } :
+        new URL(url).pathname === '/v1/video/viewing/histories' ? history ?? { status: 200, body: '{"histories":[]}' } :
         replies.profile ?? { status: 200, body: `{"profile":{"userId":"${USER}"}}` };
       if (reply === 'hang') return new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('aborted'))));
       if (reply === 'fail') throw Error('network');
@@ -436,12 +439,12 @@ async function accounts(replies, store = memoryStore(), ledger = memoryLedger(),
 test('connecting verifies the captured grant over the route on return, then saves it', async () => {
   const { value, window, store, view } = await accounts();
   assert.deepEqual(view(), { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
-    myList: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 });
+    myList: 'AUTHORIZATION_REQUIRED', history: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 });
   assert.equal(await value.connect(INSTANCE), true);
   // The sign-in window covers the app, which goes to the background as
   // Android's sign-in browser takes it there (#1249).
   assert.deepEqual(view(), { status: 'PAUSED', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: true,
-    myList: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 });
+    myList: 'AUTHORIZATION_REQUIRED', history: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 });
   assert.equal(window.resets, 0);
   assert.equal(await value.connect(INSTANCE), false);
   assert.equal(await value.check(INSTANCE), false);
@@ -452,10 +455,11 @@ test('connecting verifies the captured grant over the route on return, then save
   window.attempt.closed();
   await settle(); await settle();
   await settle();
-  // A verified account then proves My List with its first page.
-  assert.deepEqual(window.requests, [{ path: `/v1/users/${USER}`, bearer }, { path: `/v1/users/${USER}/email`, bearer }, { path: '/v1/mylist', bearer }]);
+  // A verified account then proves My List and History, each with its first page.
+  assert.deepEqual(window.requests, [{ path: `/v1/users/${USER}`, bearer }, { path: `/v1/users/${USER}/email`, bearer }, { path: '/v1/mylist', bearer },
+    { path: '/v1/video/viewing/histories', bearer }]);
   assert.deepEqual(view(), { status: 'CONNECTED', progress: 'IDLE', busy: false, connected: true, saved: true, expired: false, canForget: true, canCancel: false,
-    myList: 'AVAILABLE', canContinue: false, returns: 1 });
+    myList: 'AVAILABLE', history: 'AVAILABLE', canContinue: false, returns: 1 });
   assert.equal(store.records.get(INSTANCE).generation, 1);
   assert.equal(window.attempt.current(), false);
   // Open account then Sign in again: the browser is cleared first; the account is kept until a new one is verified.
@@ -790,7 +794,7 @@ test('the account bridge answers only the app window top frame, with one instanc
   assert.deepEqual([...handlers.keys()].sort(), Object.values(ABEMA_ACCOUNT_CHANNELS).filter(name => name !== ABEMA_ACCOUNT_CHANNELS.changed).sort());
   const app = { sender, senderFrame: { url: APP_ENTRY, origin: 'tachiai://app', parent: null, processId: 1, routingId: 1 } };
   const state = await handlers.get(ABEMA_ACCOUNT_CHANNELS.status)(app, INSTANCE);
-  assert.deepEqual(Object.keys(state).sort(), ['busy', 'canCancel', 'canContinue', 'canForget', 'connected', 'expired', 'myList', 'progress', 'returns', 'saved', 'status']);
+  assert.deepEqual(Object.keys(state).sort(), ['busy', 'canCancel', 'canContinue', 'canForget', 'connected', 'expired', 'history', 'myList', 'progress', 'returns', 'saved', 'status']);
   assert.deepEqual(handlers.get(ABEMA_ACCOUNT_CHANNELS.connect)(app, INSTANCE), { ok: true });
   for (const [event, ...args] of [[app], [app, INSTANCE, 'x'], [app, 'x'], [app, INSTANCE.toUpperCase()], [app, 7],
     [{ sender, senderFrame: { ...app.senderFrame, url: 'https://abema.tv/', origin: 'https://abema.tv' } }, INSTANCE],
@@ -1053,18 +1057,50 @@ test('expiry, Forget, a changed route or a new check end My List access and its 
   assert.deepEqual(await pending, { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
 });
 
-test('the My List bridge takes one instance id and null or a page token, from the app frame only', async () => {
+test('the My List and History bridges take one instance id and null or a page token, from the app frame only', async () => {
   const sender = { id: 7, mainFrame: { processId: 1, routingId: 1 } }, windows = new Set([sender]);
   const handlers = new Map();
   const { value } = await accounts();
   installAbemaAccountIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, windows, value);
   const app = { sender, senderFrame: { url: APP_ENTRY, origin: 'tachiai://app', parent: null, processId: 1, routingId: 1 } };
-  const handler = handlers.get(ABEMA_ACCOUNT_CHANNELS.myList);
-  assert.deepEqual(await handler(app, INSTANCE, null), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
-  assert.deepEqual(await handler(app, INSTANCE, crypto.randomUUID()), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
-  for (const [event, ...args] of [[app, INSTANCE], [app, INSTANCE, undefined], [app, INSTANCE, 'next'], [app, INSTANCE, null, 'x'], [app, 'x', null],
-    [{ sender, senderFrame: { ...app.senderFrame, url: 'https://abema.tv/', origin: 'https://abema.tv' } }, INSTANCE, null]])
-    assert.throws(() => handler(event, ...args), /Refused/);
+  for (const handler of [handlers.get(ABEMA_ACCOUNT_CHANNELS.myList), handlers.get(ABEMA_ACCOUNT_CHANNELS.history)]) {
+    assert.deepEqual(await handler(app, INSTANCE, null), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+    assert.deepEqual(await handler(app, INSTANCE, crypto.randomUUID()), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+    for (const [event, ...args] of [[app, INSTANCE], [app, INSTANCE, undefined], [app, INSTANCE, 'next'], [app, INSTANCE, null, 'x'], [app, 'x', null],
+      [{ sender, senderFrame: { ...app.senderFrame, url: 'https://abema.tv/', origin: 'https://abema.tv' } }, INSTANCE, null]])
+      assert.throws(() => handler(event, ...args), /Refused/);
+  }
+});
+
+// History (#946), as Android's History binding: its own proof, access and
+// single-use continuations, over the same validated account and route.
+const historyOf = (ids, next) => ({ status: 200, body: JSON.stringify({ histories: ids.map(id => ({ sourceId: id, type: 'VOD' })),
+  dataSet: { vods: ids.map(id => ({ id, title: `Watched ${id}` })) }, ...(next ? { paging: { next } } : {}) }) });
+test('History has its own first-page proof, access and pages, read from the core\'s History request', async () => {
+  const historyUrl = next => myList.abemaCollectionUrl(core, 'history', next);
+  assert.equal(historyUrl(), 'https://api.p-c3-e.abema-tv.com/v1/video/viewing/histories?limit=20&include=liveEvent');
+  assert.equal(historyUrl('a b*~é'), `${historyUrl()}&next=a+b*%7E%C3%A9`);
+  assert.throws(() => historyUrl(''), refusedWith('REFUSED'));
+  const { value, window, view } = await connectedAccounts({ myList: { status: 401 },
+    history: url => url.includes('&next=') ? historyOf(['b']) : historyOf(['a'], 'provider-next') });
+  assert.equal(view().history, 'NOT_VERIFIED');
+  assert.equal(await value.check(INSTANCE, true), true);
+  assert.equal(view().history, 'CHECKING');
+  await settle();
+  // My List's refusal does not touch History.
+  assert.deepEqual([view().myList, view().history], ['AUTHORIZATION_REQUIRED', 'AVAILABLE']);
+  assert.deepEqual(window.histories.map(({ url }) => url), [historyUrl()]);
+  const first = await value.history(INSTANCE, null);
+  assert.deepEqual(first.entries, [{ resource: { kind: 'episode', identity: 'a', intent: 'VIDEO' }, title: 'Watched a', availability: 'UNKNOWN' }]);
+  assert.ok(!JSON.stringify(first).includes('provider-next'));
+  // A History token does not continue My List.
+  assert.deepEqual(await value.myList(INSTANCE, first.cursor), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+  const second = await value.history(INSTANCE, first.cursor);
+  assert.deepEqual([second.ok, second.cursor, second.entries[0].title], [true, null, 'Watched b']);
+  assert.equal(window.histories.at(-1).url, historyUrl('provider-next'));
+  assert.deepEqual(await value.history(INSTANCE, first.cursor), { ok: false, failure: 'INVALID_INPUT', retryAtMs: null });
+  await value.forget(INSTANCE);
+  assert.equal(view().history, 'AUTHORIZATION_REQUIRED');
 });
 
 test('each request accepts Android\'s content types: My List also takes utf8, the account checks do not', () => {
@@ -1188,7 +1224,7 @@ test('a check that finds the grant expired renews it first, showing Renewing the
   assert.deepEqual([store.records.get(INSTANCE).bearer, store.records.get(INSTANCE).generation], [renewed, 2]);
   // The renewal verified the candidate, then the check validated the saved account.
   assert.deepEqual(window.requests.map(request => request.path), [`/v1/users/${USER}`, `/v1/users/${USER}/email`, `/v1/users/${USER}`,
-    `/v1/users/${USER}/email`, '/v1/mylist']);
+    `/v1/users/${USER}/email`, '/v1/mylist', '/v1/video/viewing/histories']);
   assert.ok(window.requests.every(request => request.bearer === renewed));
 });
 

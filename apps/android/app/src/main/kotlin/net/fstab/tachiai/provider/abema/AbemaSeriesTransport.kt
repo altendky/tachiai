@@ -1,12 +1,14 @@
 package net.fstab.tachiai.provider.abema
 
 import java.util.Collections
+import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 
 internal const val ABEMA_SERIES_PAGE_LIMIT = 20
 internal const val ABEMA_SERIES_MAX_OFFSET = 9980
 internal const val ABEMA_SERIES_MAX_GROUPS = 16
+// The series chain's CSP source prefix; its request URLs are the core's.
 internal const val ABEMA_SERIES_CONTENTLIST = "https://api.p-c3-e.abema-tv.com/v1/contentlist"
 internal fun validAbemaSeriesId(value: String) = value.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}"))
 internal fun safeAbemaSeriesText(value: String, maximum: Int): Boolean {
@@ -32,7 +34,8 @@ internal fun validAbemaViewingTypes(values: List<Int>) =
 // The contentlist chain ABEMA's series page uses (#622). A first page (no
 // viewing types yet) reads the series structure and the chosen group's
 // sections before its contents; a continuation carries season, group and
-// viewing types and reads only the contents. Newest-first is `desc`.
+// viewing types and reads only the contents. Newest-first is `desc`. The
+// shared core builds each URL (#1300).
 internal class AbemaSeriesPageRequest(val seriesId: String, val offset: Int = 0, val seasonId: String? = null,
     val groupId: String? = null, viewingTypes: List<Int>? = null, val newest: Boolean = false) {
     val viewingTypes: List<Int>? = viewingTypes?.let { Collections.unmodifiableList(it.toList()) }
@@ -44,15 +47,14 @@ internal class AbemaSeriesPageRequest(val seriesId: String, val offset: Int = 0,
         require(offset in 0..ABEMA_SERIES_MAX_OFFSET && offset % ABEMA_SERIES_PAGE_LIMIT == 0)
         require(offset == 0 || viewingTypes != null)
     }
-    fun seriesUrl() = "$ABEMA_SERIES_CONTENTLIST/series/$seriesId?includes=liveEvent%2Cslot"
+    fun seriesUrl() = abemaUrl(AbemaRequest.SeriesStructure(seriesId))
     fun sectionsUrl(group: String, season: String): String {
         require(boundAbemaSeriesChild(seriesId, group) && boundAbemaSeriesChild(seriesId, season))
-        return "$ABEMA_SERIES_CONTENTLIST/episodeGroups/$group/sections?seasonId=$season&premiumUser=false"
+        return abemaUrl(AbemaRequest.SeriesSections(group, season))
     }
     fun contentsUrl(group: String, season: String, types: List<Int>): String {
         require(boundAbemaSeriesChild(seriesId, group) && boundAbemaSeriesChild(seriesId, season) && validAbemaViewingTypes(types))
-        return "$ABEMA_SERIES_CONTENTLIST/episodeGroups/$group/contents?seasonId=$season&orderType=${if (newest) "desc" else "asc"}" +
-            "&limit=20&offset=$offset&includes=liveEvent%2Cslot&viewingTypes=${types.joinToString("%2C")}"
+        return abemaUrl(AbemaRequest.SeriesContents(group, season, newest, offset, types))
     }
     // Private binding input only; never logged or exported.
     fun key() = listOf(seriesId, seasonId.orEmpty(), groupId.orEmpty(), viewingTypes?.joinToString(",").orEmpty(),

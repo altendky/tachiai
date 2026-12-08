@@ -1,12 +1,14 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 
 internal class AbemaSlotRequest(val channelId: String, val slotId: String) {
     init { require(validId(channelId) && validId(slotId)) }
     val resource get() = CatalogResource(ProviderId("abema"), "slot", "$channelId/$slotId", CatalogIntent.BROADCAST)
-    fun url() = "https://api.p-c3-e.abema-tv.com/v1/media/slots/$slotId?include=payperview"
+    // The shared core's slot request (#1300).
+    fun url() = abemaUrl(AbemaRequest.Slot(slotId))
     override fun toString() = "AbemaSlotRequest(redacted)"
     companion object {
         fun validId(id: String) = id.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}"))

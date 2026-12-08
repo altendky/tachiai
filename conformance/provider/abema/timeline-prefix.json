@@ -1,0 +1,159 @@
+{
+  "function": "abema_timeline_prefix",
+  "description": "An ABEMA timeline thumbnail prefix bound to the selected slot or program (Android abemaTimelineThumbnailPrefix). Synthetic IDs.",
+  "cases": [
+    {
+      "name": "a slot's prefix",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline"
+    },
+    {
+      "name": "a program's prefix",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/programs/000-00_s10_p0001/1/timeline",
+        "kind": "program",
+        "id": "000-00_s10_p0001"
+      },
+      "expected": "https://image.p-c2-x.abema-tv.com/media/programs/000-00_s10_p0001/1/timeline"
+    },
+    {
+      "name": "none",
+      "input": {
+        "raw": null,
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "raw": "",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "another slot",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/OTHER/RECORDING_1/timeline",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "a program's path",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/programs/SLOT_ID/RECORDING_1/timeline",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "another host",
+      "input": {
+        "raw": "https://image.example.test/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "http",
+      "input": {
+        "raw": "http://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "a trailing slash",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "a query",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline?x=1",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "a nested recording",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/a/b/timeline",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/../timeline",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "no timeline",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "a recording over 64 characters",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR/timeline",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": null
+    },
+    {
+      "name": "a recording of 64 characters",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR/timeline",
+        "kind": "slot",
+        "id": "SLOT_ID"
+      },
+      "expected": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR/timeline"
+    },
+    {
+      "name": "an invalid ID",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/../x/RECORDING_1/timeline",
+        "kind": "slot",
+        "id": "../x"
+      },
+      "expected": null
+    },
+    {
+      "name": "an ID starting with a hyphen",
+      "input": {
+        "raw": "https://image.p-c2-x.abema-tv.com/media/slots/-x/RECORDING_1/timeline",
+        "kind": "slot",
+        "id": "-x"
+      },
+      "expected": null
+    }
+  ]
+}

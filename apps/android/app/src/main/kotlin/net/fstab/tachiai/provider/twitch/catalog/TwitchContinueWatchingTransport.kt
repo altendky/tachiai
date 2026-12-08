@@ -13,6 +13,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.twitchContinueWatchingRequest
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
 import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
@@ -31,12 +32,11 @@ internal interface TwitchContinueWatchingTransport : AutoCloseable {
 }
 
 internal const val TWITCH_CONTINUE_WATCHING_URL = "https://gql.twitch.tv/gql"
-// Reduced selections are all present in the coherent first-party documents.
-// Fixed operation/limit; there is no arbitrary query, URL or continuation input.
+// The shared core's fixed request (#991): reduced selections all present in
+// the coherent first-party documents, a fixed operation and limit, and no
+// arbitrary query, URL or continuation input. The token header stays here.
 internal val twitchContinueWatchingRequestBody: ByteArray get() =
-    ("{\"operationName\":\"FollowedStreamsContinueWatching\",\"variables\":{\"limit\":20},\"query\":\"" +
-        "query FollowedStreamsContinueWatching(\u0024limit: Int) { currentUser { id viewedVideos(first: \u0024limit) { " +
-        "edges { history { position updatedAt } node { id title lengthSeconds owner { id login } } } } } }\"}").toByteArray(Charsets.UTF_8)
+    twitchContinueWatchingRequest().toByteArray(Charsets.UTF_8)
 
 // Separate callers can supply separate bounded pools, preventing parent route
 // or transport cleanup from occupying the workers needed by its child cleanup.

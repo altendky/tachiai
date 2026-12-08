@@ -40,6 +40,8 @@ pub(super) fn parse(body: &str, reach: Reach) -> Result<Strict, AbemaResponseErr
             values: reach.values,
             items: 1000,
             finite: true,
+            string_units: usize::MAX,
+            number_chars: usize::MAX,
         },
     )
     .map_err(|refusal| match refusal {

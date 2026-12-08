@@ -1,0 +1,41 @@
+{
+  "function": "twitch_seek_previews_request",
+  "description": "The anonymous GQL body asking for a VOD's storyboard address (Android twitchSeekPreviewsBody): only the validated video ID.",
+  "cases": [
+    {
+      "name": "a video",
+      "input": {
+        "videoId": "1000000001"
+      },
+      "expected": "{\"operationName\":\"TachiaiSeekPreviews\",\"variables\":{\"id\":\"1000000001\"},\"query\":\"query TachiaiSeekPreviews($id: ID!) { video(id: $id) { seekPreviewsURL } }\"}"
+    },
+    {
+      "name": "a video ID with a leading zero",
+      "input": {
+        "videoId": "0123"
+      },
+      "expected": null
+    },
+    {
+      "name": "a video ID with a quote",
+      "input": {
+        "videoId": "1\""
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty video ID",
+      "input": {
+        "videoId": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "a video ID over 32 digits",
+      "input": {
+        "videoId": "111111111111111111111111111111111"
+      },
+      "expected": null
+    }
+  ]
+}

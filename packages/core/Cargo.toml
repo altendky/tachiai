@@ -25,7 +25,7 @@ sha2 = { version = "=0.11.3", default-features = false }
 # streams (Android's configuredLegacyId); not for secrets.
 md-5 = { version = "=0.11.0", default-features = false }
 # Reading provider response bodies (Twitch, ABEMA) into neutral records.
-serde_json = "=1.0.152"
+serde_json = "=1.0.157"
 tachiai-core-macros = { path = "../core-macros", version = "0.1.0" }
 uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 wasm-bindgen = { workspace = true, optional = true }

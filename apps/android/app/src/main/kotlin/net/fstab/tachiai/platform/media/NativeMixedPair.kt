@@ -3,16 +3,19 @@ package net.fstab.tachiai.platform.media
 import net.fstab.tachiai.core.DelayBuildAnchor
 import net.fstab.tachiai.core.DelayBuildCancel
 import net.fstab.tachiai.core.DelayBuildStop
+import net.fstab.tachiai.core.PairMoveAction
+import net.fstab.tachiai.core.PairMoveEvent
+import net.fstab.tachiai.core.PairMoveKind
+import net.fstab.tachiai.core.PairMoveUpdate
 import net.fstab.tachiai.core.RelativeNudgeOutcome
-import net.fstab.tachiai.core.SkipHoldRefusal
 import net.fstab.tachiai.core.TransactionResumeFailure
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.ViewerStatusScope
 import net.fstab.tachiai.core.ViewerTransaction
 import net.fstab.tachiai.core.markedAlignmentRefusal
+import net.fstab.tachiai.core.pairMoveNext
 import net.fstab.tachiai.core.relativeNudgeRefusal
 import net.fstab.tachiai.core.render
-import net.fstab.tachiai.core.skipHoldRefusal
 import net.fstab.tachiai.core.viewerStatusText
 import net.fstab.tachiai.core.bufferedContinuationClock
 import net.fstab.tachiai.core.canContinueBuffered as coreCanContinueBuffered
@@ -23,7 +26,6 @@ import net.fstab.tachiai.core.delayBuildResumed
 import net.fstab.tachiai.core.heldReady as coreHeldReady
 import net.fstab.tachiai.core.settleExpired
 import net.fstab.tachiai.core.settleToleranceMs
-import net.fstab.tachiai.core.skipSettleToleranceMs
 import net.fstab.tachiai.core.skipTargetSettled
 import net.fstab.tachiai.core.targetSettled
 import net.fstab.tachiai.core.timingTargetProblem as coreTimingTargetProblem
@@ -800,20 +802,22 @@ internal class NativeMixedPair(
     // move, neither is sought; a refused second dispatch rolls the first back.
     // A live feed's target is confirmed on its content clock, since its
     // window can slide while the pair is held (#660).
-    fun seekTogether(deltaMs: Long): NativePairSkipPlan = moveTogether { nativePairSkipPlan(it, deltaMs) }
+    fun seekTogether(deltaMs: Long): NativePairSkipPlan = moveTogether(PairMoveKind.Skip(deltaMs))
 
     // Live (user, 2026-11-25): the same held transaction to the nearer live
     // point, keeping the offset. If a feed is outside its window and that
     // can't bring it back, each live feed goes to its own live point instead,
     // and the requested offset is no longer valid (#660).
-    fun goLive(): NativePairSkipPlan = moveTogether(::nativeLivePlan)
+    fun goLive(): NativePairSkipPlan = moveTogether(PairMoveKind.Live)
 
     // Start over with a live feed (user, 2026-12-02): the same held
     // transaction, moving only the replay back to its start; the live feed is
     // held and resumed but not moved, so the requested offset is no longer valid.
-    fun startOverReplays(): NativePairSkipPlan = moveTogether(::nativeReplayStartPlan)
+    fun startOverReplays(): NativePairSkipPlan = moveTogether(PairMoveKind.ReplayStart)
 
-    private fun moveTogether(planner: (Map<NativeMixedSide, NativeTimingSnapshot?>) -> NativePairSkipPlan): NativePairSkipPlan {
+    // The transaction's steps are the shared core's (pairMoveNext, #1299);
+    // this holds, seeks and reports what the players did.
+    private fun moveTogether(movement: PairMoveKind): NativePairSkipPlan {
         lastSkipPlan = null
         if (closed) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         // A skip or Live cancels a building delay (#618). One already resuming
@@ -830,18 +834,20 @@ internal class NativeMixedPair(
         val sa = snapshot(a); val sb = snapshot(b)
         if (!timingAdmitted(began)) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         val pre = view(mapOf(NativeMixedSide.A to sa, NativeMixedSide.B to sb))
-        val initial = planner(pre)
+        val start = pairMoveNext(null, PairMoveEvent.Start(movement, pre.core(), hold = true,
+            delayBuilding = build != null, adjustmentValid = requestedAdjustmentValid))
+        val initial = start.state.initial.native()
         lastSkipPlan = initial
-        if (initial.outcome != NativeSeekOutcome.REQUESTED && initial.outcome != NativeSeekOutcome.CLAMPED) {
+        if (start.action !is PairMoveAction.Hold) {
             if (build != null) cancelDelayBuild()
             return initial
         }
-        if (build == null) return moveHeldTogether(planner, null, pre, initial, began) {}
+        if (build == null) return moveHeldTogether(start, null, began) {}
         delayPending = null
         busy = false
         var restored = false
         try {
-            return moveHeldTogether(planner, build, pre, initial, began) { restored = it }
+            return moveHeldTogether(start, build, began) { restored = it }
         } finally {
             if (!restored) requestedAdjustmentValid = false
             lastDelayBuildEnd = NativeDelayBuildEnd(build.side, completed = false, restored = restored,
@@ -849,81 +855,70 @@ internal class NativeMixedPair(
         }
     }
 
-    private fun moveHeldTogether(planner: (Map<NativeMixedSide, NativeTimingSnapshot?>) -> NativePairSkipPlan,
-        build: DelayBuild?, pre: Map<NativeMixedSide, NativeTimingSnapshot?>, initial: NativePairSkipPlan, began: Long,
+    private fun moveHeldTogether(start: PairMoveUpdate, build: DelayBuild?, began: Long,
         restored: (Boolean) -> Unit): NativePairSkipPlan {
         fun view(values: Map<NativeMixedSide, NativeTimingSnapshot?>) =
             if (build == null) values else restoredView(build, values)
         val before = if (build != null) ViewerStatus.DelayBuildCanceled(DelayBuildCancel.MOVED) else statusMessage
-        // A building delay means the pair was playing.
-        val resume = build != null ||
-            pre[NativeMixedSide.A]?.playWhenReady == true && pre[NativeMixedSide.B]?.playWhenReady == true
         val expected = began + 1
-        if (!pause() || !timingAdmitted(expected)) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         fun current() = !closed && generation == expected && timingAdmitted(expected)
-        fun refuse(message: ViewerStatus): NativePairSkipPlan {
-            if (!closed && generation == expected) { pause(); statusMessage = message }
-            return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
-        }
-        // Nothing has been sought yet: name the reason and let playback go on.
-        // A canceled build's held feed is restored on its own first.
-        fun refuseUnmoved(plan: NativePairSkipPlan, reason: SkipHoldRefusal): NativePairSkipPlan {
-            if (closed || generation != expected) return plan.copy(reason = reason)
-            val resumed = if (build != null) resumeCanceledBuild(build, restored) else resume && play()
-            statusMessage = ViewerStatus.SkipUnmoved(reason, canceledBuild = build != null, resumed = resumed)
-            return plan.copy(reason = reason)
-        }
-        val freshA = snapshot(a); val freshB = snapshot(b)
-        if (!current()) return refuse(ViewerStatus.SkipAuthorizationLost)
-        val held = view(mapOf(NativeMixedSide.A to freshA, NativeMixedSide.B to freshB))
-        held.entries.firstOrNull { !heldReady(it.value) }?.let { (side, _) ->
-            return refuseUnmoved(NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = side),
-                SkipHoldRefusal.NotReady(side.core()))
-        }
-        // Recheck the held feeds with the same plan. A playing feed's position,
-        // and a live point taken from the continuous live offset, advance
-        // between the two reads, so targets agree within a small tolerance;
-        // the fresh, held targets are the ones dispatched (#660).
-        val fresh = planner(held)
-        if (fresh.outcome != NativeSeekOutcome.REQUESTED && fresh.outcome != NativeSeekOutcome.CLAMPED)
-            return refuseUnmoved(fresh, skipHoldRefusal(fresh.core()))
-        // Name the feed whose own move changed; a shared move changes for both.
-        val drifted = skipPlanDrift(initial, fresh)?.let { shared ->
-            NativeMixedSide.entries.firstOrNull { side ->
-                skipPlanDrift(planner(mapOf(side to pre[side])), planner(mapOf(side to held[side]))) != null
-            } ?: shared
-        }
-        if (drifted != null) return refuseUnmoved(NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = drifted),
-            SkipHoldRefusal.Changed(drifted.core()))
-        val wasValid = requestedAdjustmentValid
-        busy = true
-        lastTimingAttempt = Any()
-        val dispatched = mutableListOf<NativeSkipTarget>()
-        for (target in fresh.targets) {
-            if (!current()) return refuse(ViewerStatus.SkipAuthorizationLost)
-            // Until both seeks are accepted, one feed may have moved alone.
-            requestedAdjustmentValid = false
-            dispatched += target
-            val accepted = try { member(target.side).seekToMs(target.targetMs) }
-                catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
-            if (!current()) return refuse(ViewerStatus.SkipAuthorizationLost)
-            if (accepted.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
-                accepted.targetMs != target.targetMs) {
-                // An uncertain reply may still have moved this feed.
-                rollBack(dispatched, wasValid)
-                return refuse(ViewerStatus.SkipRefusedBy(target.side.core()))
+        var update = start
+        fun adjustment() { update.adjustmentValid?.let { requestedAdjustmentValid = it } }
+        var dispatching = false
+        while (true) {
+            val event = when (val action = update.action) {
+                PairMoveAction.Hold -> if (!pause() || !timingAdmitted(expected)) PairMoveEvent.HoldRefused else {
+                    val freshA = snapshot(a); val freshB = snapshot(b)
+                    if (!current()) PairMoveEvent.Lost
+                    else PairMoveEvent.Held(view(mapOf(NativeMixedSide.A to freshA, NativeMixedSide.B to freshB)).core())
+                }
+                is PairMoveAction.Seek -> {
+                    if (!action.rollback && !dispatching) {
+                        dispatching = true
+                        busy = true
+                        lastTimingAttempt = Any()
+                    }
+                    if (!action.rollback && !current()) PairMoveEvent.Lost else {
+                        adjustment()
+                        val accepted = try { member(action.side.native()).seekToMs(action.targetMs) }
+                            catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
+                        if (!action.rollback && !current()) PairMoveEvent.Lost
+                        else PairMoveEvent.Sought(accepted.outcome.core(), accepted.targetMs)
+                    }
+                }
+                // Nothing has been sought: a canceled build's held feed is
+                // restored on its own first.
+                is PairMoveAction.ResumeUnmoved -> {
+                    val plan = action.plan.native().copy(reason = action.reason)
+                    if (closed || generation != expected) return plan
+                    PairMoveEvent.Resumed(if (build != null) resumeCanceledBuild(build, restored)
+                        else action.resume && play())
+                }
+                is PairMoveAction.Settle -> {
+                    adjustment()
+                    restored(true)
+                    val started = clockMs()
+                    if (!current()) PairMoveEvent.Lost else {
+                        skipPending = SkipPending(action.targets.map { it.native() }, action.resume, started, expected,
+                            action.toleranceMs, before)
+                        // Keep the previous status: a skip is not a status change to announce.
+                        statusMessage = before
+                        return action.plan.native()
+                    }
+                }
+                is PairMoveAction.Finish -> {
+                    adjustment()
+                    val outcome = action.outcome
+                    if (!outcome.pause) outcome.status?.let { statusMessage = it }
+                    else if (!closed && generation == expected) {
+                        pause()
+                        outcome.status?.let { statusMessage = it }
+                    }
+                    return outcome.plan.native().copy(reason = outcome.reason)
+                }
             }
+            update = pairMoveNext(update.state, event)
         }
-        // Feeds moved by different amounts no longer hold the requested offset.
-        requestedAdjustmentValid = wasValid && fresh.keepsOffset
-        restored(true)
-        val started = clockMs()
-        if (!current()) return refuse(ViewerStatus.SkipAuthorizationLost)
-        skipPending = SkipPending(fresh.targets, resume, started, expected,
-            skipSettleToleranceMs(fresh.targets.map { it.core() }), before)
-        // Keep the previous status: a skip is not a status change to announce.
-        statusMessage = before
-        return fresh
     }
 
     // A skip or Live that canceled a build but moved neither feed: restore
@@ -939,19 +934,6 @@ internal class NativeMixedPair(
         restored(moved)
         val focused = try { acquireFocus() } catch (_: Exception) { false }
         return focused && playing(a, true) && playing(b, true)
-    }
-
-    // Return already moved feeds to where they were. If that is refused, the
-    // requested offset history is unknown.
-    private fun rollBack(moved: List<NativeSkipTarget>, wasValid: Boolean) {
-        var restored = true
-        for (target in moved) {
-            val accepted = try { member(target.side).seekToMs(target.fromMs) }
-                catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
-            if (accepted.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
-                accepted.targetMs != target.fromMs) restored = false
-        }
-        requestedAdjustmentValid = wasValid && restored
     }
 
     val pendingSeekDiagnostics: List<NativePendingSeekDiagnostic> get() {

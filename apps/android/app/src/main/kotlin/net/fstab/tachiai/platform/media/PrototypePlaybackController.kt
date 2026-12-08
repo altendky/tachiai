@@ -1,8 +1,12 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.PairMoveAction
+import net.fstab.tachiai.core.PairMoveEvent
+import net.fstab.tachiai.core.PairMoveKind
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.ViewerStatusScope
 import net.fstab.tachiai.core.ViewerTransportMode
+import net.fstab.tachiai.core.pairMoveNext
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.viewerStatusText
 import net.fstab.tachiai.core.viewerTransportMode
@@ -298,7 +302,7 @@ internal class PrototypePlaybackController(
     fun seekTogether(deltaMs: Long): NativePairSkipPlan {
         if (closed) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         pair?.let { return it.seekTogether(deltaMs) }
-        return seekSingle { nativePairSkipPlan(it, deltaMs) }
+        return seekSingle(PairMoveKind.Skip(deltaMs))
     }
 
     // Live (user, 2026-11-25): a pair moves to the nearer live point keeping
@@ -308,7 +312,7 @@ internal class PrototypePlaybackController(
     fun goLive(): NativePairSkipPlan {
         if (closed) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         pair?.let { return it.goLive() }
-        return seekSingle(::nativeLivePlan)
+        return seekSingle(PairMoveKind.Live)
     }
 
     // Start over with a live feed (user, 2026-12-02): only replays move back
@@ -316,28 +320,36 @@ internal class PrototypePlaybackController(
     fun startOverReplays(): NativePairSkipPlan {
         if (closed) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         pair?.let { return it.startOverReplays() }
-        return seekSingle(::nativeReplayStartPlan)
+        return seekSingle(PairMoveKind.ReplayStart)
     }
 
-    private fun seekSingle(planner: (Map<NativeMixedSide, NativeTimingSnapshot?>) -> NativePairSkipPlan): NativePairSkipPlan {
+    // The move's steps are the shared core's (pairMoveNext, #1299): a single
+    // feed is sought without a hold.
+    private fun seekSingle(movement: PairMoveKind): NativePairSkipPlan {
         val selected = members().singleOrNull()
         val side = if (selected == null) null else if (a === selected) NativeMixedSide.A else NativeMixedSide.B
         if (!singleFeed || selected == null || side == null)
             return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE,
                 blockedBy = NativeMixedSide.entries.firstOrNull { member(it) == null })
         if (busy || !admitted(selected)) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
-        val plan = planner(mapOf(side to snapshot(selected)))
-        if (plan.outcome != NativeSeekOutcome.REQUESTED && plan.outcome != NativeSeekOutcome.CLAMPED) return plan
-        if (closed || member(side) !== selected || !admitted(selected)) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
-        val target = plan.targets.single()
-        val accepted = try { selected.seekToMs(target.targetMs) }
-            catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
-        if (accepted.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
-            accepted.targetMs != target.targetMs) {
-            message = ViewerStatus.FeedSkipRefused
-            return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = side)
+        var update = pairMoveNext(null, PairMoveEvent.Start(movement, mapOf(side to snapshot(selected)).core(),
+            hold = false, delayBuilding = false, adjustmentValid = true))
+        while (true) {
+            val event = when (val action = update.action) {
+                is PairMoveAction.Seek ->
+                    if (closed || member(side) !== selected || !admitted(selected)) PairMoveEvent.Lost else {
+                        val accepted = try { selected.seekToMs(action.targetMs) }
+                            catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
+                        PairMoveEvent.Sought(accepted.outcome.core(), accepted.targetMs)
+                    }
+                is PairMoveAction.Finish -> {
+                    action.outcome.status?.let { message = it }
+                    return action.outcome.plan.native()
+                }
+                else -> return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+            }
+            update = pairMoveNext(update.state, event)
         }
-        return plan
     }
 
     fun catchUpPlan(side: NativeMixedSide): NativeSeekPlan {

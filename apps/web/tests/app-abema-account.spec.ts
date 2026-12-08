@@ -229,7 +229,7 @@ test('deleting an ABEMA provider on desktop removes its account in the desktop a
   await open(page);
   await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`]);
   await page.goto('app.html#providers');
-  await page.getByRole('button', { name: /^Options for ABEMA/ }).click();
+  await page.getByRole('button', { name: /^Provider actions: ABEMA/ }).click();
   await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(async () => (await calls(page)).at(-1)).toBe(`remove ${ABEMA}`);

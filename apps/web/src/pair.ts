@@ -3,7 +3,7 @@ import { copyRequest, validRequest, type QualityKind, type QualityRequest } from
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
-import type { FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, SkipHoldRefusal,
+import type { FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, PairOffsetMessage, SkipHoldRefusal,
   ViewerStatus, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
@@ -1204,7 +1204,7 @@ export class PairFixture {
   // feed to its own when one outside its window can't come back that way.
   goLive(): PairMove {
     const result = this.moveTogether({ kind: 'live' });
-    if (moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped('backToLiveDispatched', 'Returned to live; reopen this pair to reapply its saved offset.');
+    if (moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped('backToLiveDispatched', { kind: 'returnedToLive' });
     return result;
   }
   // Start over (#655 part 2): back to the earliest feed's start, keeping a
@@ -1276,7 +1276,7 @@ export class PairFixture {
   // plan once the player dispatched the seek.
   private async seekLiveDefault(side: Side, paired: boolean): Promise<SeekReply> {
     // A pair's requested offset no longer holds once one feed is sought.
-    if (paired) this.offsetDropped('backToLiveDispatched', 'Returned to live; reopen this pair to reapply its saved offset.');
+    if (paired) this.offsetDropped('backToLiveDispatched', { kind: 'returnedToLive' });
     const player = this.slots[side].current, sample = this.sample(side);
     if (!player || !sample) return UNAVAILABLE_REPLY;
     const plan = this.core.planLiveDefault({ positionMs: sample.positionMs, durationMs: sample.durationMs, windowStartMs: sample.windowStartMs,
@@ -1333,7 +1333,7 @@ export class PairFixture {
     clearTimeout(this.moveTimer); this.moveTimer = undefined;
   }
 
-  private offsetDropped(event: 'backToLiveDispatched' | 'replayStartedOver', reason?: string): void {
+  private offsetDropped(event: 'backToLiveDispatched' | 'replayStartedOver', reason?: PairOffsetMessage): void {
     this.adjustmentValid = false;
     this.offsetRun?.baselineDropped(this.offsetToken, event, reason);
   }

@@ -115,6 +115,15 @@ pub enum PairOffsetMessage {
     Saved,
     /// "Offset kept for this session; it could not be saved."
     NotSaved,
+    /// "Returned to live; reopen this pair to reapply its saved offset." A
+    /// host invalidates the pair with it when Back to live moves its feeds.
+    ReturnedToLive,
+    /// "Waiting to restore the previous offset after feed recovery." A host
+    /// invalidates a pair bound again after a feed retry with it.
+    RestoreAfterRecovery,
+    /// "A feed resumed from its oldest recorded point; reopen this pair to
+    /// reapply its saved offset." A host invalidates the pair with it.
+    ResumedFromOldest,
     /// The host's own reason, given with the event that set it; `id` is the
     /// host's handle for its text.
     HostReason { id: i64 },

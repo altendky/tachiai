@@ -75,6 +75,10 @@ for (const [name, modules] of [['browser modules', web], ['Node modules', node]]
     assert.equal(renderText(core.catalogFailureText(core.catalogFailureNotice('temporary', null))), BEFORE_CORE.catalogUnloaded);
     assert.equal(renderText(core.collectionEpisodesFailureText(core.collectionEpisodesFailure('temporary'))), BEFORE_CORE.episodesUnloaded);
     assert.equal(renderText(core.twitchAccountStatusText('reading')), BEFORE_CORE.twitchAccountReading);
+    assert.equal(renderText(core.routeSettingsText({ kind: 'savedRoutesUnreadable' })), BEFORE_CORE.savedRoutesUnreadable);
+    assert.equal(renderText(core.settingsText({ kind: 'savedRouteUnavailable' })), BEFORE_CORE.savedRouteUnavailable);
+    assert.equal(renderText(core.settingsText({ kind: 'readingStreams' })), BEFORE_CORE.readingStreams);
+    assert.equal(renderText(core.settingsText({ kind: 'chooseRoute' })), BEFORE_CORE.chooseRoute);
   });
 
   test(`${name}: every conformance vector passes`, () => {

@@ -176,6 +176,10 @@ import net.fstab.tachiai.core.RouteSwitchReason
 import net.fstab.tachiai.core.RunScope
 import net.fstab.tachiai.core.ViewerStop
 import net.fstab.tachiai.core.PlaybackNotice
+import net.fstab.tachiai.core.PairOffsetMessage
+import net.fstab.tachiai.core.PickerLine
+import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.feature.connections.render
 import net.fstab.tachiai.core.playbackNoticeText
 import net.fstab.tachiai.core.playbackStoppedText
 import net.fstab.tachiai.core.WatchBackgroundAction
@@ -635,11 +639,11 @@ open class PrototypeActivity : ComponentActivity() {
         if (!resumed.get() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || isFinishing || isDestroyed ||
             incident.restarting || (!explicit && incident.acknowledged) || recoveryDialog != null) return
         recoveryDialog = AlertDialog.Builder(this)
-            .setTitle("Playback recovery required")
+            .setTitle(PickerLine.RecoveryRequired.render())
             .setMessage("${incident.kind.message}\n\n${noticeLine(PlaybackNotice.RecoveryDetails(incident.kind.code))}" +
                 (restartMessage?.let { "\n\n$it" } ?: ""))
-            .setNegativeButton("Ignore") { _, _ -> recoveryState.ignore(incident.id) }
-            .setPositiveButton("Restart") { _, _ -> restartRecovery(incident.id) }
+            .setNegativeButton(PickerLine.Ignore.render()) { _, _ -> recoveryState.ignore(incident.id) }
+            .setPositiveButton(SettingsLine.Restart.render()) { _, _ -> restartRecovery(incident.id) }
             .setOnCancelListener { recoveryState.ignore(incident.id) }
             .create().also { dialog ->
                 dialog.setOnDismissListener { if (recoveryDialog === dialog) recoveryDialog = null }
@@ -1449,7 +1453,7 @@ open class PrototypeActivity : ComponentActivity() {
             pairOffsetRetryEstimate.clear()
             pairOffsetBaselineLost = true
             retryIntentPolicy.backToLiveDispatched()
-            pairOffsetSession?.invalidate(pair, "Returned to live; reopen this pair to reapply its saved offset.")
+            pairOffsetSession?.invalidate(pair, PairOffsetMessage.ReturnedToLive)
         }
         Log.d("TachiaiPrototype", "transport=LIVE movementMs=${result.movementMs} keepsOffset=${result.keepsOffset} " +
             "outcome=${result.outcome}" + (result.blockedBy?.let { " blockedBy=$it" } ?: "") + (result.reason?.let { " reason=\"$it\"" } ?: ""))
@@ -1575,7 +1579,7 @@ open class PrototypeActivity : ComponentActivity() {
         if (pair != null && playback?.pair === pair && pair.lastTimingAttempt !== beforeAttempt) {
             pairOffsetBaselineLost = true
             retryIntentPolicy.backToLiveDispatched()
-            pairOffsetSession?.invalidate(pair, "Returned to live; reopen this pair to reapply its saved offset.")
+            pairOffsetSession?.invalidate(pair, PairOffsetMessage.ReturnedToLive)
         }
         Log.d("TachiaiPrototype", "timing=BACK_TO_LIVE side=$side outcome=${result.outcome}")
     }
@@ -1757,7 +1761,7 @@ open class PrototypeActivity : ComponentActivity() {
                 retryIntentPolicy.replayResumeKept()
                 Log.d("TachiaiPrototype", "timing=OFFSET_RESTORE_SKIPPED reason=REPLAY_RESUMED")
             }
-            if (pairOffsetBaselineLost) state.invalidate(pair, "Waiting to restore the previous offset after feed recovery.")
+            if (pairOffsetBaselineLost) state.invalidate(pair, PairOffsetMessage.RestoreAfterRecovery)
             if (pairOffsetSkipStartup) state.skipStartup()
         }
         syncDelayBuild()
@@ -2251,7 +2255,7 @@ open class PrototypeActivity : ComponentActivity() {
                     Log.d("TachiaiPrototype", "timing=OLDEST_RESUME sides=${resume.stale} keptOffset=${resume.keepsOffset}")
                     if (!resume.keepsOffset && current.pair === pair) {
                         pairOffsetBaselineLost = true
-                        pairOffsetSession?.invalidate(pair, "A feed resumed from its oldest recorded point; reopen this pair to reapply its saved offset.")
+                        pairOffsetSession?.invalidate(pair, PairOffsetMessage.ResumedFromOldest)
                     }
                 }
                 if (!played && playback === current) setPlaybackIntent(false, PlaybackHealthIntent.PLAY_REFUSED)
@@ -3080,10 +3084,10 @@ open class PrototypeActivity : ComponentActivity() {
         if (budget != null && viewer?.visibility != View.VISIBLE) { stopToPicker(PlaybackNotice.Stopped); return }
         if (exitConfirmation != null || isFinishing || isDestroyed) return
         exitConfirmation = AlertDialog.Builder(this)
-            .setTitle("Stop playback?")
-            .setMessage("Playback stops and you return to streams.")
-            .setNegativeButton("Keep watching", null)
-            .setPositiveButton("Stop") { _, _ -> stopToPicker(PlaybackNotice.Stopped) }
+            .setTitle(PickerLine.StopPlayback.render())
+            .setMessage(PickerLine.StopPlaybackDetail.render())
+            .setNegativeButton(PickerLine.KeepWatching.render(), null)
+            .setPositiveButton(PickerLine.Stop.render()) { _, _ -> stopToPicker(PlaybackNotice.Stopped) }
             .create().also { dialog ->
                 dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus() }
                 dialog.setOnDismissListener { if (exitConfirmation === dialog) exitConfirmation = null }

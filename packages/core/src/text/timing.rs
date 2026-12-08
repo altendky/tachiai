@@ -354,6 +354,11 @@ pub fn pair_offset_message_text(message: PairOffsetMessage) -> Option<Text> {
         }
         M::Saved => "Pair offset saved.",
         M::NotSaved => "Offset kept for this session; it could not be saved.",
+        M::ReturnedToLive => "Returned to live; reopen this pair to reapply its saved offset.",
+        M::RestoreAfterRecovery => "Waiting to restore the previous offset after feed recovery.",
+        M::ResumedFromOldest => {
+            "A feed resumed from its oldest recorded point; reopen this pair to reapply its saved offset."
+        }
         M::HostReason { .. } => return None,
     }))
 }

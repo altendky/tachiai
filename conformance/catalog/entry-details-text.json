@@ -1,0 +1,338 @@
+{
+  "function": "catalog_entry_details_text",
+  "description": "A configured or listed item's details line (Android's StreamManagementScreen entryDetails).",
+  "cases": [
+    {
+      "name": "channel intent",
+      "input": {
+        "details": {
+          "intent": "channel",
+          "action": null,
+          "availability": "live",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Ongoing channel · Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "broadcast intent",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "live",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "video intent",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "live",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "collection intent",
+      "input": {
+        "details": {
+          "intent": "collection",
+          "action": null,
+          "availability": "live",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Show / series · choose an item before playback · Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown availability",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "unknown",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Availability unknown"
+          }
+        ]
+      }
+    },
+    {
+      "name": "upcoming availability",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "upcoming",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Upcoming"
+          }
+        ]
+      }
+    },
+    {
+      "name": "live availability",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "live",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "offline availability",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "offline",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "available availability",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "available",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Available"
+          }
+        ]
+      }
+    },
+    {
+      "name": "expired availability",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "expired",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Expired"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unavailable availability",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "unavailable",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Unavailable"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an action replaces the intent",
+      "input": {
+        "details": {
+          "intent": "collection",
+          "action": "Browse videos",
+          "availability": "live",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Browse videos › · Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a scheduled start in the medium local date and time",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "upcoming",
+          "scheduledStartEpochMs": 1765000000000,
+          "durationSeconds": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Upcoming · Scheduled "
+          },
+          {
+            "kind": "dateTime",
+            "epochMs": 1765000000000
+          }
+        ]
+      }
+    },
+    {
+      "name": "a listed length",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "available",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": 7080
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Available · 1h 58m"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a scheduled start then a length",
+      "input": {
+        "details": {
+          "intent": "broadcast",
+          "action": null,
+          "availability": "upcoming",
+          "scheduledStartEpochMs": 1765000000000,
+          "durationSeconds": 45
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Specific broadcast · Upcoming · Scheduled "
+          },
+          {
+            "kind": "dateTime",
+            "epochMs": 1765000000000
+          },
+          {
+            "kind": "literal",
+            "text": " · 45s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a length the core cannot list is left out",
+      "input": {
+        "details": {
+          "intent": "video",
+          "action": null,
+          "availability": "live",
+          "scheduledStartEpochMs": null,
+          "durationSeconds": 0
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On-demand video · Live"
+          }
+        ]
+      }
+    }
+  ]
+}

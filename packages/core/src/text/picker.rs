@@ -1,4 +1,6 @@
-//! The picker's selection and status lines, and its cleanup recovery.
+//! The picker's selection and status lines, its cleanup recovery, and its
+//! labels and dialogs (#1317, with Android's wording:
+//! `A/feature/presentation/PrototypeSourcePicker.kt` and `PrototypeActivity.kt`).
 
 use super::Text;
 use crate::{CleanupRecovery, PickerLiveStatus, PickerSelectionFailure, PickerStatus, export};
@@ -60,5 +62,83 @@ pub fn cleanup_recovery_text(recovery: CleanupRecovery) -> Text {
         CleanupRecovery::RouteCleanupUnconfirmed => {
             "Route cleanup could not be confirmed. Restart Tachiai before opening the viewer again. Saved app data will be kept."
         }
+    })
+}
+
+/// A label or dialog line of the picker and its Episodes page.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum PickerLine {
+    Tachiai,
+    DeveloperTools,
+    OpenSourceLicenses,
+    RecoveryOptions,
+    /// A provider's feed indicator: `provider` has a stream chosen for `feed`.
+    FeedSelected {
+        provider: String,
+        feed: String,
+    },
+    FeedNotSelected {
+        provider: String,
+        feed: String,
+    },
+    NoConfiguredStreams,
+    ChooseEpisode,
+    ChooseStreamInProviders,
+    Episodes,
+    /// A feed checkbox's label.
+    Assign {
+        title: String,
+        feed: String,
+    },
+    /// The same for a provider instance other than the service's default.
+    AssignUsing {
+        title: String,
+        provider: String,
+        feed: String,
+    },
+    Back,
+    EpisodesNewestFirst,
+    StopPlayback,
+    StopPlaybackDetail,
+    KeepWatching,
+    Stop,
+    RecoveryRequired,
+    Ignore,
+}
+
+/// The line's English.
+#[export]
+pub fn picker_text(line: PickerLine) -> Text {
+    use PickerLine as L;
+    Text::from(match line {
+        L::Tachiai => "Tachiai".to_owned(),
+        L::DeveloperTools => "Developer tools".to_owned(),
+        L::OpenSourceLicenses => "Open-source licenses".to_owned(),
+        L::RecoveryOptions => "Recovery options".to_owned(),
+        L::FeedSelected { provider, feed } => {
+            format!("{provider}: a stream is selected for feed {feed}")
+        }
+        L::FeedNotSelected { provider, feed } => {
+            format!("{provider}: no stream selected for feed {feed}")
+        }
+        L::NoConfiguredStreams => "No configured streams. Add items in Providers.".to_owned(),
+        L::ChooseEpisode => "Collection · choose an episode".to_owned(),
+        L::ChooseStreamInProviders => "Collection · choose a stream in Providers".to_owned(),
+        L::Episodes => "Episodes ›".to_owned(),
+        L::Assign { title, feed } => format!("Assign {title} to feed {feed}"),
+        L::AssignUsing {
+            title,
+            provider,
+            feed,
+        } => format!("Assign {title} using {provider} to feed {feed}"),
+        L::Back => "‹ Back".to_owned(),
+        L::EpisodesNewestFirst => "Episodes, newest first".to_owned(),
+        L::StopPlayback => "Stop playback?".to_owned(),
+        L::StopPlaybackDetail => "Playback stops and you return to streams.".to_owned(),
+        L::KeepWatching => "Keep watching".to_owned(),
+        L::Stop => "Stop".to_owned(),
+        L::RecoveryRequired => "Playback recovery required".to_owned(),
+        L::Ignore => "Ignore".to_owned(),
     })
 }

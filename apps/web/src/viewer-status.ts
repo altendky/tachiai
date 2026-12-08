@@ -39,9 +39,11 @@ export const pauseStatus = (core: TransportStatusCore, held: boolean, mode: View
 // A relative step's result, as NativeMixedPair's: no full step (the web's
 // outside-window), an advertisement, no change, or no plan at all; a
 // dispatched seek that did not settle; or a held target observed within the
-// step's tolerance.
+// step's tolerance. The status the held step itself left (its pair no longer
+// admitted, or its resume's) stands.
 export function timingStatus(core: ViewerStatusCore, result: CommandResult, stepMs: number,
   attempt?: TimingAttempt): ViewerStatus | undefined {
+  if (result !== 'cancelled' && attempt?.status) return attempt.status;
   // Without the live rewind buffer the web cannot build a delay (#973), so
   // a step refused by recorded history is refused as Android's would be.
   const refused = (outcome: 'noFullStep' | 'adBlocked' | 'noChange' | 'unavailable') =>
@@ -57,10 +59,13 @@ export function timingStatus(core: ViewerStatusCore, result: CommandResult, step
   }
 }
 
-// Mark's alignment result, as NativeMixedPair.alignRelative's.
+// Mark's alignment result, as NativeMixedPair.alignRelative's, or the status
+// its held alignment left.
 export function markStatus(core: ViewerStatusCore, result: CommandResult, attempt: TimingAttempt | undefined): ViewerStatus | undefined {
   if (result === 'cancelled' || !attempt) return undefined;
-  if (result === 'completed') return { kind: 'markObserved' };
+  if (attempt.status) return attempt.status;
+  // An alignment of nothing holds nothing, as alignRelative's NO_CHANGE.
+  if (result === 'completed' && attempt.planned !== 'noChange') return { kind: 'markObserved' };
   if (attempt.held) return result === 'unavailable' ? { kind: 'markRefusedAfterHold' } : { kind: 'markTimedOut' };
   return core.markedAlignmentRefusal({ outcome: attempt.planned, targets: [], availableMagnitudeMs: attempt.availableMs,
     delayLimited: attempt.delayLimited }, attempt.deltaMs) ?? { kind: 'markRefused', outcome: attempt.planned };

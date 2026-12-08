@@ -12,6 +12,7 @@ import net.fstab.tachiai.core.liveDelayRoomMs
 import net.fstab.tachiai.core.liveRewindSpanMs as coreLiveRewindSpanMs
 import net.fstab.tachiai.core.oldestResumeNotice
 import net.fstab.tachiai.core.oldestResumePlan
+import net.fstab.tachiai.core.outsideLiveWindow
 import net.fstab.tachiai.core.staleLiveResume
 
 // #618: how much history a live feed's in-memory rewind buffer keeps. The rule
@@ -101,6 +102,11 @@ internal fun nativeOldestResumePlan(feeds: Map<NativeMixedSide, NativeTimingSnap
         NativeOldestResumePlan(plan.targets.map { NativeOldestResumeTarget(it.side.native(), it.targetMs) },
             plan.keepsOffset, plan.stale.mapTo(LinkedHashSet()) { it.native() })
     }
+
+// Play's live window check: a live feed whose position is unknown or outside
+// its current window. One the oldest-point resume cannot repair fails as
+// LIVE_WINDOW_EXPIRED (#1328: the shared core's rule).
+internal fun nativeOutsideLiveWindow(sample: NativeTimingSnapshot): Boolean = outsideLiveWindow(sample.core())
 
 internal fun nativeOldestResumeNotice(plan: NativeOldestResumePlan, pair: Boolean): OldestResumeNotice =
     oldestResumeNotice(OldestResumePlan(plan.targets.map { SideTarget(it.side.core(), it.targetMs) },

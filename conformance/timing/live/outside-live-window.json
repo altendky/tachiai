@@ -1,0 +1,270 @@
+{
+  "function": "outside_live_window",
+  "description": "#618, #1328. Play's live window check, from Android's NativeMixedPair.play (inLiveWindow) and PrototypePlaybackController.play.",
+  "cases": [
+    {
+      "name": "a live feed inside its window is in it",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 32000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a live feed at its oldest point is in its window",
+      "input": {
+        "sample": {
+          "positionMs": 0,
+          "durationMs": 32000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a live feed at its window's end is in its window",
+      "input": {
+        "sample": {
+          "positionMs": 32000,
+          "durationMs": 32000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a live feed paused past its oldest point is outside",
+      "input": {
+        "sample": {
+          "positionMs": -1,
+          "durationMs": 32000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a live feed beyond its window's end is outside",
+      "input": {
+        "sample": {
+          "positionMs": 32001,
+          "durationMs": 32000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a live feed with no position is outside",
+      "input": {
+        "sample": {
+          "positionMs": null,
+          "durationMs": 32000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a live feed with no window is outside",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": null,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a live feed with an empty window is outside",
+      "input": {
+        "sample": {
+          "positionMs": 0,
+          "durationMs": 0,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a dynamic window alone is a live window",
+      "input": {
+        "sample": {
+          "positionMs": -1,
+          "durationMs": 32000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a replay is never outside",
+      "input": {
+        "sample": {
+          "positionMs": -1,
+          "durationMs": null,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay with no position is never outside",
+      "input": {
+        "sample": {
+          "positionMs": null,
+          "durationMs": null,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

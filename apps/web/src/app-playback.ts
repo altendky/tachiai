@@ -43,16 +43,23 @@ export interface AppPlaybackAccounts {
 // failure the engine puts on the feed (its route failed, a switch retires
 // it, or its provider or stream was removed) replaces the player's own and
 // ends its requests. Each attempt first waits until its provider's route
-// carries its traffic.
+// carries its traffic. `lease`: whether the viewer still holds the feed and
+// the engine's route lease for it (no failure the engine put on it).
 class RoutedSession implements PlayerSession {
   private imposed?: PlaybackFailure;
   private routed = false;
   constructor(private readonly inner: PlayerSession, private readonly ready: () => Promise<boolean>,
-    private readonly changed: () => void, private readonly abort: () => void) {}
+    private readonly changed: () => void, private readonly abort: () => void, private readonly lease: () => boolean) {}
   get surface() { return this.inner.surface; }
   async load() { await this.ready(); this.routed = true; return this.imposed ? 'failed' : this.inner.load(); }
   // Waiting for its route is admission too.
   admitting() { return !this.imposed && (!this.routed || this.inner.admitting?.() === true); }
+  // The provider still admits its playback: its route lease stands and the
+  // player's own grant (account, viewing deadline) is current, as Android's
+  // feed session canContinue.
+  admitted() {
+    try { return !this.imposed && this.lease() && this.inner.admitted?.() !== false; } catch { return false; }
+  }
   observe() { const value = this.inner.observe(); return this.imposed ? { ...value, state: 'failed' as const } : value; }
   failure() { return this.imposed ?? this.inner.failure?.(); }
   // The engine's failure is the feed's one observation; otherwise the
@@ -283,7 +290,11 @@ export class BrowserAppPlayback implements AppPlayback {
         // the System network: its media requests then have the core's routed
         // limits, as Android's routed connection (#1263).
         const viaRoute = () => { const route = this.routes.current(source.service)?.route; return route !== undefined && route !== 'system'; };
-        const routedSession = (inner: PlayerSession) => entry.session = new RoutedSession(inner, () => this.routes.ready(source.service), changed, () => feedOwner.abort());
+        // The route engine's lease on this feed: its run still plays and has
+        // put no failure on it (a failed or switching route, a removed stream).
+        const lease = () => owned() && !run.ended && run.failure(entry.feed) === undefined;
+        const routedSession = (inner: PlayerSession) => entry.session = new RoutedSession(inner, () => this.routes.ready(source.service), changed,
+          () => feedOwner.abort(), lease);
         if (source.service === 'abema') {
           const scope = abemaAppResourceScope(publicSource.id, source.resource);
           return routedSession(new AbemaProviderFrame(publicSource, core, changed, requestSignal => {

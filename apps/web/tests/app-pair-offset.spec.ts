@@ -668,6 +668,10 @@ test('a feed that moves on its own is restored to the applied offset, and Timing
   await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\n' +
     'Alignment restored after a feed moved on its own; it remains an estimate.', { timeout: 15000 });
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
+  // The recovery is a marked alignment, so Status words it as Android's
+  // alignRelative and its resume (#1328).
+  await expect.poll(() => page.evaluate(() => document.getElementById('observations')!.textContent!.split('\n')[0]))
+    .toBe('Marked alignment playback requested; no synchronization lock.');
   expect(Math.abs(await gap(page) - before)).toBeLessThan(750);
   await expect(page.locator('#pair-offset')).toHaveText('Offset: On');
   // The preference is unchanged and nothing new is saved.

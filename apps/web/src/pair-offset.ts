@@ -390,6 +390,12 @@ export class PairOffsetRun {
     if (this.baselineLost) session.invalidate(token, { kind: 'restoreAfterRecovery' });
     if (this.skip) session.skipStartup();
   }
+  // Play resumed a feed alone at its oldest recorded point (#618): the pair
+  // no longer holds its applied offset, as on Android.
+  resumedFromOldest(token: object | undefined): void {
+    this.baselineLost = true;
+    if (token) this.session?.invalidate(token, { kind: 'resumedFromOldest' });
+  }
   // Back to live, Live returning each feed to its own live point, or Start
   // over moving only a replay (#660, 2026-12-02): the pair no longer holds its
   // applied offset, and nothing restores the saved one in this viewer session.

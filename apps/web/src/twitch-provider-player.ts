@@ -111,6 +111,11 @@ export class TwitchProviderPlayer implements PlayerSession {
   }
 
   admitting(): boolean { return this.state === 'loading' && this.phase !== 'media'; }
+  // Its owner's grant (the account) and route are current and its viewing
+  // budget remains, as Android's Twitch session canContinue.
+  admitted(): boolean {
+    try { return this.current() && this.options.remainingMs() > 0; } catch { return false; }
+  }
 
   load(): Promise<CommandResult> {
     if (this.loading) return this.loading;

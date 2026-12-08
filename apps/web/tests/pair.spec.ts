@@ -520,6 +520,134 @@ test('an Advance resumes the pair when both feeds were playing (#973)', async ({
   expect(state.feeds.A!.positionMs! - before).toBeGreaterThanOrEqual(1000 - 100);
 });
 
+// Timing and Mark resume through the core's transaction_resume_next with
+// Android's statuses (#1328).
+test('an Advance and a marked alignment resume through the core and leave Android\'s statuses (#1328)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  expect(await page.evaluate(() => window.pair.advance('A', 1000))).toBe('completed');
+  expect(await page.evaluate(() => window.pair.lastTiming?.status)).toEqual({ kind: 'resumeRequested', transaction: 'timing' });
+  await playing(page);
+  // A marked alignment of a pair that was playing.
+  const result = await page.evaluate(async () => {
+    const outcome = await (window.pair as any).adjust('align', -1000);
+    return { outcome, attempt: window.pair.lastTiming, state: window.pair.observe() };
+  });
+  expect(result.outcome).toBe('completed');
+  expect(result.attempt?.status).toEqual({ kind: 'resumeRequested', transaction: 'markedAlignment' });
+  expect(result.state.desiredPlaying).toBe(true);
+  await playing(page);
+});
+
+test('a resume refused by a feed names Android\'s reason and leaves both paused (#1328)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  const result = await page.evaluate(async () => {
+    const b = window.pair.slots.B.current!, play = b.play.bind(b);
+    b.play = async () => 'unavailable';
+    try { return { outcome: await window.pair.advance('A', 1000), attempt: window.pair.lastTiming, state: window.pair.observe() }; }
+    finally { b.play = play; }
+  });
+  expect(result.outcome).toBe('failed');
+  expect(result.attempt?.status).toEqual({ kind: 'resumeFailed', transaction: 'timing', failure: { kind: 'playRefused' }, held: true });
+  expect(result.state.desiredPlaying).toBe(false);
+  expect(result.state.feeds.A?.paused && result.state.feeds.B?.paused).toBe(true);
+});
+
+// The pair reports its providers' admission (#1328): a feed no longer
+// admitted ends a held transaction with Android's authorization statuses.
+test('a pair no longer admitted ends Timing, Mark, a resume and a skip with Android\'s authorization statuses (#1328)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  // Admission lost while the step's seek settles.
+  const timing = await page.evaluate(async () => {
+    const a = window.pair.slots.A.current!, seek = a.seekRelative.bind(a);
+    a.seekRelative = async (...args) => { const outcome = await seek(...args); (a as any).admitted = () => false; return outcome; };
+    try { return { outcome: await window.pair.advance('A', 1000), attempt: window.pair.lastTiming, state: window.pair.observe() }; }
+    finally { a.seekRelative = seek; delete (a as any).admitted; }
+  });
+  expect(timing.outcome).toBe('failed');
+  expect(timing.attempt?.status).toEqual({ kind: 'seekCheckFailed' });
+  expect(timing.state.desiredPlaying).toBe(false);
+  expect(timing.state.feeds.A?.paused && timing.state.feeds.B?.paused).toBe(true);
+  const mark = await page.evaluate(async () => {
+    const players = [window.pair.slots.A.current!, window.pair.slots.B.current!], seeks = players.map(player => player.seekRelative.bind(player));
+    players.forEach((player, index) => {
+      player.seekRelative = async (...args) => { const outcome = await seeks[index](...args); (player as any).admitted = () => false; return outcome; };
+    });
+    try { return { outcome: await (window.pair as any).adjust('align', 1000), attempt: window.pair.lastTiming }; }
+    finally { players.forEach((player, index) => { player.seekRelative = seeks[index]; delete (player as any).admitted; }); }
+  });
+  expect(mark.outcome).toBe('failed');
+  expect(mark.attempt?.status).toEqual({ kind: 'markAuthorizationLost' });
+  // Admission lost as the resume plays A: the core names it.
+  await page.evaluate(() => window.pair.play());
+  await playing(page);
+  const resume = await page.evaluate(async () => {
+    const a = window.pair.slots.A.current!, b = window.pair.slots.B.current!, play = a.play.bind(a);
+    a.play = async () => { (b as any).admitted = () => false; return play(); };
+    try { return { outcome: await window.pair.advance('A', 1000), attempt: window.pair.lastTiming, state: window.pair.observe() }; }
+    finally { a.play = play; delete (b as any).admitted; }
+  });
+  expect(resume.outcome).toBe('failed');
+  expect(resume.attempt?.status).toEqual({ kind: 'resumeFailed', transaction: 'timing', failure: { kind: 'authorizationChanged' }, held: true });
+  expect(resume.state.desiredPlaying).toBe(false);
+  // A skip that loses admission while it settles.
+  const skip = await page.evaluate(() => {
+    const move = window.pair.skip(5000);
+    (window.pair.slots.B.current as any).admitted = () => false;
+    return move;
+  });
+  expect(skip.plan.outcome).toBe('requested');
+  await expect.poll(() => page.evaluate(() => window.pair.observe().moveStatus?.status)).toEqual({ kind: 'skipCheckFailed' });
+  // A pair no longer admitted is neither moved nor adjusted: nothing changes.
+  const refused = await page.evaluate(async () => ({ skip: window.pair.skip(5000), advance: await window.pair.advance('A', 1000) }));
+  expect(refused.skip.plan.outcome).toBe('unavailable');
+  expect(refused.advance).toBe('cancelled');
+  // Nor played: Play pauses it with Android's denial.
+  const play = await page.evaluate(async () => ({ outcome: await window.pair.play(), status: window.pair.lastPlayStatus, state: window.pair.observe() }));
+  expect(play.outcome).toBe('failed');
+  expect(play.status).toEqual({ kind: 'playDenied', scope: 'pair' });
+  expect(play.state.desiredPlaying).toBe(false);
+});
+
+// Play's live window check (#1328): a live feed outside its window that the
+// oldest-point resume cannot repair fails as Android's LIVE_WINDOW_EXPIRED,
+// and the other feed plays on alone.
+test('Play fails a live feed outside its window that cannot resume at its oldest point, as Android (#1328)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await page.evaluate(() => window.pair.pause());
+  const one = await page.evaluate(async () => {
+    const a = window.pair.slots.A.current!, observe = a.observe.bind(a);
+    // Ahead of its window's end: no oldest point to resume at.
+    a.observe = () => ({ ...observe(), live: true, windowStartMs: 1_000_000, durationMs: 60_000, seekable: true, positionMs: 61_000 });
+    const outcome = await window.pair.play(), state = window.pair.observe();
+    return { outcome, failure: state.feedFailures.A?.reason, bPaused: state.feeds.B?.paused, aPaused: observe().paused, desired: state.desiredPlaying };
+  });
+  expect(one).toEqual({ outcome: 'completed', failure: 'liveWindowExpired', bPaused: false, aPaused: true, desired: true });
+  await expect(page.locator('#message-A span')).toHaveText('The live position is outside or missing from the current window.');
+});
+
+test('Play with every feed outside its live window fails both and stays paused (#1328)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await page.evaluate(() => window.pair.pause());
+  const both = await page.evaluate(async () => {
+    for (const side of ['A', 'B'] as const) {
+      const player = window.pair.slots[side].current!, observe = player.observe.bind(player);
+      player.observe = () => ({ ...observe(), live: true, windowStartMs: 1_000_000, durationMs: 60_000, seekable: true, positionMs: undefined });
+    }
+    const outcome = await window.pair.play(), state = window.pair.observe();
+    return { outcome, failures: [state.feedFailures.A?.reason, state.feedFailures.B?.reason], desired: state.desiredPlaying,
+      status: window.pair.lastPlayStatus };
+  });
+  expect(both.outcome).toBe('failed');
+  expect(both.failures).toEqual(['liveWindowExpired', 'liveWindowExpired']);
+  expect(both.desired).toBe(false);
+  expect(both.status?.kind).not.toBe('playRequested');
+});
+
 test('a refused Advance holds nothing and the pair plays on (#973)', async ({ page }) => {
   await watch(page);
   await playing(page);

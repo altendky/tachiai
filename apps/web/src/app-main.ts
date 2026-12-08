@@ -1,6 +1,6 @@
 import './app-style.css';
 import { AppConfigStore, appLimits, configuredSources, defaultAppConfig, isDefaultProvider, providerName,
-  providerNames, sameEpisode, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource, type AppSetupEdit,
+  providerNames, sameEpisode, serviceTitle, shownStream, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource, type AppSetupEdit,
   type AppEpisodeChoice, type AppProvider, type AppResource, type AppService, type AppSide, type AppStream } from './app-config';
 import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
   type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection, type PlaybackNotice } from './app-picker';
@@ -165,7 +165,21 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const provider = config?.providers.find(item => item.id === source.instanceId);
     if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
     return accounts.episodes!(provider, source.resource, group, cursor, signal);
-  }, () => render(), () => picker) : undefined;
+  }, () => render(), () => picker, accounts.replayLengths ? (source, resources, signal) => {
+    // Listed broadcasts' real lengths (#672), in the background while the page shows.
+    const provider = config?.providers.find(item => item.id === source.instanceId);
+    if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
+    return accounts.replayLengths!(provider, resources, signal);
+  } : undefined) : undefined;
+  // The collection whose Episodes page shows, as Android's page reports it shown.
+  let episodesShown: AppConfiguredSource | undefined, episodesRendered: AppConfiguredSource | undefined;
+  const showEpisodes = (source: AppConfiguredSource | undefined) => {
+    const key = (value?: AppConfiguredSource) => value && value.instanceId + '|' + value.id;
+    if (key(source) === key(episodesShown)) return;
+    const previous = episodesShown; episodesShown = source;
+    if (previous) episodes?.shown(previous, false);
+    if (source) episodes?.shown(source, true);
+  };
   // Each Twitch channel's live status (#1223), checked when the picker opens
   // through its instance's account; without one it is unknown.
   const liveProvider = (instanceId: string) => {
@@ -267,11 +281,20 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     .then(ok => { if (!ok) discovery?.saveFailed(); return ok; });
   // The model's add (a stream already configured is not added twice; the
   // 33rd is refused) and refresh, as on Android.
-  const discovery = accounts ? new AppStreamDiscovery(accounts, (provider, entry) => perform(edit => edit.addStream(provider.id, entry), 'caller'),
+  const discovery = accounts ? new AppStreamDiscovery(accounts,
+    (provider, entry, replayLengthSeconds) => perform(edit => edit.addStream(provider.id, entry, replayLengthSeconds), 'caller'),
     () => render(),
     // Refresh keeps the item's identity, order, quality and choices, and
     // replaces its title, availability, scheduled start and length.
-    (provider, id, entry) => perform(edit => edit.refreshStream(provider.id, { ...entry, id }), 'caller')) : undefined;
+    (provider, id, entry, replayLengthSeconds) => perform(edit => edit.refreshStream(provider.id, { ...entry, id }, replayLengthSeconds), 'caller'),
+    // Configured broadcasts' real lengths (#713), saved in the background
+    // without the saving state, as Android's recordReplayLengths.
+    async (provider, lengths) => {
+      const next = await store.change(edit => edit.recordReplayLengths(provider.id, lengths));
+      if (JSON.stringify(next) === JSON.stringify(config)) return;
+      config = next; accounts.sync(next.providers);
+      playback?.configChanged?.(configuredSources(next), next.providers.map(item => item.id)); render();
+    }) : undefined;
   const read = async () => {
     const version = ++readVersion;
     try { const value = await store.read(); if (version === readVersion) await appRoutes?.settings(value.providers, id => routes.label(id));
@@ -458,6 +481,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (!resolved) {
         const metadata = (accounts?.canDiscover?.(provider) ?? accounts?.observe(provider)?.connected) && accounts?.lookup;
         saving = true; submit.disabled = true; input.disabled = true;
+        let lookupEnded: (() => void) | undefined;
         void (async () => {
           try {
             // The link parsers are the shared model's, loaded on first use.
@@ -469,7 +493,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             if (lifetime.signal.aborted) return;
             feedback.textContent = say({ kind: 'resolvingStream' });
             // A lookup is a catalog call, as on Android: shown listings' continuations may be discarded.
-            if (metadata) discovery?.catalogCall();
+            if (metadata) lookupEnded = discovery?.catalogCall();
             resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : await localPublicLink(provider.service, input.value);
             if (lifetime.signal.aborted) return;
             if (!resolved) throw new AppCatalogError('INVALID_INPUT');
@@ -485,11 +509,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             feedback.textContent = metadata ? catalogFailureExplanation(picker!, error instanceof AppCatalogError ? error.failure : 'TEMPORARY',
               error instanceof AppCatalogError ? error.retryAtMs : undefined) : provider.service === 'twitch' ?
               'Enter a public Twitch video URL. Channel lookup requires a connected account.' : 'Enter a supported public ABEMA URL.';
-          } finally { saving = false; if (!lifetime.signal.aborted) submit.disabled = !!resolved && !!feedback.textContent; }
+          } finally { lookupEnded?.(); saving = false; if (!lifetime.signal.aborted) submit.disabled = !!resolved && !!feedback.textContent; }
         })(); return;
       }
       const entry = resolved; saving = committing = true; submit.disabled = true; cancel.disabled = true; feedback.textContent = say({ kind: 'savingStream' });
-      void perform(edit => edit.addStream(provider.id, entry), 'caller').then(ok => {
+      void perform(edit => edit.addStream(provider.id, entry, discovery?.knownReplayLength(provider, entry.resource)), 'caller').then(ok => {
         saving = committing = false; cancel.disabled = false;
         if (ok) dialog.close(); else { submit.disabled = false; feedback.textContent = renderText(picker!.catalogNoticeText('streamSaveFailed')); }
       });
@@ -506,6 +530,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const renderEpisodes = (list: HTMLElement, setup: AppConfig, provider: AppProvider, stream: AppStream) => {
     const source = configuredSources(setup).find(item => item.instanceId === provider.id && item.id === stream.id)!;
     const state = episodes!.state(source), page = node('section', undefined, 'episodes-page');
+    episodesRendered = source;
     page.setAttribute('aria-label', 'Episodes');
     if (!state.loaded && !state.loading) queueMicrotask(() => {
       const current = episodes!.state(source);
@@ -844,7 +869,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       const shown = streamTitle(stream, provider.service), children = discovery?.childrenOf(provider, stream.resource);
       // A browsable item's title and details are one target, its subtitle naming the action.
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
-      copy.append(node('span', shown), node('small', entryDetails(picker!, stream, children?.label)));
+      // A saved real replay length shows in place of the listed one (#713).
+      copy.append(node('span', shown), node('small', entryDetails(picker!, shownStream(stream), children?.label)));
       if (children && copy instanceof HTMLButtonElement) {
         copy.type = 'button'; copy.setAttribute('aria-label', say({ kind: 'actionFor', action: children.label, title: shown })); copy.disabled = streamsBusy();
         copy.onclick = () => discovery?.children(stream.resource, stream.title);
@@ -958,7 +984,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     })); content.append(actions);
   };
   const render = () => {
-    if (viewing) { element('picker').hidden = true; element('app-settings').hidden = true; notice(); return; }
+    episodesRendered = undefined;
+    if (viewing) { element('picker').hidden = true; element('app-settings').hidden = true; notice(); showEpisodes(undefined); return; }
     const detail = screen.startsWith('provider/') ? config?.providers.find(provider => provider.id === screen.slice(9)) : undefined;
     element('picker').hidden = !picking(screen); element('app-settings').hidden = picking(screen);
     const license = screen.startsWith('licenses/') ? licensePath(screen.slice(9)) : undefined;
@@ -982,6 +1009,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // Providers needs a readable setup, as on Android.
     element<HTMLButtonElement>('app-routes').disabled = busy(); element<HTMLButtonElement>('app-providers').disabled = busy() || !setupReady();
     renderSources();
+    showEpisodes(episodesRendered);
     // Account changes rebuild their actions; keep keyboard focus on the same one.
     const active = document.activeElement, accountFocus = active instanceof HTMLButtonElement && active.closest('#app-settings .account-actions') ?
       active.getAttribute('aria-label') : null;

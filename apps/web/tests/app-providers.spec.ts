@@ -13,13 +13,13 @@ const t = (page: Page, script: string) => page.evaluate(`(() => { const t = wind
 const section = (page: Page, name: string) => page.locator('.settings-section').filter({ has: page.getByRole('heading', { name, exact: true }) });
 
 // An owned account fixture: a Twitch instance whose discovery is scripted.
-async function boot(page: Page, streams: unknown[] = []) {
+async function boot(page: Page, streams: unknown[] = [], lengths = false) {
   await page.route(url => url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppCatalogError } from '/harness/src/app-services.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
     const t = window.t = { calls: [], hold: false, resolve: undefined, fail: undefined, connected: true, refreshed: undefined, failWrites: false, pages: undefined,
-      lookup: true, AppCatalogError };
+      lookup: true, AppCatalogError, lengths: ${lengths}, lengthCalls: [] };
     const change = AppConfigStore.prototype.change;
     AppConfigStore.prototype.change = function (...args) { return t.failWrites ? Promise.reject(Error('Owned write refused')) : change.apply(this, args); };
     const channel = (id, title, availability = 'LIVE') => ({ resource: { kind: 'broadcaster', identity: id, intent: 'CHANNEL' }, title, availability });
@@ -37,9 +37,19 @@ async function boot(page: Page, streams: unknown[] = []) {
       catalog(provider) {
         return provider.service === 'twitch' ? { browse: { id: 'live', title: 'Live channels' }, collections: t.collections ?? [{ id: 'following', title: 'Following' },
           { id: 'history', title: 'History', access: 'NOT_VERIFIED' }], initial: 'following', search: true, lookup: t.lookup,
-          children: [{ kind: 'broadcaster', intent: 'CHANNEL', label: 'Browse videos', heading: 'Videos from' }] } :
+          children: t.children ?? [{ kind: 'broadcaster', intent: 'CHANNEL', label: 'Browse videos', heading: 'Videos from' }] } :
           { browse: { id: 'channels', title: 'Channels' }, collections: [], initial: 'channels', search: true, lookup: true };
       },
+      // Replay lengths (#672, #713), when a test scripts them: each request
+      // waits for the test; a stopped one fails as Android's cancelled run.
+      ...(t.lengths ? { replayLengths(provider, resources, signal) {
+        const call = { identities: resources.map(resource => resource.identity), aborted: false };
+        t.lengthCalls.push(call);
+        return new Promise((resolve, reject) => {
+          call.resolve = found => resolve(found.map(([identity, seconds]) => ({ resource: resources.find(resource => resource.identity === identity), seconds })));
+          signal.addEventListener('abort', () => { call.aborted = true; reject(Error('Stopped')); });
+        });
+      } } : {}),
       async browse(provider, query, cursor) {
         t.calls.push({ query, cursor });
         if (t.hold) await new Promise(resolve => { t.resolve = resolve; });
@@ -611,6 +621,73 @@ test('configured browsable rows browse their videos; Refresh saves title, availa
   await page.getByRole('button', { name: 'Confirm remove Renamed video', exact: true }).click();
   await expect(find.locator('.snackbar')).toContainText('Configured streams could not be saved. Retry; the list was not replaced.');
   await expect(page.locator('#app-error')).toBeHidden();
+});
+
+test('Browse episodes shows real replay lengths; configured broadcasts save theirs and keep them on refresh, as Android (#672, #713)', async ({ page }) => {
+  const slot = (id: string) => ({ kind: 'slot', identity: 'sumo/' + id, intent: 'BROADCAST' });
+  const saved = { id: '12345678-1234-4234-8234-123456789012', title: 'Saved day 1', resource: slot('S1'), availability: 'AVAILABLE', durationSeconds: 28800 };
+  await page.addInitScript(() => {
+    (window as any).pages = (query: any, cursor: string | undefined) => {
+      const slot = (id: string, title: string) => ({ resource: { kind: 'slot', identity: 'sumo/' + id, intent: 'BROADCAST' }, title, availability: 'AVAILABLE', durationSeconds: 28800 });
+      if (!('parent' in query)) return { entries: [{ resource: { kind: 'series', identity: 'SERIES', intent: 'COLLECTION' }, title: 'Sumo series', availability: 'AVAILABLE' }] };
+      // The second page waits for the test.
+      if (cursor === 'c1') return new Promise(resolve => { (window as any).nextPage = () => resolve({ entries: [slot('S3', 'Day 3')] }); });
+      return { entries: [slot('S1', 'Day 1'), slot('S2', 'Day 2')], cursor: 'c1' };
+    };
+  });
+  await boot(page, [saved], true);
+  await t(page, `t.pages = window.pages; t.children = [{ kind: 'series', intent: 'COLLECTION', label: 'Browse episodes', heading: 'Episodes from' }]`);
+  const find = section(page, 'Find streams'), configured = section(page, 'Configured streams');
+  const lengthCalls = () => page.evaluate(() => (window as any).t.lengthCalls.map((call: any) => ({ identities: call.identities, aborted: call.aborted })));
+  // The latest request is answered; requests are numbered from `seen`.
+  const answer = (found: [string, number][]) => page.evaluate(found => (window as any).t.lengthCalls.at(-1).resolve(found), found);
+  let seen = 0;
+  const since = async () => (await lengthCalls()).slice(seen);
+  const asked = async (expected: unknown[]) => { await expect.poll(since).toEqual(expected); seen += expected.length; };
+  const savedLengths = async () => (await setup(page)).providers[1].streams.map(stream => [stream.title, stream.replayLengthSeconds ?? null]);
+  // The configured broadcast is asked once the first listing has loaded; reloading
+  // that listing, a catalog call, stops it, and it is asked again after it.
+  await expect.poll(lengthCalls).toEqual([{ identities: ['sumo/S1'], aborted: false }]);
+  await find.getByRole('tab', { name: 'Following' }).click();
+  await expect(rows(page)).toHaveText(['Sumo series']);
+  await asked([{ identities: ['sumo/S1'], aborted: true }, { identities: ['sumo/S1'], aborted: false }]);
+  await answer([]);
+  // Browse episodes: the listed broadcasts are asked; the next page's catalog call stops the request first.
+  await find.getByRole('button', { name: 'Browse Sumo series', exact: true }).click();
+  await expect(find.getByRole('heading', { name: 'Episodes from Sumo series', exact: true })).toBeVisible();
+  await asked([{ identities: ['sumo/S1', 'sumo/S2'], aborted: true }]);
+  await page.evaluate(() => (window as any).nextPage());
+  await expect(rows(page)).toHaveText(['Day 1', 'Day 2', 'Day 3']);
+  // Asked again after it, with the next page's broadcast.
+  await asked([{ identities: ['sumo/S1', 'sumo/S2', 'sumo/S3'], aborted: false }]);
+  await answer([['sumo/S1', 5400], ['sumo/S3', 60]]);
+  const details = find.locator('.catalog-row small');
+  await expect(details.nth(0)).toContainText('1h 30m');
+  await expect(details.nth(1)).toContainText('8h');
+  await expect(details.nth(2)).toContainText('1m');
+  // The configured broadcast saves its real length in the background and shows it.
+  await expect.poll(savedLengths).toEqual([['Saved day 1', 5400]]);
+  await expect(configured.locator('.configured-row', { hasText: 'Saved day 1' }).locator('small')).toContainText('1h 30m');
+  // An added broadcast keeps its known real length; one without is asked once added.
+  await find.getByRole('button', { name: 'Add Day 3', exact: true }).click();
+  await expect.poll(savedLengths).toEqual([['Saved day 1', 5400], ['Day 3', 60]]);
+  await find.getByRole('button', { name: 'Add Day 2', exact: true }).click();
+  await expect.poll(savedLengths).toEqual([['Saved day 1', 5400], ['Day 3', 60], ['Day 2', null]]);
+  await asked([{ identities: ['sumo/S2'], aborted: false }]);
+  await answer([]);
+  // Refresh keeps a saved real length, and asks a missing one again.
+  await t(page, `t.refreshed = { resource: { kind: 'slot', identity: 'sumo/S1', intent: 'BROADCAST' }, title: 'Day 1 renamed', availability: 'AVAILABLE', durationSeconds: 28800 }`);
+  await configured.getByRole('button', { name: 'Refresh metadata for Saved day 1', exact: true }).click();
+  await expect.poll(savedLengths).toEqual([['Day 1 renamed', 5400], ['Day 3', 60], ['Day 2', null]]);
+  await t(page, `t.refreshed = { resource: { kind: 'slot', identity: 'sumo/S2', intent: 'BROADCAST' }, title: 'Day 2 renamed', availability: 'AVAILABLE', durationSeconds: 28800 }`);
+  await configured.getByRole('button', { name: 'Refresh metadata for Day 2', exact: true }).click();
+  await expect.poll(savedLengths).toEqual([['Day 1 renamed', 5400], ['Day 3', 60], ['Day 2 renamed', null]]);
+  await asked([{ identities: ['sumo/S2'], aborted: false }]);
+  await answer([['sumo/S2', 3600]]);
+  await expect.poll(savedLengths).toEqual([['Day 1 renamed', 5400], ['Day 3', 60], ['Day 2 renamed', 3600]]);
+  await expect(configured.locator('.configured-row', { hasText: 'Day 2 renamed' }).locator('small')).toContainText('1h');
+  // The saved lengths are read from the stored setup (savedLengths), and the added broadcast shows its own.
+  await expect(configured.locator('.configured-row', { hasText: 'Day 3' }).locator('small')).toContainText('1m');
 });
 
 test('Retry catalog after a Refresh that lost access reloads the listing instead of refreshing again, as Android\'s clearDiscovery', async ({ page }) => {

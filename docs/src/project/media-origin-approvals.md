@@ -313,6 +313,17 @@ URLs and tokens are never logged or persisted; only whole seconds leave the
 runtime. See
 [the replay-length operation](abema-metadata-runtime.md#replay-length-operation).
 
+The web and desktop apps' Episodes read the same lengths
+([#1333](https://github.com/altendky/tachiai/issues/1333)) through the same
+three GETs from a fresh guest. Each selected manifest must pass the shared
+core's port of the runtime's manifest rule (`abema_replay_length_manifest`)
+for its slot and media token before the request. The web app's CSP adds the
+approved CDN family to `connect-src` (`https://*.akamaized.net`, which the
+CSP cannot narrow to `-abematv` labels; the core's rule does). The desktop
+CORS relief adds one rule, `abema-replay-length-manifest`: a GET with no
+request headers to a URL that rule admits for one of its path segments and
+any media token. The token and slot requests reuse existing rules.
+
 ### Scrub-preview image hosts — 2026-11-24
 
 The user approved scrub thumbnails for ABEMA and Twitch replays, including the

@@ -14,13 +14,13 @@ const slot = (id: string, title: string, durationSeconds?: number) =>
   ({ resource: { kind: 'slot', identity: 'sumo/' + id, intent: 'BROADCAST' }, title, ...(durationSeconds ? { durationSeconds } : {}) });
 const groups = [{ id: '189-85_eg1', title: '生中継・見逃し' }, { id: '189-85_eg2', title: 'ハイライト' }];
 
-async function boot(page: Page, options: { series?: boolean; hold?: boolean } = {}) {
+async function boot(page: Page, options: { series?: boolean; hold?: boolean; lengths?: boolean } = {}) {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
     import { AppEpisodesError } from '/harness/src/app-services.ts';
-    const fake = window.episodesFake = { calls: [], queue: [], watched: [] };
+    const fake = window.episodesFake = { calls: [], queue: [], watched: [], lengths: [] };
     fake.answer = page => fake.queue.shift().resolve(page);
     fake.fail = failure => fake.queue.shift().reject(new AppEpisodesError(failure));
     const accounts = { sync() {}, observe: () => undefined, connect: async () => {}, validate: async () => {}, cancel() {}, forget: async () => {},
@@ -28,7 +28,18 @@ async function boot(page: Page, options: { series?: boolean; hold?: boolean } = 
       episodes(provider, parent, group, cursor, signal) {
         fake.calls.push({ instance: provider.id, parent, group: group ?? null, cursor: cursor ?? null });
         return new Promise((resolve, reject) => fake.queue.push({ resolve, reject }));
-      } };
+      },
+      // Replay lengths (#672): each request waits for the test; leaving the page aborts it.
+      ...(${options.lengths === true} ? { replayLengths(provider, resources, signal) {
+        const call = { instance: provider.id, identities: resources.map(resource => resource.identity), aborted: false };
+        fake.lengths.push(call);
+        return new Promise((resolve, reject) => {
+          call.resolve = found => resolve(found.map(([identity, seconds]) => ({ resource: resources.find(resource => resource.identity === identity) ??
+            { kind: 'slot', identity, intent: 'BROADCAST' }, seconds })));
+          call.reject = failure => reject(new AppEpisodesError(failure));
+          signal.addEventListener('abort', () => { call.aborted = true; reject(new AppEpisodesError('TEMPORARY')); });
+        });
+      } } : {}) };
     const playback = ${options.hold ? `{ recovery: () => undefined, subscribe: () => () => {},
       // A start the test drives: its entry, and its abort.
       watch: (selection, sources, startup) => new Promise((resolve, reject) => {
@@ -50,6 +61,10 @@ const fake = <T>(page: Page, run: (value: any) => T) => page.evaluate(run, undef
 const answer = (page: Page, value: unknown) => page.evaluate(value => (window as any).episodesFake.answer(value), value);
 const fail = (page: Page, failure: string) => page.evaluate(failure => (window as any).episodesFake.fail(failure), failure);
 const setup = (page: Page) => page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
+const queued = (page: Page) => expect.poll(() => fake(page, () => (window as any).episodesFake.queue.length)).toBe(1);
+const lengthCalls = (page: Page) => fake(page, () => (window as any).episodesFake.lengths.map((call: any) => ({ identities: call.identities, aborted: call.aborted })));
+const lengths = (page: Page, at: number, found: [string, number][]) => page.evaluate(([at, found]) => (window as any).episodesFake.lengths[at as number].resolve(found), [at, found] as const);
+const lengthsFail = (page: Page, at: number, failure: string) => page.evaluate(([at, failure]) => (window as any).episodesFake.lengths[at as number].reject(failure), [at, failure] as const);
 const row = (page: Page, title: string) => page.locator('.source-row').filter({ has: page.locator('.source-copy > span', { hasText: title }) });
 
 test('a saved series offers Episodes; choosing episodes for A and B persists and plays them', async ({ page }) => {
@@ -201,6 +216,69 @@ test('Episodes groups, failures, Retry and an empty collection follow Android', 
   await expect(page.locator('#app-source-list .provider-source-group')).toHaveCount(2);
 });
 
+test('listed broadcasts show their replay lengths, a page of 20 at a time, as Android (#672)', async ({ page }) => {
+  await boot(page, { lengths: true });
+  await row(page, 'ABEMA大相撲2026').getByRole('button', { name: 'Episodes ›', exact: true }).click();
+  const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => 'sumo/S' + (from + index));
+  await queued(page);
+  await answer(page, { entries: [entry('189-85_s1_p12', 'Highlights', 2700), ...ids(1, 21).map(id => slot(id.slice(5), 'Day ' + id.slice(6), 28800))],
+    cursor: 'c1', groups, group: '189-85_eg1' });
+  const copy = page.locator('.episodes-page .source-row .source-copy');
+  await expect(copy).toHaveCount(22);
+  // Only broadcasts are asked for, twenty at a time; episodes keep their duration.
+  await expect.poll(() => lengthCalls(page)).toEqual([{ identities: ids(1, 20), aborted: false }]);
+  // Only asked lengths of one second to seven days are shown; others keep their span.
+  await lengths(page, 0, [['sumo/S1', 5400], ['sumo/S2', 0], ['sumo/S3', 8 * 86400], ['sumo/S4', 1.5], ['sumo/OTHER', 60]]);
+  await expect(copy.nth(1)).toHaveText('Day 11h 30m');
+  await expect(copy).toHaveText(['Highlights45m', 'Day 11h 30m', ...Array.from({ length: 20 }, (_, index) => 'Day ' + (index + 2) + '8h')]);
+  // A read page moves on to the listing's next broadcasts.
+  await expect.poll(() => lengthCalls(page)).toEqual([{ identities: ids(1, 20), aborted: false }, { identities: ['sumo/S21'], aborted: false }]);
+  // A temporary failure stops there; the page shown again retries it, not the read ones.
+  await lengthsFail(page, 1, 'TEMPORARY');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.episodes-page')).toHaveCount(0);
+  expect(await lengthCalls(page)).toHaveLength(2);
+  await row(page, 'ABEMA大相撲2026').getByRole('button', { name: 'Episodes ›', exact: true }).click();
+  await expect.poll(async () => (await lengthCalls(page)).slice(2)).toEqual([{ identities: ['sumo/S21'], aborted: false }]);
+  await lengths(page, 2, [['sumo/S21', 3600]]);
+  await expect(copy.nth(21)).toHaveText('Day 211h');
+  // More lists the next page; its broadcasts are asked for in turn.
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await queued(page);
+  await answer(page, { entries: [slot('S22', 'Day 22', 28800), entry('189-85_s1_p11', 'Preview', 40)], groups, group: '189-85_eg1' });
+  await expect(copy).toHaveCount(24);
+  await expect.poll(async () => (await lengthCalls(page)).slice(3)).toEqual([{ identities: ['sumo/S22'], aborted: false }]);
+  // Leaving the page cancels the request; shown again, it is asked for again.
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await lengthCalls(page))[3].aborted).toBe(true);
+  await row(page, 'ABEMA大相撲2026').getByRole('button', { name: 'Episodes ›', exact: true }).click();
+  await expect.poll(async () => (await lengthCalls(page)).slice(4)).toEqual([{ identities: ['sumo/S22'], aborted: false }]);
+  await lengths(page, 4, [['sumo/S22', 120]]);
+  await expect(copy.nth(22)).toHaveText('Day 222m');
+  await expect(copy.nth(23)).toHaveText('Preview40s');
+  // A non-temporary failure is not retried until the listing reloads.
+  await page.getByRole('tab', { name: 'ハイライト', exact: true }).click();
+  await queued(page);
+  await answer(page, { entries: [slot('S30', 'Day 30', 28800)], groups, group: '189-85_eg2' });
+  await expect.poll(async () => (await lengthCalls(page)).slice(5)).toEqual([{ identities: ['sumo/S30'], aborted: false }]);
+  await lengthsFail(page, 5, 'RATE_LIMITED');
+  await page.keyboard.press('Escape');
+  await row(page, 'ABEMA大相撲2026').getByRole('button', { name: 'Episodes ›', exact: true }).click();
+  await expect(copy).toHaveText(['Day 308h']);
+  expect(await lengthCalls(page)).toHaveLength(6);
+  // Reloading the listing's first page tries its broadcasts again; known lengths stay.
+  await page.getByRole('tab', { name: '生中継・見逃し', exact: true }).click();
+  await queued(page);
+  await answer(page, { entries: [slot('S1', 'Day 1', 28800), slot('S2', 'Day 2', 28800)], groups, group: '189-85_eg1' });
+  await expect(copy).toHaveText(['Day 11h 30m', 'Day 28h']);
+  await expect.poll(async () => (await lengthCalls(page)).slice(6)).toEqual([{ identities: ['sumo/S2'], aborted: false }]);
+  await page.getByRole('tab', { name: 'ハイライト', exact: true }).click();
+  await queued(page);
+  await answer(page, { entries: [slot('S30', 'Day 30', 28800)], groups, group: '189-85_eg2' });
+  // The run for the other listing was stopped by the load, and S30 is asked again.
+  await expect.poll(async () => (await lengthCalls(page)).slice(6)).toEqual([{ identities: ['sumo/S2'], aborted: true }, { identities: ['sumo/S30'], aborted: false }]);
+});
+
 test('setup saved before episode choice still loads, and invalid episode choices are refused', async ({ page }) => {
   await boot(page, { series: false });
   await expect(page.locator('#app-source-list input')).toHaveCount(12);
@@ -297,6 +375,104 @@ test('ABEMA series pages use the exact content-list chain, newest first, with co
     .toEqual(['INVALID_INPUT', 'NOT_FOUND', 'RATE_LIMITED', 'TEMPORARY', 'NOT_FOUND', 'TEMPORARY']);
   expect(result.parents).toEqual([{ seriesId: '189-85' }, { seriesId: '189-85', seasonId: '189-85_s1' }, null, null]);
   expect(result.offered).toEqual([true, false, false]);
+});
+
+test('ABEMA series replay lengths take up to three runs, keep what was read and refuse bad requests, as Android (#672)', async ({ page }) => {
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { AbemaAppSeriesCatalog } = await import('/harness/src/abema-app-series.ts');
+    const { AppEpisodesError } = await import('/harness/src/app-services.ts');
+    const slot = (id: string) => ({ kind: 'slot', identity: 'sumo/' + id, intent: 'BROADCAST' }) as const;
+    const runs: string[][] = [];
+    // Each run's reply, in order; a string fails the run.
+    const lengths = (replies: ({ seconds: (number | undefined)[]; unread: number } | string)[]) => new AbemaAppSeriesCatalog(undefined, async slots => {
+      runs.push(slots.map(slot => slot.channelId + '/' + slot.slotId));
+      const reply = replies.shift()!;
+      if (typeof reply === 'string') throw new AppEpisodesError(reply as never);
+      return reply;
+    });
+    const signal = new AbortController().signal;
+    const read = (catalog: InstanceType<typeof AbemaAppSeriesCatalog>, resources: unknown[], using = signal) => catalog.replayLengths(resources as never, using)
+      .then(found => found.map(length => [length.resource.identity, length.seconds]), error => error.failure);
+    const outcomes: Record<string, unknown> = {};
+    // The unread suffix continues in the next run; an unread slot's answer is ignored.
+    outcomes.continued = await read(lengths([{ seconds: [100, undefined, 999], unread: 1 }, { seconds: [300], unread: 0 }]), ['S1', 'S2', 'S3'].map(slot));
+    outcomes.continuedRuns = runs.splice(0);
+    outcomes.capped = await read(lengths([{ seconds: [undefined], unread: 1 }, { seconds: [undefined], unread: 1 }, { seconds: [undefined], unread: 1 },
+      { seconds: [1], unread: 0 }]), [slot('S1')]);
+    outcomes.cappedRuns = runs.splice(0).length;
+    outcomes.kept = await read(lengths([{ seconds: [60, undefined], unread: 1 }, 'RATE_LIMITED']), [slot('S1'), slot('S2')]);
+    outcomes.failed = await read(lengths(['RATE_LIMITED']), [slot('S1')]);
+    outcomes.malformed = await read(lengths([{ seconds: [60, 60], unread: 0 }]), [slot('S1')]);
+    runs.splice(0);
+    const unused = lengths([]);
+    outcomes.refused = [
+      await read(unused, []), await read(unused, Array.from({ length: 21 }, (_, index) => slot('S' + index))),
+      await read(unused, [slot('S1'), slot('S1')]), await read(unused, [{ kind: 'episode', identity: '189-85_s1_p1', intent: 'VIDEO' }]),
+      await read(unused, [{ kind: 'slot', identity: 'S1', intent: 'BROADCAST' }]), await read(unused, [{ kind: 'slot', identity: 'sumo/S1', intent: 'VIDEO' }])];
+    outcomes.refusedRuns = runs.length;
+    const aborted = new AbortController(); aborted.abort();
+    outcomes.aborted = await read(lengths([]), [slot('S1')], aborted.signal);
+    const closed = lengths([]); closed.close();
+    outcomes.closed = await read(closed, [slot('S1')]);
+    return outcomes;
+  });
+  expect(result).toEqual({
+    continued: [['sumo/S1', 100], ['sumo/S3', 300]], continuedRuns: [['sumo/S1', 'sumo/S2', 'sumo/S3'], ['sumo/S3']],
+    capped: [], cappedRuns: 3, kept: [['sumo/S1', 60]], failed: 'RATE_LIMITED', malformed: 'TEMPORARY',
+    refused: Array(6).fill('INVALID_INPUT'), refusedRuns: 0, aborted: 'TEMPORARY', closed: 'ACCESS_REQUIRED',
+  });
+});
+
+test('an ABEMA replay-length run reads finished catch-up broadcasts five at a time within its window, as Android (#672)', async ({ page }) => {
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { abemaAppReplayLengthRun } = await import('/harness/src/abema-app-guest.ts');
+    const { loadAbemaProviderCore } = await import('/harness/src/abema-media-core.ts');
+    const core = await loadAbemaProviderCore(), now = Date.now() / 1000 | 0;
+    // Synthetic slot answers: finished with catch-up unless named otherwise.
+    const answer = (id: string, options: { end?: number; timeshift?: boolean; drm?: boolean; playback?: unknown } = {}) => JSON.stringify({ slot: { id,
+      channelId: 'sumo', startAt: now - 7200, endAt: options.end ?? now - 60, flags: { timeshift: options.timeshift ?? true },
+      ...(options.drm ? { mark: { drm: true } } : {}), playback: options.playback ?? { dash: `https://vod-abematv.akamaized.net/slot/${id}/playlist.mpd` } } });
+    const manifest = (duration: string) => `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="${duration}"><Period/></MPD>`;
+    const slots: Record<string, string | undefined> = { S1: answer('S1'), S2: answer('S2', { end: now + 600 }), S3: undefined, S4: answer('S4', { timeshift: false }),
+      // Any playback object goes to the selector unchanged, as Android's.
+      S5: answer('S5', { drm: true }), S6: answer('S6', { playback: { hls: 'x', dash: 1, yospace: [null] } }), S7: answer('S7'), S8: answer('S8') };
+    const manifests: Record<string, string | undefined> = { S1: manifest('PT1H58M3S'), S5: manifest('PT45M'), S6: undefined, S7: '<MPD/>', S8: manifest('PT8M') };
+    let active = 0, most = 0;
+    const selected: unknown[] = [];
+    const reads = (alive = () => {}) => ({
+      slot: async (slot: { slotId: string }) => {
+        active++; most = Math.max(most, active);
+        await new Promise(resolve => setTimeout(resolve, 20)); active--;
+        return slots[slot.slotId];
+      },
+      select: async (slot: { slotId: string }, playlists: unknown, isDrm: boolean) => {
+        selected.push([slot.slotId, playlists, isDrm]);
+        return slot.slotId === 'S8' ? undefined : 'manifest:' + slot.slotId;
+      },
+      manifest: async (uri: string) => manifests[uri.slice(9)],
+      alive,
+    });
+    const all = Object.keys(slots).map(slotId => ({ channelId: 'sumo', slotId }));
+    const run = await abemaAppReplayLengthRun(core, all, performance.now(), reads());
+    const chosen = selected.splice(0);
+    // Nothing starts after the run's window.
+    const late = await abemaAppReplayLengthRun(core, all.slice(0, 2), performance.now() - 16_001, reads());
+    const ended = await abemaAppReplayLengthRun(core, all.slice(0, 1), performance.now(), reads(() => { throw new Error('closed'); }))
+      .then(() => 'read', () => 'ended');
+    // undefined: the slot keeps its listed span.
+    const shown = (value: typeof run) => ({ seconds: value.seconds.map(seconds => seconds ?? 'span'), unread: value.unread });
+    return { run: shown(run), most, selected: chosen, late: shown(late), ended };
+  });
+  expect(result.run).toEqual({ seconds: [7083, 'span', 'span', 'span', 2700, 'span', 'span', 'span'], unread: 0 });
+  expect(result.most).toBe(5);
+  expect(result.selected).toEqual(['S1', 'S5', 'S6', 'S7', 'S8'].map(id => [id,
+    id === 'S6' ? { hls: 'x', dash: 1, yospace: [null] } : { dash: `https://vod-abematv.akamaized.net/slot/${id}/playlist.mpd` }, id === 'S5']));
+  expect(result.late).toEqual({ seconds: ['span', 'span'], unread: 2 });
+  expect(result.ended).toBe('ended');
 });
 
 test('Watch plays each chosen episode as its own feed, labeled with the episode title', async ({ page }) => {

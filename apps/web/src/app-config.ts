@@ -25,8 +25,14 @@ export interface AppResource { kind: string; identity: string; intent: 'CHANNEL'
 // stream was added or refreshed (#970).
 export type AppAvailability = 'UNKNOWN' | 'UPCOMING' | 'LIVE' | 'OFFLINE' | 'AVAILABLE' | 'EXPIRED' | 'UNAVAILABLE';
 // A stream's known scheduled start and length are optional, display only, and
-// named as in the shared model's configured stream (#970).
-export interface AppStream { id: string; title: string; resource: AppResource; availability: AppAvailability; scheduledStartMs?: number; durationSeconds?: number }
+// named as in the shared model's configured stream (#970); so is a
+// broadcast's saved real replay length (#713).
+export interface AppStream { id: string; title: string; resource: AppResource; availability: AppAvailability; scheduledStartMs?: number; durationSeconds?: number;
+  replayLengthSeconds?: number }
+// The stream as its rows show it (Android's shownEntry): a saved real
+// replay length in place of the listed length.
+export const shownStream = <T extends Omit<AppStream, 'id'>>(stream: T): T =>
+  stream.replayLengthSeconds === undefined ? stream : { ...stream, durationSeconds: stream.replayLengthSeconds };
 export interface AppProvider { id: string; service: AppService; defaultName: string; customName: string | null; routes: AppRouteRef[]; streams: AppStream[] }
 // An exact episode chosen from a saved collection for one feed (Android's
 // ConfiguredEpisodeChoice, #550). It is bound to that collection's public
@@ -130,12 +136,16 @@ function appStream(value: ConfiguredStream): AppStream | undefined {
   if (!resource || !appQuality(value.quality)) return undefined;
   return { id: value.id, title: value.title, resource, availability: value.availability.toUpperCase() as AppAvailability,
     ...(value.scheduledStartMs === null ? {} : { scheduledStartMs: value.scheduledStartMs }),
-    ...(value.durationSeconds === null ? {} : { durationSeconds: value.durationSeconds }) };
+    ...(value.durationSeconds === null ? {} : { durationSeconds: value.durationSeconds }),
+    ...(value.replayLengthSeconds === null ? {} : { replayLengthSeconds: value.replayLengthSeconds }) };
 }
-// A new or refreshed stream; refresh keeps the stored quality and replay length.
-const configuredStream = (id: string, entry: Omit<AppStream, 'id'>): ConfiguredStream => ({ id, resource: modelResource(entry.resource), title: entry.title,
+// A new or refreshed stream with a broadcast's real length when known;
+// refresh keeps the stored quality, and a stored replay length unless given
+// one (the model's refresh).
+const configuredStream = (id: string, entry: Omit<AppStream, 'id'>, replayLengthSeconds?: number): ConfiguredStream => ({ id,
+  resource: modelResource(entry.resource), title: entry.title,
   availability: entry.availability.toLowerCase() as ConfiguredStream['availability'], scheduledStartMs: entry.scheduledStartMs ?? null,
-  durationSeconds: entry.durationSeconds ?? null, replayLengthSeconds: null, quality: { video: null, audio: null }, extra: [] });
+  durationSeconds: entry.durationSeconds ?? null, replayLengthSeconds: replayLengthSeconds ?? null, quality: { video: null, audio: null }, extra: [] });
 function appChoice(value: FeedChoice | null): AppChoice | null {
   if (!value) return null;
   const collection = value.episode && appResource(value.episode.collection), episode = value.episode && appResource(value.episode.episode);
@@ -172,10 +182,16 @@ export interface AppSetupEdit {
   reorderProviders(order: readonly string[]): void;
   removeProvider(id: string): void;
   setRoutes(id: string, routes: readonly AppRouteRef[]): void;
-  // A stream already in the list is not added again (Android's add).
-  addStream(instanceId: string, entry: Omit<AppStream, 'id'>): void;
-  // Keeps the stream's identity, order, quality and choices.
-  refreshStream(instanceId: string, entry: AppStream): void;
+  // A stream already in the list is not added again (Android's add); a
+  // broadcast keeps its real length when known (#713).
+  addStream(instanceId: string, entry: Omit<AppStream, 'id'>, replayLengthSeconds?: number): void;
+  // Keeps the stream's identity, order, quality and choices, and its saved
+  // real length unless given a newer one.
+  refreshStream(instanceId: string, entry: AppStream, replayLengthSeconds?: number): void;
+  // Saves real replay lengths read for configured broadcasts lacking one
+  // (Android's recordReplayLengths): only missing lengths of broadcasts, 1
+  // second to 7 days; nothing is written when none is new.
+  recordReplayLengths(instanceId: string, lengths: readonly { resource: AppResource; seconds: number }[]): void;
   removeStream(instanceId: string, id: string): void;
   reorderStreams(instanceId: string, order: readonly string[]): void;
   setAssignments(assignments: AppConfig['assignments']): void;
@@ -186,6 +202,8 @@ export interface AppSetupEdit {
 }
 
 class SetupEdit implements AppSetupEdit {
+  // Set when the edit changed nothing and nothing is to be written.
+  unchanged = false;
   constructor(private readonly model: TachiaiModel, public bundle: SetupBundle) {}
   get current() { return view(this.bundle); }
   private instance(id: string) {
@@ -230,13 +248,24 @@ class SetupEdit implements AppSetupEdit {
       previous.find(ref => ref.kind === 'saved' && ref.route === route) ?? { kind: 'saved', route, nameSnapshot: null });
     this.bundle.registry = this.model.providerRegistrySetRoutes(this.bundle.registry, id, refs);
   }
-  addStream(instanceId: string, entry: Omit<AppStream, 'id'>) {
+  addStream(instanceId: string, entry: Omit<AppStream, 'id'>, replayLengthSeconds?: number) {
     if (!wellFormed(entry.title)) throw refused();
-    this.setList(this.model.streamListAdd(this.list(instanceId), configuredStream(crypto.randomUUID(), entry)));
+    this.setList(this.model.streamListAdd(this.list(instanceId), configuredStream(crypto.randomUUID(), entry, replayLengthSeconds)));
   }
-  refreshStream(instanceId: string, entry: AppStream) {
+  refreshStream(instanceId: string, entry: AppStream, replayLengthSeconds?: number) {
     if (!wellFormed(entry.title)) throw refused();
-    this.setList(this.model.streamListRefresh(this.list(instanceId), configuredStream(entry.id, entry)));
+    this.setList(this.model.streamListRefresh(this.list(instanceId), configuredStream(entry.id, entry, replayLengthSeconds)));
+  }
+  recordReplayLengths(instanceId: string, lengths: readonly { resource: AppResource; seconds: number }[]) {
+    const list = this.bundle.streams.find(item => item.instance === instanceId);
+    let changed = false;
+    const streams = (list?.streams ?? []).map(stream => {
+      const resource = appResource(stream.resource), found = resource && lengths.find(length => resourceKey(length.resource) === resourceKey(resource));
+      if (!found || stream.replayLengthSeconds !== null || resource.intent !== 'BROADCAST' || !Number.isSafeInteger(found.seconds) ||
+        found.seconds < 1 || found.seconds > 7 * 24 * 60 * 60) return stream;
+      changed = true; return { ...stream, replayLengthSeconds: found.seconds };
+    });
+    if (list && changed) this.setList({ ...list, streams }); else this.unchanged = true;
   }
   removeStream(instanceId: string, id: string) { this.setList(this.model.streamListRemove(this.list(instanceId), id)); }
   reorderStreams(instanceId: string, order: readonly string[]) {
@@ -266,7 +295,10 @@ class SetupEdit implements AppSetupEdit {
     if (!stream || request && request.kind !== kind) throw refused();
     this.setList(this.model.streamListSetQuality(list, streamId, { ...stream.quality, [kind]: request && modelRequest(kind, request) }));
   }
-  replace(config: AppConfig) { this.bundle = this.model.migrateFromWebAppConfig(JSON.stringify(config), null); }
+  replace(config: AppConfig) {
+    // The web conversion keeps no saved replay lengths.
+    this.bundle = this.model.migrateFromWebAppConfig(JSON.stringify(config, (key, value) => key === 'replayLengthSeconds' ? undefined : value), null);
+  }
 }
 
 // The model's canonical text of a valid bundle, checked to read back as itself.
@@ -350,8 +382,10 @@ export class AppConfigStore {
           if (update) {
             const edit = new SetupEdit(model, copy(result)); update(edit);
             // Every write leaves no stale A/B choice behind (Android's rule).
-            result = { ...edit.bundle, selection: model.viewerSelectionResolvedIn(edit.bundle.selection, edit.bundle.registry, edit.bundle.streams) };
-            write = true;
+            if (!edit.unchanged) {
+              result = { ...edit.bundle, selection: model.viewerSelectionResolvedIn(edit.bundle.selection, edit.bundle.registry, edit.bundle.streams) };
+              write = true;
+            }
           }
           if (write) { store.put(encode(model, result), 'bundle'); if (config.result !== undefined) store.delete('config'); }
         } catch { tx.abort(); }

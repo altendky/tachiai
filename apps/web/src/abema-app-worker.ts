@@ -24,7 +24,7 @@
     let stage = 'INPUT';
     try {
       if (!exact(message, ['id', 'phase', 'artifacts', 'input']) || !uuid(id) ||
-          !['guest', 'metadata', 'selection', 'live'].includes(message.phase) || !Array.isArray(message.artifacts) || message.artifacts.length !== 4) throw Error();
+          !['guest', 'metadata', 'selection', 'live', 'length'].includes(message.phase) || !Array.isArray(message.artifacts) || message.artifacts.length !== 4) throw Error();
       const assets = new Map();
       stage = 'INTEGRITY';
       for (const artifact of message.artifacts) {
@@ -34,7 +34,11 @@
         if ([...hash].map(value => value.toString(16).padStart(2, '0')).join('') !== pins[artifact.name][1]) throw Error();
         assets.set(artifact.name, artifact.bytes);
       }
-      const input = message.input, liveMode = message.phase === 'live', episodeMode = !liveMode && message.phase !== 'guest';
+      // length: a finished broadcast's catch-up manifest for its replay length
+      // (#672), as Android's metadata runtime replayLengths selects it: the
+      // slot's own playlists and DRM mark through the same legacy selector.
+      const input = message.input, lengthMode = message.phase === 'length', liveMode = message.phase === 'live' || lengthMode;
+      const episodeMode = !liveMode && message.phase !== 'guest';
       stage = 'GLOBALS';
       let gatewayCalls = 0, violation = false;
       const refuse = () => { violation = true; throw Error(); };
@@ -62,13 +66,17 @@
         // Android's guest legacy channel/slot selection (native-bootstrap.js
         // prepareChannelSource, prepareSlotSource): advertised playlists only.
         const playlists = input?.playlists;
-        if (!exact(input, ['contentType', 'contentId', 'playlists', 'mediaToken', 'nonce', 'navigator']) ||
-            !['channel', 'slot'].includes(input.contentType) || typeof input.contentId !== 'string' ||
+        if (!exact(input, lengthMode ? ['contentId', 'playlists', 'isDrm', 'mediaToken', 'nonce', 'navigator'] :
+              ['contentType', 'contentId', 'playlists', 'mediaToken', 'nonce', 'navigator']) ||
+            (lengthMode ? typeof input.isDrm !== 'boolean' : !['channel', 'slot'].includes(input.contentType)) || typeof input.contentId !== 'string' ||
             !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.contentId) || !bounded(input.mediaToken) || !/^[a-f0-9]{32}$/.test(input.nonce) ||
             !playlists || typeof playlists !== 'object' || Array.isArray(playlists) ||
-            Object.keys(playlists).some(key => !['dash', 'yospace'].includes(key)) || typeof playlists.dash !== 'string' || playlists.dash.length > 2048 ||
+            // A replay length hands the slot's playback object to the selector
+            // unchanged, as Android's metadata runtime does; the host checks
+            // the manifest it selects.
+            !lengthMode && (Object.keys(playlists).some(key => !['dash', 'yospace'].includes(key)) || typeof playlists.dash !== 'string' || playlists.dash.length > 2048 ||
             playlists.yospace !== undefined && (!exact(playlists.yospace, ['dash']) && !exact(playlists.yospace, []) ||
-              playlists.yospace.dash !== undefined && (typeof playlists.yospace.dash !== 'string' || playlists.yospace.dash.length > 2048))) throw Error();
+              playlists.yospace.dash !== undefined && (typeof playlists.yospace.dash !== 'string' || playlists.yospace.dash.length > 2048)))) throw Error();
         const actual = input.navigator;
         if (!exact(actual, ['userAgent', 'platform', 'vendor', 'maxTouchPoints']) ||
             ['userAgent', 'platform', 'vendor'].some(key => typeof actual[key] !== 'string' || actual[key].length > 1024) ||
@@ -134,13 +142,17 @@
       let result;
       if (liveMode) {
         stage = 'SOURCE';
-        const browser = load(60506).N, slot = input.contentType === 'slot';
-        const uri = load(21470).tw({ sourceParam: { type: load(68610).Y1.Streaming, playlists: input.playlists, isDrm: false,
+        const browser = load(60506).N, slot = lengthMode || input.contentType === 'slot';
+        const uri = load(21470).tw({ sourceParam: { type: load(68610).Y1.Streaming, playlists: input.playlists, isDrm: lengthMode && input.isDrm,
           contentId: input.contentId, mediaToken: input.mediaToken, ...(slot ? { cffId: 0, dtid: null } : {}) },
           preferDashPlaylist: true, enforcePlainStream: false, ua: browser });
-        const clearKey = load(78307).rC.CLEARKEY;
-        if (typeof uri !== 'string' || !uri || uri.length > 2048 || typeof clearKey !== 'string' || clearKey.length > 2048 || violation) throw Error();
-        result = { nonce: input.nonce, contentType: input.contentType, contentId: input.contentId, uri, clearKey };
+        if (typeof uri !== 'string' || !uri || uri.length > 2048 || violation) throw Error();
+        if (lengthMode) result = { nonce: input.nonce, contentId: input.contentId, uri };
+        else {
+          const clearKey = load(78307).rC.CLEARKEY;
+          if (typeof clearKey !== 'string' || clearKey.length > 2048 || violation) throw Error();
+          result = { nonce: input.nonce, contentType: input.contentType, contentId: input.contentId, uri, clearKey };
+        }
       } else if (!episodeMode) {
         const helper = load(2833), deviceId = crypto.randomUUID(), deviceType = load(50052).bq.DEVICE_TYPE_WEB;
         if (deviceType !== 'DEVICE_TYPE_WEB' || !uuid(deviceId)) throw Error();

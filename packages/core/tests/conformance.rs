@@ -438,6 +438,9 @@ functions! {
     abema_region(page_text) -> Result;
     abema_slot_plan(body_text, channel_id, slot_id, access, chase_authority_ids, now_ms) -> Result;
     abema_replay_eligibility(body_text, episode_id, configured, now_ms) -> Result;
+    abema_replay_length_slot(body_text, channel_id, slot_id, now_ms);
+    abema_manifest_seconds(text);
+    abema_replay_length_manifest(value, slot_id, media_token);
     abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);

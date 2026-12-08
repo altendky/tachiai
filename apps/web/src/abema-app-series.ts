@@ -1,8 +1,9 @@
 import type { AppResource } from './app-config';
-import { AppEpisodesError, type AppEpisodeEntry, type AppEpisodePage } from './app-services';
-import { AbemaAppGuest } from './abema-app-guest';
+import { AppEpisodesError, type AppEpisodeEntry, type AppEpisodePage, type AppReplayLength } from './app-services';
+import { AbemaAppGuest, type AbemaAppReplaySlot } from './abema-app-guest';
 import { loadAbemaChannelCore } from './abema-app-catalog';
 import { loadAbemaProviderCore, type AbemaProviderCore } from './abema-media-core';
+import { PlaybackFailureError } from './playback-failure';
 
 // A saved ABEMA series or exact season's episodes on the picker (#550), as
 // Android's AbemaSeriesChildrenCatalog: the content-list chain ABEMA's own
@@ -86,6 +87,30 @@ export async function guestAbemaAppSeriesPage(request: AbemaAppSeriesRequest, si
   finally { guest.close(); }
 }
 
+// One replay-length run (#672) through a fresh guest, closed afterwards:
+// each slot's length in whole seconds (undefined: it keeps its listed span)
+// and how many trailing slots it never started.
+export type AbemaAppReplayLengthRun = (slots: readonly AbemaAppReplaySlot[], signal: AbortSignal) =>
+  Promise<{ seconds: (number | undefined)[]; unread: number }>;
+export const guestAbemaAppReplayLengths: AbemaAppReplayLengthRun = async (slots, signal) => {
+  const core = await loadAbemaChannelCore();
+  let guest: AbemaAppGuest;
+  try { guest = await AbemaAppGuest.prepare({ signal, lengths: true, requestMs: core.abemaRequestLimits().requestMs }); }
+  catch (error) {
+    // As Android's metadata runtime: the media token's refusal is the run's,
+    // read by the shared core (#1229); any other failure is temporary.
+    const failure = error instanceof PlaybackFailureError && error.failure.phase === 'token' && error.failure.httpStatus !== undefined ?
+      core.abemaMetadataReadFailure('replayLengths', error.failure.httpStatus) : 'temporary';
+    throw new AppEpisodesError(failure === 'rateLimited' ? 'RATE_LIMITED' : failure === 'notFound' ? 'NOT_FOUND' : 'TEMPORARY');
+  }
+  try { return await guest.replayLengths(slots); }
+  catch { throw new AppEpisodesError('TEMPORARY'); }
+  finally { guest.close(); }
+};
+// Runs a listing page's broadcasts take: each reads what its time allows
+// (Android's ABEMA_REPLAY_LENGTH_RUNS).
+const LENGTH_RUNS = 3;
+
 interface Cursor { parent: string; request: AbemaAppSeriesRequest; seen: Set<string>; groups: readonly { id: string; name: string }[] }
 const resourceKey = (resource: AppResource) => resource.kind + '|' + resource.identity + '|' + resource.intent;
 
@@ -97,7 +122,8 @@ export class AbemaAppSeriesCatalog {
   private closed = false;
   private revision = 0;
   private readonly life = new AbortController();
-  constructor(private readonly page: (request: AbemaAppSeriesRequest, signal: AbortSignal) => Promise<AbemaAppSeriesPage> = guestAbemaAppSeriesPage) {}
+  constructor(private readonly page: (request: AbemaAppSeriesRequest, signal: AbortSignal) => Promise<AbemaAppSeriesPage> = guestAbemaAppSeriesPage,
+    private readonly lengths: AbemaAppReplayLengthRun = guestAbemaAppReplayLengths) {}
   async browse(parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal): Promise<AppEpisodePage> {
     const scope = abemaAppSeriesParent(parent);
     if (!scope || group !== undefined && !child(scope.seriesId, group) || scope.seasonId !== undefined && !child(scope.seriesId, scope.seasonId))
@@ -130,6 +156,40 @@ export class AbemaAppSeriesCatalog {
     }
     return { entries: fresh.map(entry => structuredClone(entry)), ...(next ? { cursor: next } : {}),
       groups: groups.map(item => ({ id: item.id, title: item.name })), ...(page.groupId !== undefined ? { group: page.groupId } : {}) };
+  }
+  // Listed broadcasts' real lengths (#672), as Android's
+  // AbemaSeriesChildrenCatalog.replayLengths: 1 to 20 distinct broadcasts,
+  // read in up to LENGTH_RUNS runs, each continuing with the broadcasts the
+  // last never started. Lengths already read are kept even if a later run
+  // fails or the caller cancels; continuations are untouched.
+  async replayLengths(resources: readonly AppResource[], signal: AbortSignal): Promise<AppReplayLength[]> {
+    const slots = resources.map(resource => {
+      const parts = resource.identity.split('/');
+      return resource.kind === 'slot' && resource.intent === 'BROADCAST' && parts.length === 2 && parts.every(part => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(part)) ?
+        { channelId: parts[0], slotId: parts[1] } : undefined;
+    });
+    if (!slots.length || slots.length > 20 || new Set(resources.map(resourceKey)).size !== resources.length || slots.some(slot => !slot))
+      throw new AppEpisodesError('INVALID_INPUT');
+    const local = this.revision, current = () => !this.closed && this.revision === local;
+    if (!current()) throw new AppEpisodesError('ACCESS_REQUIRED');
+    const found = new Map<number, number>(), life = AbortSignal.any([signal, this.life.signal]);
+    let pending = slots.map((slot, index) => ({ ...slot!, index })), failure: AppEpisodesError | undefined;
+    for (let run = 0; run < LENGTH_RUNS; run++) {
+      if (signal.aborted) { failure = new AppEpisodesError('TEMPORARY'); break; }
+      if (!current()) { failure = new AppEpisodesError('ACCESS_REQUIRED'); break; }
+      let reply: Awaited<ReturnType<AbemaAppReplayLengthRun>>;
+      try { reply = await this.lengths(pending.map(({ channelId, slotId }) => ({ channelId, slotId })), life); }
+      catch (error) { failure = error instanceof AppEpisodesError ? error : new AppEpisodesError('TEMPORARY'); break; }
+      if (reply.seconds.length !== pending.length || !Number.isSafeInteger(reply.unread) || reply.unread < 0 || reply.unread > pending.length) {
+        failure = new AppEpisodesError('TEMPORARY'); break;
+      }
+      reply.seconds.forEach((seconds, at) => { if (seconds !== undefined && at < pending.length - reply.unread) found.set(pending[at].index, seconds); });
+      pending = pending.slice(pending.length - reply.unread);
+      if (!pending.length) break;
+    }
+    if (!current()) throw new AppEpisodesError('ACCESS_REQUIRED');
+    if (!found.size && failure) throw failure;
+    return [...found].map(([index, seconds]) => ({ resource: structuredClone(resources[index]), seconds }));
   }
   close(): void { this.closed = true; this.revision++; this.cursors.clear(); this.life.abort(); }
 }

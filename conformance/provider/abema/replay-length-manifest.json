@@ -1,0 +1,348 @@
+{
+  "function": "abema_replay_length_manifest",
+  "description": "A listed broadcast's selected catch-up manifest, as Android's metadata runtime replayManifest admits it (#672): the CDN family, the slot's own .mpd path and the closed legacy query with its media token; a host without the token admits any printable one.",
+  "cases": [
+    {
+      "name": "the selector's closed slot manifest",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": true
+    },
+    {
+      "name": "in another order, with sw=0 and pc_chrome",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?ccf=0&sw=0&ut=1&dt=pc_chrome&enc=clear&t=OWNED.TOKEN-1",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": true
+    },
+    {
+      "name": "another family host and a deeper path",
+      "input": {
+        "value": "https://ds-vod-abematv.akamaized.net/a/SLOT_1/b~$-_.x/m.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty path segment",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net//SLOT_1/m.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": true
+    },
+    {
+      "name": "the token percent-encoded",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED%2eTOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": true
+    },
+    {
+      "name": "a value with = in it, as URLSearchParams reads it",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=a=b&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "a=b"
+      },
+      "expected": true
+    },
+    {
+      "name": "a + is a space in a value",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=a+b&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "a+b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a different token",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OTHER"
+      },
+      "expected": false
+    },
+    {
+      "name": "without the token: any printable one",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "without the token: a space once decoded",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=a+b&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "another slot's path",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_2/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "the slot only within a segment",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_10/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "not a manifest",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.m4s?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "outside the family",
+      "input": {
+        "value": "https://vod.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase host",
+      "input": {
+        "value": "https://VOD-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a port",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net:443/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "user information",
+      "input": {
+        "value": "https://x@vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "plain http",
+      "input": {
+        "value": "http://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/../SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a percent in the path",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/p%61.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "another path character",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/p!.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0#x",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a space",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0&sw= 0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a backslash",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=\\OWNED.TOKEN-1&enc=clear&dt=\\pc_unknown&ut=\\1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "no query",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "drm, not clear",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=drm&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "another device type",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=android&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "ccf other than 0",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=1",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "ut other than 1",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=2&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "sw other than 0",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0&sw=1",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a missing ccf",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a repeated key",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0&ut=1",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "an unknown key",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0&dtid=x",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty value",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0&sw=",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a pair without =",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0&sw",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty pair",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0&",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "an encoded key name",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&c%63f=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "longer than 2,048 units",
+      "input": {
+        "value": "https://vod-abematv.akamaized.net/slot/SLOT_1/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp.mpd?t=OWNED.TOKEN-1&enc=clear&dt=pc_unknown&ut=1&ccf=0",
+        "slotId": "SLOT_1",
+        "mediaToken": "OWNED.TOKEN-1"
+      },
+      "expected": false
+    }
+  ]
+}

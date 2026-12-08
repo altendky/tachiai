@@ -842,9 +842,13 @@ mechanisms are each platform's own.
   happened. Later account or catalog failures leave the line alone. Here the
   engine's walk does not read the provider, so the instance's account check
   or first ABEMA read over the route the engine chose stands in for the
-  attempt, with the same outcomes. On desktop, main hears every app-session
-  request's network error (`webRequest.onErrorOccurred`, the session's one
-  error listener, shared with the CORS rule) and keeps each provider's
+  attempt, with the same outcomes: its rejection is the core's
+  (`provider_startup_rejection`) from the same neutral read as Android's,
+  so a failed request without transport evidence is unknown, not transport,
+  and an unreadable ABEMA answer is unknown, not malformed. On desktop,
+  main hears every app-session request's network error
+  (`webRequest.onErrorOccurred`, the session's one error listener, shared
+  with the CORS rule) and keeps each provider's
   recent errors as `chromium_transport_evidence`. A failed read asks main
   for its provider's error since the read began and gets only that
   evidence, never a URL. When the core says the route was unavailable, main

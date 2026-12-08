@@ -11,7 +11,8 @@ import { localPublicLink } from './app-public-links';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
 import { appForeground, onAppForeground } from './app-lifecycle';
-import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, Text } from '../../../build/core/web/tachiai_core_web.js';
+import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, StartupRead as FailedRead,
+  Text } from '../../../build/core/web/tachiai_core_web.js';
 
 // The Twitch account section as Android's controller shows it, from the
 // shared core (#1244): the status line from the route and the saved
@@ -31,10 +32,11 @@ function section(core: StartupCore, value: TwitchAppAccountObservation, route: b
 }
 
 // The shared core's startup status (route_startup_status), as Android's
-// providerStartupStatus reads it, and whether a rejection may try the next
+// providerStartupStatus reads it, why a failed read rejected its route
+// (provider_startup_rejection) and whether that rejection may try the next
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
-  'startupRejectionRetryable' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
+  'providerStartupRejection' | 'startupRejectionRetryable' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
   'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
@@ -51,34 +53,46 @@ function loadStartupCore(): Promise<StartupCore> {
 // (AbemaChannelStartupObservation, twitchStartupRejection): its phase and,
 // once it stopped, the closed reason.
 type StartupRead = { phase: RouteStartupPhase; failure?: ProviderStartupFailure };
-// Android's rejection for a request that failed with transport evidence.
-const transportFailure = (evidence: RouteTransportEvidence): ProviderStartupFailure => evidence.failure === 'tls' ? 'tls' : 'transport';
-// Android's rejection for a failed ABEMA read, without transport evidence.
-function abemaStartupFailure(error: unknown): ProviderStartupFailure {
-  if (!(error instanceof AbemaAppChannelError)) return 'unknown';
-  if (error.category === 'CLEANUP_FAILED') return 'cleanupUnconfirmed';
-  if (error.category === 'RATE_LIMITED') return 'rateLimited';
-  if (error.httpStatus !== undefined) return 'http';
-  if (error.category === 'NETWORK_FAILED' || error.category === 'TIME_LIMIT_REACHED') return 'transport';
-  return error.category === 'INVALID_RESPONSE' || error.category === 'RESPONSE_LIMIT' ? 'malformed' : 'unknown';
+// A failed read's phase and reason, by the shared core's rule
+// (provider_startup_rejection).
+function rejected(core: StartupCore, read: FailedRead): StartupRead {
+  const failure = core.providerStartupRejection(read).reason;
+  return { phase: failure === 'cleanupUnconfirmed' ? 'cleanupUnconfirmed' : failure === 'cancelled' ? 'cancelled' : 'failed', failure };
+}
+// A request that failed with transport evidence, and nothing else known.
+const transportRead = (evidence: RouteTransportEvidence): FailedRead =>
+  ({ transport: evidence, failure: 'other', httpStatusSeen: false, cleanupConfirmed: true });
+// A failed ABEMA read, as Android's channel catalog reports it: a refused
+// input as its INVALID_INPUT, a rate limit, and every other failure as
+// temporary, with whether the provider answered with a status.
+function abemaStartupRead(error: unknown, evidence: RouteTransportEvidence | undefined): FailedRead {
+  const category = error instanceof AbemaAppChannelError ? error.category : undefined;
+  return { transport: evidence ?? null,
+    failure: category === 'RATE_LIMITED' ? 'rateLimited' : category === 'INVALID_INPUT' ? 'malformed' : 'other',
+    httpStatusSeen: error instanceof AbemaAppChannelError && error.httpStatus !== undefined, cleanupConfirmed: category !== 'CLEANUP_FAILED' };
 }
 // Android's read-only validation of a Twitch instance's saved grant: a
 // validated grant is admitted; none saved, one past its stated expiry or
 // refused, or an authorization in progress holds the route for sign-in (the
 // walk runs again once an account action finishes); every other answer
-// stops. `started`: the instance's first check has begun.
-function twitchStartupRead(value: TwitchAppAccountObservation, started: boolean): StartupRead {
+// stops, classified as Android's session states are. `started`: the
+// instance's first check has begun; `evidence`: the transport evidence of
+// its latest request, if that failed.
+function twitchStartupRead(core: StartupCore, value: TwitchAppAccountObservation, started: boolean,
+  evidence: RouteTransportEvidence | undefined): StartupRead {
+  const read = (failure: FailedRead['failure'], transport?: RouteTransportEvidence, cleanupConfirmed = true) =>
+    rejected(core, { transport: transport ?? null, failure, httpStatusSeen: false, cleanupConfirmed });
   if (value.state === 'restoring' || value.state === 'checking') return { phase: 'trying' };
   if (value.connected) return { phase: 'selected' };
-  if (value.reason === 'cleanup-unconfirmed') return { phase: 'cleanupUnconfirmed', failure: 'cleanupUnconfirmed' };
-  if (value.reason === 'storage-failed') return { phase: 'failed', failure: 'unknown' };
+  if (value.reason === 'cleanup-unconfirmed') return read('other', undefined, false);
+  if (value.reason === 'storage-failed') return read('other');
   if (!started) return { phase: 'idle' };
   if (!value.hasSavedGrant) return { phase: 'heldForMutation' };
   switch (value.reason) {
-    case 'network': return { phase: 'failed', failure: 'transport' };
-    case 'invalid-response': case 'invalid-code': return { phase: 'failed', failure: 'malformed' };
-    case 'validation-failed': return { phase: 'failed', failure: 'authentication' };
-    case 'cancelled': case 'stale': case 'busy': return { phase: 'cancelled', failure: 'cancelled' };
+    case 'network': return read('other', evidence);
+    case 'invalid-response': case 'invalid-code': return read('malformed');
+    case 'validation-failed': return read('accessRequired');
+    case 'cancelled': case 'stale': case 'busy': return read('cancelled');
     default: return { phase: 'heldForMutation' };
   }
 }
@@ -88,9 +102,10 @@ function twitchStartupRead(value: TwitchAppAccountObservation, started: boolean)
 export class BrowserAppAccounts implements AppAccounts {
   private readonly store: TwitchAppAccountStorage;
   // `started`: the account's first check over the instance's route has begun.
-  // `read`: the transport evidence of its latest request, if that failed.
+  // `read`: the transport evidence of its latest request, if that failed:
+  // `last` for its startup line, `evidence` until the walk moves on with it.
   private readonly entries = new Map<string, { account: TwitchAppAccount; off: () => void; routes: string; admission?: AppRouteAdmission; started: boolean;
-    read: { evidence?: RouteTransportEvidence } }>();
+    read: { evidence?: RouteTransportEvidence; last?: RouteTransportEvidence } }>();
   // Instances whose read showed their route unavailable, while main walks on
   // from their next route (desktop): the route that failed, and main's walk
   // progress before it.
@@ -100,7 +115,7 @@ export class BrowserAppAccounts implements AppAccounts {
   // provider read yet (the route startup status Connection shows) or the
   // read stopped, and its binding to the instance's current route.
   private readonly abema = new Map<string, { catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string;
-    state: 'idle' | 'trying' | 'verified' | 'failed'; failure?: ProviderStartupFailure; admission?: AppRouteAdmission }>();
+    state: 'idle' | 'trying' | 'verified' | 'failed'; failure?: FailedRead; admission?: AppRouteAdmission }>();
   private readonly listeners = new Set<() => void>();
   private readonly retained = new Map<TwitchAppAccount, number>();
   private readonly detached = new Map<TwitchAppAccount, string>();
@@ -181,7 +196,7 @@ export class BrowserAppAccounts implements AppAccounts {
       // Each of the account's requests is admitted over the instance's
       // current route first; none is sent over another route.
       const usable = this.configured(provider), admission = usable ? this.dependencies.routes?.admission(provider.id, 'twitch') : undefined;
-      const read: { evidence?: RouteTransportEvidence } = {};
+      const read: { evidence?: RouteTransportEvidence; last?: RouteTransportEvidence } = {};
       const routed = admission ? this.routed(admission, read) : undefined;
       const account = this.dependencies.createAccount?.(provider.id, this.store, routed) ??
         new TwitchAppAccount(provider.id, { store: this.store, ...(routed ? { fetch: routed(createClosedBrowserFetch(admittedTwitchAppApi)) } : {}) });
@@ -211,7 +226,7 @@ export class BrowserAppAccounts implements AppAccounts {
   // route, while that route does not carry it or after its routes changed.
   // A request that fails keeps its network error as transport evidence
   // (desktop), before the account hears of the failure.
-  private routed(admission: AppRouteAdmission, read: { evidence?: RouteTransportEvidence }): (transport: typeof fetch) => typeof fetch {
+  private routed(admission: AppRouteAdmission, read: { evidence?: RouteTransportEvidence; last?: RouteTransportEvidence }): (transport: typeof fetch) => typeof fetch {
     return transport => async (input, init) => {
       const signal = init?.signal ?? undefined;
       let abort = () => {};
@@ -221,10 +236,10 @@ export class BrowserAppAccounts implements AppAccounts {
         admission.admit(signal).then(resolve, () => resolve(false));
       }).finally(() => signal?.removeEventListener('abort', abort));
       if (!ready || signal?.aborted) throw new TypeError('Route unavailable');
-      read.evidence = undefined;
+      read.evidence = read.last = undefined;
       const since = Date.now();
       try { return await transport(input, init); } catch (error) {
-        if (!signal?.aborted) read.evidence = await this.dependencies.routes?.evidence?.('twitch', since);
+        if (!signal?.aborted) read.evidence = read.last = await this.dependencies.routes?.evidence?.('twitch', since);
         throw error;
       }
     };
@@ -249,7 +264,7 @@ export class BrowserAppAccounts implements AppAccounts {
     if (!routes?.advance || !routes.walk || !current || this.moving.has(provider.id)) return;
     let core: StartupCore;
     try { core = await loadStartupCore(); } catch { return; }
-    if (!core.startupRejectionRetryable({ reason: transportFailure(evidence), transport: evidence })) return;
+    if (!core.startupRejectionRetryable(core.providerStartupRejection(transportRead(evidence)))) return;
     const ordinal = provider.routes.indexOf(current.route) + 1, configured = this.providers.get(provider.id);
     if (!ordinal || !configured || JSON.stringify(configured.routes) !== JSON.stringify(provider.routes)) return;
     if (this.moving.has(provider.id) || routes.current(provider.service)?.route !== current.route) return;
@@ -371,12 +386,12 @@ export class BrowserAppAccounts implements AppAccounts {
     if (provider.service === 'abema') {
       const entry = this.abema.get(provider.id);
       if (!entry) return waiting;
-      read = entry.state === 'failed' ? { phase: entry.failure === 'cleanupUnconfirmed' ? 'cleanupUnconfirmed' : 'failed', failure: entry.failure }
-        : { phase: ({ idle: 'idle', trying: 'trying', verified: 'selected' } as const)[entry.state] };
+      read = entry.state === 'failed' && entry.failure ? rejected(core, entry.failure)
+        : { phase: ({ idle: 'idle', trying: 'trying', verified: 'selected', failed: 'failed' } as const)[entry.state] };
     } else {
       const entry = this.entries.get(provider.id);
       if (!entry) return waiting;
-      read = twitchStartupRead(entry.account.observe(), entry.started);
+      read = twitchStartupRead(core, entry.account.observe(), entry.started, entry.read.last);
     }
     return line({ ...read, ordinal, route: name });
   }
@@ -428,7 +443,7 @@ export class BrowserAppAccounts implements AppAccounts {
       const evidence = category === 'NETWORK_FAILED' && (error as AbemaAppChannelError).httpStatus === undefined
         ? await this.dependencies.routes?.evidence?.('abema', since) : undefined;
       if (this.abema.get(provider.id) !== entry || (entry.state as string) === 'verified') throw error;
-      entry.state = 'failed'; entry.failure = evidence ? transportFailure(evidence) : abemaStartupFailure(error); this.changed();
+      entry.state = 'failed'; entry.failure = abemaStartupRead(error, evidence); this.changed();
       if (evidence) void this.moveOn(provider, evidence);
       throw error;
     }

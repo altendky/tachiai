@@ -48,7 +48,7 @@ private fun NativeTimingSnapshot.coreContext() = CoreSeekContext(
     playingAd = playingAd,
 )
 
-private fun CoreSeekPlan.platformPlan(): NativeSeekPlan = when (this) {
+internal fun CoreSeekPlan.platformPlan(): NativeSeekPlan = when (this) {
     is CoreSeekPlan.Requested -> NativeSeekPlan(NativeSeekOutcome.REQUESTED, targetMs)
     is CoreSeekPlan.Clamped -> NativeSeekPlan(NativeSeekOutcome.CLAMPED, targetMs)
     is CoreSeekPlan.NoChange -> NativeSeekPlan(NativeSeekOutcome.NO_CHANGE, targetMs)
@@ -56,6 +56,19 @@ private fun CoreSeekPlan.platformPlan(): NativeSeekPlan = when (this) {
     is CoreSeekPlan.Unsupported -> NativeSeekPlan(NativeSeekOutcome.UNSUPPORTED)
     is CoreSeekPlan.AdBlocked -> NativeSeekPlan(NativeSeekOutcome.AD_BLOCKED)
     is CoreSeekPlan.OutsideWindow -> NativeSeekPlan(NativeSeekOutcome.OUTSIDE_WINDOW)
+}
+
+internal fun NativeSeekPlan.core(): CoreSeekPlan {
+    val target = targetMs
+    return when (outcome) {
+        NativeSeekOutcome.REQUESTED -> if (target == null) CoreSeekPlan.Unavailable else CoreSeekPlan.Requested(target)
+        NativeSeekOutcome.CLAMPED -> if (target == null) CoreSeekPlan.Unavailable else CoreSeekPlan.Clamped(target)
+        NativeSeekOutcome.NO_CHANGE -> if (target == null) CoreSeekPlan.Unavailable else CoreSeekPlan.NoChange(target)
+        NativeSeekOutcome.UNAVAILABLE -> CoreSeekPlan.Unavailable
+        NativeSeekOutcome.UNSUPPORTED -> CoreSeekPlan.Unsupported
+        NativeSeekOutcome.AD_BLOCKED -> CoreSeekPlan.AdBlocked
+        NativeSeekOutcome.OUTSIDE_WINDOW -> CoreSeekPlan.OutsideWindow
+    }
 }
 
 internal fun nativeSeekPlan(snapshot: NativeTimingSnapshot?, targetMs: Long): NativeSeekPlan =

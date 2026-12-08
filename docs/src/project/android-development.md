@@ -409,7 +409,7 @@ emulator reporting another AVD name. The command:
    triggering. Without it, if no result arrives within `--timeout` (120 s) the
    command thaws any process the system froze, to collect the late result.
 5. Keeps only `TachiaiAbemaRenewal` and `TachiaiAbemaApproval` lines, the
-   closed `TachiaiRouteEngine` lifecycle events (not its host-bearing
+   closed `TachiaiRouteEngine` lifecycle events (not its
    `ROUTE_REFUSED`/`ROUTE_CHALLENGED` lines) and ActivityManager freezer lines
    naming Tachiai's processes. No URL, host, identity or token is read or
    printed. `--log-file` also writes them to a file.

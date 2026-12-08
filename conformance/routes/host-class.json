@@ -1,0 +1,195 @@
+{
+  "function": "route_host_class",
+  "description": "A route host's closed class for ordinary logs (Android's route refusal log): ABEMA's or Twitch's service or CDN hosts under the desktop provider lists, matched exactly as a route permits them (an exact entry, a *. dot suffix or the one-label *-abematv.akamaized.net family). The multi-tenant d*.cloudfront.net pattern, IP literals, names the grammar refuses and every other host are other.",
+  "cases": [
+    {
+      "name": "ABEMA's page",
+      "input": {
+        "host": "abema.tv"
+      },
+      "expected": "abemaProvider"
+    },
+    {
+      "name": "ABEMA's account sign-in",
+      "input": {
+        "host": "auth.abema.tv"
+      },
+      "expected": "abemaProvider"
+    },
+    {
+      "name": "ABEMA's channel list",
+      "input": {
+        "host": "api.abema.io"
+      },
+      "expected": "abemaProvider"
+    },
+    {
+      "name": "ABEMA's API",
+      "input": {
+        "host": "api.p-c3-e.abema-tv.com"
+      },
+      "expected": "abemaProvider"
+    },
+    {
+      "name": "ABEMA's gateway, under *.abema-tv.com",
+      "input": {
+        "host": "gateway.p-c2-x.abema-tv.com"
+      },
+      "expected": "abemaProvider"
+    },
+    {
+      "name": "ABEMA's CDN family",
+      "input": {
+        "host": "vod-abematv.akamaized.net"
+      },
+      "expected": "abemaCdn"
+    },
+    {
+      "name": "ABEMA's region CDN host",
+      "input": {
+        "host": "ds-glb-linear-abematv.akamaized.net"
+      },
+      "expected": "abemaCdn"
+    },
+    {
+      "name": "Twitch's sign-in",
+      "input": {
+        "host": "id.twitch.tv"
+      },
+      "expected": "twitchProvider"
+    },
+    {
+      "name": "Twitch's API",
+      "input": {
+        "host": "api.twitch.tv"
+      },
+      "expected": "twitchProvider"
+    },
+    {
+      "name": "Twitch's GraphQL",
+      "input": {
+        "host": "gql.twitch.tv"
+      },
+      "expected": "twitchProvider"
+    },
+    {
+      "name": "Twitch's media family",
+      "input": {
+        "host": "video-edge-abc123.ttvnw.net"
+      },
+      "expected": "twitchCdn"
+    },
+    {
+      "name": "Twitch's bare media domain",
+      "input": {
+        "host": "ttvnw.net"
+      },
+      "expected": "twitchCdn"
+    },
+    {
+      "name": "Twitch's other media family",
+      "input": {
+        "host": "static.twitchcdn.net"
+      },
+      "expected": "twitchCdn"
+    },
+    {
+      "name": "Twitch's observed replay distribution",
+      "input": {
+        "host": "dgeft87wbj63p.cloudfront.net"
+      },
+      "expected": "twitchCdn"
+    },
+    {
+      "name": "another CloudFront distribution names no provider",
+      "input": {
+        "host": "d12345678.cloudfront.net"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "a name ending in abema.tv without a dot",
+      "input": {
+        "host": "evilabema.tv"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "ABEMA's page as a subdomain of another",
+      "input": {
+        "host": "abema.tv.example.test"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "a name ending in abema-tv.com without a dot",
+      "input": {
+        "host": "evilabema-tv.com"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "two labels before -abematv",
+      "input": {
+        "host": "x.vod-abematv.akamaized.net"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "an unlisted Twitch subdomain",
+      "input": {
+        "host": "www.twitch.tv"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "a name ending in ttvnw.net without a dot",
+      "input": {
+        "host": "evilttvnw.net"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "an unknown host",
+      "input": {
+        "host": "image.example.test"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "an IPv4 literal",
+      "input": {
+        "host": "192.0.2.1"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "an IPv6 literal",
+      "input": {
+        "host": "2001:db8::1"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "an empty host",
+      "input": {
+        "host": ""
+      },
+      "expected": "other"
+    },
+    {
+      "name": "an upper-case host",
+      "input": {
+        "host": "ABEMA.TV"
+      },
+      "expected": "other"
+    },
+    {
+      "name": "a trailing dot",
+      "input": {
+        "host": "abema.tv."
+      },
+      "expected": "other"
+    }
+  ]
+}

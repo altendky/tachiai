@@ -293,10 +293,13 @@ The user required that every route refusal be clearly visible to anyone
 debugging, even when not looking for it
 ([#684](https://github.com/altendky/tachiai/issues/684)). Route bridges log
 each refused connection at warning level (an ordinary credential challenge at
-info level) with the route purpose, a closed reason, and the requested host and
-port. The host name or IP literal is the
+info level) with the route purpose, a closed reason, and the requested host's
+class and port. The host name or IP literal is the
 only request-derived value. The bridge and the app both validate it with a
-bounded hostname character set and otherwise omit it. Paths, queries, request
+bounded hostname character set and otherwise omit it. Since 2026-12-08
+([#1342](https://github.com/altendky/tachiai/issues/1342)) ordinary log lines
+name only the host's closed class (`ABEMA_PROVIDER`, `ABEMA_CDN`,
+`TWITCH_PROVIDER`, `TWITCH_CDN` or `OTHER`), never the host itself. Paths, queries, request
 headers, `Proxy-Authorization`, local route credentials and configurations are
 never logged. Repeats are counted into periodic summaries rather than dropped.
 Logcat is not persistent. The failure journal gains only the closed

@@ -3,7 +3,7 @@ import { copyRequest, validRequest, type QualityKind, type QualityRequest } from
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
-import type { FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, PairOffsetMessage, SkipHoldRefusal,
+import type { FeedRetryBurstAction, FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, PairOffsetMessage, SkipHoldRefusal,
   ViewerStatus, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
@@ -25,6 +25,9 @@ export interface PairLifecycle {
   // The user's Retry or a waiting check retries this feed, which ends its
   // automatic retry burst (Android's requestFeedRetry).
   retried?(sourceId: string): void;
+  // Play, Pause or a timing action ended every feed's automatic retry
+  // burst (Android's cancelRetryPlaybackIntent).
+  burstsCancelled?(): void;
   // The route engine's view of a feed: a route switch is moving it, or it
   // found every configured route failed.
   route?(sourceId: string): { moving: boolean; exhausted: boolean } | undefined;
@@ -681,7 +684,7 @@ export class PairFixture {
   // An explicit Play or Pause supersedes an unstarted saved-offset restore, as on Android.
   async play(restoring = false): Promise<CommandResult> {
     if (this.mode !== 'viewer' || this.timing || !restoring && (this.offsetRun?.busy || this.move)) return 'unavailable';
-    if (!restoring) this.offsetRun?.skipStartup();
+    if (!restoring) { this.cancelBursts({ kind: 'play' }); this.offsetRun?.skipStartup(); }
     this.desiredPlaying = true; this.offsetDeferredPlay = false;
     const run = ++this.playGeneration, generation = this.generation;
     this.pendingPlay = run;
@@ -703,6 +706,7 @@ export class PairFixture {
   }
 
   pause(): boolean {
+    this.cancelBursts({ kind: 'pause' });
     this.offsetRun?.skipStartup();
     // Pause cancels a held move or Back to live, as on Android.
     if (this.move) this.endMove(this.move);
@@ -776,6 +780,7 @@ export class PairFixture {
     // A settled Advance updates the pair's remembered offset (#897).
     const delta = side === 'A' ? stepMs : -stepMs;
     if (this.offsetRun?.busy) return 'unavailable';
+    this.cancelBursts({ kind: 'timingAdjustment' });
     this.offsetRun?.skipStartup();
     const token = this.offsetBound(), session = this.offsetRun?.session;
     const command = token && session?.planManual(token, delta);
@@ -788,6 +793,7 @@ export class PairFixture {
     if (this.mode !== 'viewer' || this.timing || this.move || this.qualitySave || this.offsetRun?.busy) return 'unavailable';
     const token = this.offsetBound(), run = this.offsetRun, session = run?.session;
     if (!token || !run || !session) return 'unavailable';
+    this.cancelBursts({ kind: 'offsetToggle' });
     run.skipStartup();
     const command = session.planToggle(token, enabled);
     if (!command) { this.publish(); return 'unavailable'; }
@@ -1087,6 +1093,7 @@ export class PairFixture {
   private requestAlignment(deltaMs: number): Promise<CommandResult> {
     this.attempt = undefined;
     if (this.qualitySave || this.offsetRun?.busy) return Promise.resolve('unavailable');
+    this.cancelBursts({ kind: 'markAlignment' });
     this.offsetRun?.skipStartup();
     const token = this.offsetBound(), session = this.offsetRun?.session;
     const command = token && session?.planManual(token, deltaMs);
@@ -1204,6 +1211,7 @@ export class PairFixture {
   // feed to its own when one outside its window can't come back that way.
   goLive(): PairMove {
     const result = this.moveTogether({ kind: 'live' });
+    this.cancelBursts({ kind: 'live', moved: moved(result.plan), keepsOffset: result.plan.keepsOffset });
     if (moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped('backToLiveDispatched', { kind: 'returnedToLive' });
     return result;
   }
@@ -1213,6 +1221,7 @@ export class PairFixture {
   startOver(): PairMove {
     const onlyReplays = this.core.startOverMovesOnlyReplays(this.playbackKinds());
     const result = onlyReplays ? this.moveTogether({ kind: 'replayStart' }) : this.skip(START_OVER_MS);
+    if (onlyReplays) this.cancelBursts({ kind: 'replayStartOver', moved: moved(result.plan), keepsOffset: result.plan.keepsOffset });
     if (moved(result.plan) || result.plan.outcome === 'noChange') this.forgetPositions(this.listed());
     if (onlyReplays && moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped('replayStartedOver');
     return result;
@@ -1226,6 +1235,7 @@ export class PairFixture {
   // the seek's plan once dispatched or refused.
   async backToLive(side: Side): Promise<SeekReply> {
     if (this.mode !== 'viewer') return UNAVAILABLE_REPLY;
+    this.cancelBursts({ kind: 'backToLive' });
     const sides = this.listed(), owner = {}, generation = this.generation, started = performance.now();
     const players = { A: this.slots.A.current, B: this.slots.B.current };
     const busy = this.timing !== undefined || this.move !== undefined || this.qualitySave !== undefined || this.offsetRun?.busy === true;
@@ -1656,6 +1666,15 @@ export class PairFixture {
   private retryAvailable(side: Side): boolean {
     return this.core.feedRetryAvailable({ playbackActive: this.mode === 'viewer' && !this.released && !this.stopping && !this.cleanupFailed,
       routeHeld: true, routesExhausted: this.routeView(side)?.exhausted === true, failure: this.feedFailure(side) ?? null });
+  }
+
+  // Play, Pause and the timing actions end every feed's automatic retry
+  // burst as the core's rule says (feed_retry_burst_cancelled, #1315), as
+  // Android's cancelRetryPlaybackIntent: the route engine drops each
+  // pending attempt. A skip does not.
+  private cancelBursts(action: FeedRetryBurstAction): void {
+    if (this.mode !== 'viewer' || !this.core.feedRetryBurstCancelled(action)) return;
+    try { this.lifecycle?.burstsCancelled?.(); } catch {}
   }
 
   // What a retry request does (the core's feed_retry_plan, #1308). As

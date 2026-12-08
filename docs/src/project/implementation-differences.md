@@ -688,7 +688,10 @@ mechanisms differ:
   released run's routes.
 - The web's automatic retry burst runs in its route engine host and does
   not carry the offset choice to the viewer; the viewer gives the core's
-  retry intent the same inputs Android does.
+  retry intent the same inputs Android does. The actions that end it are
+  the core's on both (`feed_retry_burst_cancelled`, #1315); browsers have no
+  audio focus to lose, so on the web only Play, Pause and the timing actions
+  end it.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
@@ -934,6 +937,11 @@ mechanisms are each platform's own.
   feed's move and burst with its route line, for the pane's automatic attempt
   and what recovery does next; the user's Retry or a waiting check cancels
   the burst (a `manualRetry` run event), as Android's `requestFeedRetry`.
+  Play, Pause and the timing actions after which the core's
+  `feed_retry_burst_cancelled` says so end every feed's burst (a
+  `burstsCancelled` run event, #1315), as Android's
+  `cancelRetryPlaybackIntent`; leaving the viewer, also for the background,
+  ends them with its run.
   Desktop main accepts a reported failure only as the core decodes it
   (`feed_failure_is_valid`: its closed reason, a status of 100 to 599 and a
   scheduled start only on a show that isn't live yet), without route names,

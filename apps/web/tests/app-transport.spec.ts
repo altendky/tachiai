@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import type { TimingCore } from '../src/player';
 import { localTextFormats, renderText } from '../src/core-text';
-import { START_OVER_MS, mediaKey, remoteKey } from '../src/viewer-transport';
+import { START_OVER_MS, mediaKey, moved, remoteKey } from '../src/viewer-transport';
 
 // Live navigation (#660), replay-and-live views and remembered replay
 // positions (#655 part 2) in the app viewer (#956), with owned fixture
@@ -47,6 +47,10 @@ async function openViewer(page: Page) {
     import { BrowserPlayer } from '/harness/src/player.ts';
     import { PairOffsetIdentity } from '/harness/src/pair-offset.ts';
     import { mountedViewerObservation } from '/harness/src/shared-viewer.ts';
+    import { PairFixture } from '/harness/src/pair.ts';
+    // The open viewer's pair, for commands the controls would send.
+    const pairWatch = PairFixture.prototype.watch;
+    PairFixture.prototype.watch = function (...args) { window.transportOwned.pair = this; return pairWatch.apply(this, args); };
     // flags.stall: a feed that seeks keeps reporting that it is seeking after
     // the seek finishes, so the moved feed still settles, until the flag clears.
     // flags.hold: a seek does not finish until the flag clears, so the move
@@ -92,7 +96,8 @@ async function openViewer(page: Page) {
     let stopped = Promise.resolve();
     const viewer = createAppViewer({ sources,
       qualityStore: { read: async () => ({}), save: async () => ({}), subscribe: () => () => {} },
-      lifecycle: { canWatch: () => true, retire: async () => {} },
+      // Counts the viewer's ends of its automatic retry bursts (#1315).
+      lifecycle: { canWatch: () => true, retire: async () => {}, burstsCancelled: () => { window.transportOwned.cancels++; } },
       factory: (source, core, changed) => source.id.startsWith('live') ? new LivePlayer(source, core, changed) : new StallingPlayer(source, core, changed),
       pairOffsets: { store: { read: async key => offsets.get(key) ?? null, save: async (key, value) => { offsets.set(key, value); } },
         identity: selected => PairOffsetIdentity.forPair(feed(selected.A), feed(selected.B)) },
@@ -101,7 +106,7 @@ async function openViewer(page: Page) {
       onEnter() { document.querySelector('.app-header').hidden = true; },
       onExit() { document.querySelector('.app-header').hidden = false; document.getElementById('picker').hidden = false; },
     });
-    window.transportOwned = { viewer, positions, calls, seeks, flags, offsets, observe: mountedViewerObservation,
+    window.transportOwned = { viewer, positions, calls, seeks, flags, offsets, cancels: 0, observe: mountedViewerObservation,
       offsetKey: async (a, b) => (await PairOffsetIdentity.forPair(feed(a), feed(b))).key,
       start: (A, B) => { stopped = viewer.watch({ A, B }).catch(() => {}); },
       stop: async () => { await viewer.stop(); await stopped; } };
@@ -226,6 +231,49 @@ test('a replay paired with a live feed skips both by one amount; Start over move
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Back to live B · Live B', exact: true })).toBeEnabled();
   await expect(page.getByRole('menuitem', { name: /^Back to live A/ })).toHaveCount(0);
+});
+
+// Android's cancelRetryPlaybackIntent (#1315): Play, Pause, a marked
+// alignment, a Timing adjustment, the Offset toggle, Back to live, and Live
+// or Start over once they dropped the pair's offset end every feed's
+// automatic retry burst, as the core's feed_retry_burst_cancelled says. A
+// skip keeps the pair's relationship and does not.
+test('Play, Pause, Mark, Timing, the Offset toggle, Back to live and an offset-dropping Start over end the automatic retry bursts; a skip does not (#1315)', async ({ page }) => {
+  await openViewer(page); await watch(page, 'replay-a', 'live-b'); await settled(page);
+  const cancels = () => page.evaluate(() => (window as any).transportOwned.cancels as number);
+  let expected = 0;
+  expect(await cancels()).toBe(expected);
+  await page.evaluate(() => (window as any).transportOwned.pair.skip(10000).plan);
+  await settled(page);
+  expect(await cancels()).toBe(expected);
+  expect(await page.evaluate(() => (window as any).transportOwned.pair.pause())).toBe(true);
+  expect(await cancels()).toBe(++expected);
+  expect(await page.evaluate(() => (window as any).transportOwned.pair.play())).toBe('completed');
+  expect(await cancels()).toBe(++expected);
+  // The first mark aligns nothing; the second, 700 ms later, aligns the pair.
+  expect(await page.evaluate(() => (window as any).transportOwned.pair.mark('A'))).toBe('completed');
+  expect(await cancels()).toBe(expected);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => (window as any).transportOwned.pair.mark('B'))).toBe('completed');
+  expect(await cancels()).toBe(++expected);
+  expect(await page.evaluate(() => (window as any).transportOwned.pair.advance('A', 1000))).toBe('completed');
+  expect(await cancels()).toBe(++expected);
+  expect(await page.evaluate(() => (window as any).transportOwned.pair.setOffsetEnabled(false))).toBe('completed');
+  expect(await cancels()).toBe(++expected);
+  await settled(page);
+  // Start over moves only the replay and drops the offset.
+  const startOver = await page.evaluate(() => (window as any).transportOwned.pair.startOver().plan);
+  expect(moved(startOver) && !startOver.keepsOffset).toBe(true);
+  expect(await cancels()).toBe(++expected);
+  await settled(page);
+  // Live ends them only as the core says for its plan.
+  const live = await page.evaluate(() => (window as any).transportOwned.pair.goLive().plan);
+  if (core.feedRetryBurstCancelled({ kind: 'live', moved: moved(live), keepsOffset: live.keepsOffset })) expected++;
+  expect(await cancels()).toBe(expected);
+  await settled(page);
+  await page.evaluate(() => (window as any).transportOwned.pair.backToLive('B'));
+  expect(await cancels()).toBe(++expected);
+  await settled(page);
 });
 
 test('a replay resumes its remembered position with a notice; Start over forgets it', async ({ page }) => {

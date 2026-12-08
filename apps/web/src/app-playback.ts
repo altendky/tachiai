@@ -241,6 +241,7 @@ export class BrowserAppPlayback implements AppPlayback {
       // An account that is missing or no longer current fails its own feed.
       lifecycle: { canWatch: () => current(), retire,
         retried: id => { const entry = routed.get(id); if (entry) run.event({ kind: 'manualRetry', feed: entry.feed }); },
+        burstsCancelled: () => run.event({ kind: 'burstsCancelled' }),
         // The engine's view of a feed for the core's retry decisions (#1308).
         route: id => {
           const entry = routed.get(id), view = engineView(id);

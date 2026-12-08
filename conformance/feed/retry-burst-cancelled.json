@@ -1,0 +1,144 @@
+{
+  "function": "feed_retry_burst_cancelled",
+  "description": "Whether a viewer action ends every feed's automatic retry burst (Android's cancelRetryPlaybackIntent at Play, Pause, audio focus loss, Live, Start over, Back to live, Timing adjustments, marked alignments and the Offset toggle).",
+  "cases": [
+    {
+      "name": "Play ends the bursts",
+      "input": {
+        "action": {
+          "kind": "play"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "Pause ends the bursts",
+      "input": {
+        "action": {
+          "kind": "pause"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "losing audio focus ends the bursts",
+      "input": {
+        "action": {
+          "kind": "focusLost"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a skip keeps the bursts",
+      "input": {
+        "action": {
+          "kind": "skip"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "Live that moved the pair and dropped its offset ends the bursts",
+      "input": {
+        "action": {
+          "kind": "live",
+          "moved": true,
+          "keepsOffset": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "Live that kept the offset keeps the bursts",
+      "input": {
+        "action": {
+          "kind": "live",
+          "moved": true,
+          "keepsOffset": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "Live that did not move keeps the bursts",
+      "input": {
+        "action": {
+          "kind": "live",
+          "moved": false,
+          "keepsOffset": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "Start over of the replay beside a live feed ends the bursts once it dropped the offset",
+      "input": {
+        "action": {
+          "kind": "replayStartOver",
+          "moved": true,
+          "keepsOffset": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "Start over of the replay that kept the offset keeps the bursts",
+      "input": {
+        "action": {
+          "kind": "replayStartOver",
+          "moved": true,
+          "keepsOffset": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "Start over of the replay that did not move keeps the bursts",
+      "input": {
+        "action": {
+          "kind": "replayStartOver",
+          "moved": false,
+          "keepsOffset": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "Back to live ends the bursts",
+      "input": {
+        "action": {
+          "kind": "backToLive"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a Timing adjustment ends the bursts",
+      "input": {
+        "action": {
+          "kind": "timingAdjustment"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a marked alignment ends the bursts",
+      "input": {
+        "action": {
+          "kind": "markAlignment"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the Offset toggle ends the bursts",
+      "input": {
+        "action": {
+          "kind": "offsetToggle"
+        }
+      },
+      "expected": true
+    }
+  ]
+}

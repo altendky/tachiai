@@ -134,6 +134,7 @@ functions! {
     feed_recovery_action(failure);
     feed_retry_available(availability);
     feed_retry_plan(request);
+    feed_retry_burst_cancelled(action);
     feed_failure_plan(input);
     feed_viewer_plan(input);
     feed_waiting_apply(state, events);

@@ -483,6 +483,7 @@ export function validRunEvent(core: PageEventCore, value: unknown): boolean {
     case 'feedReady': case 'userRetry': case 'manualRetry': case 'streamRemoved': return plain(event, ['kind', 'feed']) && feed;
     case 'feedHealthy': return plain(event, ['kind', 'feed', 'sustained']) && feed && typeof event.sustained === 'boolean';
     case 'paused': return plain(event, ['kind', 'paused']) && typeof event.paused === 'boolean';
+    case 'burstsCancelled': return plain(event, ['kind']);
     case 'feedsRetired': return plain(event, ['kind', 'switch', 'confirmed']) && count(event.switch, Number.MAX_SAFE_INTEGER) && typeof event.confirmed === 'boolean';
     case 'feedFailed': return plain(event, ['kind', 'feed', 'failure', 'waiting', 'retryable', 'live', 'playedAgoMs']) && feed &&
       validPageFeedFailure(core, event.failure) && typeof event.waiting === 'boolean' && typeof event.retryable === 'boolean' && typeof event.live === 'boolean' &&

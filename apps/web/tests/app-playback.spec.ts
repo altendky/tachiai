@@ -397,6 +397,13 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   // Each attempt waits for main to carry its provider's route before media.
   expect(started.indexOf('ready twitch')).toBeLessThan(started.indexOf('media'));
   await expect.poll(async () => (await events()).filter(event => /^event 5 feedReady/.test(event)).sort()).toEqual(['event 5 feedReady 0', 'event 5 feedReady 1']);
+  // Pause and Play each end the run's automatic retry bursts in main (#1315).
+  expect((await events()).filter(event => event.startsWith('event 5 burstsCancelled'))).toEqual([]);
+  if (!await page.locator('#transport').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#transport').click();
+  await expect.poll(async () => (await events()).filter(event => event.startsWith('event 5 burstsCancelled'))).toEqual(['event 5 burstsCancelled']);
+  await page.locator('#transport').click();
+  await expect.poll(async () => (await events()).filter(event => event.startsWith('event 5 burstsCancelled')).length).toBe(2);
   // Status names each feed's route (#732), as the route engine reports it.
   const routeLines = async () => (await page.locator('#observations').textContent() ?? '').split('\n').filter(line => / route: /.test(line));
   const openStatus = async () => {

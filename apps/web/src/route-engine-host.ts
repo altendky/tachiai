@@ -114,6 +114,9 @@ export type RunEvent =
   // The user's Retry or a waiting check retries the feed itself.
   | { kind: 'manualRetry'; feed: number }
   | { kind: 'paused'; paused: boolean }
+  // Play, Pause or a timing action ended every feed's automatic retry
+  // burst (the core's feed_retry_burst_cancelled, #1315).
+  | { kind: 'burstsCancelled' }
   | { kind: 'streamRemoved'; feed: number }
   | { kind: 'feedsRetired'; switch: number; confirmed: boolean };
 
@@ -203,6 +206,12 @@ export class RouteRuns {
         this.burst(run, event.feed, [{ kind: 'cancel' }]); this.views(id, run); return;
       }
       case 'paused': run.paused = event.paused; host.post({ kind: 'playbackPaused', run: id, paused: event.paused }); return;
+      // Each burst's pending attempt is dropped and its count starts again,
+      // as Android's cancelRetryPlaybackIntent. An attempt already
+      // dispatched runs on; its pane no longer names it.
+      case 'burstsCancelled':
+        for (const [feed, burst] of run.bursts) { clearTimeout(burst.timer); burst.timer = undefined; this.burst(run, feed, [{ kind: 'cancel' }]); }
+        this.views(id, run); return;
       case 'streamRemoved': {
         const burst = run.bursts.get(event.feed); clearTimeout(burst?.timer); this.burst(run, event.feed, [{ kind: 'cancel' }]);
         host.post({ kind: 'streamRemoved', run: id, feed: event.feed }); return;

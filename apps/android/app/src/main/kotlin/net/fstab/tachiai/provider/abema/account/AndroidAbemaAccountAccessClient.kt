@@ -9,7 +9,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.platform.diagnostics.OperationStats
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 import net.fstab.tachiai.platform.network.ProviderRouteOwnerReads
 
 // Worker acquisition/checks; main admission is RAM/clock only. The ordinary
@@ -275,10 +277,17 @@ internal class AndroidAbemaAccountAccessClient(context: Context, instanceId: Str
 }
 
 // Logs whichever closed check and store-read lines are due (#745).
-internal fun logAbemaCheckStats(stats: OperationStats, tag: String = "TachiaiAbemaAccount") {
+internal fun logAbemaCheckStats(stats: OperationStats, tag: DiagnosticTag = DiagnosticTag.ABEMA_ACCOUNT) {
     runCatching {
-        stats.drain(SystemClock.elapsedRealtime())?.let { android.util.Log.d(tag, it) }
-        ProviderRouteOwnerReads.drainStats().forEach { android.util.Log.d("TachiaiStoreReads", it) }
+        stats.drain(SystemClock.elapsedRealtime()).forEach { logDiagnostic(android.util.Log.DEBUG, tag, it) }
+        logStoreReadStats()
+    }
+}
+
+// The store lock and route-owner verdict lines that are due (#745).
+internal fun logStoreReadStats() {
+    runCatching {
+        ProviderRouteOwnerReads.drainStats().forEach { logDiagnostic(android.util.Log.DEBUG, DiagnosticTag.STORE_READS, it) }
     }
 }
 

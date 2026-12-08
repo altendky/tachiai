@@ -1,5 +1,7 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.DiagnosticKey
 import android.app.Application
 import android.app.Service
 import android.content.Intent
@@ -63,8 +65,8 @@ class AbemaRenewalBrowserService : Service() {
                 }, networkEgressFactory = start.egressFactory())
             main.postDelayed({
                 // What the page was waiting for (#682): closed counts and states only.
-                runtime?.let { android.util.Log.i("TachiaiAbemaRenewal",
-                    "BROWSER_STALL ${it.stallFields(parsed.deadlineElapsedMs)}") }
+                runtime?.let { it.stallLines(parsed.deadlineElapsedMs).forEach { line ->
+                    logAbemaRenewal(abemaRenewalLine("BROWSER_STALL", line)) } }
                 runtime?.diagnostic?.let(diagnostics::absorb)
                 diagnostics.refuse(AbemaRenewalDiagnostic.Phase.LIFETIME, AbemaRenewalDiagnostic.Reason.DEADLINE)
                 timedOut = true; cancel()
@@ -102,7 +104,7 @@ class AbemaRenewalBrowserService : Service() {
         diagnostics.cleanup(result.cleanupConfirmed)
         val diagnostic = diagnostics.freeze()
         // Closed constants only, logged before the reply can be lost with the parent.
-        android.util.Log.i("TachiaiAbemaRenewal", "BROWSER_RESULT result=${result.name} ${diagnostic.logFields()}")
+        logAbemaRenewal(abemaRenewalLine("BROWSER_RESULT", diagnosticFields(DiagnosticKey.RESULT to result) + diagnostic.diagnosticFields()))
         val captured = request
         try {
             if (captured != null) reply?.send(Message.obtain().apply {

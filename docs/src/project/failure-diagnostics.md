@@ -169,17 +169,17 @@ by outcome: `recorded`, `recordSkipped` (the segment had left the playlist
 when its turn came), `recordFetchFailed` (network, HTTP, admission or
 cancellation) and `recordNotStored` (fetched but not kept: no longer listed,
 evicted on arrival or incomplete). A playing feed whose
-loaded media all lies before its window logs `oldestResume playing` with its
-positions when it is moved to the oldest listed point. If it falls behind its
-window again before it has played since that seek, it logs `liveDefaultResume
-playing` and moves to its live start instead, so a window that slides faster
+loaded media all lies before its window logs `OLDEST_RESUME state=PLAYING`
+with its positions when it is moved to the oldest listed point. If it falls
+behind its window again before it has played since that seek, it logs
+`LIVE_DEFAULT_RESUME state=PLAYING` and moves to its live start instead, so a window that slides faster
 than the oldest point loads cannot return it there indefinitely
 ([#895](https://github.com/altendky/tachiai/issues/895)). A live HLS feed with a
 configured target (Twitch) whose clock-based default position lies more than
-one target further behind the window's end than its target logs `liveStart
-byWindow` with its window, default and start positions when it starts the
+one target further behind the window's end than its target logs `LIVE_START
+by=WINDOW` with its window, default and start positions when it starts the
 target behind the window's end instead. No playlist or segment
-URL, header or media is logged. A live ABEMA feed logs `recordedRendition
+URL, header or media is logged. A live ABEMA feed logs `RECORDED_RENDITION
 pinned=true bandwidth=…` when adaptive selection is held on its recorded
 rendition behind the provider's window, and `pinned=false` when it is
 released ([#711](https://github.com/altendky/tachiai/issues/711)).
@@ -635,21 +635,21 @@ feed's content clock or the pair alignment, cached ABEMA playback logs two
 closed lines under `TachiaiCachedAbema`. Neither changes playback, admission or
 the protection policy.
 
-- `manifestShape periods=… drmPeriods=… dynamic=… transition=…`, logged
+- `event=MANIFEST_SHAPE periods=… drmPeriods=… dynamic=… transition=…`, logged
   whenever an accepted manifest refresh changes shape. `drmPeriods` counts
   periods whose parsed tracks carry DRM initialization data, a declaration
   rather than proof of sample encryption. `transition` is the live
   protection-transition verdict, such as `SAME_PROTECTION` or `NO_DECLARATIONS`,
   or `NONE` for replays.
-- `manifestRefused stage=…`, logged when the bounded manifest policy refuses a
+- `manifest=REFUSED stage=…`, logged when the bounded manifest policy refuses a
   refresh. `stage` is the closed policy stage, such as `REPRESENTATIONS` or
   `SEGMENT_RANGE`. A refused refresh is reported as `UNSUPPORTED_MEDIA`.
-- `periodChange reason=… from=… to=… of=… jumpMs=… ad=… drm=…`, logged for every
+- `event=PERIOD_CHANGE reason=… from=… to=… periods=… jumpMs=… ad=… drm=…`, logged for every
   player position discontinuity other than a seek. A seamless period boundary
   has `reason=AUTO_TRANSITION` and a `jumpMs` near zero. `ad` is true only for
   advertisements Media3 itself recognizes, so provider-stitched breaks may still
-  read `false`. `drm` reports the new period's declarations, or `UNKNOWN` once
-  it has left the manifest.
+  read `false`. `drm` reports the new period's declarations, and is left out
+  once it has left the manifest; an unknown `jumpMs` is left out too.
 
 Both lines contain only counts, indexes, closed categories and one millisecond
 delta: no URL, identifier, title, key or manifest text. Read them beside the
@@ -776,7 +776,7 @@ The first loss in each incident is still unexplained. Closed lines under
 - `owner=VALIDATION_RENEWED`, logged when an acquisition follows a renewal
   published during its validation. `owner=DURABLE_RENEWED` is the same for a
   held lease's durable check (see below).
-- `accountRefused selection=… route=… budget=… active=… deadline=…` under
+- `event=ACCOUNT_REFUSED selection=… routeCurrent=… budget=… active=… deadline=…` under
   `TachiaiCachedAbema`, logged once per session when its account check fails.
   It shows which part of the session's own scope had lapsed.
 
@@ -868,22 +868,26 @@ used by the main process's account binding (durable checks and account request
 gates) and by the viewer's per-request playback ownership checks. #752 extends it
 to the other repeated owner readers (below).
 
-Closed counters measure it. Each line covers at least a 30 s window and holds
-only fixed names, counts and milliseconds:
+Closed counters measure it. Each group covers at least a 30 s window and holds
+only fixed names, counts and milliseconds. Since #1320 the core's diagnostic line
+writes one line per counter, each led by its group and window:
+`owner=CHECK_STATS windowMs=… stat=CHECK count=… totalMs=… maxMs=…` for a
+timed counter, `… stat=REFUSED count=…` for a count and
+`… stat=QUEUE_DEPTH peak=…` for a peak. The counters below are named as they
+are written in `stat`:
 
-- `media=ADMISSION_STATS … refused=… admission=… admissionMs=… admissionMaxMs=…`
-  under `TachiaiCachedAbema` (viewer): media requests and the time their
-  admission checks took.
-- `client=CHECK_STATS … dispatched=… coalesced=… refused=… check=… checkMs=… checkMaxMs=…`
-  under `TachiaiAbemaAccount` (viewer): lease checks, and whether each sent a
-  `CHECK` or adopted a later accepted one.
-- `owner=CHECK_STATS … refused=… queued=… queuedMs=… check=… checkMs=… checkMaxMs=…`
+- `media=ADMISSION_STATS`, with `REFUSED` and `ADMISSION` (timed), under
+  `TachiaiCachedAbema` (viewer): media requests and the time their admission
+  checks took.
+- `client=CHECK_STATS`, with `DISPATCHED`, `COALESCED`, `REFUSED` and `CHECK`
+  (timed), under `TachiaiAbemaAccount` (viewer): lease checks, and whether
+  each sent a `CHECK` or adopted a later accepted one.
+- `owner=CHECK_STATS`, with `REFUSED`, `QUEUED` (timed) and `CHECK` (timed),
   under `TachiaiAbemaAccount` (main): durable checks served.
 - `store=PROVIDER_INSTANCES` and `store=CONNECTION_PROFILES` under
-  `TachiaiStoreReads` (each process): `read`, `revision` and `write` lock uses,
-  each with `…Wait` (until both locks are held) and `…Hold` counts, totals
-  and maximums.
-- `routeOwner=VERDICT_STATS … hit=… full=… uncached=…` under
+  `TachiaiStoreReads` (each process): `READ`, `REVISION` and `WRITE` lock uses,
+  each timed as `…_WAIT` (until both locks are held) and `…_HOLD`.
+- `routeOwner=VERDICT_STATS`, with `HIT`, `FULL` and `UNCACHED`, under
   `TachiaiStoreReads`: owner checks answered from a held verdict, fully read
   and kept, or fully read and not kept.
 
@@ -922,23 +926,24 @@ each decryption costing 10 ms, shows the difference
 The hit path still takes both locks, so each check now costs two short revision
 reads instead of four decryptions.
 
-Media admission splits into closed timings. The fields add to the lines above:
+Media admission splits into closed timings. These timed counters add to the
+groups above:
 
-- `media=ADMISSION_STATS`: `selection`, `route`, `account`, `availability`,
-  `premium` and `chase`. Each is the time of that step of a media request's
-  admission. `account` is the viewer's lease check.
-- `client=CHECK_STATS`: `lockWait` (waiting behind this feed's other lease
-  check), `sendHop` (the viewer's main looper before sending `CHECK`),
-  `dispatch` (sending until the reply wakes the worker), and `replyHop` (the
-  reply waiting for the viewer's main looper). #770 moved both hops off that
-  looper (below).
-- `owner=CHECK_STATS`: `receiveHop` (`CHECK` waiting for the main process's
-  main looper, which the settings screens also use), and `replyHop` (the
+- `media=ADMISSION_STATS`: `SELECTION`, `ROUTE`, `ACCOUNT`, `AVAILABILITY`,
+  `PREMIUM` and `CHASE`. Each is the time of that step of a media request's
+  admission. `ACCOUNT` is the viewer's lease check.
+- `client=CHECK_STATS`: `LOCK_WAIT` (waiting behind this feed's other lease
+  check), `SEND_HOP` (the viewer's main looper before sending `CHECK`),
+  `DISPATCH` (sending until the reply wakes the worker), `REMOTE` and
+  `REPLY_HOP` (the reply waiting for the viewer's main looper). #770 moved both
+  hops off that looper (below).
+- `owner=CHECK_STATS`: `RECEIVE_HOP` (`CHECK` waiting for the main process's
+  main looper, which the settings screens also use), and `REPLY_HOP` (the
   finished check waiting for it again before replying). #770 moved both to a
   service thread.
 
-Binder transit is the part of `dispatch` that the service's `receiveHop`,
-`queued`, `check` and `replyHop` don't cover.
+Binder transit is the part of `DISPATCH` that the service's `RECEIVE_HOP`,
+`QUEUED`, `CHECK` and `REPLY_HOP` don't cover.
 
 `FailureJournal` writes each record synchronously under a process lock and the
 journal's file lock. Each write rewrites the file and syncs it. At Stop, several
@@ -1053,7 +1058,9 @@ logs one closed line under `TachiaiViewerMain`:
 viewer=MAIN_STEP step=<name> ms=<n>
 ```
 
-The line holds only the fixed step name and its milliseconds. Work on any other
+The line holds only the fixed step name and its milliseconds. Since #1320 the
+core's diagnostic line writes it, so the step names below are written in
+capitals: `step=PLAYER_RELEASE` for `playerRelease`. Work on any other
 thread is not logged. Capture it with the `Choreographer` lines from the same
 process (`-s TachiaiViewerMain:* Choreographer:*`). A step that ends just
 before a `Skipped N frames` line is the step that held the thread.
@@ -1140,7 +1147,7 @@ route switch.
 Closed lines under `TachiaiPrototype` record each resume:
 `slot=… replayResume=SEEKING saved=…` when the seek is issued, then
 `replayResume=AT_TARGET`, `STALLED` or `TIMED_OUT` with
-`elapsedMs=… progressAgeMs=… progress=…`. `progress` counts the samples whose
+`elapsedMs=… progressAgeMs=… progressCount=…`. `progressCount` counts the samples whose
 buffered position increased. No position, item identity, URL or host is
 logged.
 
@@ -1186,18 +1193,20 @@ The journal's v1 format, contents, capacity and seven-day retention are
 unchanged, and existing files are read as before.
 
 Closed counters under `TachiaiFailure`, in the #745 `OperationStats` form, give
-only fixed names, counts and milliseconds:
+only fixed names, counts and milliseconds, one line per counter (#1320):
 
 ```text
-journal=FAILURE_WRITER windowMs=… queued=… dropped=… batches=… written=… lost=…
-  flushTimeout=… flushPending=… queueDepth=… write=… writeMs=… writeMaxMs=…
-  pending=… pendingMs=… pendingMaxMs=… flush=… flushMs=… flushMaxMs=…
+journal=FAILURE_WRITER windowMs=… stat=QUEUED count=…
+journal=FAILURE_WRITER windowMs=… stat=QUEUE_DEPTH peak=…
+journal=FAILURE_WRITER windowMs=… stat=WRITE count=… totalMs=… maxMs=…
 ```
 
-`queueDepth` is the deepest queue seen in the window. `write` times each batch's
-journal I/O. `pending` times each record from hand-off until it was written or
-lost. `flush` times the restart's wait. Fields that didn't occur are left out.
-The line is logged every 30 s while records keep arriving, once the writer has
+The counts are `QUEUED`, `DROPPED`, `BATCHES`, `WRITTEN`, `LOST`,
+`FLUSH_TIMEOUT` and `FLUSH_PENDING`; `QUEUE_DEPTH` is the deepest queue seen in
+the window; `WRITE`, `PENDING` and `FLUSH` are timed. `WRITE` times each batch's
+journal I/O. `PENDING` times each record from hand-off until it was written or
+lost. `FLUSH` times the restart's wait. Counters that didn't occur are left out.
+The lines are logged every 30 s while records keep arriving, once the writer has
 been idle for 5 s, and at each flush.
 
 JVM tests cover an interrupted reporter, a report made by a loader thread while

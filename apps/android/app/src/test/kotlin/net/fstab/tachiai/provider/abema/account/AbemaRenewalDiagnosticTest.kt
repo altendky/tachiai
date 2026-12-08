@@ -14,7 +14,7 @@ class AbemaRenewalDiagnosticTest {
         val value = AbemaRenewalDiagnostic(AbemaRenewalDiagnostic.Phase.PAGE, AbemaRenewalDiagnostic.Reason.DEADLINE,
             AbemaRenewalDiagnostic.Progress.PAGE_STARTED, transport = ProviderTransportFailure.DNS,
             transportPhase = ProviderTransportPhase.DNS, cleanup = AbemaRenewalDiagnostic.Cleanup.CONFIRMED)
-        val line = value.logFields()
+        val line = diagnosticMessage(DiagnosticTag.ABEMA_RENEWAL, value.diagnosticFields())
         assertEquals("phase=PAGE reason=DEADLINE progress=PAGE_STARTED region=NONE account=NONE transport=DNS " +
             "transportPhase=DNS transportCancelled=false startup=NONE cleanup=CONFIRMED", line)
         // Every token is a known key and an upper-case constant or Boolean; nothing free-form.
@@ -27,15 +27,20 @@ class AbemaRenewalDiagnosticTest {
         assertEquals(keys.size, line.split(" ").size)
     }
 
-    @Test fun coreFieldsWriteTheSameClosedFields() {
-        val values = listOf(AbemaRenewalDiagnostic(),
-            AbemaRenewalDiagnostic(AbemaRenewalDiagnostic.Phase.REGION, AbemaRenewalDiagnostic.Reason.REGION_FAILURE,
-                AbemaRenewalDiagnostic.Progress.PAGE_COMMITTED, region = AbemaApprovalRegionFailure.OWNER_NOT_CURRENT,
-                account = AbemaAccountFailure.TIME_LIMIT_REACHED, transport = ProviderTransportFailure.TIMEOUT,
-                transportPhase = ProviderTransportPhase.RESPONSE, transportCancelled = true,
-                startup = ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED, cleanup = AbemaRenewalDiagnostic.Cleanup.UNCONFIRMED))
-        for (value in values)
-            assertEquals(value.logFields(), diagnosticMessage(DiagnosticTag.ABEMA_APPROVAL, value.diagnosticFields()))
+    @Test fun renewalLinesLeadWithTheirEventName() {
+        val value = AbemaRenewalDiagnostic(AbemaRenewalDiagnostic.Phase.REGION, AbemaRenewalDiagnostic.Reason.REGION_FAILURE,
+            AbemaRenewalDiagnostic.Progress.PAGE_COMMITTED, region = AbemaApprovalRegionFailure.OWNER_NOT_CURRENT,
+            account = AbemaAccountFailure.TIME_LIMIT_REACHED, transport = ProviderTransportFailure.TIMEOUT,
+            transportPhase = ProviderTransportPhase.RESPONSE, transportCancelled = true,
+            startup = ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED, cleanup = AbemaRenewalDiagnostic.Cleanup.UNCONFIRMED)
+        assertEquals("OPERATION_PRODUCER phase=REGION reason=REGION_FAILURE progress=PAGE_COMMITTED " +
+            "region=OWNER_NOT_CURRENT account=TIME_LIMIT_REACHED transport=TIMEOUT transportPhase=RESPONSE " +
+            "transportCancelled=true startup=CLEANUP_UNCONFIRMED cleanup=UNCONFIRMED",
+            abemaRenewalLine("OPERATION_PRODUCER", value.diagnosticFields()))
+        assertEquals("TIMER_RETRY_SCHEDULED attempt=2",
+            abemaRenewalLine("TIMER_RETRY_SCHEDULED", net.fstab.tachiai.core.DiagnosticKey.ATTEMPT to 2))
+        assertEquals("REDACTED result=REDACTED", abemaRenewalLine("https://example.com/",
+            net.fstab.tachiai.core.DiagnosticKey.RESULT to "token=secret"))
     }
 
     @Test fun closeStartRetiresLateCallbackCausesAndProgressButStillAdmitsStickyCleanupEvidence() {

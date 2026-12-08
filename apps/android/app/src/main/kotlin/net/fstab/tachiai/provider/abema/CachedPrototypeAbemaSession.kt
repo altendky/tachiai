@@ -1,5 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.DiagnosticField
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -74,6 +76,8 @@ import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.presentation.failureHttpStatus
 import net.fstab.tachiai.presentation.feedReason
 import net.fstab.tachiai.presentation.providerMedia
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.ProviderMediaEvent
 import net.fstab.tachiai.core.abemaSetupRequestEvent
 import net.fstab.tachiai.provider.catalog.CatalogResource
@@ -90,6 +94,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.platform.diagnostics.OperationStats
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
@@ -216,7 +221,7 @@ internal class CachedPrototypeAbemaSession(
     private fun failCleanup(part: CachedCleanupPart) {
         cleanupFailed = true
         if (firstCleanupPart.compareAndSet(null, part)) runCatching {
-            android.util.Log.d("TachiaiCachedAbema", cachedCleanupLine(part))
+            logDiagnostic(Log.DEBUG, DiagnosticTag.ABEMA_PLAYBACK, cachedCleanupFields(part))
             diagnostics.reportCategory(FailureStage.CACHED_ABEMA_CLEANUP, part.category)
         }
     }
@@ -345,7 +350,7 @@ internal class CachedPrototypeAbemaSession(
         val admission = workerRefusal(AbemaAccountCheckStats.media)
         AbemaAccountCheckStats.record(AbemaAccountCheckStats.media, "admission", admissionStarted,
             SystemClock.elapsedRealtime(), admission == null)
-        logAbemaCheckStats(AbemaAccountCheckStats.media, "TachiaiCachedAbema")
+        logAbemaCheckStats(AbemaAccountCheckStats.media, DiagnosticTag.ABEMA_PLAYBACK)
         admission?.let { refusal ->
             // A seek can interrupt this request's durable check without
             // revoking its account lease. Do not turn that into a feed failure.
@@ -364,9 +369,9 @@ internal class CachedPrototypeAbemaSession(
             // Which part of the account lease's scope lapsed (#729), as closed
             // flags; the account client separately names a revoked lease.
             if (refusal == AbemaBootstrapRefusal.ACCOUNT) runCatching {
-                record("accountRefused selection=${ownership?.canContinue() != false} route=${routeCurrent.get()} " +
-                    "budget=${budget?.active == true} active=${active()} " +
-                    "deadline=${SystemClock.elapsedRealtime() < deadline}")
+                record(DiagnosticKey.EVENT to "ACCOUNT_REFUSED", DiagnosticKey.SELECTION to (ownership?.canContinue() != false),
+                    DiagnosticKey.ROUTE_CURRENT to routeCurrent.get(), DiagnosticKey.BUDGET to (budget?.active == true),
+                    DiagnosticKey.ACTIVE to active(), DiagnosticKey.DEADLINE to (SystemClock.elapsedRealtime() < deadline))
             }
         }
         firstFailure.rememberTerminalFailure(PrototypeFeedFailure(reason),
@@ -419,9 +424,13 @@ internal class CachedPrototypeAbemaSession(
         onEvent(event)
     }
 
-    private fun record(category: String) {
-        Log.d("TachiaiCachedAbema", "kind=${if (effectiveReplay) "REPLAY" else "LIVE"} $category")
+    // One closed line through the core (#1320), led by the playback kind.
+    private fun record(fields: List<DiagnosticField>) {
+        logDiagnostic(Log.DEBUG, DiagnosticTag.ABEMA_PLAYBACK,
+            diagnosticFields(DiagnosticKey.KIND to if (effectiveReplay) "REPLAY" else "LIVE") + fields)
     }
+
+    private fun record(vararg entries: Pair<DiagnosticKey, Any?>) = record(diagnosticFields(*entries))
 
     @SuppressLint("MissingOnRenderProcessGone")
     private fun configureBrowser() {
@@ -467,7 +476,7 @@ internal class CachedPrototypeAbemaSession(
                     val category = if (!live) "LIFECYCLE" else
                         AbemaNativeBootstrapPolicy.refusalCategory(uri, request.isForMainFrame, request.method)
                     handler.post { if (!closed.get()) {
-                        record("resource=REFUSED category=$category")
+                        record(DiagnosticKey.RESOURCE to "REFUSED", DiagnosticKey.CATEGORY to category)
                         reportBootstrapRefusal(FailureStage.CACHED_ABEMA_RESOURCE_REFUSED, refusal)
                         fail(PrototypeFeedFailure(refusal?.failureReason(budget?.isTimeBounded == true)
                             ?: PrototypeFailureReason.MEDIA_BLOCKED))
@@ -565,13 +574,13 @@ internal class CachedPrototypeAbemaSession(
         // it rechecks only the run; the account worker owns the account checks.
         fun hostCurrent() = preparationCurrent(run) && (deferHost || workerOwned())
         fun startHost(accountArgument: String) {
-            record("startup=BUNDLES_BEGIN")
+            record(DiagnosticKey.STARTUP to "BUNDLES_BEGIN")
             val prepared = cached(AbemaPublicBundleIdentity())
             isolateHelper?.start(prepared.bytes, readinessDeadline)
             val support = cached(AbemaPublicBundleIdentity.bootstrapSupport())
             val legacy = cached(AbemaPublicBundleIdentity.legacySource())
             val utilities = cached(AbemaPublicBundleIdentity.sourceUtilities())
-            record("startup=BUNDLES_READY")
+            record(DiagnosticKey.STARTUP to "BUNDLES_READY")
             val arguments = mapOf("__NONCE__" to nonce, "__NATIVE_REPLAY__" to replay.toString(),
                 "__EPISODE_ARGUMENT__" to (episodeResource?.let { JSONObject.quote(it.identity) } ?: "undefined"),
                 "__CHANNEL_ARGUMENT__" to (channelResource?.let { JSONObject.quote(it.identity) } ?: "undefined"),
@@ -602,7 +611,8 @@ internal class CachedPrototypeAbemaSession(
             )
             handler.post {
                 if (preparationCurrent(run) && SystemClock.elapsedRealtime() < readinessDeadline) {
-                    record("cache=${prepared.origin.name} support=${support.origin.name} legacy=${legacy.origin.name} utilities=${utilities.origin.name}")
+                    record(DiagnosticKey.CACHE to prepared.origin, DiagnosticKey.SUPPORT to support.origin, DiagnosticKey.LEGACY to legacy.origin,
+                        DiagnosticKey.UTILITIES to utilities.origin)
                     ownedResources = resources
                     view.loadUrl(AbemaNativeBootstrapPolicy.PAGE)
                     waitForHelper(run, readinessDeadline)
@@ -645,7 +655,7 @@ internal class CachedPrototypeAbemaSession(
         if (deferHost) hostWorker.execute {
             try {
                 check(preparationCurrent(run) && CookieHandler.getDefault() == null)
-                record("startup=HOST_BEGIN")
+                record(DiagnosticKey.STARTUP to "HOST_BEGIN")
                 startHost("undefined")
             } catch (error: AbemaAccountException) { failAccount(error) }
             catch (error: Throwable) { failHost(error) }
@@ -653,7 +663,7 @@ internal class CachedPrototypeAbemaSession(
         worker.execute {
             try {
                 check(preparationCurrent(run) && workerOwned() && CookieHandler.getDefault() == null)
-                record("startup=WORKER_BEGIN")
+                record(DiagnosticKey.STARTUP to "WORKER_BEGIN")
                 var accountArgument = "undefined"
                 ownership?.let { selectedOwner ->
                     val resource = checkNotNull(episodeResource ?: channelResource ?: slotResource)
@@ -673,7 +683,7 @@ internal class CachedPrototypeAbemaSession(
                         accountClient.set(client); accountCleanupPending.set(true)
                     }
                     val access = client.acquire()
-                    record("startup=ACCOUNT_ACQUIRED status=${access.status.name}" + (access.failure?.let { " category=${it.name}" } ?: ""))
+                    record(DiagnosticKey.STARTUP to "ACCOUNT_ACQUIRED", DiagnosticKey.STATUS to access.status, DiagnosticKey.CATEGORY to access.failure)
                     when (access.status) {
                         AbemaAccountAccessIpc.Status.ACCOUNT -> {
                             val grant = checkNotNull(access.grant)
@@ -737,7 +747,7 @@ internal class CachedPrototypeAbemaSession(
                                 }
                             }
                             accountArgument = argument.toString()
-                            record("startup=ACCOUNT_ARGUMENT_READY")
+                            record(DiagnosticKey.STARTUP to "ACCOUNT_ARGUMENT_READY")
                         }
                         AbemaAccountAccessIpc.Status.GUEST -> {
                             if (initialManifest != null || requireSavedAccount)
@@ -755,7 +765,7 @@ internal class CachedPrototypeAbemaSession(
                     val payload = if (accountArgument == "undefined") AbemaDeferredAccount.GUEST
                         else AbemaDeferredAccount.encode(accountArgument)
                     if (!deferredAccount.offer(run, payload)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
-                    record("startup=ACCOUNT_OFFERED")
+                    record(DiagnosticKey.STARTUP to "ACCOUNT_OFFERED")
                     handler.post { deliverAccount(run) }
                 } else startHost(accountArgument)
             } catch (error: AbemaAccountException) { failAccount(error) }
@@ -769,8 +779,8 @@ internal class CachedPrototypeAbemaSession(
         val payload = deferredAccount.take(run) ?: return
         view.evaluateJavascript("window['$name']?.account('$payload') || 'REFUSED'") { raw ->
             if (closed.get() || revision.get() != run) return@evaluateJavascript
-            if (quoted(raw, 20) == "ACCEPTED") { awaitingAccount = false; record("startup=ACCOUNT_DELIVERED") }
-            else { record("account=REFUSED"); fail() }
+            if (quoted(raw, 20) == "ACCEPTED") { awaitingAccount = false; record(DiagnosticKey.STARTUP to "ACCOUNT_DELIVERED") }
+            else { record(DiagnosticKey.ACCOUNT to "REFUSED"); fail() }
         }
     }
 
@@ -789,7 +799,7 @@ internal class CachedPrototypeAbemaSession(
             if (!current(run) || SystemClock.elapsedRealtime() >= readinessDeadline || !allows(view.url)) return@evaluateJavascript
             val state = quoted(raw, 100)?.takeIf { it in setOf("WAITING_SESSION", "WAITING_ACCOUNT", "WAITING_SOURCE", "READY",
                 "WORKING", "RESPONSE", "FAILED", "STOPPED", "UNAVAILABLE") } ?: "FAILED"
-            if (lastHelperState != state) { lastHelperState = state; record("helper=$state") }
+            if (lastHelperState != state) { lastHelperState = state; record(DiagnosticKey.HELPER to state) }
             pollMetadata(run, readinessDeadline) { metadata ->
                 if (helperEvidence.firstFailure != AbemaCachedHelperFailure.NONE) {
                     fail(helperFailure ?: PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED)); return@pollMetadata
@@ -799,7 +809,7 @@ internal class CachedPrototypeAbemaSession(
                         else if (!preparingNative) { preparingNative = true; prepareNative(run) }
                     "WAITING_ACCOUNT" -> {
                         if (deferredAccount.hostReady(run) && !hostReadyRecorded) {
-                            hostReadyRecorded = true; record("startup=HOST_READY")
+                            hostReadyRecorded = true; record(DiagnosticKey.STARTUP to "HOST_READY")
                         }
                         deliverAccount(run)
                         handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100)
@@ -822,7 +832,7 @@ internal class CachedPrototypeAbemaSession(
             val value = parseAbemaCachedHelperMetadataCallback(raw)
             if (value == null) {
                 helperPreparationEvidence.refuse()
-                record("metadata=REFUSED"); fail(); return@evaluateJavascript
+                record(DiagnosticKey.METADATA to "REFUSED"); fail(); return@evaluateJavascript
             }
             helperPreparationEvidence.observe(value)
             val first = helperEvidence.observe(value)
@@ -833,7 +843,7 @@ internal class CachedPrototypeAbemaSession(
             val phase = value.phase
             val http = value.http
             val diagnostic = value.closedSummary()
-            if (lastMetadata != diagnostic) { lastMetadata = diagnostic; record(diagnostic) }
+            if (lastMetadata != diagnostic) { lastMetadata = diagnostic; record(value.closedFields()) }
             // The helper's last request, as the core's rule takes it (#1185).
             val request = value.setupRequest()?.let(::abemaSetupRequestEvent)
             if (first || helperEvidence.firstFailure == AbemaCachedHelperFailure.NONE) helperFailure = when {
@@ -867,7 +877,7 @@ internal class CachedPrototypeAbemaSession(
                 val uri = selectedSource(run, minOf(deadline, SystemClock.elapsedRealtime() + 10_000))
                     ?: throw IllegalStateException()
                 val requests = BoundedMediaRequests(checkNotNull(budget).child(), { current(run) && it == uri }, { event, code ->
-                    record("manifest=${event.name} code=$code")
+                    record(DiagnosticKey.MANIFEST to event, DiagnosticKey.CODE to code)
                     rememberMedia(event, code)
                 }, canRequest = { current(run) },
                     openConnection = { url -> transportCleanup.allocate(10, { openConnection(url) }) { it.disconnect() } },
@@ -919,7 +929,7 @@ internal class CachedPrototypeAbemaSession(
 
     private fun readSource(uri: URI, requests: BoundedMediaRequests): AbemaNativeDashSource {
         // Closed structural categories only, never identifiers or manifest text.
-        val initialization: (AbemaInitializationDiagnostic) -> Unit = { record("initialization=${it.closedSummary()}") }
+        val initialization: (AbemaInitializationDiagnostic) -> Unit = { record(it.closedFields()) }
         if (slotLinearAdmission.linearSelected) return resolveAbemaChannelNativeSource(uri, requests, slotChannelId,
             modernChannelContext = modernChannelPreparation, allowModernPlayback = modernChannelPreparation,
             onInitializationDiagnostic = initialization)
@@ -969,14 +979,14 @@ internal class CachedPrototypeAbemaSession(
             canRun = { current(run) }, onEvent = { event, _ ->
                 if (event == DashManifestPolicyEvent.REFUSED) remember(PrototypeFeedFailure(PrototypeFailureReason.UNSUPPORTED_MEDIA))
             },
-            onRefusal = { stage -> handler.post { if (current(run)) record("manifestRefused stage=${stage.name}") } },
-            onOutOfSync = { handler.post { if (current(run)) record("manifestOutOfSync") } },
+            onRefusal = { stage -> handler.post { if (current(run)) record(DiagnosticKey.MANIFEST to "REFUSED", DiagnosticKey.STAGE to stage) } },
+            onOutOfSync = { handler.post { if (current(run)) record(DiagnosticKey.MANIFEST to "OUT_OF_SYNC") } },
             validateModel = { parsed -> (transitions?.requiresDeclarationFreeModel != true ||
                 (0 until parsed.periodCount).all { period -> parsed.getPeriod(period).adaptationSets.all { adaptation ->
                     adaptation.representations.all { it.format.drmInitData == null }
                 } }).also { valid ->
                     if (valid && current(run)) nativeDashManifestShape(parsed, transitions?.verdict?.name).takeIf { it != lastShape }
-                        ?.let { shape -> lastShape = shape; record(shape.closedSummary()) }
+                        ?.let { shape -> lastShape = shape; record(shape.closedFields()) }
                 } })
         try {
             val created = ViewerMainSteps.time("startPlayer") { BoundedNativeDashPlayer(view.context, checkNotNull(budget), source.kids,
@@ -987,7 +997,7 @@ internal class CachedPrototypeAbemaSession(
                     rememberNative(event, code)
                     handler.post {
                         if (closed.get() || revision.get() != run || !active()) return@post
-                        record("native=${event.name}")
+                        record(DiagnosticKey.NATIVE to event)
                         when (event) {
                             NativeDashEvent.READY -> {
                                 if ((slotChaseAdmission.chaseSelected || slotLinearAdmission.linearSelected) && !slotChaseTimelineAccepted.get()) {
@@ -1010,7 +1020,7 @@ internal class CachedPrototypeAbemaSession(
                     }
                 }, onMediaEvent = { event, code ->
                     rememberMedia(event, code)
-                    if (current(run)) record("media=${event.name} code=$code")
+                    if (current(run)) record(DiagnosticKey.MEDIA to event, DiagnosticKey.CODE to code)
                 },
                 beforeRelease = { policy.close(); pending.getAndSet(null)?.complete(null) },
                 keepDrmSessionForClearTransitions = !effectiveReplay,
@@ -1019,9 +1029,9 @@ internal class CachedPrototypeAbemaSession(
                         C.COMMON_PSSH_UUID, MimeTypes.VIDEO_MP4, commonPssh(source.kids)))).build(),
                 openConnection = ::openConnection, onFailure = diagnostics.nativeObserver(),
                 transportObserver = diagnostics.nativeTransportObserver(),
-                onPeriodChange = { change -> handler.post { if (current(run)) record(change.closedSummary()) } },
+                onPeriodChange = { change -> handler.post { if (current(run)) record(change.closedFields()) } },
                 // #722: posted before PLAYER_FAILED, which ends this run.
-                onPlayerFailure = { failure -> handler.post { if (current(run)) record(failure.closedSummary()) } },
+                onPlayerFailure = { failure -> handler.post { if (current(run)) record(diagnosticFields(DiagnosticKey.EVENT to "PLAYER_FAILURE") + failure.closedFields()) } },
                 liveCache = liveCache,
                 onCleanupOwner = { nativeCleanup = it },
                 onCleanupChanged = ::nativeCleanupChanged,
@@ -1061,7 +1071,7 @@ internal class CachedPrototypeAbemaSession(
                     if (uri != null) {
                         try { reviewCdn(uri, AbemaCdnStage.SELECTED_MANIFEST) }
                         catch (_: Exception) {
-                            record("cdnReview=UNAVAILABLE"); completion.complete(null); return@evaluateJavascript
+                            record(DiagnosticKey.CDN_REVIEW to "UNAVAILABLE"); completion.complete(null); return@evaluateJavascript
                         }
                     }
                     val availability = uri?.let { parseAbemaPlaybackAvailability(
@@ -1083,7 +1093,7 @@ internal class CachedPrototypeAbemaSession(
                             completion.complete(null); return@evaluateJavascript
                         }
                     }
-                    record("source=${if (allowed) "ALLOWED" else "REFUSED"}")
+                    record(DiagnosticKey.SOURCE to if (allowed) "ALLOWED" else "REFUSED")
                     if (!allowed && uri != null) remember(PrototypeFeedFailure(PrototypeFailureReason.MEDIA_BLOCKED))
                     if (!allowed && replay && slotResource == null) {
                         val category = uri?.let { abemaReplaySelectedSourcePolicy(it, AbemaReplayCdnScope.APPROVED_PROTOTYPE).name } ?: "INVALID_URI"
@@ -1097,7 +1107,7 @@ internal class CachedPrototypeAbemaSession(
                             uri.host == "vod-cf.p-c3-e.abema-tv.com" -> "VOD_CLOUDFRONT"
                             else -> "OTHER_HOST"
                         }
-                        record("sourcePolicy=$category shape=$shape")
+                        record(DiagnosticKey.SOURCE_POLICY to category, DiagnosticKey.SHAPE to shape)
                     }
                     if (allowed) playbackAvailability.compareAndSet(null, availability)
                     if (allowed && replay && slotBinding?.linear != true && slotBinding?.chase != true) {
@@ -1202,11 +1212,11 @@ internal class CachedPrototypeAbemaSession(
     private fun reviewCdn(uri: URI, stage: AbemaCdnStage) {
         val value = AbemaCdnApprovalPolicy.review(uri, stage, System.currentTimeMillis()) ?: return
         try { cdnJournal.record(value) }
-        catch (_: Exception) { record("cdnReview=UNAVAILABLE"); throw IllegalStateException("CDN review unavailable") }
+        catch (_: Exception) { record(DiagnosticKey.CDN_REVIEW to "UNAVAILABLE"); throw IllegalStateException("CDN review unavailable") }
         if (value.decision == AbemaCdnDecision.PENDING) {
             networkReviewNeeded.set(true)
             remember(PrototypeFeedFailure(PrototypeFailureReason.MEDIA_APPROVAL_REQUIRED))
-            record("cdnReview=PENDING stage=${stage.name}")
+            record(DiagnosticKey.CDN_REVIEW to "PENDING", DiagnosticKey.STAGE to stage)
         }
     }
 
@@ -1439,4 +1449,5 @@ internal enum class CachedCleanupPart(val category: FailureCategory) {
     FINISH_STAGE(FailureCategory.CACHED_CLEANUP_FINISH_STAGE),
 }
 
-internal fun cachedCleanupLine(part: CachedCleanupPart) = "cachedCleanup=UNCONFIRMED part=${part.name}"
+internal fun cachedCleanupFields(part: CachedCleanupPart) =
+    diagnosticFields(DiagnosticKey.CACHED_CLEANUP to "UNCONFIRMED", DiagnosticKey.PART to part)

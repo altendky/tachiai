@@ -1,5 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
+import net.fstab.tachiai.core.DiagnosticTag
 import android.app.Service
 import android.content.Intent
 import android.os.*
@@ -70,7 +72,7 @@ class AbemaSeriesMetadataService : Service() {
                 seriesRequest = request.page, canRemainActive = lease::current)
         }) { result ->
             // Closed coordinator category only, as for search below.
-            if (result.category != "EXACT_SERIES_PAGE") android.util.Log.i("TachiaiAbemaSeriesRuntime", result.category)
+            if (result.category != "EXACT_SERIES_PAGE") logDiagnosticEvent(android.util.Log.INFO, DiagnosticTag.ABEMA_SERIES_RUNTIME, result.category)
             val outcome = when (result.category) {
                 "EXACT_SERIES_PAGE" -> if (result.seriesPage != null) "OK" else "TEMPORARY"
                 else -> abemaMetadataReadOutcome(AbemaMetadataRead.SERIES, result.category)
@@ -84,7 +86,7 @@ class AbemaSeriesMetadataService : Service() {
                 nonce = request.nonce, expectedOwnerProof = request.ownerProof, deadlineElapsedMs = request.deadline,
                 scheduleRequest = request.request, canRemainActive = lease::current)
         }) { result ->
-            if (result.category != "SCHEDULE_SNAPSHOT") android.util.Log.i("TachiaiAbemaScheduleRuntime", result.category)
+            if (result.category != "SCHEDULE_SNAPSHOT") logDiagnosticEvent(android.util.Log.INFO, DiagnosticTag.ABEMA_SCHEDULE_RUNTIME, result.category)
             val outcome = when (result.category) {
                 "SCHEDULE_SNAPSHOT" -> if (result.scheduleSnapshot != null) "OK" else "TEMPORARY"
                 else -> abemaMetadataReadOutcome(AbemaMetadataRead.SCHEDULE, result.category)
@@ -104,7 +106,7 @@ class AbemaSeriesMetadataService : Service() {
         }) { result ->
             // Coordinator categories are closed constants after cleanup;
             // query, titles, identities and provider bodies are never logged.
-            if (result.category != "SEARCH_PAGE") android.util.Log.i("TachiaiAbemaSearchRuntime", result.category)
+            if (result.category != "SEARCH_PAGE") logDiagnosticEvent(android.util.Log.INFO, DiagnosticTag.ABEMA_SEARCH_RUNTIME, result.category)
             val outcome = when (result.category) {
                 "SEARCH_PAGE" -> if (result.searchReply != null) "OK" else "TEMPORARY"
                 else -> abemaMetadataReadOutcome(AbemaMetadataRead.SEARCH, result.category)
@@ -123,7 +125,7 @@ class AbemaSeriesMetadataService : Service() {
                 replayRequest = request.request, canRemainActive = lease::current)
         }) { result ->
             // Closed coordinator category only; no slot, URL or manifest detail.
-            if (result.category != "REPLAY_LENGTHS") android.util.Log.i("TachiaiAbemaReplayRuntime", result.category)
+            if (result.category != "REPLAY_LENGTHS") logDiagnosticEvent(android.util.Log.INFO, DiagnosticTag.ABEMA_REPLAY_RUNTIME, result.category)
             val outcome = when (result.category) {
                 "REPLAY_LENGTHS" -> if (result.replayLengths != null) "OK" else "TEMPORARY"
                 else -> abemaMetadataReadOutcome(AbemaMetadataRead.REPLAY_LENGTHS, result.category)

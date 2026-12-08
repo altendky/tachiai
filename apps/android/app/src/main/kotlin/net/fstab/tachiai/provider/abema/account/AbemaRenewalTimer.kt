@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.DiagnosticKey
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import net.fstab.tachiai.core.abemaRenewalTimerRetries
@@ -54,7 +55,7 @@ internal class AbemaRenewalTimer(
             if (existing != null && existing.generation == generation && !(reset && existing.fired)) return@forEach
             val slot = Slot(generation)
             slots[instance] = slot
-            if (arm(instance, slot)) log("TIMER_SCHEDULED") else slots.remove(instance)
+            if (arm(instance, slot)) log(abemaRenewalLine("TIMER_SCHEDULED")) else slots.remove(instance)
         }
     }
 
@@ -80,7 +81,7 @@ internal class AbemaRenewalTimer(
             if (runCatching(manualApproval).getOrDefault(true)) return AbemaRenewalTrigger.MANUAL_APPROVAL
             slot
         }
-        log("TIMER_TRIGGERED")
+        log(abemaRenewalLine("TIMER_TRIGGERED"))
         due(instance, slot, force = true)
         return AbemaRenewalTrigger.STARTED
     }
@@ -100,7 +101,7 @@ internal class AbemaRenewalTimer(
             if (held) {
                 if (instance !in attempting && !slot.postponed) {
                     slot.postponed = true
-                    log("TIMER_POSTPONED reason=MANUAL_APPROVAL")
+                    log(abemaRenewalLine("TIMER_POSTPONED", DiagnosticKey.REASON to "MANUAL_APPROVAL"))
                 }
                 if (!arm(instance, slot, manualRecheckMs)) slots.remove(instance)
                 return
@@ -109,7 +110,7 @@ internal class AbemaRenewalTimer(
             attempting.add(instance)
             slot.generation
         }
-        log("TIMER_FIRED")
+        log(abemaRenewalLine("TIMER_FIRED"))
         val ended = AtomicBoolean()
         val done = { retry: Boolean -> if (ended.compareAndSet(false, true)) synchronized(this) {
             attempting.remove(instance)
@@ -117,7 +118,7 @@ internal class AbemaRenewalTimer(
             if (retry && slots[instance] === slot && slot.retries < retryMs.size) {
                 val wait = retryMs[slot.retries++]
                 slot.fired = false
-                if (arm(instance, slot, wait)) log("TIMER_RETRY_SCHEDULED attempt=${slot.retries}")
+                if (arm(instance, slot, wait)) log(abemaRenewalLine("TIMER_RETRY_SCHEDULED", DiagnosticKey.ATTEMPT to slot.retries))
                 else slots.remove(instance)
             }
         } }
@@ -196,7 +197,7 @@ internal class AbemaRenewalTimerRun(
 
     private fun end(result: String) {
         if (!ended.compareAndSet(false, true)) return
-        log("TIMER_RESULT result=$result")
+        log(abemaRenewalLine("TIMER_RESULT", DiagnosticKey.RESULT to result))
         // A temporary failure, or a stop or timeout before any result (for
         // example a deadline that passed while the process was frozen, #682).
         // Final, interaction and storage results are not retried. An unconfirmed

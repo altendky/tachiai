@@ -1,5 +1,8 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.DiagnosticKey
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -190,13 +193,14 @@ internal class BoundedNativePlayer(
         when (resume) {
             null -> Unit
             is NativeStaleLiveResume.Oldest -> {
-                android.util.Log.d("TachiaiLiveRewind", "oldestResume playing positionMs=$position bufferedMs=$buffered " +
-                    "durationMs=$duration targetMs=${resume.targetMs}")
+                logDiagnosticEvent(android.util.Log.DEBUG, DiagnosticTag.LIVE_REWIND, "OLDEST_RESUME", DiagnosticKey.STATE to "PLAYING",
+                    DiagnosticKey.POSITION_MS to position, DiagnosticKey.BUFFERED_MS to buffered,
+                    DiagnosticKey.DURATION_MS to duration, DiagnosticKey.TARGET_MS to resume.targetMs)
                 player.seekTo(resume.targetMs)
             }
             NativeStaleLiveResume.LiveDefault -> {
-                android.util.Log.d("TachiaiLiveRewind", "liveDefaultResume playing positionMs=$position " +
-                    "bufferedMs=$buffered durationMs=$duration")
+                logDiagnosticEvent(android.util.Log.DEBUG, DiagnosticTag.LIVE_REWIND, "LIVE_DEFAULT_RESUME", DiagnosticKey.STATE to "PLAYING",
+                    DiagnosticKey.POSITION_MS to position, DiagnosticKey.BUFFERED_MS to buffered, DiagnosticKey.DURATION_MS to duration)
                 seekToLiveStart(timingSnapshot())
             }
         }
@@ -289,8 +293,9 @@ internal class BoundedNativePlayer(
     private fun seekToLiveStart(snapshot: NativeTimingSnapshot?) {
         val start = nativeConfiguredLiveStartMs(snapshot?.durationMs, snapshot?.defaultPositionMs, liveTargetOffsetMs)
         if (start == null) { player.seekToDefaultPosition(); return }
-        android.util.Log.d("TachiaiLiveRewind", "liveStart byWindow durationMs=${snapshot?.durationMs} " +
-            "defaultMs=${snapshot?.defaultPositionMs} startMs=$start")
+        logDiagnosticEvent(android.util.Log.DEBUG, DiagnosticTag.LIVE_REWIND, "LIVE_START", DiagnosticKey.BY to "WINDOW",
+            DiagnosticKey.DURATION_MS to snapshot?.durationMs, DiagnosticKey.DEFAULT_MS to snapshot?.defaultPositionMs,
+            DiagnosticKey.START_MS to start)
         player.seekTo(start)
     }
 

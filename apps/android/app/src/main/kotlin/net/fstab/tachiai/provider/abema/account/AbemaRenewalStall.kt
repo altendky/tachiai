@@ -1,5 +1,9 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.DiagnosticField
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+
 // How late a deadline callback ran, in ms; 0 when on time. Handler delays
 // keep counting while a process is frozen, so a large value means the process
 // was frozen or otherwise not running when the deadline came due (#682).
@@ -46,19 +50,24 @@ internal class AbemaRenewalStallRecord(private val elapsed: () -> Long) {
     @Synchronized fun regionStarted() { regionPending++ }
     @Synchronized fun regionEnded() { if (regionPending > 0) regionPending--; progressed() }
 
-    // One logcat line: enum names and non-negative integers only.
-    @Synchronized fun logFields(deadlineElapsedMs: Long): String {
+    // Core diagnostic lines (#1320): enum names and non-negative integers
+    // only. The first holds the page's state; then one line per request kind
+    // holds its counts. sinceProgressMs is left out when no progress or no
+    // clock was seen.
+    @Synchronized fun lines(deadlineElapsedMs: Long): List<List<DiagnosticField>> {
         val now = now()
-        val since = if (now == null) -1L else lastProgress?.let { maxOf(0L, now - it) } ?: -1L
+        val since = if (now == null) null else lastProgress?.let { maxOf(0L, now - it) }
         val mainAdmitted = admissions[Kind.MAIN.ordinal][Admission.ADMITTED.ordinal]
         val mainPending = if (mainAdmitted > 0 && page < Page.COMMITTED && !mainFailed) 1 else 0
-        fun counts(outcome: Admission) = Kind.entries.joinToString(",") {
-            it.name.lowercase() + ":" + admissions[it.ordinal][outcome.ordinal]
+        return listOf(diagnosticFields(DiagnosticKey.LATE_MS to abemaRenewalLateMs(deadlineElapsedMs, now ?: -1),
+            DiagnosticKey.SINCE_PROGRESS_MS to since, DiagnosticKey.PAGE to page, DiagnosticKey.PENDING_MAIN to mainPending,
+            DiagnosticKey.PENDING_REGION to regionPending)) + Kind.entries.map { kind ->
+            val counts = admissions[kind.ordinal]
+            diagnosticFields(DiagnosticKey.KIND to kind, DiagnosticKey.ADMITTED to counts[Admission.ADMITTED.ordinal],
+                DiagnosticKey.POLICY_REFUSED to counts[Admission.POLICY_REFUSED.ordinal],
+                DiagnosticKey.INACTIVE_REFUSED to counts[Admission.INACTIVE_REFUSED.ordinal],
+                DiagnosticKey.ERRORS to errors[kind.ordinal])
         }
-        return "lateMs=${abemaRenewalLateMs(deadlineElapsedMs, now ?: -1)} sinceProgressMs=$since page=${page.name} " +
-            "pendingMain=$mainPending pendingRegion=$regionPending admitted=${counts(Admission.ADMITTED)} " +
-            "policyRefused=${counts(Admission.POLICY_REFUSED)} inactiveRefused=${counts(Admission.INACTIVE_REFUSED)} " +
-            "errors=" + Kind.entries.joinToString(",") { it.name.lowercase() + ":" + errors[it.ordinal] }
     }
     override fun toString() = "AbemaRenewalStallRecord(redacted)"
 }

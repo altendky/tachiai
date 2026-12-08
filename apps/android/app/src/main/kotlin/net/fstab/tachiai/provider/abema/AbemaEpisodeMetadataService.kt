@@ -1,5 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
+import net.fstab.tachiai.core.DiagnosticTag
 import android.app.Service
 import android.content.Intent
 import android.os.*
@@ -76,7 +78,7 @@ class AbemaEpisodeMetadataService : Service() {
             val entry = result.entry
             // Closed coordinator category only; never the entry, title or identity.
             if (result.category !in setOf("EXACT_EPISODE_METADATA", "EXACT_SLOT_METADATA"))
-                android.util.Log.i("TachiaiAbemaEpisodeRuntime", result.category)
+                logDiagnosticEvent(android.util.Log.INFO, DiagnosticTag.ABEMA_EPISODE_RUNTIME, result.category)
             val outcome = when (result.category) {
                 "EXACT_EPISODE_METADATA" -> if (request.episode != null && entry != null) "OK" else "TEMPORARY"
                 "EXACT_SLOT_METADATA" -> if (request.slot != null && entry?.resource == request.slot.slot.resource) "OK" else "TEMPORARY"

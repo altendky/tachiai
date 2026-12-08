@@ -1,6 +1,8 @@
 package net.fstab.tachiai.platform.diagnostics
 
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.DiagnosticField
+import net.fstab.tachiai.core.DiagnosticKey
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -17,7 +19,7 @@ internal enum class FailureJournalLoss { QUEUE_FULL, STORAGE }
 internal class FailureJournalWriter(
     private val write: (List<FailureObservation>) -> Unit,
     private val lost: (FailureJournalLoss) -> Unit = {},
-    private val log: (String) -> Unit = {},
+    private val log: (List<DiagnosticField>) -> Unit = {},
     private val capacity: Int = 256,
     private val maxBatch: Int = 32,
     private val idleMs: Long = 5_000,
@@ -31,7 +33,7 @@ internal class FailureJournalWriter(
     private var accepted = 0L
     private var completed = 0L
     private var running = false
-    private val stats = OperationStats("journal=FAILURE_WRITER")
+    private val stats = OperationStats(DiagnosticKey.JOURNAL, "FAILURE_WRITER")
 
     init { require(capacity in 1..4_096 && maxBatch in 1..capacity && idleMs > 0) }
 
@@ -127,8 +129,8 @@ internal class FailureJournalWriter(
         try { lost(loss) } catch (_: Throwable) { /* Diagnostics cannot replace the original failure. */ }
     }
 
-    private fun emit(line: String?) {
-        if (line != null) try { log(line) } catch (_: Throwable) { /* Counters are best effort. */ }
+    private fun emit(lines: List<List<DiagnosticField>>) {
+        for (line in lines) try { log(line) } catch (_: Throwable) { /* Counters are best effort. */ }
     }
 
     private fun nowMs() = System.nanoTime() / 1_000_000

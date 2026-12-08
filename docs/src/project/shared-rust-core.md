@@ -409,9 +409,6 @@ Android's alone. Converting kept each line's tag, keys and values, except:
   bare, and its network errors `event=MAIN_FRAME_NETWORK_ERROR code=-2`
   rather than `MAIN_FRAME_NETWORK_ERROR_-2`. A failed cleanup check is
   `check=ROUTE_CLOSE detail=BACKEND`, as before, now as two fields.
-  `PAGE_COMMIT_STALL` keeps its hand-built fields: its per-kind counts
-  (`admitted=main:1,…`) are not closed values, and it shares them with
-  `TachiaiAbemaRenewal`'s `BROWSER_STALL`.
 - A player failure no longer lists its exception class chain (`causes=`),
   which is not a closed value. A Media3 code name over 40 characters, such as
   `ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED`, is written `REDACTED`; its
@@ -421,10 +418,49 @@ Android's alone. Converting kept each line's tag, keys and values, except:
 - A native release time from an unavailable clock is left out instead of
   written `-1`.
 
-Android's other `key=value` lines are still built by hand. `OperationStats`
-(`windowMs=… check=… checkMs=… checkMaxMs=…`) names its counters with
-open-ended keys; turning each into a `DiagnosticKey` would add about a
-hundred keys, so its lines wait for a decision on their form.
+`diagnostic_event_line` (#1320) writes a line that leads with a bare event
+name, `tag EVENT key=value …`, as Android's renewal lines do
+(`TachiaiAbemaRenewal BROWSER_STALL lateMs=…`). The event is checked as a
+name and written `REDACTED` otherwise; its vectors are
+`conformance/diagnostics/event-line.json`. Android calls it through
+`diagnosticEventMessage` and `logDiagnosticEvent`.
+
+#1320 moved most of Android's remaining hand-built lines to the core, adding
+the tags `StoreReads`, `AbemaRenewal`, `PairOffset`, `ViewerMain`,
+`LiveRewind` and the ABEMA metadata runtimes' tags, with keys for their
+fields. A line over 16 fields is split. What changed:
+
+- Counter lines (`OperationStats`) are one line per counter:
+  `owner=CHECK_STATS windowMs=… stat=REPLY_HOP count=… totalMs=… maxMs=…`,
+  with a peak as `stat=… peak=…`. The group key names whose counters they
+  are (`owner`, `client`, `media`, `store`, `routeOwner`, `journal`), and the
+  counter is a `stat` name written in capitals. Store and route-owner reads
+  log under `TachiaiStoreReads`.
+- `PAGE_COMMIT_STALL` and `BROWSER_STALL` are one line for the page's state
+  (`lateMs`, `sinceProgressMs`, `page`, `pendingMain`, `pendingRegion`) and
+  one per kind (`kind=MAIN admitted=… policyRefused=… inactiveRefused=…
+  errors=…`) instead of `admitted=main:1,…`. An unknown `sinceProgressMs` is
+  left out instead of written `-1`.
+- `TachiaiPrototype` (now the viewer tag): the timing status is its variant
+  name without its values; a player state is a name (`READY`) rather than a
+  number; a refused skip, live or start-over names the refusal's variant and
+  side (`refusal=… refusalSide=…`) instead of its text; `movements=[A:x, B:y]`
+  is `movementAMs` and `movementBMs`; slot lists are `A_B`; a route switch
+  is `routeSwitch=SWITCHED|EXHAUSTED|STOPPED` as on desktop and the web; a
+  playback health line is split into its state and its player; the media
+  quality description is three closed lines (video, audio, bandwidth); and
+  an absent value is left out rather than written `null`.
+- `TachiaiCachedAbema` lines lead with `kind=LIVE|REPLAY`. Its account
+  refusal, manifest shape, period change and player failure are
+  `event=…` fields; a period change counts `periods=` instead of `of=`,
+  and leaves out an unknown jump or protection. The isolate helper drops
+  exception class names, keeping `TIMEOUT`, `EXECUTION` or `OTHER`.
+- `TachiaiLiveRewind`'s playlist rewrite is two lines, `REWRITE` and
+  `REWRITE_CACHE`. Viewer main-thread steps are written in capitals
+  (`step=PLAYER_RELEASE`).
+
+The lines still built by hand are listed in
+[implementation differences](implementation-differences.md#diagnostic-lines).
 
 ## Feed failures
 

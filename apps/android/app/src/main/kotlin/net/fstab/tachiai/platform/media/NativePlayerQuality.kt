@@ -1,5 +1,8 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticField
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -191,6 +194,21 @@ internal data class NativeQualitySnapshot(
 ) {
     fun summary(): String = "Video: ${video?.summary() ?: "unavailable"}; audio: ${audio?.summary() ?: "unavailable"}\n" +
         "Bandwidth estimate: ${bandwidthEstimateBps / 1000} kb/s (${if (sample == null) "initial/reset" else "samples observed"})."
+
+    // The same description as closed diagnostic fields (#1320): one line per
+    // track, its kind, codec name and numbers, then the bandwidth estimate.
+    // An unavailable track is its kind with available=false.
+    fun closedLines(): List<List<DiagnosticField>> = listOf(
+        track(NativeQualityKind.VIDEO, video), track(NativeQualityKind.AUDIO, audio),
+        diagnosticFields(DiagnosticKey.QUALITY to "BANDWIDTH", DiagnosticKey.ESTIMATE_BPS to bandwidthEstimateBps,
+            DiagnosticKey.SAMPLED to (sample != null)))
+
+    private fun track(kind: NativeQualityKind, track: NativeQualityTrack?) = if (track == null)
+        diagnosticFields(DiagnosticKey.QUALITY to kind, DiagnosticKey.AVAILABLE to false)
+    else diagnosticFields(DiagnosticKey.QUALITY to kind, DiagnosticKey.CODEC to track.codec,
+        DiagnosticKey.BITRATE_BPS to track.bitrateBps, DiagnosticKey.WIDTH_PX to track.width,
+        DiagnosticKey.HEIGHT_PX to track.height, DiagnosticKey.CHANNELS to track.channelCount,
+        DiagnosticKey.SAMPLE_RATE_HZ to track.sampleRateHz)
 
     // Status's lines for this feed, in the shared core's English (#991).
     fun details(): String = qualityDetailsText(qualityDetails(QualityDetailsInput(video?.toCore(), audio?.toCore(),

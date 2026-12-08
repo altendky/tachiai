@@ -19,7 +19,7 @@ internal object FailureDiagnostics {
                 logDiagnostic(Log.ERROR, DiagnosticTag.FAILURE_JOURNAL, DiagnosticKey.EVENT to
                     (if (loss == FailureJournalLoss.QUEUE_FULL) "JOURNAL_DROPPED" else "JOURNAL_UNAVAILABLE"))
             },
-            log = { line -> Log.i(DiagnosticTag.FAILURE_JOURNAL.logTag, line) },
+            log = { fields -> logDiagnostic(Log.INFO, DiagnosticTag.FAILURE_JOURNAL, fields) },
         ).also { shared = it }
     }
 

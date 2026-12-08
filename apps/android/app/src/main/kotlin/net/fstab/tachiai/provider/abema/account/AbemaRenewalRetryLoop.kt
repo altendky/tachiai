@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.AbemaRenewalRetryConfig
 import net.fstab.tachiai.core.AbemaRenewalRetryEvent
 import net.fstab.tachiai.core.AbemaRenewalRetryOutcome
@@ -78,7 +79,7 @@ internal class AbemaRenewalRetryLoop<W, O : AbemaRenewalOwnedOperation>(
             if (relaunch == null) forget(instance)
             else {
                 launched(instance, scope)
-                log("RETRY attempt=${relaunch.attempt} reason=${relaunch.reason.name}")
+                log(abemaRenewalLine("RETRY", DiagnosticKey.ATTEMPT to relaunch.attempt, DiagnosticKey.REASON to relaunch.reason))
             }
         }
         return reservation

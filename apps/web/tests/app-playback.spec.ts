@@ -707,6 +707,59 @@ test('the shared deadline is reported as a timeout naming the source or media ph
   expect(JSON.stringify(result)).not.toContain('ownedsignature');
 });
 
+// #1346 (user decision 2026-12-08): a Twitch playlist or segment the core's
+// retry rule gives up on without an answer fails the feed with the core's
+// reason for that request, as on Android, and not the player failure it
+// causes. A playlist the player cannot use (a format failure) stays the
+// player's.
+for (const [name, refused, broken, reason, text] of [
+  ['playlist without an answer', 'media_0.m3u8', false, 'network-failed', 'Playback connection interrupted.'],
+  ['segment without an answer', 'chunk-stream0-00002.m4s', false, 'network-failed', 'Playback connection interrupted.'],
+  ['playlist the player cannot use', 'media_0.m3u8', true, 'player-failed', 'The video player could not continue.'],
+] as const) test(`a Twitch ${name} fails the feed with the core's reason`, async ({ page, baseURL }) => {
+  test.setTimeout(90000);
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  let refusals = 0;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    const headers = { 'access-control-allow-origin': origin }, contentType = name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4';
+    if (name === refused) {
+      refusals++;
+      if (!broken) return route.abort('connectionreset');
+      return route.fulfill({ status: 200, headers, contentType, body: 'PUBLIC_SYNTHETIC_NOT_MEDIA' });
+    }
+    await route.fulfill({ status: 200, headers, contentType, body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: '' }));
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { TwitchProviderPlayer } = await import('/harness/src/twitch-provider-player.ts');
+    const { reportedObservation } = await import('/harness/src/feed-failure.ts');
+    const { feedFailureOf } = await import('/harness/src/playback-failure.ts');
+    const { localTextFormats, renderText } = await import('/harness/src/core-text.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const id = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b:0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
+    const player = new TwitchProviderPlayer({ id, kind: 'provider' }, core, () => {}, { resource: { kind: 'live', identity: 'virtualjapan' },
+      signal: new AbortController().signal, current: () => true, remainingMs: () => 60000,
+      freshSource: async () => 'https://usher.ttvnw.net/api/v2/channel/hls/virtualjapan.m3u8?sig=ownedsignature&token=ownedopaquevalue' });
+    document.body.append(player.surface);
+    await player.load();
+    // A segment may fail after preparation, while the feed plays.
+    const until = performance.now() + 45000;
+    while (player.observe().state !== 'failed' && performance.now() < until) await new Promise(done => setTimeout(done, 100));
+    const reported = reportedObservation(core, player.failureObservations(), failure => feedFailureOf(core, failure));
+    const value = { state: player.observe().state, reason: reported?.reason,
+      text: renderText(core.feedFailureText(core.feedFailureMessage(feedFailureOf(core, reported), true, null)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' })) };
+    await player.dispose(); return value;
+  });
+  expect(result).toEqual({ state: 'failed', reason, text });
+  // No answer: the first attempt and six retries. A usable answer is not retried.
+  expect(refusals).toBe(broken ? 1 : 7);
+  expect(JSON.stringify(result)).not.toContain('ownedsignature');
+});
+
 test('the failure serializer copies only closed fields and values', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());

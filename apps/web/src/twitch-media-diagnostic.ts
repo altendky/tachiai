@@ -1,3 +1,5 @@
+import type { MediaAttemptOutcome } from './media-retry';
+
 // Only this closed projection leaves the owned player/transport generation.
 export type MediaCheckpoint = 'sdk' | 'request-filter' | 'plugin-admission' | 'fetch-admission' |
   'fetch' | 'response' | 'body' | 'complete' | 'load-timeout';
@@ -8,7 +10,9 @@ export interface TwitchMediaDiagnostic {
   requestKind?: 'manifest' | 'segment' | 'other'; method?: 'GET' | 'HEAD' | 'OTHER';
   sdkCategory?: number; sdkCode?: number;
 }
-export type MediaObservation = TwitchMediaDiagnostic & { http?: number };
+// gaveUp: how the last attempt failed at a request the core's retry rule
+// gave up on (#1346). It never enters the diagnostic.
+export type MediaObservation = TwitchMediaDiagnostic & { http?: number; gaveUp?: MediaAttemptOutcome };
 export type MediaObserver = (value: MediaObservation) => void;
 
 export class TwitchMediaObservers {
@@ -22,7 +26,7 @@ export class TwitchMediaObservers {
 }
 
 export function ownedMediaObserver(active: () => boolean, evidence: TwitchMediaDiagnostics,
-  status: (http: number) => void, failure: (http: number | undefined) => void): MediaObserver {
+  status: (http: number) => void, failure: (http: number | undefined, gaveUp?: MediaAttemptOutcome) => void): MediaObserver {
   let responseStatus: number | undefined;
   return (event) => {
     if (!active()) return;
@@ -31,7 +35,7 @@ export function ownedMediaObserver(active: () => boolean, evidence: TwitchMediaD
     evidence.observe(event);
     // Concurrent requests share the presentation's diagnostics, but only this
     // request's own response can supply the status of its first refusal.
-    if (!failed && event.refusal) failure(responseStatus);
+    if (!failed && event.refusal) failure(responseStatus, event.gaveUp);
   };
 }
 

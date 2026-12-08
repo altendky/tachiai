@@ -4,10 +4,12 @@ import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.FeedFailureLatchEvent
 import net.fstab.tachiai.core.FeedFailureLatchSlot
 import net.fstab.tachiai.core.FeedFailureLatchState
+import net.fstab.tachiai.core.MediaAttemptOutcome
 import net.fstab.tachiai.core.feedFailureIsValid
 import net.fstab.tachiai.core.feedFailureLatchApply
 import net.fstab.tachiai.core.feedFailureMessage
 import net.fstab.tachiai.core.feedFailureText
+import net.fstab.tachiai.core.mediaRetryGaveUpReason
 import net.fstab.tachiai.core.providerStartupFailureReason as coreProviderStartupFailureReason
 import net.fstab.tachiai.core.providerStartupFeedFailure as coreProviderStartupFeedFailure
 import net.fstab.tachiai.core.render
@@ -106,6 +108,14 @@ internal class PrototypeFeedFailureLatch {
         apply(value, FeedFailureLatchEvent.RememberFallbackIfEmpty(value.toCore()))
     fun rememberTerminalFailure(value: PrototypeFeedFailure, fromInactivePlayerBudget: Boolean = false) =
         apply(value, FeedFailureLatchEvent.RememberTerminal(value.toCore(), fromInactivePlayerBudget))
+    // The core's retry rule gave up on a media request after an attempt that
+    // failed this way (#1346). When the core reports that request's own
+    // failure, it is final: the player failure that follows does not replace
+    // it, as in the browser.
+    fun rememberMediaGaveUp(outcome: MediaAttemptOutcome) {
+        val value = PrototypeFeedFailure(mediaRetryGaveUpReason(outcome)?.toPrototype() ?: return)
+        apply(value, FeedFailureLatchEvent.RememberMediaGaveUp(value.toCore()))
+    }
 }
 
 // A route a feed's route failure names: the System network, or an imported

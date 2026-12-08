@@ -551,6 +551,53 @@ test('failed attempts are retried as the core rule says and only the last refusa
   } finally { await close(server); }
 });
 
+// A request the core's rule gave up on is observed with how its last attempt
+// failed (#1346), so the feed reports the core's reason for it: a playlist or
+// segment without an answer after every retry, or a body cut part way.
+test('a request the rule gave up on is observed with how its last attempt failed', async ({ page }) => {
+  const hits: Record<string, number> = {};
+  const server = createServer((request, response) => {
+    const path = request.url ?? 'unknown';
+    hits[path] = (hits[path] ?? 0) + 1;
+    response.setHeader('Access-Control-Allow-Origin', '*');
+    if (path === '/cut') { response.writeHead(200, { 'Content-Length': '64' }); response.write('owned'); setTimeout(() => request.socket.destroy(), 50); }
+    else if (path === '/gone') { response.writeHead(404); response.end(); }
+    else request.socket.destroy();
+  });
+  const origin = await listen(server);
+  try {
+    const result = await page.evaluate(async origin => {
+      const { createTwitchMediaPlugin } = await import('/harness/src/twitch-shaka-transport.ts');
+      const { mediaRetryTable } = await import('/harness/src/media-retry.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
+      const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
+      const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
+      const table = mediaRetryTable(core);
+      const scaled = Object.fromEntries(Object.entries(table).map(([request, rule]) =>
+        [request, { ...rule, delaysMs: rule.delaysMs.map(ms => ms / 100) }])) as typeof table;
+      const types = shaka.net.NetworkingEngine.RequestType, outcomes = [];
+      for (const [path, type] of [['/drop-playlist', types.MANIFEST], ['/drop-segment', types.SEGMENT], ['/cut', types.SEGMENT], ['/gone', types.SEGMENT]] as const) {
+        const evidence = new TwitchMediaDiagnostics(); const refusals: unknown[] = [];
+        const observe = ownedMediaObserver(() => true, evidence, () => {}, (http, gaveUp) => { refusals.push({ http, gaveUp }); });
+        const plugin = createTwitchMediaPlugin(() => true, () => observe, limits, undefined, scaled);
+        const request = shaka.net.NetworkingEngine.makeRequest([origin + path], shaka.net.NetworkingEngine.defaultRetryParameters());
+        try { await plugin(origin + path, request, type, () => {}, () => {}).promise; } catch { /* given up */ }
+        outcomes.push({ path, refusals, refusal: evidence.snapshot().refusal,
+          reasons: refusals.map(value => core.mediaRetryGaveUpReason((value as { gaveUp: never }).gaveUp) ?? null) });
+      }
+      return outcomes;
+    }, origin);
+    expect(result).toEqual([
+      { path: '/drop-playlist', refusals: [{ http: undefined, gaveUp: { kind: 'noAnswer' } }], refusal: 'fetch-rejected', reasons: ['networkFailed'] },
+      { path: '/drop-segment', refusals: [{ http: undefined, gaveUp: { kind: 'noAnswer' } }], refusal: 'fetch-rejected', reasons: ['networkFailed'] },
+      { path: '/cut', refusals: [{ http: 200, gaveUp: { kind: 'partialBody' } }], refusal: 'body-read', reasons: ['networkFailed'] },
+      { path: '/gone', refusals: [{ http: 404, gaveUp: { kind: 'answered', httpStatus: 404 } }], refusal: 'http-status', reasons: [null] },
+    ]);
+    // The first attempt and six retries without an answer; one cut body; one 404.
+    expect(hits).toEqual({ '/drop-playlist': 7, '/drop-segment': 7, '/cut': 1, '/gone': 1 });
+  } finally { await close(server); }
+});
+
 // The table any page uses answers every vector case as the core does.
 test('the retry table answers the core retry vectors', async ({ page }) => {
   const vector = JSON.parse((await import('node:fs')).readFileSync(new URL('../../../conformance/feed/media-retry-delay.json', import.meta.url), 'utf8'));

@@ -6625,6 +6625,132 @@
         "playerFailureObserved": true,
         "reported": "specific"
       }
+    },
+    {
+      "name": "android: a request given up without an answer is reported over the player failure that follows (#1346)",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"remember","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
+    },
+    {
+      "name": "browser: a request given up without an answer is reported over the player failure that follows (#1346)",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"remember","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberTerminal","failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"ioConnectionFailed","code":null},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"fromInactivePlayerBudget":false}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
+    },
+    {
+      "name": "a request given up as the first observation is reported over the player failure",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
+    },
+    {
+      "name": "a given-up request outranks an earlier retryable HTTP answer",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"remember","failure":{"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"remember","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
+    },
+    {
+      "name": "a given-up request never hides a refusal observed first",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"remember","failure":{"reason":"httpRejected","httpStatus":403,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"httpRejected","httpStatus":403,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": null,
+        "specific": {"reason":"httpRejected","httpStatus":403,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "first"
+      }
+    },
+    {
+      "name": "a given-up request survives a later inactive-budget stop",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"remember","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}},
+          {"kind":"rememberTerminal","failure":{"reason":"stopped","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"fromInactivePlayerBudget":true}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
+    },
+    {
+      "name": "without a given-up request a decoder failure stays the player's",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"remember","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberPlayerFailure","player":{"category":"other","code":4003}}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"playerFailed","httpStatus":null,"player":{"category":"other","code":4003},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"playerFailed","httpStatus":null,"player":{"category":"other","code":4003},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
     }
   ]
 }

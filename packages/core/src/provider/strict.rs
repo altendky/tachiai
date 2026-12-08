@@ -1,5 +1,6 @@
-//! A strict JSON reader for the ABEMA bodies Android checks before its
-//! decoder (Android's `ChannelJsonPreflight` and `MyListJsonPreflight`).
+//! A strict JSON reader for the bodies Android checks before its decoder
+//! (ABEMA's `ChannelJsonPreflight` and `MyListJsonPreflight`, Twitch's
+//! Continue watching).
 
 /// Why a strict JSON body was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +32,8 @@ pub(crate) fn parse(
             values: max_values,
             items: usize::MAX,
             finite: false,
+            string_units: usize::MAX,
+            number_chars: usize::MAX,
         },
     )
 }
@@ -45,6 +48,11 @@ pub(crate) struct Bounds {
     pub(crate) items: usize,
     /// Every number, not only an object member's, must be within a double.
     pub(crate) finite: bool,
+    /// UTF-16 units in one decoded string or key; more is a limit.
+    pub(crate) string_units: usize,
+    /// Characters in one number's text; more is a limit, found before the
+    /// number is read as a double.
+    pub(crate) number_chars: usize,
 }
 
 /// [`parse`] within `bounds`.
@@ -58,6 +66,8 @@ pub(crate) fn parse_within(body: &str, bounds: Bounds) -> Result<Strict, StrictR
         max_values: bounds.values,
         max_items: bounds.items,
         finite: bounds.finite,
+        max_string_units: bounds.string_units,
+        max_number_chars: bounds.number_chars,
         infinite_member: false,
     };
     let value = scan.value(0)?;
@@ -133,6 +143,8 @@ struct Scan<'a> {
     max_values: usize,
     max_items: usize,
     finite: bool,
+    max_string_units: usize,
+    max_number_chars: usize,
     infinite_member: bool,
 }
 
@@ -231,7 +243,8 @@ impl Scan<'_> {
         }
     }
 
-    /// The decoded string; escaped surrogates must pair.
+    /// The decoded string; escaped surrogates must pair. Past the unit limit
+    /// it is a limit at once, before the rest of the string is read.
     fn string(&mut self) -> Result<String, StrictRefusal> {
         self.offset += 1;
         let mut units = Vec::new();
@@ -272,6 +285,9 @@ impl Scan<'_> {
                         _ => return Err(StrictRefusal::Invalid),
                     };
                     units.push(unit);
+                    if units.len() > self.max_string_units {
+                        return Err(StrictRefusal::Limit);
+                    }
                 }
                 _ => {
                     // One whole UTF-8 character: the body is a `str`.
@@ -283,6 +299,9 @@ impl Scan<'_> {
                     let mut buffer = [0; 2];
                     units.extend_from_slice(character.encode_utf16(&mut buffer));
                     self.offset += character.len_utf8();
+                    if units.len() > self.max_string_units {
+                        return Err(StrictRefusal::Limit);
+                    }
                 }
             }
         }
@@ -332,6 +351,9 @@ impl Scan<'_> {
         }
         let text = std::str::from_utf8(&self.text[start..self.offset])
             .map_err(|_| StrictRefusal::Invalid)?;
+        if text.len() > self.max_number_chars {
+            return Err(StrictRefusal::Limit);
+        }
         if self.finite && text.parse::<f64>().is_ok_and(f64::is_infinite) {
             return Err(StrictRefusal::Invalid);
         }

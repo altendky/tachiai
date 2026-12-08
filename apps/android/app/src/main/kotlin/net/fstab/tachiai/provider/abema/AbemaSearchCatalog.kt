@@ -2,6 +2,13 @@ package net.fstab.tachiai.provider.abema
 
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.AbemaSearchGroup
+import net.fstab.tachiai.core.AbemaSearchPosition
+import net.fstab.tachiai.core.AbemaSearchRequestPlan
+import net.fstab.tachiai.core.AbemaSearchStep
+import net.fstab.tachiai.core.abemaSearchRequest
+import net.fstab.tachiai.core.abemaSearchStep
+import net.fstab.tachiai.presentation.coreKey
 import net.fstab.tachiai.provider.catalog.*
 
 // Summary prefixes continue through real module GETs. Provider offsets may
@@ -12,9 +19,8 @@ internal class AbemaSearchCatalog(
     private val canPublish: () -> Boolean = { true },
 ) : ProviderCatalog by delegate {
     init { require(delegate.providerId.value == "abema" && net.fstab.tachiai.presentation.validProviderInstanceId(delegate.instanceId)) }
-    private data class Descriptor(val id: String)
-    private class Continuation(val token: String, val query: String, val modules: List<Descriptor>, val index: Int,
-        val offset: Int, val seen: Set<CatalogResource>, val calls: Int, val revision: Long)
+    // Where the search continues is the shared core's position (#991).
+    private class Continuation(val token: String, val query: String, val position: AbemaSearchPosition, val revision: Long)
     private val lock = Any()
     private val operation = Any()
     private val active = AtomicReference<AbemaSearchTransport?>()
@@ -43,10 +49,11 @@ internal class AbemaSearchCatalog(
             }
             if (query.cursor != null && saved == null) { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.INVALID_INPUT) }
             synchronized(lock) { continuation = null }
-            if (saved != null && (saved.calls >= ABEMA_SEARCH_MAX_DETAIL_CALLS || saved.offset > ABEMA_SEARCH_MAX_OFFSET)) {
-                clear(); return@synchronized CatalogResult.Failure(CatalogFailure.TEMPORARY)
+            val request = when (val plan = abemaSearchRequest(saved?.position)) {
+                AbemaSearchRequestPlan.Summary -> AbemaSearchRequest(query.search)
+                is AbemaSearchRequestPlan.Group -> AbemaSearchRequest(query.search, plan.groupId, plan.offset)
+                AbemaSearchRequestPlan.Refused -> { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.TEMPORARY) }
             }
-            val request = AbemaSearchRequest(query.search, saved?.let { it.modules[it.index].id }, saved?.offset ?: 0)
             val factory = transportFactory ?: return@synchronized CatalogResult.Failure(CatalogFailure.NOT_VERIFIED)
             var transport: AbemaSearchTransport? = null; var cleanup = true
             val result = try {
@@ -64,20 +71,19 @@ internal class AbemaSearchCatalog(
             val reply = when (result) { is CatalogResult.Failure -> return@synchronized result; is CatalogResult.Value -> result.value }
             if (reply.request.query != request.query || reply.request.moduleId != request.moduleId || reply.request.offset != request.offset)
                 return@synchronized CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
-            val rows = reply.modules.flatMap { it.entries }.distinctBy { it.resource }
-            val entries = rows.filter { it.resource !in saved?.seen.orEmpty() }
-            val seen = saved?.seen.orEmpty() + rows.map { it.resource }
-            if (seen.size > ABEMA_SEARCH_MAX_RETAINED) { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.TEMPORARY) }
-            val modules = saved?.modules ?: reply.modules.filter { it.total > it.entries.size }.map { Descriptor(it.id) }
-            val index = if (saved == null) 0 else if (saved.offset + 20 < reply.modules.single().total) saved.index else saved.index + 1
-            val offset = if (saved != null && index == saved.index) saved.offset + 20 else 0
-            val next = if (index < modules.size) UUID.randomUUID().toString() else null
+            val rows = reply.modules.flatMap { it.entries }
+            val step = abemaSearchStep(saved?.position,
+                reply.modules.map { module -> AbemaSearchGroup(module.id, module.total, module.entries.map { it.resource.coreKey() }) })
+            val listed = step as? AbemaSearchStep.Listed
+                ?: run { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.TEMPORARY) }
+            val entries = listed.rows.map { rows[it] }
+            val position = listed.next
+            val next = if (position != null) UUID.randomUUID().toString() else null
             // An over-bound continuation is retained only to produce an
             // explicit refusal on More; null must mean observed exhaustion.
             val published = synchronized(lock) {
                 if (!admitted(local)) false else {
-                    continuation = next?.let { Continuation(it, query.search, modules, index, offset, seen,
-                        (saved?.calls ?: 0) + if (saved == null) 0 else 1, local) }; true
+                    continuation = if (next != null && position != null) Continuation(next, query.search, position, local) else null; true
                 }
             }
             if (!published || !current(local)) { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED) }

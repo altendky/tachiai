@@ -1,0 +1,115 @@
+{
+  "function": "abema_schedule_page",
+  "description": "Pages of an ABEMA schedule snapshot (Android AbemaScheduleCatalog): 100 slots a page, at most 501 slots.",
+  "cases": [
+    {
+      "name": "the first of several pages",
+      "input": {
+        "offset": 0,
+        "total": 250
+      },
+      "expected": {
+        "end": 100,
+        "more": true
+      }
+    },
+    {
+      "name": "a middle page",
+      "input": {
+        "offset": 100,
+        "total": 250
+      },
+      "expected": {
+        "end": 200,
+        "more": true
+      }
+    },
+    {
+      "name": "the last page",
+      "input": {
+        "offset": 200,
+        "total": 250
+      },
+      "expected": {
+        "end": 250,
+        "more": false
+      }
+    },
+    {
+      "name": "one page exactly",
+      "input": {
+        "offset": 0,
+        "total": 100
+      },
+      "expected": {
+        "end": 100,
+        "more": false
+      }
+    },
+    {
+      "name": "a full schedule's last slot",
+      "input": {
+        "offset": 500,
+        "total": 501
+      },
+      "expected": {
+        "end": 501,
+        "more": false
+      }
+    },
+    {
+      "name": "an empty schedule",
+      "input": {
+        "offset": 0,
+        "total": 0
+      },
+      "expected": {
+        "end": 0,
+        "more": false
+      }
+    },
+    {
+      "name": "an offset at the end",
+      "input": {
+        "offset": 250,
+        "total": 250
+      },
+      "expected": {
+        "end": 250,
+        "more": false
+      }
+    },
+    {
+      "name": "an offset past the end",
+      "input": {
+        "offset": 251,
+        "total": 250
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative offset",
+      "input": {
+        "offset": -1,
+        "total": 250
+      },
+      "expected": null
+    },
+    {
+      "name": "over 501 slots",
+      "input": {
+        "offset": 0,
+        "total": 502
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative total",
+      "input": {
+        "offset": 0,
+        "total": -1
+      },
+      "expected": null
+    }
+  ]
+}

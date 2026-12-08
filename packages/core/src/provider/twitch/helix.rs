@@ -11,6 +11,7 @@
 
 use serde_json::{Map, Value};
 
+use super::twitch_login_valid;
 use crate::catalog::MAX_DURATION_SECONDS;
 use crate::export;
 use crate::provider::{json, text, time};
@@ -151,13 +152,6 @@ fn valid_id(value: &str) -> bool {
     (1..=32).contains(&bytes.len()) && bytes[0] != b'0' && bytes.iter().all(u8::is_ascii_digit)
 }
 
-fn valid_login(value: &str) -> bool {
-    (1..=64).contains(&value.len())
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-}
-
 fn valid_cursor(value: &str) -> bool {
     (1..=MAX_CURSOR_UNITS).contains(&text::utf16_len(value)) && text::plain(value)
 }
@@ -171,7 +165,7 @@ fn id(row: &Row, key: &str) -> Result<String, TwitchHelixResponseError> {
 
 fn login(row: &Row, key: &str) -> Result<String, TwitchHelixResponseError> {
     json::string(row, key)
-        .filter(|value| valid_login(value))
+        .filter(|value| twitch_login_valid(value))
         .map(str::to_owned)
         .ok_or(INVALID)
 }

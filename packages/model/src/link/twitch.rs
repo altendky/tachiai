@@ -5,6 +5,7 @@
 
 use super::{LinkError, https_parts, prepare};
 use crate::export;
+use tachiai_core::twitch_login_valid;
 
 const RESERVED_ROUTES: &[&str] = &[
     "directory",
@@ -48,14 +49,6 @@ pub fn valid_id(value: &str) -> bool {
         && bytes.iter().all(u8::is_ascii_digit)
 }
 
-/// `[a-z0-9_]{1,64}`.
-pub fn valid_login(value: &str) -> bool {
-    (1..=64).contains(&value.len())
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-}
-
 /// `/<pattern>` or `/<pattern>/`: the segment.
 fn single_segment<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
     let rest = path.strip_prefix(prefix)?;
@@ -75,7 +68,7 @@ pub fn parse(input: &str) -> Result<TwitchInput, LinkError> {
         return Err(LinkError::InvalidInput);
     }
     let login = value.to_lowercase();
-    if valid_login(&login) {
+    if twitch_login_valid(&login) {
         return Ok(TwitchInput::Login { login });
     }
     let (host, path) = https_parts(value).ok_or(LinkError::InvalidInput)?;

@@ -114,5 +114,7 @@ export function restoreAppRoute(model: TachiaiModel, kind: AppRouteKind, configu
 export const appRouteTitle = (model: TachiaiModel, kind: AppRouteKind) => renderText(model.routeKindTitle(modelKind(kind)));
 export const appRouteLabel = (model: TachiaiModel, offered: readonly AppRouteKind[]) => renderText(model.routeImportLabelText(modelKinds(offered)));
 export const appRouteHelp = (model: TachiaiModel, offered: readonly AppRouteKind[]) => renderText(model.routeImportHelpText(modelKinds(offered)));
-export const validAppRouteName = (value: unknown): value is string => typeof value === 'string' && value === value.trim() &&
-  value.length >= 1 && value.length <= 48 && !/[\p{Cc}\p{Cf}]/u.test(value);
+// A route name: the model's text rule up to its route-name limit (Android's
+// validConnectionName), shared by the web app and desktop main.
+export const validAppRouteName = (model: TachiaiModel, value: unknown): value is string => typeof value === 'string' && wellFormed(value) &&
+  model.textProblem(value, model.modelLimits().maxRouteName) === null;

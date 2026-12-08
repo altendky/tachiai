@@ -1191,6 +1191,9 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
+| ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` | `native-bootstrap.js`, `metadata-runtime.js` (via `AbemaHelperScripts.kt`) | `abema-app-guest.ts`, `abema-app-series.ts`; desktop main's CORS rules (`policy.ts`) |
+| ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `metadata-runtime.js` (series operation) | `abema-app-series.ts` |
+| ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `native-bootstrap.js` (`prepareChannelSource`, `requireSlotRegion`, `prepareSlotSource`, replay eligibility) | `abema-app-live.ts`, `abema-app-replay.ts` |
 | ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt` | `abema-app-live.ts`, `abema-app-replay.ts`; the provider frame's tested copy in `abema-protected-binding.ts` |
 
 - **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
@@ -1225,6 +1228,46 @@ with their tests turned into vectors under `conformance/provider`:
 - **Rate limits.** `Ratelimit-Reset` of 1 to 20 ASCII digits is the reset in
   epoch seconds; otherwise a minute from now. The result stays within the
   next day and not before now.
+- **ABEMA requests.** The fixed URLs of the requests Android's runtimes and
+  the web's guest make: guest login, program, playback resources, the
+  channel list, a slot (`?include=payperview`), the three series content-list
+  requests, the public region page and its two CDN checks. IDs are
+  `[A-Za-z0-9][A-Za-z0-9_-]` up to 128 (programs, series, seasons, groups)
+  or 64 (slots); an ARIN is `[A-Za-z0-9_:.~-]` up to 256 and not `.` or
+  `..`. Contents ask for 20 rows, newest or oldest first, at an offset that
+  is a multiple of 20 up to 9,980, for 1 to 4 distinct viewing types of 1 to
+  99. A URL is read back by building the request it names and comparing the
+  text exactly, so no other spelling (an explicit port, a changed query
+  order, an escape) is admitted. The profile URL (the guest's private user
+  ID) and the media-token query are not in the grammar and stay with the
+  hosts.
+- **ABEMA series.** As Android's metadata runtime reads them, with its
+  bounded JSON reader (repeated keys and unpaired surrogates refuse). The
+  structure (256 KiB, depth 24, 50,000 values) chooses the requested season,
+  else the one holding the requested group, else the first with episode
+  groups, else the first, and the requested group or the season's first;
+  season and group IDs carry the series ID as a prefix, group names are 1 to
+  64 units and a season name, kept when present, 1 to 160. Sections (64 KiB)
+  give every section's viewing types in first-seen order, at most 4
+  distinct. Contents (512 KiB, depth
+  24, 50,000 values) give at most 20 episodes and broadcast slots, without
+  live events, with their titles and lengths, and whether 20 rows came.
+- **ABEMA guest sources.** The channel list (at most 500 channels) gives the
+  one configured channel's advertised playlists; a closed channel refuses as
+  `channelClosed` and a DRM channel (or a mistyped `drm`) as `channelDrm`.
+  The region page (512 KiB) must hold one `__CLIENT_REGION__` that is
+  allowed, Japan and division 0, naming one of the two CDN checks. A slot's
+  plan takes the viewer's capabilities (`continuous` broadcast playback and
+  `premium`) and an account's Chase authority IDs (none for a guest): a slot
+  that has not started gives its start, one airing now plays its channel, and
+  an ended one needs Free catch-up, Premium catch-up or Chase play;
+  everything else is `ineligible`. Replay eligibility needs a free,
+  unrented, unpartnered program and, for a configured episode, its 1 to 64
+  advertising terms; the fixed diagnostic sample needs its own end instead.
+  A playlist is read in its canonical form: lowercase `https://` on the CDN
+  family without port or user information, a plain `.mpd` path (a channel's
+  under `/channel/{id}/`, a slot's naming the slot); a channel's may end in
+  an empty `#`, as Android's does.
 - **ABEMA media URLs.** Each rule is the stricter of Android's and the web's
   before the move. A media URL is `https://` on the CDN family (one lowercase
   label of 1 to 55 letters, digits or hyphens, not starting with a hyphen,
@@ -1447,9 +1490,11 @@ retry's wait), and keep their continuations, listings and snapshots.
 Android's Helix transport returns the 200 body instead of a projected field
 map.
 
-ABEMA answers read inside the embedded provider page (the metadata runtime's
-JavaScript) stay there; Android checks that runtime's app-owned projections
-with `abema_json_check` before decoding them.
+On Android, the ABEMA requests, series and guest source answers are still
+read inside the embedded provider page (the metadata runtime's and
+`native-bootstrap.js`'s JavaScript), whose rules the core's follow; Android
+checks that runtime's app-owned projections with `abema_json_check` before
+decoding them. The web app reads them with the core.
 
 ## Behavior and platform boundary
 

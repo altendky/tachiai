@@ -1,0 +1,420 @@
+{
+  "function": "abema_series_contents",
+  "description": "One page of an episode group's contents (Android's metadata-runtime.js parseSeriesContents).",
+  "cases": [
+    {
+      "name": "episodes and slots in the provider's order",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"E1\",\"episode\":{\"title\":\" Day 1 \"},\"info\":{\"duration\":3600}},{\"type\":3,\"id\":\"SLOT1\",\"episode\":{\"title\":\"Live\"},\"slot\":{\"channelId\":\"abema-news\",\"startAt\":1800000000,\"endAt\":1800007200}},{\"type\":2,\"id\":\"LE1\"},{\"type\":1,\"id\":\"E2\",\"episode\":{\"title\":\"Day 2\"}}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "kind": "episode",
+              "id": "E1",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": 3600
+            },
+            {
+              "kind": "slot",
+              "id": "SLOT1",
+              "channelId": "abema-news",
+              "title": "Live",
+              "durationSeconds": 7200
+            },
+            {
+              "kind": "episode",
+              "id": "E2",
+              "channelId": null,
+              "title": "Day 2",
+              "durationSeconds": null
+            }
+          ],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "a stated duration wins over a slot's span",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":3,\"id\":\"SLOT1\",\"episode\":{\"title\":\"Live\"},\"slot\":{\"channelId\":\"abema-news\",\"startAt\":1,\"endAt\":7201},\"info\":{\"duration\":60}}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "kind": "slot",
+              "id": "SLOT1",
+              "channelId": "abema-news",
+              "title": "Live",
+              "durationSeconds": 60
+            }
+          ],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "durations beyond a week are not shown",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"E1\",\"episode\":{\"title\":\"Day 1\"},\"info\":{\"duration\":604801}},{\"type\":1,\"id\":\"E2\",\"episode\":{\"title\":\"Day 1\"},\"info\":{\"duration\":604800}}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "kind": "episode",
+              "id": "E1",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": null
+            },
+            {
+              "kind": "episode",
+              "id": "E2",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": 604800
+            }
+          ],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "unusable durations and spans are not shown",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"E1\",\"episode\":{\"title\":\"Day 1\"},\"info\":{\"duration\":0}},{\"type\":1,\"id\":\"E2\",\"episode\":{\"title\":\"Day 1\"},\"info\":{\"duration\":\"60\"}},{\"type\":1,\"id\":\"E3\",\"episode\":{\"title\":\"Day 1\"},\"info\":[60]},{\"type\":3,\"id\":\"SLOT1\",\"episode\":{\"title\":\"Live\"},\"slot\":{\"channelId\":\"abema-news\",\"startAt\":10,\"endAt\":5}}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "kind": "episode",
+              "id": "E1",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": null
+            },
+            {
+              "kind": "episode",
+              "id": "E2",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": null
+            },
+            {
+              "kind": "episode",
+              "id": "E3",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": null
+            },
+            {
+              "kind": "slot",
+              "id": "SLOT1",
+              "channelId": "abema-news",
+              "title": "Live",
+              "durationSeconds": null
+            }
+          ],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "a full page of 20 has more",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":2,\"id\":\"L0\"},{\"type\":2,\"id\":\"L1\"},{\"type\":2,\"id\":\"L2\"},{\"type\":2,\"id\":\"L3\"},{\"type\":2,\"id\":\"L4\"},{\"type\":2,\"id\":\"L5\"},{\"type\":2,\"id\":\"L6\"},{\"type\":2,\"id\":\"L7\"},{\"type\":2,\"id\":\"L8\"},{\"type\":2,\"id\":\"L9\"},{\"type\":2,\"id\":\"L10\"},{\"type\":2,\"id\":\"L11\"},{\"type\":2,\"id\":\"L12\"},{\"type\":2,\"id\":\"L13\"},{\"type\":2,\"id\":\"L14\"},{\"type\":2,\"id\":\"L15\"},{\"type\":2,\"id\":\"L16\"},{\"type\":2,\"id\":\"L17\"},{\"type\":2,\"id\":\"L18\"},{\"type\":1,\"id\":\"E1\",\"episode\":{\"title\":\"Day 1\"}}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "kind": "episode",
+              "id": "E1",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": null
+            }
+          ],
+          "more": true
+        }
+      }
+    },
+    {
+      "name": "type 1 written with a fraction",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1.0,\"id\":\"E1\",\"episode\":{\"title\":\"Day 1\"}}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "kind": "episode",
+              "id": "E1",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": null
+            }
+          ],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "a string type is skipped",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":\"1\",\"id\":\"E1\"}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "an episode and a slot may share an ID",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"X1\",\"episode\":{\"title\":\"Day 1\"}},{\"type\":3,\"id\":\"X1\",\"episode\":{\"title\":\"Live\"},\"slot\":{\"channelId\":\"abema-news\"}}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "kind": "episode",
+              "id": "X1",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": null
+            },
+            {
+              "kind": "slot",
+              "id": "X1",
+              "channelId": "abema-news",
+              "title": "Live",
+              "durationSeconds": null
+            }
+          ],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "the same slot ID on two channels",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":3,\"id\":\"X1\",\"episode\":{\"title\":\"Live\"},\"slot\":{\"channelId\":\"abema-news\"}},{\"type\":3,\"id\":\"X1\",\"episode\":{\"title\":\"Live\"},\"slot\":{\"channelId\":\"abema-anime\"}}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "kind": "slot",
+              "id": "X1",
+              "channelId": "abema-news",
+              "title": "Live",
+              "durationSeconds": null
+            },
+            {
+              "kind": "slot",
+              "id": "X1",
+              "channelId": "abema-anime",
+              "title": "Live",
+              "durationSeconds": null
+            }
+          ],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "no rows",
+      "input": {
+        "bodyText": "{}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "21 rows",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2},{\"type\":2}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "responseLimit"
+        }
+      }
+    },
+    {
+      "name": "a repeated episode",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"E1\",\"episode\":{\"title\":\"Day 1\"}},{\"type\":1,\"id\":\"E1\",\"episode\":{\"title\":\"Day 1\"}}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a repeated slot",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":3,\"id\":\"X1\",\"episode\":{\"title\":\"Live\"},\"slot\":{\"channelId\":\"abema-news\"}},{\"type\":3,\"id\":\"X1\",\"episode\":{\"title\":\"Live\"},\"slot\":{\"channelId\":\"abema-news\"}}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an episode ID of 129 characters",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"episode\":{\"title\":\"Day 1\"}}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a slot ID of 65 characters",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":3,\"id\":\"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\",\"episode\":{\"title\":\"Live\"},\"slot\":{\"channelId\":\"abema-news\"}}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an episode ID of 128 characters",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"episode\":{\"title\":\"Day 1\"}}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "kind": "episode",
+              "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "channelId": null,
+              "title": "Day 1",
+              "durationSeconds": null
+            }
+          ],
+          "more": false
+        }
+      }
+    },
+    {
+      "name": "a slot without its slot object",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":3,\"id\":\"X1\",\"episode\":{\"title\":\"Live\"}}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a slot without its channel",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":3,\"id\":\"X1\",\"episode\":{\"title\":\"Live\"},\"slot\":{}}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a row without its episode",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"E1\"}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a blank title",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"E1\",\"episode\":{\"title\":\" \"}}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a title of 161 units",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"E1\",\"episode\":{\"title\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a title with a control character",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[{\"type\":1,\"id\":\"E1\",\"episode\":{\"title\":\"Day\\n1\"}}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a row that is not an object",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":[1]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null rows",
+      "input": {
+        "bodyText": "{\"episodeGroupContents\":null}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an array answer",
+      "input": {
+        "bodyText": "[]"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    }
+  ]
+}

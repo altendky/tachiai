@@ -2,32 +2,18 @@ import type { AppResource } from './app-config';
 import { AppEpisodesError, type AppEpisodeEntry, type AppEpisodePage } from './app-services';
 import { AbemaAppGuest } from './abema-app-guest';
 import { loadAbemaChannelCore } from './abema-app-catalog';
+import { loadAbemaProviderCore, type AbemaProviderCore } from './abema-media-core';
 
 // A saved ABEMA series or exact season's episodes on the picker (#550), as
 // Android's AbemaSeriesChildrenCatalog: the content-list chain ABEMA's own
 // series page uses (#622), newest first, one fresh anonymous metadata guest
-// per page. Only public identities, titles, lengths and group names leave.
-const CONTENTLIST = 'https://api.p-c3-e.abema-tv.com/v1/contentlist/';
-const PAGE = 20, MAX_OFFSET = 9980, MAX_GROUPS = 16, MAX_SECONDS = 604800;
+// per page. The shared core builds the requests and reads the answers as
+// Android's metadata runtime does (#1300). Only public identities, titles,
+// lengths and group names leave.
+const PAGE = 20, MAX_OFFSET = 9980;
 const seriesId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value);
-const channelId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
 // Season and episode-group IDs carry their series ID as a prefix.
 const child = (series: string, value: unknown): value is string => seriesId(value) && value.length > series.length + 1 && value.startsWith(series + '_');
-const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
-const invalid = (): never => { throw Error('ABEMA series response refused.'); };
-const safeText = (value: unknown, maximum: number): string => {
-  if (typeof value !== 'string') return invalid();
-  const text = value.trim();
-  if (text.length < 1 || text.length > maximum || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(text)) return invalid();
-  return text;
-};
-// First-party serializers omit empty repeated fields; explicit null or a
-// wrong type still refuses.
-const repeated = (object: Record<string, unknown>, key: string, maximum: number): unknown[] => {
-  const value = Object.hasOwn(object, key) ? object[key] : [];
-  if (!Array.isArray(value) || value.length > maximum) return invalid();
-  return value;
-};
 
 // The parent a saved collection names: a series, or an exact season
 // ("seriesId/seasonId"). Anything else offers no episodes.
@@ -40,82 +26,20 @@ export function abemaAppSeriesParent(resource: AppResource): { seriesId: string;
 
 export interface AbemaAppSeriesRequest { seriesId: string; offset: number; seasonId?: string; groupId?: string; viewingTypes?: readonly number[] }
 export interface AbemaAppSeriesPage {
-  seriesId: string; seasonId?: string; groups?: readonly { id: string; name: string }[]; groupId?: string;
+  seriesId: string; seasonId?: string; seasonName?: string; groups?: readonly { id: string; name: string }[]; groupId?: string;
   viewingTypes: readonly number[]; entries: AppEpisodeEntry[]; more: boolean;
 }
 
-// The series structure chooses one season (requested, holding the requested
-// group, or the first with groups) and its groups in provider order.
-export function parseAbemaSeriesStructure(reply: unknown, request: AbemaAppSeriesRequest): { seasonId?: string; groups: { id: string; name: string }[]; groupId?: string } {
-  if (!record(reply) || reply.id !== request.seriesId) return invalid();
-  const seasons: { id: string; groups: { id: string; name: string }[] }[] = [], seasonIds = new Set<string>();
-  for (const season of repeated(reply, 'seasons', 64)) {
-    if (!record(season) || !child(request.seriesId, season.id) || seasonIds.has(season.id)) return invalid();
-    seasonIds.add(season.id);
-    const groupIds = new Set<string>();
-    const groups = repeated(season, 'episodeGroups', MAX_GROUPS).map(group => {
-      if (!record(group) || !child(request.seriesId, group.id) || groupIds.has(group.id)) return invalid();
-      groupIds.add(group.id); return { id: group.id, name: safeText(group.name, 64) };
-    });
-    if (season.name !== undefined && season.name !== '') safeText(season.name, 160);
-    seasons.push({ id: season.id, groups });
-  }
-  const holding = seasons.filter(season => season.groups.some(group => group.id === request.groupId));
-  const season = request.seasonId !== undefined ? seasons.find(candidate => candidate.id === request.seasonId) :
-    request.groupId !== undefined ? (holding.length === 1 ? holding[0] : undefined) :
-      seasons.find(candidate => candidate.groups.length) ?? seasons[0];
-  if (season === undefined) {
-    if (request.seasonId !== undefined || request.groupId !== undefined) return invalid();
-    return { groups: [] };
-  }
-  const groupId = request.groupId ?? season.groups[0]?.id;
-  if (request.groupId !== undefined && !season.groups.some(group => group.id === request.groupId)) return invalid();
-  return { seasonId: season.id, groups: season.groups, ...(groupId !== undefined ? { groupId } : {}) };
-}
-// Every section's viewing types, first-seen order, at most four.
-export function parseAbemaSeriesSections(reply: unknown): number[] {
-  if (!record(reply)) return invalid();
-  const types: number[] = [];
-  for (const section of repeated(reply, 'sections', 16)) {
-    if (!record(section)) return invalid();
-    for (const type of repeated(section, 'viewingTypes', 16)) {
-      if (!Number.isSafeInteger(type) || (type as number) < 1 || (type as number) > 99) return invalid();
-      if (!types.includes(type as number)) types.push(type as number);
-    }
-  }
-  if (types.length > 4) return invalid();
-  return types;
-}
-// Type 1 is an on-demand episode and 3 a broadcast slot; live events and
-// unknown kinds are skipped. A full provider page of 20 signals more.
-export function parseAbemaSeriesContents(reply: unknown): { entries: AppEpisodeEntry[]; more: boolean } {
-  if (!record(reply)) return invalid();
-  const raw = repeated(reply, 'episodeGroupContents', PAGE), entries: AppEpisodeEntry[] = [], seen = new Set<string>();
-  for (const item of raw) {
-    if (!record(item)) return invalid();
-    if (item.type !== 1 && item.type !== 3) continue;
-    const slot = item.type === 3;
-    if (!(slot ? channelId(item.id) : seriesId(item.id)) || !record(item.episode) ||
-      slot && (!record(item.slot) || !channelId(item.slot.channelId))) return invalid();
-    const slotInfo = slot ? item.slot as Record<string, unknown> : undefined;
-    const resource: AppResource = slotInfo ? { kind: 'slot', identity: `${slotInfo.channelId as string}/${item.id as string}`, intent: 'BROADCAST' } :
-      { kind: 'episode', identity: item.id as string, intent: 'VIDEO' };
-    const key = resource.kind + ':' + resource.identity;
-    if (seen.has(key)) return invalid();
-    seen.add(key);
-    // Display length in seconds (#608); a slot may fall back to its span.
-    const duration = record(item.info) ? item.info.duration : undefined;
-    const span = slotInfo && Number.isSafeInteger(slotInfo.startAt) && Number.isSafeInteger(slotInfo.endAt) ?
-      (slotInfo.endAt as number) - (slotInfo.startAt as number) : 0;
-    const seconds = Number.isSafeInteger(duration) && (duration as number) > 0 && (duration as number) <= MAX_SECONDS ? duration as number :
-      span > 0 && span <= MAX_SECONDS ? span : undefined;
-    entries.push({ resource, title: safeText((item.episode as Record<string, unknown>).title, 160), ...(seconds !== undefined ? { durationSeconds: seconds } : {}) });
-  }
-  return { entries, more: raw.length === PAGE };
-}
+// One content-list page's rows as picker entries: an on-demand episode, or
+// a broadcast slot on its channel.
+type Contents = ReturnType<AbemaProviderCore['abemaSeriesContents']>;
+const entriesOf = (contents: Contents): AppEpisodeEntry[] => contents.items.map(item => ({
+  resource: item.kind === 'slot' ? { kind: 'slot', identity: `${item.channelId}/${item.id}`, intent: 'BROADCAST' } :
+    { kind: 'episode', identity: item.id, intent: 'VIDEO' },
+  title: item.title, ...(item.durationSeconds !== null ? { durationSeconds: item.durationSeconds } : {}) }));
 
-// One content-list GET: the parsed document, or a closed failure.
-export type AbemaAppContentList = (uri: string, maximum: number) => Promise<{ status?: number; value?: Record<string, unknown> }>;
+// One content-list GET: the body, or a closed failure.
+export type AbemaAppContentList = (uri: string, maximum: number) => Promise<{ status?: number; body?: string }>;
 // The shared core decides what a refusal's status means, as for Android's
 // metadata runtime (#1229).
 const failure = async (status: number | undefined) => {
@@ -127,23 +51,28 @@ const failure = async (status: number | undefined) => {
 // Only the reviewed chain, in order: on a first page the series structure and
 // the chosen group's sections, then that group's contents newest first.
 export async function fetchAbemaAppSeriesPage(request: AbemaAppSeriesRequest, get: AbemaAppContentList): Promise<AbemaAppSeriesPage> {
-  const document = async <T>(uri: string, maximum: number, parse: (value: unknown) => T): Promise<T> => {
+  const core = await loadAbemaProviderCore();
+  const document = async <T>(target: Parameters<AbemaProviderCore['abemaRequestUrl']>[0], maximum: number, parse: (body: string) => T): Promise<T> => {
+    const uri = core.abemaRequestUrl(target);
+    if (uri === null) throw new AppEpisodesError('TEMPORARY');
     const reply = await get(uri, maximum);
-    if (reply.status !== 200 || !reply.value) throw await failure(reply.status);
-    try { return parse(reply.value); } catch { throw new AppEpisodesError('TEMPORARY'); }
+    if (reply.status !== 200 || reply.body === undefined) throw await failure(reply.status);
+    try { return parse(reply.body); } catch { throw new AppEpisodesError('TEMPORARY'); }
   };
-  let { seasonId, groupId, viewingTypes } = request, groups: { id: string; name: string }[] | undefined;
+  let { seasonId, groupId, viewingTypes } = request, groups: { id: string; name: string }[] | undefined, seasonName: string | undefined;
   if (viewingTypes === undefined) {
-    const structure = await document(CONTENTLIST + 'series/' + request.seriesId + '?includes=liveEvent%2Cslot', 256 * 1024,
-      value => parseAbemaSeriesStructure(value, request));
-    ({ seasonId, groupId, groups } = structure);
-    viewingTypes = groupId === undefined || seasonId === undefined ? [] : await document(CONTENTLIST + 'episodeGroups/' + groupId +
-      '/sections?seasonId=' + seasonId + '&premiumUser=false', 64 * 1024, parseAbemaSeriesSections);
+    const structure = await document({ kind: 'seriesStructure', seriesId: request.seriesId }, 256 * 1024,
+      body => core.abemaSeriesStructure(body, request.seriesId, request.seasonId ?? null, request.groupId ?? null));
+    seasonId = structure.seasonId ?? undefined; seasonName = structure.seasonName ?? undefined;
+    groupId = structure.groupId ?? undefined; groups = structure.groups;
+    viewingTypes = groupId === undefined || seasonId === undefined ? [] :
+      await document({ kind: 'seriesSections', groupId, seasonId }, 64 * 1024, body => core.abemaSeriesSections(body));
   }
   const contents = !viewingTypes.length || groupId === undefined || seasonId === undefined ? { entries: [], more: false } :
-    await document(CONTENTLIST + 'episodeGroups/' + groupId + '/contents?seasonId=' + seasonId + '&orderType=desc&limit=20&offset=' +
-      request.offset + '&includes=liveEvent%2Cslot&viewingTypes=' + viewingTypes.join('%2C'), 512 * 1024, parseAbemaSeriesContents);
-  return { seriesId: request.seriesId, ...(seasonId !== undefined ? { seasonId } : {}), ...(groups ? { groups } : {}),
+    await document({ kind: 'seriesContents', groupId, seasonId, newest: true, offset: request.offset, viewingTypes: [...viewingTypes] },
+      512 * 1024, body => { const page = core.abemaSeriesContents(body); return { entries: entriesOf(page), more: page.more }; });
+  return { seriesId: request.seriesId, ...(seasonId !== undefined ? { seasonId } : {}), ...(seasonName !== undefined ? { seasonName } : {}),
+    ...(groups ? { groups } : {}),
     ...(groupId !== undefined ? { groupId } : {}), viewingTypes, entries: contents.entries, more: contents.more };
 }
 

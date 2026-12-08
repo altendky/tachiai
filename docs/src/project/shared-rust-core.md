@@ -1120,6 +1120,7 @@ with their tests turned into vectors under `conformance/provider`:
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
 | Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
+| Twitch Continue watching | `twitch_continue_watching`, `twitch_continue_watching_request`, `twitch_continue_watching_limits` | `TwitchContinueWatchingProjection.kt`, `TwitchContinueWatchingTransport.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
@@ -1218,6 +1219,21 @@ with their tests turned into vectors under `conformance/provider`:
   without a next page. Both hosts keep each continuation once, for the
   listing that received it, at most 32 per account, forgotten when access
   is lost.
+- **Twitch Continue watching.** The request is a fixed GQL body (the
+  first-party shelf query for 20 videos, identity and progress fields only);
+  the host adds the token header. The answer is at most 64 KiB of strict JSON
+  (no repeated key or unpaired surrogate escape) nested at most 16 deep, with
+  at most 2048 values, strings of at most 4096 UTF-16 units and numbers of
+  at most 64 characters within a double; over a limit is `ResponseLimit`. It
+  has no non-`null` `error` or `message`, `errors` is absent or empty, and
+  `data.currentUser.id` must be the account (`UserMismatch`). At most 20
+  edges, each a unique video ID (digits), the owner's ID and login, a title
+  of 1 to 160 units that is plain once trimmed as Kotlin trims, a position
+  and `lengthSeconds` of 0 to a year, and `updatedAt` as integer epoch
+  milliseconds or an instant as Java 17's `Instant.parse` reads it. The shelf
+  keeps, in Twitch's order, the videos started, watched within 14 days
+  (inclusive) and at most 95% through; a length rounding to 1 second to 7
+  days is its display duration.
 - **Catalog search and rate limits.** A search is 1 to 160 units without a
   control or BMP format unit, trimmed of white space as Kotlin trims it. A
   rate limit's retry time is kept within the next day and not before now,

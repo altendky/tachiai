@@ -1,13 +1,15 @@
-//! Twitch's answers, the catalog's Helix requests and the Following
-//! listing's plan.
+//! Twitch's answers, the catalog's Helix requests, the Following
+//! listing's plan and Continue watching.
 
 mod catalog;
+mod continue_watching;
 mod following;
 mod helix;
 mod oauth;
 mod playback;
 
 pub use catalog::*;
+pub use continue_watching::*;
 pub use following::*;
 pub use helix::*;
 pub use oauth::*;

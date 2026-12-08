@@ -404,6 +404,9 @@ functions! {
     twitch_following_order(channels);
     twitch_following_start(user_id);
     twitch_following_step(state, answer);
+    twitch_continue_watching(body, expected_user_id, now_epoch_ms) -> Result;
+    twitch_continue_watching_limits();
+    twitch_continue_watching_request();
     twitch_helix_following(status, body) -> Result;
     twitch_helix_limits();
     twitch_helix_retry_at_ms(reset_header, now_wall_ms);

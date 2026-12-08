@@ -1291,9 +1291,11 @@ media token, and the provider frame's single-use worker runs the pinned
 selector with the slot's playback object, as Android's runtime does. The core
 reads the slot answer, checks the selected manifest and reads its length as
 that runtime does (`abema_replay_length_slot`,
-`abema_replay_length_manifest`, `abema_manifest_seconds`). Android keeps
-these reads in `metadata-runtime.js`, where only whole seconds leave the
-runtime, so its Kotlin side cannot apply the core's functions to them.
+`abema_replay_length_manifest`, `abema_manifest_seconds`). Android's
+metadata runtime now applies the same core functions: since the user's
+2026-12-08 decision on #1300 its page is a fetch wrapper and Kotlin hands the
+slot answer, the selector's choice and the manifest to the core
+([#1340](https://github.com/altendky/tachiai/issues/1340)).
 Android writes saved lengths through its configured-source store; the web
 through its setup store, without a write when no length is new.
 

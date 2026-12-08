@@ -23,6 +23,12 @@ internal object AbemaMetadataRuntimePolicy {
     val DISCOVERY = setOf(AbemaMetadataRuntimeOperation.FETCH_EPISODE, AbemaMetadataRuntimeOperation.FETCH_SERIES,
         AbemaMetadataRuntimeOperation.FETCH_SLOT, AbemaMetadataRuntimeOperation.FETCH_SCHEDULE,
         AbemaMetadataRuntimeOperation.FETCH_SEARCH, AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS)
+    // Operations Kotlin drives through the page's fetch wrapper (#1300), with
+    // the closed failure prefix the page gives their refusals.
+    val FETCHING = mapOf(AbemaMetadataRuntimeOperation.VERIFY_EPISODE to "EPISODE_",
+        AbemaMetadataRuntimeOperation.FETCH_EPISODE to "EPISODE_", AbemaMetadataRuntimeOperation.FETCH_SERIES to "SERIES_",
+        AbemaMetadataRuntimeOperation.FETCH_SLOT to "SLOT_", AbemaMetadataRuntimeOperation.FETCH_SCHEDULE to "SCHEDULE_",
+        AbemaMetadataRuntimeOperation.FETCH_SEARCH to "SEARCH_", AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS to "REPLAY_")
     const val PAGE = "https://abema.tv/_tachiai/guest/index.html"
     // The guest login, timetable and program URLs are the shared core's (#1300).
     val GUEST = abemaUrl(AbemaRequest.Guest)

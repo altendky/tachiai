@@ -556,20 +556,16 @@ class AbemaSeasonCandidateDeviceTest {
             // The Series page is observed through the unchanged production projection.
             if (observation == Observation.SERIES_CANDIDATE) return files
             val source = files.getValue(CONTROL_PATH).toString(Charsets.UTF_8)
-            val anchor = when (observation) {
-                Observation.SERIES_CANDIDATE -> error("unreachable"); Observation.SLOT_SHAPE -> SLOT_PROJECTION
-                Observation.SCHEDULE_SHAPE -> AbemaScheduleShapeObservation.ANCHOR
-                Observation.CATCHUP_CANDIDATE -> AbemaScheduleCatchupCandidateObservation.ANCHOR
-                Observation.ONGOING_CANDIDATE -> AbemaScheduleOngoingCandidateObservation.ANCHOR
-            }
+            val prelude = if (observation == Observation.SLOT_SHAPE) AbemaMetadataObservationHook.SLOT
+                else AbemaMetadataObservationHook.SCHEDULE
             val projection = when (observation) {
                 Observation.SERIES_CANDIDATE -> error("unreachable"); Observation.SLOT_SHAPE -> TEST_SLOT_PROJECTION
                 Observation.SCHEDULE_SHAPE -> AbemaScheduleShapeObservation.projection(checkNotNull(scheduleWallMs))
                 Observation.CATCHUP_CANDIDATE -> AbemaScheduleCatchupCandidateObservation.projection(checkNotNull(scheduleWallMs))
                 Observation.ONGOING_CANDIDATE -> AbemaScheduleOngoingCandidateObservation.projection(checkNotNull(scheduleWallMs))
             }
-            check(source.length <= 128 * 1024 && source.split(anchor).size == 2)
-            return files + (CONTROL_PATH to source.replace(anchor, projection).toByteArray(Charsets.UTF_8))
+            check(source.length <= 128 * 1024)
+            return files + (CONTROL_PATH to AbemaMetadataObservationHook.decorate(source, prelude, projection).toByteArray(Charsets.UTF_8))
         }
         override fun newView(request: AbemaMetadataRuntimeRequest, preparation: AbemaMetadataRuntimePreparation,
             files: Map<String, ByteArray>, canRequest: () -> Boolean, currentView: (AbemaMetadataRuntimeView) -> Boolean,
@@ -578,27 +574,28 @@ class AbemaSeasonCandidateDeviceTest {
             val actual = base.newView(request, preparation, files, canRequest,
                 { currentView(wrapped) }, { _, category -> failed(wrapped, category) })
             wrapped = object : AbemaMetadataRuntimeView by actual {
-                override fun metadata(callback: (String?) -> Unit) = actual.metadata { raw ->
+                // The marked projection replaces the completion; only "true" goes on.
+                override fun complete(callback: (String?) -> Unit) = actual.complete { raw ->
                     if (observation == Observation.SERIES_CANDIDATE) {
                         callback(raw)
                     } else if (observation == Observation.SLOT_SHAPE) {
                         val stripped = stripSlotProjection(raw)
                         slotShapes.set(stripped?.shapes)
-                        callback(stripped?.raw)
+                        callback(stripped?.let { "true" })
                     } else if (observation == Observation.SCHEDULE_SHAPE) {
                         val stripped = AbemaScheduleShapeObservation.strip(raw)
                         scheduleShapes.set(stripped?.counts)
-                        callback(stripped?.raw)
+                        callback(stripped?.let { "true" })
                     } else if (observation == Observation.CATCHUP_CANDIDATE) {
                         val stripped = AbemaScheduleCatchupCandidateObservation.strip(raw)
                         catchupCandidate.set(stripped)
-                        callback(stripped?.raw)
+                        callback(stripped?.let { "true" })
                     } else {
                         ongoingProjectionInvoked.set(true)
                         val stripped = AbemaScheduleOngoingCandidateObservation.strip(raw)
                         ongoingStripSucceeded.set(stripped != null)
                         ongoingCandidate.set(stripped)
-                        callback(stripped?.raw)
+                        callback(stripped?.let { "true" })
                     }
                 }
             }
@@ -658,7 +655,6 @@ class AbemaSeasonCandidateDeviceTest {
         private const val SLOT_ID = "9FYQvU4hBaZZy1"
         private const val CONTROL_PATH = "/_tachiai/guest/control.js"
         private const val SLOT_SHAPE_FIELD = "tachiaiTestSlotShape"
-        private const val SLOT_PROJECTION = "return Object.freeze({ id: value.id, channelId: value.channelId, title: value.title });"
         private val retained = AtomicReference<Probe?>()
         private val SLOT_FIELDS = buildMap<String, Set<SlotShape>> {
             fun fields(names: String, vararg categories: SlotShape) {

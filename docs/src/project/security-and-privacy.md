@@ -353,6 +353,24 @@ responses and necessary network destinations; approval alone does not make a
 capability implemented. Record precise endpoint-policy changes under the
 [media-origin scope](media-origin-approvals.md#general-integration-scope--2026-10-10).
 
+### Shared core as the application — 2026-12-08
+
+On 2026-12-08 the user decided, on
+[#1300](https://github.com/altendky/tachiai/issues/1300), that the shared Rust
+core is the application and native platform code is only a wrapper around it.
+Information passing into the core is not a concern. This retires the earlier
+limit that only closed results (whole seconds, titles, categories) may leave
+Android's isolated ABEMA metadata and bootstrap pages. The metadata page is now
+a fetch wrapper: provider bodies, the bearer and the media token pass in memory
+from the page to Kotlin and the core, which parse them
+([the fetch wrapper](abema-metadata-runtime.md#fetch-wrapper-and-the-shared-core),
+[#1340](https://github.com/altendky/tachiai/issues/1340)).
+
+Unchanged: nothing logs, persists or sends off the device any URL, token, cookie
+or protected media. There is no native JavaScript bridge to provider content, no
+injection on login pages, no TLS bypass and no key extraction. Route and request
+admission checks stay as they were.
+
 ### Protected media handling — clarified 2026-11-23
 
 The user clarified the protected-media rule. Protected (DRM) media stays on the
@@ -531,7 +549,10 @@ after the session. See the
 The debug [ABEMA guest-only preparation](abema-metadata-runtime.md) runs in a
 separate cookie-disabled process/profile and stops after the fresh guest
 response. Its native boundary exposes fixed status categories only; guest
-credentials remain in the owned runtime and are discarded at teardown. It
+credentials remain in the owned runtime and are discarded at teardown. For the
+discovery operations the bearer is still sent from the page, while provider
+bodies and the replay media token reach Kotlin and the shared core in memory
+([2026-12-08 decision](#shared-core-as-the-application--2026-12-08)). It
 neither reads existing browser state nor implements account linking or renewal.
 
 - Provider credentials are entered only into provider-controlled pages.

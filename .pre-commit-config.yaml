@@ -176,7 +176,7 @@ repos:
         name: ABEMA ongoing Schedule lead fixture tests
         entry: node --test scripts/tests/abema-ongoing-candidate.test.cjs
         language: system
-        files: 'abema/metadata-runtime[^/]*\.(html|js)$|scripts/tests/abema-ongoing-candidate\.test\.cjs$|AbemaScheduleOngoingCandidateObservation\.kt$'
+        files: 'abema/metadata-runtime[^/]*\.(html|js)$|scripts/tests/abema-ongoing-candidate\.test\.cjs$|AbemaScheduleOngoingCandidateObservation\.kt$|AbemaMetadataObservationHook\.kt$'
         pass_filenames: false
 
       - id: abema-helper-runtime-tests

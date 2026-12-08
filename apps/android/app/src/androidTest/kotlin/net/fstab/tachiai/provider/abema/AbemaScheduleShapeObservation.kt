@@ -8,7 +8,6 @@ import org.junit.Test
 // Test APK only. This marker never changes the production metadata contract.
 internal object AbemaScheduleShapeObservation {
     const val MARKER = "tachiaiTestScheduleShape"
-    const val ANCHOR = "return Object.freeze({ slots, truncated: reply.slots.length > slots.length });"
     private const val MAX_ROWS = 20_000
     private const val MAX_OFFSET = 3_660_000
     private const val MARKER_BYTES = 8192

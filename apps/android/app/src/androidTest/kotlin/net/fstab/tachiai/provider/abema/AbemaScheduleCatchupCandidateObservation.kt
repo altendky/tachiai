@@ -9,7 +9,6 @@ import org.junit.Test
 // playback result. The production decoder receives only its normal projection.
 internal object AbemaScheduleCatchupCandidateObservation {
     const val MARKER = "tachiaiTestCatchupCandidate"
-    const val ANCHOR = AbemaScheduleShapeObservation.ANCHOR
     private const val MARKER_BYTES = 1024
     val TEST_SCHEDULE_PROJECTION = """
         const tachiaiCatchup = (() => {

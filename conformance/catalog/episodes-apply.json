@@ -1,0 +1,1851 @@
+{
+  "function": "collection_episodes_apply",
+  "description": "A saved collection's episode list on the picker (Android's PickerCollectionEpisodes, #550, #622): single-use continuations, a reload or failure discarding them, a group switch clearing the episodes and superseding a pending read, deduplication keeping the first place, and the provider's or asked-for group.",
+  "cases": [
+    {
+      "name": "the first load reads the newest page",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "load",
+            "more": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [],
+          "loading": true,
+          "appending": false,
+          "loaded": false,
+          "more": false,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 1
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 1,
+            "cursor": null,
+            "group": null,
+            "cleared": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the newest page lists its episodes with its continuation",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "load",
+            "more": false
+          },
+          {
+            "kind": "page",
+            "request": 1,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "new",
+                "intent": "VIDEO"
+              },
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "mid",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": "next",
+            "groups": [],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "next",
+          "request": 1
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 1,
+            "cursor": null,
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "page",
+                "index": 0
+              },
+              {
+                "kind": "page",
+                "index": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "More takes the continuation and appends the next page",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "next",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": true
+          },
+          {
+            "kind": "page",
+            "request": 2,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "old",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": null,
+            "groups": [],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "old",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 2
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": "next",
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "previous",
+                "index": 0
+              },
+              {
+                "kind": "previous",
+                "index": 1
+              },
+              {
+                "kind": "page",
+                "index": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "while the next page is read the continuation is gone and More is ignored",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "next",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": true
+          },
+          {
+            "kind": "load",
+            "more": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": true,
+          "appending": true,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 2
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": "next",
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "ignored"
+          }
+        ]
+      }
+    },
+    {
+      "name": "More without a continuation is ignored",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 1
+        },
+        "outcomes": [
+          {
+            "kind": "ignored"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a reload while a read runs is ignored",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "load",
+            "more": false
+          },
+          {
+            "kind": "load",
+            "more": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [],
+          "loading": true,
+          "appending": false,
+          "loaded": false,
+          "more": false,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 1
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 1,
+            "cursor": null,
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "ignored"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a repeated episode keeps its first place",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "next",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": true
+          },
+          {
+            "kind": "page",
+            "request": 2,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "mid",
+                "intent": "VIDEO"
+              },
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "old",
+                "intent": "VIDEO"
+              },
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "old",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": "later",
+            "groups": [],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "old",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "later",
+          "request": 2
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": "next",
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "previous",
+                "index": 0
+              },
+              {
+                "kind": "previous",
+                "index": 1
+              },
+              {
+                "kind": "page",
+                "index": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page repeating an episode lists it once",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "load",
+            "more": false
+          },
+          {
+            "kind": "page",
+            "request": 1,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "a",
+                "intent": "VIDEO"
+              },
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "a",
+                "intent": "VIDEO"
+              },
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "b",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": null,
+            "groups": [],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "a",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "b",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 1
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 1,
+            "cursor": null,
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "page",
+                "index": 0
+              },
+              {
+                "kind": "page",
+                "index": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a failure keeps the episodes and offers no next page",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "next",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": true
+          },
+          {
+            "kind": "failed",
+            "request": 2
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": true,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 2
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": "next",
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "failureShown"
+          }
+        ]
+      }
+    },
+    {
+      "name": "after a failure More is ignored and Retry restarts from the newest page",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": true,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 2
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": true
+          },
+          {
+            "kind": "load",
+            "more": false
+          },
+          {
+            "kind": "page",
+            "request": 3,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "newer",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": null,
+            "groups": [],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "newer",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 3
+        },
+        "outcomes": [
+          {
+            "kind": "ignored"
+          },
+          {
+            "kind": "read",
+            "request": 3,
+            "cursor": null,
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "page",
+                "index": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a reload discards the continuation and replaces the episodes",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "next",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": false
+          },
+          {
+            "kind": "page",
+            "request": 2,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "newest",
+                "intent": "VIDEO"
+              },
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "new",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": "again",
+            "groups": [],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "newest",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "again",
+          "request": 2
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": null,
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "page",
+                "index": 0
+              },
+              {
+                "kind": "page",
+                "index": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "an empty collection is loaded with nothing listed",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "load",
+            "more": false
+          },
+          {
+            "kind": "page",
+            "request": 1,
+            "keys": [],
+            "nextCursor": null,
+            "groups": [],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": null,
+          "request": 1
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 1,
+            "cursor": null,
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "listed",
+            "entries": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the first page names the collection's groups and the listed one",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "load",
+            "more": false
+          },
+          {
+            "kind": "page",
+            "request": 1,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "s1e2",
+                "intent": "VIDEO"
+              },
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "s1e1",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": "c1",
+            "groups": [
+              "s1",
+              "s2"
+            ],
+            "group": "s1"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": "c1",
+          "request": 1
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 1,
+            "cursor": null,
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "page",
+                "index": 0
+              },
+              {
+                "kind": "page",
+                "index": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "another group clears the episodes and reads its newest page",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": "c1",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "selectGroup",
+            "group": "s2"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [],
+          "loading": true,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s2",
+          "cursor": null,
+          "request": 2
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": null,
+            "group": "s2",
+            "cleared": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the listed group and an unknown group are ignored",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": "c1",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "selectGroup",
+            "group": "s1"
+          },
+          {
+            "kind": "selectGroup",
+            "group": "s3"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": "c1",
+          "request": 1
+        },
+        "outcomes": [
+          {
+            "kind": "ignored"
+          },
+          {
+            "kind": "ignored"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a group switch supersedes a pending read, whose late answer is ignored",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": "c1",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": true
+          },
+          {
+            "kind": "selectGroup",
+            "group": "s2"
+          },
+          {
+            "kind": "page",
+            "request": 2,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "s1e0",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": null,
+            "groups": [],
+            "group": null
+          },
+          {
+            "kind": "page",
+            "request": 3,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "s2e1",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": null,
+            "groups": [
+              "s1",
+              "s2"
+            ],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s2e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s2",
+          "cursor": null,
+          "request": 3
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": "c1",
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "read",
+            "request": 3,
+            "cursor": null,
+            "group": "s2",
+            "cleared": true
+          },
+          {
+            "kind": "superseded"
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "page",
+                "index": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a group's next page continues it without naming the group",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s2e2",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s2",
+          "cursor": "c2",
+          "request": 3
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": true
+          },
+          {
+            "kind": "page",
+            "request": 4,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "s2e1",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": null,
+            "groups": [
+              "s1",
+              "s2"
+            ],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s2e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s2e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s2",
+          "cursor": null,
+          "request": 4
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 4,
+            "cursor": "c2",
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "previous",
+                "index": 0
+              },
+              {
+                "kind": "page",
+                "index": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "the provider's group wins over the one asked for",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": "c1",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "selectGroup",
+            "group": "s2"
+          },
+          {
+            "kind": "page",
+            "request": 2,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "x",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": null,
+            "groups": [
+              "s1",
+              "s2"
+            ],
+            "group": "s1"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "x",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": null,
+          "request": 2
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": null,
+            "group": "s2",
+            "cleared": true
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "page",
+                "index": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a group the answer no longer offers is dropped",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": "c1",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "selectGroup",
+            "group": "s2"
+          },
+          {
+            "kind": "page",
+            "request": 2,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "x",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": null,
+            "groups": [
+              "s1"
+            ],
+            "group": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "x",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [
+            "s1"
+          ],
+          "group": null,
+          "cursor": null,
+          "request": 2
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": null,
+            "group": "s2",
+            "cleared": true
+          },
+          {
+            "kind": "listed",
+            "entries": [
+              {
+                "kind": "page",
+                "index": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a failure after a switch keeps the cleared listing and its group",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": "c1",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "selectGroup",
+            "group": "s2"
+          },
+          {
+            "kind": "failed",
+            "request": 2
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": true,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s2",
+          "cursor": null,
+          "request": 2
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": null,
+            "group": "s2",
+            "cleared": true
+          },
+          {
+            "kind": "failureShown"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a late failure of a replaced read is ignored",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e2",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "s1e1",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s1",
+          "cursor": "c1",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "load",
+            "more": true
+          },
+          {
+            "kind": "selectGroup",
+            "group": "s2"
+          },
+          {
+            "kind": "failed",
+            "request": 2
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [],
+          "loading": true,
+          "appending": false,
+          "loaded": true,
+          "more": false,
+          "failed": false,
+          "groups": [
+            "s1",
+            "s2"
+          ],
+          "group": "s2",
+          "cursor": null,
+          "request": 3
+        },
+        "outcomes": [
+          {
+            "kind": "read",
+            "request": 2,
+            "cursor": "c1",
+            "group": null,
+            "cleared": false
+          },
+          {
+            "kind": "read",
+            "request": 3,
+            "cursor": null,
+            "group": "s2",
+            "cleared": true
+          },
+          {
+            "kind": "superseded"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an answer when nothing is read is ignored",
+      "input": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "next",
+          "request": 1
+        },
+        "events": [
+          {
+            "kind": "page",
+            "request": 1,
+            "keys": [
+              {
+                "provider": "abema",
+                "kind": "episode",
+                "identity": "x",
+                "intent": "VIDEO"
+              }
+            ],
+            "nextCursor": null,
+            "groups": [],
+            "group": null
+          },
+          {
+            "kind": "failed",
+            "request": 1
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "keys": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "new",
+              "intent": "VIDEO"
+            },
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "mid",
+              "intent": "VIDEO"
+            }
+          ],
+          "loading": false,
+          "appending": false,
+          "loaded": true,
+          "more": true,
+          "failed": false,
+          "groups": [],
+          "group": null,
+          "cursor": "next",
+          "request": 1
+        },
+        "outcomes": [
+          {
+            "kind": "superseded"
+          },
+          {
+            "kind": "superseded"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -78,6 +78,9 @@ import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.formatCatalogDuration
 import net.fstab.tachiai.core.pickerSelectionFailureText
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.CollectionEpisodesFooter
+import net.fstab.tachiai.core.collectionEpisodesFooter
+import net.fstab.tachiai.core.collectionEpisodesFooterText
 import net.fstab.tachiai.core.CatalogNotice
 import net.fstab.tachiai.core.PlaybackNotice
 import net.fstab.tachiai.core.catalogNoticeText
@@ -338,7 +341,7 @@ private fun CollectionEpisodesPage(source: ConfiguredSource, episodes: Collectio
     val state = episodes.state(source)
     val textSource = providerTextSource(source.entry.resource.providerId, source.instanceId)
     val back = remember { FocusRequester() }
-    val footer = remember { FocusRequester() }
+    val footerFocus = remember { FocusRequester() }
     val lastRow = remember { FocusRequester() }
     var footerFocused by remember { mutableStateOf(false) }
     LaunchedEffect(source.id, source.instanceId) {
@@ -350,9 +353,11 @@ private fun CollectionEpisodesPage(source: ConfiguredSource, episodes: Collectio
         episodes.shown(source, true)
         onDispose { episodes.shown(source, false) }
     }
-    // TV: the footer button stays while loading so focus is kept; if it goes
-    // away after the last page, focus moves to the last episode row.
-    val footerShown = state.loading || state.failure != null || state.more
+    // The footer button, by the shared core's rule (#991). TV: it stays while
+    // loading so focus is kept; if it goes away after the last page, focus
+    // moves to the last episode row.
+    val footer = collectionEpisodesFooter(state.loading, state.failure != null, state.more, state.entries.isNotEmpty())
+    val footerShown = footer != null
     LaunchedEffect(footerShown, state.entries.size) {
         if (television && footerFocused && !footerShown) runCatching { lastRow.requestFocus() }
     }
@@ -410,17 +415,16 @@ private fun CollectionEpisodesPage(source: ConfiguredSource, episodes: Collectio
         state.status?.takeIf { state.loading }?.let { Text(it) }
         state.failure?.takeUnless { state.loading }?.let { Text(it) }
         if (state.loaded && !state.loading && state.failure == null && state.entries.isEmpty()) Text(catalogNoticeText(CatalogNotice.NO_EPISODES).render())
-        if (footerShown) {
+        if (footer != null) {
             // One button whose action follows the state; clicks while loading are ignored.
-            val retry = state.failure != null || state.entries.isEmpty()
-            Button(onClick = { if (!state.loading) episodes.load(source, more = !retry) },
-                modifier = Modifier.focusRequester(footer).onFocusChanged { footerFocused = it.isFocused }) {
-                Text(when {
-                    state.loading && state.entries.isEmpty() -> "Loading episodes…"
-                    state.loading -> "Loading more episodes…"
-                    retry -> "Retry"
-                    else -> "More"
-                })
+            Button(onClick = {
+                when (footer) {
+                    CollectionEpisodesFooter.RETRY -> episodes.load(source, more = false)
+                    CollectionEpisodesFooter.MORE -> episodes.load(source, more = true)
+                    CollectionEpisodesFooter.LOADING, CollectionEpisodesFooter.LOADING_MORE -> Unit
+                }
+            }, modifier = Modifier.focusRequester(footerFocus).onFocusChanged { footerFocused = it.isFocused }) {
+                Text(collectionEpisodesFooterText(footer).render())
             }
         }
     }

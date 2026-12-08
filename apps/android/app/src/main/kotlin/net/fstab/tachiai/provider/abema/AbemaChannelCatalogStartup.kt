@@ -5,6 +5,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.StartupReadFailure
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
@@ -23,19 +24,15 @@ internal class AbemaChannelStartupObservation {
     fun isCurrent() = runCatching { current.get()?.invoke() == true }.getOrDefault(false)
     fun cleanupConfirmed() = runCatching { cleanup.get().invoke() }.getOrDefault(false)
     val successfulGet get() = status.get() == 200
-    fun rejection(result: CatalogResult.Failure): ProviderStartupRejection {
-        val evidence = transport.get()
-        return when {
-            evidence != null -> ProviderStartupRejection(
-                if (evidence.failure == ProviderTransportFailure.TLS) ProviderStartupFailure.TLS
-                else ProviderStartupFailure.TRANSPORT, evidence)
-            result.reason == CatalogFailure.ACCESS_REQUIRED -> ProviderStartupRejection(ProviderStartupFailure.AUTHENTICATION)
-            result.reason == CatalogFailure.RATE_LIMITED -> ProviderStartupRejection(ProviderStartupFailure.RATE_LIMITED)
-            result.reason == CatalogFailure.INVALID_INPUT -> ProviderStartupRejection(ProviderStartupFailure.MALFORMED)
-            status.get() != null -> ProviderStartupRejection(ProviderStartupFailure.HTTP)
-            else -> ProviderStartupRejection(ProviderStartupFailure.UNKNOWN)
-        }
-    }
+    // The shared core's rule (provider_startup_rejection). The startup has
+    // already checked cleanup before it asks.
+    fun rejection(result: CatalogResult.Failure): ProviderStartupRejection =
+        providerStartupRejection(transport.get(), when (result.reason) {
+            CatalogFailure.ACCESS_REQUIRED -> StartupReadFailure.ACCESS_REQUIRED
+            CatalogFailure.RATE_LIMITED -> StartupReadFailure.RATE_LIMITED
+            CatalogFailure.INVALID_INPUT -> StartupReadFailure.MALFORMED
+            else -> StartupReadFailure.OTHER
+        }, httpStatusSeen = status.get() != null)
 }
 
 internal class AbemaChannelStartupCandidate(val catalog: ProviderCatalog, val observation: AbemaChannelStartupObservation)

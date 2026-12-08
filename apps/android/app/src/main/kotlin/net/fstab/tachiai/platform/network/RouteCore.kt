@@ -8,6 +8,8 @@ import net.fstab.tachiai.core.RouteService
 import net.fstab.tachiai.core.RouteStartupPhase
 import net.fstab.tachiai.core.RouteStartupProgress
 import net.fstab.tachiai.core.RouteTransportEvidence
+import net.fstab.tachiai.core.StartupRead
+import net.fstab.tachiai.core.StartupReadFailure
 import net.fstab.tachiai.core.StartupRejection
 import net.fstab.tachiai.core.TransportFailure
 import net.fstab.tachiai.core.TransportPhase
@@ -48,6 +50,17 @@ internal fun ProviderTransportEvidence.toRouteCore() = RouteTransportEvidence(Tr
     TransportPhase.valueOf(phase.name), localCancellationRequested)
 
 internal fun ProviderStartupRejection.toCore() = StartupRejection(reason.toCore(), transport?.toRouteCore())
+
+// A failed startup read's rejection, by the shared core's rule
+// (provider_startup_rejection); the rejection keeps the read's evidence when
+// the core names a transport failure.
+internal fun providerStartupRejection(transport: ProviderTransportEvidence?, failure: StartupReadFailure,
+    httpStatusSeen: Boolean, cleanupConfirmed: Boolean = true): ProviderStartupRejection {
+    val rejection = net.fstab.tachiai.core.providerStartupRejection(
+        StartupRead(transport?.toRouteCore(), failure, httpStatusSeen, cleanupConfirmed))
+    return ProviderStartupRejection(ProviderStartupFailure.valueOf(rejection.reason.name),
+        transport.takeIf { rejection.transport != null })
+}
 
 // Android's progress names its route by the user's display name, or the
 // System network's; both render unchanged.

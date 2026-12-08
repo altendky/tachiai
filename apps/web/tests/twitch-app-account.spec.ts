@@ -641,10 +641,10 @@ test('closed authenticated endpoint grammar and already-aborted requests send no
   await fixture(page); await connect(page);
   const result = await page.evaluate(async () => {
     const f = (window as any).accountTest, { admittedTwitchAppApi } = await import('/harness/src/twitch-app-account.ts');
-    const bad = ['https://api.twitch.tv/helix/users?id=1&login=owned', 'https://api.twitch.tv/helix/users?id=1&id=2',
+    const bad = ['https://api.twitch.tv/helix/users?id=1&login=owned', 'https://api.twitch.tv/helix/users?id=1&id=1',
       'https://api.twitch.tv/helix/streams?first=10', 'https://api.twitch.tv/helix/videos?id=1&after=unowned',
       'https://api.twitch.tv/helix/users?token=unowned', 'https://foreign.invalid/helix/users?id=1'];
-    const allDenied = bad.every(uri => !admittedTwitchAppApi(new URL(uri), 'GET'));
+    const allDenied = (await Promise.all(bad.map(uri => admittedTwitchAppApi(new URL(uri), 'GET')))).every(admitted => !admitted);
     const before = f.counts.validate, abort = new AbortController(); abort.abort(); let refused = false;
     try { await f.account.request('https://api.twitch.tv/helix/users?id=1', { signal: abort.signal }); } catch { refused = true; }
     return { allDenied, refused, noValidation: before === f.counts.validate, api: f.counts.api };
@@ -725,8 +725,9 @@ test('catalogue query grammar is closed and followed channels are bound to the c
     let wrongUser = 0;
     for (const path of ['channels/followed', 'streams/followed'])
       try { await f.account.request(`https://api.twitch.tv/helix/${path}?user_id=999&first=100`); } catch { wrongUser++; }
-    return { good: good.every(path => admittedTwitchAppApi(new URL('https://api.twitch.tv' + path), 'GET')),
-      bad: bad.every(path => !admittedTwitchAppApi(new URL('https://api.twitch.tv' + path), 'GET')), wrongUser, api: f.counts.api, saved: !!(await f.record()).grant };
+    const admit = (path: string) => admittedTwitchAppApi(new URL('https://api.twitch.tv' + path), 'GET');
+    return { good: (await Promise.all(good.map(admit))).every(Boolean),
+      bad: (await Promise.all(bad.map(admit))).every(admitted => !admitted), wrongUser, api: f.counts.api, saved: !!(await f.record()).grant };
   });
   expect(result).toEqual({ good: true, bad: true, wrongUser: 2, api: 0, saved: true });
 });

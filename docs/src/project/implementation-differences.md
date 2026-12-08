@@ -821,8 +821,9 @@ whole app (per-service routing, [UX-014](ux-variations.md)); the browser
 build on its page, per instance. The rules are the engine's; these
 mechanisms are each platform's own.
 
-- **Settings.** The page reports every provider instance's ordered routes.
-  Desktop main derives an opaque key for each saved route's configuration,
+- **Settings.** The page reports every provider instance's ordered routes,
+  which desktop main accepts within the data model's limits (`model_limits`:
+  16 instances, 8 routes each), as Android's. Desktop main derives an opaque key for each saved route's configuration,
   an HMAC with a secret that lives only for that run of the app, and marks
   kinds the build cannot run ([UX-016](ux-variations.md)), which the walk
   skips like a missing profile (D4). A browser runs no saved route, so its
@@ -857,9 +858,13 @@ mechanisms are each platform's own.
   happened. Later account or catalog failures leave the line alone. Here the
   engine's walk does not read the provider, so the instance's account check
   or first ABEMA read over the route the engine chose stands in for the
-  attempt, with the same outcomes. On desktop, main hears every app-session
-  request's network error (`webRequest.onErrorOccurred`, the session's one
-  error listener, shared with the CORS rule) and keeps each provider's
+  attempt, with the same outcomes: its rejection is the core's
+  (`provider_startup_rejection`) from the same neutral read as Android's,
+  so a failed request without transport evidence is unknown, not transport,
+  and an unreadable ABEMA answer is unknown, not malformed. On desktop,
+  main hears every app-session request's network error
+  (`webRequest.onErrorOccurred`, the session's one error listener, shared
+  with the CORS rule) and keeps each provider's
   recent errors as `chromium_transport_evidence`. A failed read asks main
   for its provider's error since the read began and gets only that
   evidence, never a URL. When the core says the route was unavailable, main
@@ -887,6 +892,10 @@ mechanisms are each platform's own.
   feed's move and burst with its route line, for the pane's automatic attempt
   and what recovery does next; the user's Retry or a waiting check cancels
   the burst (a `manualRetry` run event), as Android's `requestFeedRetry`.
+  Desktop main accepts a reported failure only as the core decodes it
+  (`feed_failure_is_valid`: its closed reason, a status of 100 to 599 and a
+  scheduled start only on a show that isn't live yet), without route names,
+  startup refusals or player details, which are the engine's.
 - **Transport evidence (D6).** Desktop's evidence for a feed failure is the
   provider's latest Chromium network error, mapped by
   `chromium_transport_evidence`: the dispatcher's refusal of a route that is
@@ -1158,7 +1167,9 @@ runtime does ([#1300](https://github.com/altendky/tachiai/issues/1300)); the
 web asks newest first only. Android runs each page in
 its metadata runtime, account-bound when an account is saved, and first runs
 the account readiness check (#581); the web lists as a guest, as its ABEMA
-playback prepares, so it has no account check. A chosen episode is saved in
+playback prepares, so it has no account check. Both page the listing by the
+shared core's rules (`collection_episodes_apply`) and show its footer
+(`collection_episodes_footer`). A chosen episode is saved in
 the public setup's A/B choice as an optional `episode` (collection and child
 identities and the title); a choice without one keeps its two-field form.
 

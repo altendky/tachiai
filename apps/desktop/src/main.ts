@@ -262,7 +262,7 @@ if (!app.requestSingleInstanceLock()) {
       const now = JSON.stringify([routes.current(), routes.walkStatuses(), routes.routesStopping(), routes.routeCleanupUnconfirmed()]);
       if (now !== current) { current = now; routesChanged(); }
     });
-    installRouteIpc(ipcMain, appWindows, store, routes);
+    installRouteIpc(ipcMain, appWindows, store, routes, core, () => model ??= loadModel(coreDirectory(app.isPackaged)));
     approvals = new AbemaApprovalBrowsers(routes, core, development, windowIcon());
     const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption);
     // ABEMA renewal's plans are kept with the same encryption.

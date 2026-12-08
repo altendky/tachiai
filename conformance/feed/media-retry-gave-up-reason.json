@@ -1,6 +1,6 @@
 {
   "function": "media_retry_gave_up_reason",
-  "description": "The feed's reason for a manifest or media request the retry rule gave up on (#1346), reported instead of the player's failure that follows: one whose last attempt failed without a usable answer, before or after part of its body, is a network failure, on Android and in the browser. null for any other outcome.",
+  "description": "The feed's reason for a manifest or media request the retry rule gave up on (#1346), reported instead of the player's failure that follows, on Android and in the browser: one whose last attempt failed without a usable answer, before or after part of its body, is a network failure; one whose last attempt was answered with a status the rule retries (408, 429 or 5xx) is an HTTP refusal, reported with that status (#1348). null for any other outcome.",
   "cases": [
     {
       "name": "a request without an answer is a network failure",
@@ -21,14 +21,54 @@
       "expected": "networkFailed"
     },
     {
-      "name": "a transient HTTP answer keeps the player's failure",
+      "name": "a retried 503 answer is an HTTP refusal",
       "input": {
         "outcome": {
           "kind": "answered",
           "httpStatus": 503
         }
       },
-      "expected": null
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a retried 408 answer is an HTTP refusal",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 408
+        }
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a retried 429 answer is an HTTP refusal",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 429
+        }
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a retried 500 answer is an HTTP refusal",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 500
+        }
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a retried 599 answer is an HTTP refusal",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 599
+        }
+      },
+      "expected": "httpRejected"
     },
     {
       "name": "a refused HTTP answer keeps its own observation",
@@ -36,6 +76,16 @@
         "outcome": {
           "kind": "answered",
           "httpStatus": 403
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a missing stream keeps its own observation",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 404
         }
       },
       "expected": null

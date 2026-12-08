@@ -562,6 +562,7 @@ test('a request the rule gave up on is observed with how its last attempt failed
     response.setHeader('Access-Control-Allow-Origin', '*');
     if (path === '/cut') { response.writeHead(200, { 'Content-Length': '64' }); response.write('owned'); setTimeout(() => request.socket.destroy(), 50); }
     else if (path === '/gone') { response.writeHead(404); response.end(); }
+    else if (path === '/busy') { response.writeHead(503); response.end(); }
     else request.socket.destroy();
   });
   const origin = await listen(server);
@@ -576,7 +577,7 @@ test('a request the rule gave up on is observed with how its last attempt failed
       const scaled = Object.fromEntries(Object.entries(table).map(([request, rule]) =>
         [request, { ...rule, delaysMs: rule.delaysMs.map(ms => ms / 100) }])) as typeof table;
       const types = shaka.net.NetworkingEngine.RequestType, outcomes = [];
-      for (const [path, type] of [['/drop-playlist', types.MANIFEST], ['/drop-segment', types.SEGMENT], ['/cut', types.SEGMENT], ['/gone', types.SEGMENT]] as const) {
+      for (const [path, type] of [['/drop-playlist', types.MANIFEST], ['/drop-segment', types.SEGMENT], ['/cut', types.SEGMENT], ['/gone', types.SEGMENT], ['/busy', types.SEGMENT]] as const) {
         const evidence = new TwitchMediaDiagnostics(); const refusals: unknown[] = [];
         const observe = ownedMediaObserver(() => true, evidence, () => {}, (http, gaveUp) => { refusals.push({ http, gaveUp }); });
         const plugin = createTwitchMediaPlugin(() => true, () => observe, limits, undefined, scaled);
@@ -592,9 +593,12 @@ test('a request the rule gave up on is observed with how its last attempt failed
       { path: '/drop-segment', refusals: [{ http: undefined, gaveUp: { kind: 'noAnswer' } }], refusal: 'fetch-rejected', reasons: ['networkFailed'] },
       { path: '/cut', refusals: [{ http: 200, gaveUp: { kind: 'partialBody' } }], refusal: 'body-read', reasons: ['networkFailed'] },
       { path: '/gone', refusals: [{ http: 404, gaveUp: { kind: 'answered', httpStatus: 404 } }], refusal: 'http-status', reasons: [null] },
+      // #1348: a status the rule retries, given up on, is the provider's refusal.
+      { path: '/busy', refusals: [{ http: 503, gaveUp: { kind: 'answered', httpStatus: 503 } }], refusal: 'http-status', reasons: ['httpRejected'] },
     ]);
-    // The first attempt and six retries without an answer; one cut body; one 404.
-    expect(hits).toEqual({ '/drop-playlist': 7, '/drop-segment': 7, '/cut': 1, '/gone': 1 });
+    // The first attempt and six retries without an answer or with a 503; one
+    // cut body; one 404.
+    expect(hits).toEqual({ '/drop-playlist': 7, '/drop-segment': 7, '/cut': 1, '/gone': 1, '/busy': 7 });
   } finally { await close(server); }
 });
 

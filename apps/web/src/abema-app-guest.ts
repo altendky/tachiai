@@ -308,15 +308,16 @@ export class AbemaAppGuest {
       this.state.phase = 'source'; return result;
     } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
   }
-  // A metadata guest's bearer GET of one series content-list document (#622).
-  // Only the core's content-list URLs, which abema-app-series builds, reach
-  // here; the reply is the HTTP status and, for 200, the body, which the
-  // core reads.
-  async contentList(uri: string, maximum: number): Promise<{ status?: number; body?: string }> {
+  // A metadata guest's bearer GET of one catalog document: a series
+  // content-list document (#622), the timetable or a search (#946), as
+  // Android's metadata runtime reads them. Only the core's URLs for those
+  // reach here; the reply is the HTTP status and, for 200, the body, which
+  // the core reads.
+  async read(uri: string, maximum: number): Promise<{ status?: number; body?: string }> {
     this.active();
     const operation = (await loadAbemaProviderCore()).abemaRequestOperation(uri); this.active();
     if (!this.options.metadata || this.state.phase !== 'ready' || !this.#context ||
-      !['seriesStructure', 'seriesSections', 'seriesContents'].includes(operation ?? '')) throw refused();
+      !['seriesStructure', 'seriesSections', 'seriesContents', 'timetable', 'search'].includes(operation ?? '')) throw refused();
     try {
       return { status: 200, body: await this.answer(uri, { method: 'GET', headers: { Accept: 'application/json',
         Authorization: 'Bearer ' + this.#context.bearer } }, maximum) };

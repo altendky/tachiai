@@ -252,3 +252,106 @@ test('the original thirty-second request budget refuses an ignored fetch without
     } finally { window.setTimeout = original; }
   })).toBe(true);
 });
+
+// Find streams' Schedule and ABEMA search (#946), as Android's
+// AbemaScheduleCatalog and AbemaSearchCatalog, over an injected guest whose
+// reads answer synthetic documents.
+const discovery = async (page: import('@playwright/test').Page) => page.evaluate(async () => {
+  const own = (window as any).channelOwned;
+  own.discovery = await import('/harness/src/abema-app-discovery.ts');
+  own.reads = (answer: (url: string) => { status?: number; body?: string }, log: string[]) =>
+    async (_signal: AbortSignal, work: (read: (uri: string, maximum: number) => Promise<unknown>) => Promise<unknown>) => {
+      log.push('guest');
+      return work(async (uri: string, maximum: number) => { log.push(`${new URL(uri).pathname}${new URL(uri).search} ${maximum}`); return answer(uri); });
+    };
+});
+
+test('Schedule reads one timetable snapshot per first page and pages it 100 slots at a time with single-use continuations', async ({ page }) => {
+  await discovery(page);
+  const result = await page.evaluate(async () => {
+    const own = (window as any).channelOwned, log: string[] = [];
+    const slots = Array.from({ length: 150 }, (_, n) => ({ id: `s${n}`, channelId: n % 2 ? 'news' : 'sumo', title: `Slot ${n}`,
+      startAt: 1765152000 + n * 3600, endAt: 1765152000 + n * 3600 + 1800 }));
+    const body = JSON.stringify({ channels: [{ id: 'sumo' }, { id: 'news' }], availableDates: ['20261208'], slots });
+    const catalog = new own.discovery.AbemaAppScheduleCatalog(own.reads(() => ({ status: 200, body }), log)); own.catalogs.push(catalog);
+    const signal = new AbortController().signal, first = await catalog.browse(undefined, undefined, signal);
+    const second = await catalog.browse(undefined, first.cursor, signal);
+    const reused = await catalog.browse(undefined, first.cursor, signal).then(() => 'listed', (error: any) => error.failure);
+    const channel = await catalog.browse('sumo', undefined, signal);
+    const wrong = await catalog.browse('bad id', undefined, signal).then(() => 'listed', (error: any) => error.failure);
+    return { log, first: { count: first.entries.length, entry: first.entries[0], cursor: typeof first.cursor },
+      second: { count: second.entries.length, cursor: second.cursor }, reused,
+      channel: { count: channel.entries.length, last: channel.entries.at(-1), cursor: channel.cursor }, wrong };
+  });
+  expect(result).toEqual({
+    // A guest per snapshot; a continuation reads nothing.
+    log: ['guest', '/v1/timetable/dataSet 8388608', 'guest', '/v1/timetable/dataSet 8388608'],
+    first: { count: 100, entry: { resource: { kind: 'slot', identity: 'sumo/s0', intent: 'BROADCAST' }, title: 'Slot 0', availability: 'UNKNOWN',
+      durationSeconds: 1800 }, cursor: 'string' },
+    second: { count: 50 }, reused: 'INVALID_INPUT',
+    channel: { count: 75, last: { resource: { kind: 'slot', identity: 'sumo/s148', intent: 'BROADCAST' }, title: 'Slot 148', availability: 'UNKNOWN',
+      durationSeconds: 1800 } },
+    wrong: 'INVALID_INPUT' });
+});
+
+test('Schedule and search failures read as Android\'s metadata outcome: a rate limit waits a minute, a refused or unusable answer is temporary', async ({ page }) => {
+  await discovery(page);
+  const result = await page.evaluate(async () => {
+    const own = (window as any).channelOwned, signal = new AbortController().signal, outcome = (promise: Promise<unknown>) =>
+      promise.then(() => 'listed', (error: any) => ({ failure: error.failure, ...error.retryAtMs === undefined ? {} : { waits: error.retryAtMs - Date.now() > 55_000 } }));
+    const schedule = (answer: { status?: number; body?: string }) => {
+      const catalog = new own.discovery.AbemaAppScheduleCatalog(own.reads(() => answer, [])); own.catalogs.push(catalog); return catalog;
+    };
+    const search = (answer: { status?: number; body?: string }) => {
+      const catalog = new own.discovery.AbemaAppSearchCatalog(own.reads(() => answer, [])); own.catalogs.push(catalog); return catalog;
+    };
+    return [
+      await outcome(schedule({ status: 429 }).browse(undefined, undefined, signal)),
+      await outcome(schedule({ status: 404 }).browse(undefined, undefined, signal)),
+      await outcome(schedule({ status: 503 }).browse(undefined, undefined, signal)),
+      await outcome(schedule({}).browse(undefined, undefined, signal)),
+      await outcome(schedule({ status: 200, body: '{"slots":[]}' }).browse(undefined, undefined, signal)),
+      await outcome(search({ status: 429 }).browse('sumo', undefined, signal)),
+      await outcome(search({ status: 200, body: '[]' }).browse('sumo', undefined, signal)),
+      await outcome(search({ status: 200, body: '{}' }).browse(' sumo', undefined, signal)),
+    ];
+  });
+  expect(result).toEqual([{ failure: 'RATE_LIMITED', waits: true }, { failure: 'NOT_FOUND' }, { failure: 'TEMPORARY' }, { failure: 'TEMPORARY' },
+    { failure: 'TEMPORARY' }, { failure: 'RATE_LIMITED', waits: true }, { failure: 'TEMPORARY' }, { failure: 'INVALID_INPUT' }]);
+});
+
+test('search lists the summary\'s groups, then continues 20 rows at a time through the groups with more, as the core decides', async ({ page }) => {
+  await discovery(page);
+  const result = await page.evaluate(async () => {
+    const own = (window as any).channelOwned, log: string[] = [];
+    const row = (kind: string, id: string, title: string, data: Record<string, unknown> = {}) => {
+      const arm = ({ episode: 'videoEpisode', season: 'videoSeason', series: 'videoSeries', slot: 'slot', live_event: 'liveEvent' } as Record<string, string>)[kind];
+      return { contentId: id, contentType: ['episode', 'season', 'series', 'slot', 'live_event'].indexOf(kind) + 1, contentData: { [arm]: { title, ...data } } };
+    };
+    const module = (id: string, results: unknown[], total: number) => ({ id, moduleType: 1, displayName: id, totalItemCount: total, items: { content: { results } } });
+    const answer = (url: string) => {
+      if (new URL(url).pathname.endsWith('/episode')) return { status: 200, body: JSON.stringify({ module: module('episode',
+        [row('episode', 'e1', 'Day one'), ...Array.from({ length: 19 }, (_, n) => row('episode', `e${n + 10}`, `Episode ${n + 10}`))], 21) }) };
+      return { status: 200, body: JSON.stringify({ modules: [
+        module('episode', [row('episode', 'e1', 'Day one'), row('season', 's1', 'Season one', { seriesId: 'S' })], 21),
+        module('scheduled', [row('slot', 'S12', 'Day twelve', { channelId: 'sumo' }), row('live_event', 'ev-1', 'Event')], 2),
+        module('package', [row('series', 'S', 'ABEMA大相撲')], 1)] }) };
+    };
+    const catalog = new own.discovery.AbemaAppSearchCatalog(own.reads(answer, log)); own.catalogs.push(catalog);
+    const signal = new AbortController().signal, first = await catalog.browse('大相撲 九月場所', undefined, signal);
+    const other = await catalog.browse('other', first.cursor, signal).then(() => 'listed', (error: any) => error.failure);
+    const again = await catalog.browse('大相撲 九月場所', undefined, signal);
+    const second = await catalog.browse('大相撲 九月場所', again.cursor, signal);
+    return { log, first: first.entries.map((entry: any) => [entry.resource.kind, entry.resource.identity, entry.resource.intent, entry.title]),
+      more: typeof first.cursor, other, second: { count: second.entries.length, first: second.entries[0].resource.identity, more: typeof second.cursor } };
+  });
+  const query = 'query=%E5%A4%A7%E7%9B%B8%E6%92%B2+%E4%B9%9D%E6%9C%88%E5%A0%B4%E6%89%80&device=WEB_MOBILE';
+  expect(result).toEqual({
+    log: ['guest', `/v1/search/modules?${query}&itemLimit=8 524288`, 'guest', `/v1/search/modules?${query}&itemLimit=8 524288`,
+      'guest', `/v1/search/modules/episode?${query}&limit=20&offset=0 524288`],
+    first: [['episode', 'e1', 'VIDEO', 'Day one'], ['season', 'S/s1', 'COLLECTION', 'Season one'], ['slot', 'sumo/S12', 'BROADCAST', 'Day twelve'],
+      ['live_event', 'ev-1', 'BROADCAST', 'Event'], ['series', 'S', 'COLLECTION', 'ABEMA大相撲']],
+    more: 'string', other: 'INVALID_INPUT',
+    // A row listed before is not listed again; the group has one more row.
+    second: { count: 19, first: 'e10', more: 'string' } });
+});

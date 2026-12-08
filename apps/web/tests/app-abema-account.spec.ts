@@ -8,14 +8,15 @@ const origin = APP_ORIGIN;
 const ABEMA = '00000000-0000-0000-0000-000000000001';
 type State = Record<string, unknown>;
 const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
-  myList: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 };
+  myList: 'AUTHORIZATION_REQUIRED', history: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 };
 
-async function open(page: Page, desktop = true, initial: State = idle, hold = false) {
+// `provider`: synthetic answers in place of the provider's, routed before the page opens.
+async function open(page: Page, desktop = true, initial: State = idle, hold = false, provider?: (page: Page) => Promise<void>) {
   await page.addInitScript(({ desktop, initial, hold }) => {
     const calls: string[] = [];
     let state: Record<string, unknown> = initial, listener: (() => void) | undefined;
-    // My List pages main would send, by cursor (null for the first page).
-    const lists: Record<string, unknown> = {};
+    // My List and History pages main would send, by cursor (null for the first page).
+    const lists: Record<string, unknown> = {}, histories: Record<string, unknown> = {};
     // While held, main has not answered the actions asked of it yet.
     let held: (() => void)[] | undefined = hold ? [] : undefined;
     const call = (name: string) => async (id: unknown) => {
@@ -23,16 +24,20 @@ async function open(page: Page, desktop = true, initial: State = idle, hold = fa
       if (held) await new Promise<void>(resolve => held!.push(resolve));
       return { ok: true };
     };
-    (globalThis as { abema?: unknown }).abema = { calls, lists, set: (next: Record<string, unknown>) => { state = next; listener?.(); },
+    (globalThis as { abema?: unknown }).abema = { calls, lists, histories, set: (next: Record<string, unknown>) => { state = next; listener?.(); },
       hold: () => { held ??= []; }, release: () => { const waiting = held ?? []; held = undefined; for (const resolve of waiting) resolve(); } };
     if (desktop) (globalThis as { tachiaiDesktop?: unknown }).tachiaiDesktop = { abemaAccount: {
       status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'), finish: call('finish'),
       check: call('check'), forget: call('forget'), remove: call('remove'), foreground: call('foreground'),
       subscribe: (next: () => void) => { listener = next; return () => {}; },
       myList: async (id: unknown, cursor: unknown) => { calls.push(`myList ${id} ${cursor}`); return lists[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null }; },
+      history: async (id: unknown, cursor: unknown) => {
+        calls.push(`history ${id} ${cursor}`); return histories[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null };
+      },
     } };
   }, { desktop, initial, hold });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await provider?.(page);
   await page.goto(`app.html#provider/${ABEMA}`);
 }
 const calls = (page: Page) => page.evaluate(() => (globalThis as unknown as { abema: { calls: string[] } }).abema.calls);
@@ -237,7 +242,7 @@ test('deleting an ABEMA provider on desktop removes its account in the desktop a
 
 // My List (#882) in Find streams, as Android's Manage streams presents it
 // (StreamManagementScreen.kt, AbemaAccountCollectionsCatalog.kt).
-const connected = { ...idle, status: 'CONNECTED', connected: true, saved: true, myList: 'AVAILABLE' };
+const connected = { ...idle, status: 'CONNECTED', connected: true, saved: true, myList: 'AVAILABLE', history: 'AVAILABLE' };
 const entry = (kind: string, identity: string, intent: string, title: string) => ({ resource: { kind, identity, intent }, title, availability: 'UNKNOWN' });
 const NEXT = '11111111-2222-4333-8444-555555555555';
 const lists = (page: Page, value: Record<string, unknown>) => page.evaluate(value => {
@@ -252,8 +257,10 @@ test('desktop adds the account\'s My List beside Channels; its entries page on a
     [NEXT]: { ok: true, entries: [entry('slot', 'sumo/slot-1', 'BROADCAST', 'Saved broadcast')], cursor: null },
   });
   const find = findStreams(page);
-  await expect(find.getByRole('tab')).toHaveText(['Channels', 'My List']);
+  await expect(find.getByRole('tab')).toHaveText(['Channels', 'Schedule', 'My List', 'History']);
   await expect(find.getByRole('tab', { name: 'My List', exact: true })).toHaveAttribute('aria-description', 'Available');
+  // An available list keeps its icon's slot, hidden.
+  await expect(find.getByRole('tab', { name: 'My List', exact: true }).locator('.tab-access')).toHaveCSS('opacity', '0');
   await find.getByRole('tab', { name: 'My List', exact: true }).click();
   await expect(find.getByRole('tab', { name: 'My List', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode', 'Saved series']);
@@ -283,7 +290,8 @@ test('My List shows Android\'s access and failure explanations, and loses its en
   await expect(find.locator('.settings-row strong')).toHaveCount(0);
   await expect(find.getByText('Catalog account access is required. Your configured streams are retained.', { exact: true })).toBeVisible();
   await expect(find.getByRole('button', { name: 'Retry catalog', exact: true })).toBeVisible();
-  await expect(tab).toHaveText('My List ⓘ');
+  await expect(tab).toHaveText('My List');
+  await expect(tab.locator('.tab-access')).toHaveCSS('opacity', '1');
   await expect(tab).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
   await find.getByRole('button', { name: 'Info about Find streams', exact: true }).click();
   await expect(page.getByText('My List: Connect a catalog account to access this list.', { exact: true })).toBeVisible();
@@ -293,9 +301,15 @@ test('My List shows Android\'s access and failure explanations, and loses its en
   await find.getByRole('button', { name: 'Info about Find streams', exact: true }).click();
   await expect(page.getByText('My List: Reconnect the catalog account to access this list.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
-  // While it is being checked the tab waits; once available it is read again.
+  // While it is being checked the capabilities load, as on Android: every
+  // tab and search wait, each showing its icon as not verified; once
+  // available the list is read again.
   await set(page, { ...connected, myList: 'CHECKING' });
   await expect(tab).toBeDisabled();
+  await expect(find.getByRole('tab', { name: 'Channels', exact: true })).toBeDisabled();
+  await expect(find.getByRole('tab', { name: 'Channels', exact: true })).toHaveAttribute('aria-description', 'Access to this list has not been verified.');
+  await expect(find.getByRole('tab', { name: 'Channels', exact: true }).locator('.tab-access')).toHaveCSS('opacity', '1');
+  await expect(find.getByRole('searchbox', { name: 'Search streams', exact: true })).toBeDisabled();
   const before = (await calls(page)).filter(call => call.startsWith('myList')).length;
   await set(page, connected);
   await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode']);
@@ -321,7 +335,70 @@ test('My List shows Android\'s access and failure explanations, and loses its en
   await expect(find.locator('.settings-row strong')).toHaveCount(0);
 });
 
+// History (#946): the account's own list, with its own access, as on Android.
+test('desktop adds the account\'s History after My List; it pages, has its own access and accepts only what Android lists', async ({ page }) => {
+  await open(page, true, { ...connected, history: 'NOT_VERIFIED' });
+  await page.evaluate(value => {
+    Object.assign((globalThis as unknown as { abema: { histories: Record<string, unknown> } }).abema.histories, value);
+  }, { null: { ok: true, entries: [entry('episode', 'ep-1', 'VIDEO', 'Watched episode'), entry('live_event', 'ev-1', 'BROADCAST', 'Watched event')],
+    cursor: NEXT }, [NEXT]: { ok: true, entries: [entry('slot', 'sumo/slot-1', 'BROADCAST', 'Watched broadcast')], cursor: null } });
+  const find = findStreams(page), tab = find.getByRole('tab', { name: 'History', exact: true });
+  await expect(tab).toHaveAttribute('aria-description', 'Access to this list has not been verified.');
+  await expect(tab.locator('.tab-access')).toHaveCSS('opacity', '1');
+  await expect(find.getByRole('tab', { name: 'My List', exact: true }).locator('.tab-access')).toHaveCSS('opacity', '0');
+  await tab.click();
+  await expect(find.getByText('Provider catalog access has not been verified.', { exact: true })).toBeVisible();
+  expect((await calls(page)).filter(call => call.startsWith('history'))).toEqual([]);
+  await set(page, connected);
+  await expect(find.locator('.settings-row strong')).toHaveText(['Watched episode', 'Watched event']);
+  // The list re-renders as access arrives; near its end the next page loads.
+  await expect(async () => {
+    await find.locator('.settings-row strong').last().scrollIntoViewIfNeeded({ timeout: 1000 });
+    await expect(find.locator('.settings-row strong')).toHaveText(['Watched episode', 'Watched event', 'Watched broadcast'], { timeout: 1000 });
+  }).toPass();
+  await expect(find.locator('.settings-row strong')).toHaveText(['Watched episode', 'Watched event', 'Watched broadcast']);
+  expect((await calls(page)).filter(call => call.startsWith('history'))).toEqual([`history ${ABEMA} null`, `history ${ABEMA} ${NEXT}`]);
+  // A series is only ever in My List: a History page listing one fails as temporary.
+  await page.evaluate(value => {
+    Object.assign((globalThis as unknown as { abema: { histories: Record<string, unknown> } }).abema.histories, value);
+  }, { null: { ok: true, entries: [entry('series', 'series-1', 'COLLECTION', 'Not a History kind')], cursor: null } });
+  await tab.click();
+  await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
+  await expect(find.locator('.settings-row strong')).toHaveCount(0);
+});
+
 test('a browser without the desktop app has no My List', async ({ page }) => {
   await open(page, false);
-  await expect(findStreams(page).getByRole('tab')).toHaveText(['Channels']);
+  await expect(findStreams(page).getByRole('tab')).toHaveText(['Channels', 'Schedule']);
+});
+
+// Android's ABEMA child capabilities (#946): a channel browses its programs
+// on the Schedule, a series or season its episodes.
+test('ABEMA channels offer Browse programs, which lists their Schedule with Android\'s heading and Back step', async ({ page }) => {
+  await open(page, false, idle, false, page => page.route('https://api.abema.io/v1/channels', route => route.fulfill({ status: 200,
+    headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ channels: [{ id: 'sumo', name: 'Sumo' }] }) })));
+  const find = findStreams(page), browse = find.getByRole('button', { name: 'Browse Sumo', exact: true });
+  await expect(browse).toHaveAttribute('aria-description', 'Browse programs');
+  await expect(browse.locator('.row-action')).toHaveText('Browse programs ›');
+  await browse.click();
+  await expect(find.getByRole('heading', { name: 'Programs from Sumo', exact: true })).toBeVisible();
+  await expect(find.getByRole('button', { name: 'Back to Channels', exact: true })).toBeVisible();
+  // No guest can be prepared here: the read fails as temporary, with Retry.
+  await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
+  await find.getByRole('button', { name: 'Back to Channels', exact: true }).click();
+  await expect(find.locator('.settings-row strong')).toHaveText(['Sumo']);
+  // The Schedule tab reads the timetable the same way.
+  await find.getByRole('tab', { name: 'Schedule', exact: true }).click();
+  await expect(find.getByRole('tab', { name: 'Schedule', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
+});
+
+// Android's typed failures for ABEMA's channels (#946), in place of a generic message.
+test('a rate-limited channel list waits for ABEMA\'s Retry-After before Retry catalog, as on Android', async ({ page }) => {
+  await open(page, false, idle, false, page => page.route('https://api.abema.io/v1/channels', route => route.fulfill({ status: 429,
+    headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'retry-after', 'Retry-After': '3600' },
+    body: '{}' })));
+  const find = findStreams(page);
+  await expect(find.getByText(/^The provider asked us to wait\. Retry after .+\.$/)).toBeVisible();
+  await expect(find.getByRole('button', { name: 'Retry catalog', exact: true })).toBeDisabled();
 });

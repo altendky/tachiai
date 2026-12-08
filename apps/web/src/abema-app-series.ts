@@ -81,7 +81,7 @@ export async function guestAbemaAppSeriesPage(request: AbemaAppSeriesRequest, si
   let guest: AbemaAppGuest;
   try { guest = await AbemaAppGuest.prepare({ signal, metadata: true, requestMs: (await loadAbemaChannelCore()).abemaRequestLimits().requestMs }); }
   catch { throw new AppEpisodesError('TEMPORARY'); }
-  try { return await fetchAbemaAppSeriesPage(request, (uri, maximum) => guest.contentList(uri, maximum)); }
+  try { return await fetchAbemaAppSeriesPage(request, (uri, maximum) => guest.read(uri, maximum)); }
   catch (error) { throw error instanceof AppEpisodesError ? error : new AppEpisodesError('TEMPORARY'); }
   finally { guest.close(); }
 }

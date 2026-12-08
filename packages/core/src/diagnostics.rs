@@ -37,6 +37,18 @@ pub enum DiagnosticTag {
     Catalog,
     /// The route engine and its route processes (`TachiaiRouteEngine`).
     RouteEngine,
+    /// Android's debug WebView page lifecycle (`TachiaiPage`).
+    Page,
+    /// Android's native player release timeouts (`TachiaiNativeRelease`).
+    NativeRelease,
+    /// Android's native media transport failures (`TachiaiNativeTransport`).
+    NativeTransport,
+    /// Android's retired provider startup scopes (`TachiaiStartupCleanup`).
+    StartupCleanup,
+    /// Android's ABEMA approval browser (`TachiaiAbemaApproval`).
+    AbemaApproval,
+    /// Android's failure journal writer (`TachiaiFailure`).
+    FailureJournal,
 }
 
 impl DiagnosticTag {
@@ -50,6 +62,12 @@ impl DiagnosticTag {
             Self::TwitchAccount => "TachiaiTwitchAuth",
             Self::Catalog => "TachiaiCatalog",
             Self::RouteEngine => "TachiaiRouteEngine",
+            Self::Page => "TachiaiPage",
+            Self::NativeRelease => "TachiaiNativeRelease",
+            Self::NativeTransport => "TachiaiNativeTransport",
+            Self::StartupCleanup => "TachiaiStartupCleanup",
+            Self::AbemaApproval => "TachiaiAbemaApproval",
+            Self::FailureJournal => "TachiaiFailure",
         }
     }
 }
@@ -106,6 +124,42 @@ pub enum DiagnosticKey {
     /// The step ABEMA's provider worker refused in on desktop and web
     /// (`SOURCE`, `GUEST_DTO`, …). Android has no such worker.
     Worker,
+    /// A browser's probe role (`WEB`, `LOGIN`, …).
+    Role,
+    /// How a browser answers script dialogs (`CANCELLED`, `DEFAULT`).
+    Dialogs,
+    /// A request type (`MANIFEST`, `MEDIA`, `OTHER`).
+    Type,
+    /// A retired startup scope's state (`POISONED`).
+    StartupCleanup,
+    /// A cause.
+    Cause,
+    /// The part of a startup scope whose cleanup is uncertain.
+    Scope,
+    /// A player error code's constant name.
+    Name,
+    /// A cleanup check that failed.
+    Check,
+    /// The step a failed cleanup check stopped at.
+    Detail,
+    /// How far an ABEMA approval got.
+    Progress,
+    /// An ABEMA approval's region check failure.
+    Region,
+    /// An ABEMA account failure.
+    Account,
+    /// A transport failure category.
+    Transport,
+    /// The phase a transport failure happened in.
+    TransportPhase,
+    /// A cleanup verdict.
+    Cleanup,
+    /// The screen an event happened on.
+    Screen,
+    /// A provider service (`ABEMA`, `TWITCH`).
+    Service,
+    /// A gate's admission (`READY`, `DEADLINE`, …).
+    Admission,
     // Numbers.
     /// An HTTP status, 0 when none was received.
     Http,
@@ -121,18 +175,55 @@ pub enum DiagnosticKey {
     Count,
     /// An elapsed time in milliseconds.
     ElapsedMs,
+    /// A platform error code: a Media3 error code, an HTTP status, or a
+    /// WebView network error (negative).
+    Code,
+    /// A browser's local number in this process, not a provider value.
+    Browser,
+    /// A browser's width in pixels.
+    WidthPx,
+    /// A browser's height in pixels.
+    HeightPx,
+    /// A wait in milliseconds.
+    WaitedMs,
+    /// The milliseconds since the player crossed a period boundary.
+    PeriodBoundaryAgeMs,
+    /// The number of retired scopes.
+    Retired,
+    /// The number of poisoned scopes.
+    Poisoned,
     // Flags.
     /// Whether the step is a retry.
     Retry,
     /// Whether no configured route was working.
     Exhausted,
+    /// Whether a wait completed.
+    Completed,
+    /// Whether a transport failure's phase was observed.
+    PhaseAvailable,
+    /// Whether an HTTP proxy was configured.
+    ProxyPresent,
+    /// Whether a local disconnect was requested.
+    LocalCancellationRequested,
+    /// Whether the route was seen inactive.
+    RouteInactiveObserved,
+    /// Whether live manifest refreshes kept being refused.
+    ManifestStale,
+    /// Whether a renderer crashed (false: the system ended it).
+    Crashed,
+    /// Whether an ABEMA approval returns automatically.
+    Automatic,
+    /// Whether an ABEMA approval succeeded.
+    Success,
+    /// Whether a transport failure followed a local cancellation.
+    TransportCancelled,
 }
 
 /// How a key's value is checked.
 enum ValueKind {
     Name,
-    /// An integer in `0..=max`.
-    Number(i64),
+    /// An integer in `min..=max`.
+    Number(i64, i64),
     Flag,
 }
 
@@ -162,6 +253,24 @@ impl DiagnosticKey {
             Self::Process => "process",
             Self::AutoRecovery => "autoRecovery",
             Self::Worker => "worker",
+            Self::Role => "role",
+            Self::Dialogs => "dialogs",
+            Self::Type => "type",
+            Self::StartupCleanup => "startupCleanup",
+            Self::Cause => "cause",
+            Self::Scope => "scope",
+            Self::Name => "name",
+            Self::Check => "check",
+            Self::Detail => "detail",
+            Self::Progress => "progress",
+            Self::Region => "region",
+            Self::Account => "account",
+            Self::Transport => "transport",
+            Self::TransportPhase => "transportPhase",
+            Self::Cleanup => "cleanup",
+            Self::Screen => "screen",
+            Self::Service => "service",
+            Self::Admission => "admission",
             Self::Http => "http",
             Self::Route => "route",
             Self::From => "from",
@@ -169,18 +278,53 @@ impl DiagnosticKey {
             Self::Attempt => "attempt",
             Self::Count => "count",
             Self::ElapsedMs => "elapsedMs",
+            Self::Code => "code",
+            Self::Browser => "browser",
+            Self::WidthPx => "widthPx",
+            Self::HeightPx => "heightPx",
+            Self::WaitedMs => "waitedMs",
+            Self::PeriodBoundaryAgeMs => "periodBoundaryAgeMs",
+            Self::Retired => "retired",
+            Self::Poisoned => "poisoned",
             Self::Retry => "retry",
             Self::Exhausted => "exhausted",
+            Self::Completed => "completed",
+            Self::PhaseAvailable => "phaseAvailable",
+            Self::ProxyPresent => "proxyPresent",
+            Self::LocalCancellationRequested => "localCancellationRequested",
+            Self::RouteInactiveObserved => "routeInactiveObserved",
+            Self::ManifestStale => "manifestStale",
+            Self::Crashed => "crashed",
+            Self::Automatic => "automatic",
+            Self::Success => "success",
+            Self::TransportCancelled => "transportCancelled",
         }
     }
 
     fn kind(self) -> ValueKind {
         match self {
-            Self::Http => ValueKind::Number(999),
-            Self::Route | Self::From | Self::To => ValueKind::Number(MAX_ORDINAL),
-            Self::Attempt | Self::Count => ValueKind::Number(MAX_COUNT),
-            Self::ElapsedMs => ValueKind::Number(MAX_ELAPSED_MS),
-            Self::Retry | Self::Exhausted => ValueKind::Flag,
+            Self::Http => ValueKind::Number(0, 999),
+            Self::Route | Self::From | Self::To => ValueKind::Number(0, MAX_ORDINAL),
+            Self::Attempt | Self::Count | Self::Browser | Self::Retired | Self::Poisoned => {
+                ValueKind::Number(0, MAX_COUNT)
+            }
+            Self::ElapsedMs | Self::WaitedMs | Self::PeriodBoundaryAgeMs => {
+                ValueKind::Number(0, MAX_ELAPSED_MS)
+            }
+            Self::Code => ValueKind::Number(MIN_CODE, MAX_CODE),
+            Self::WidthPx | Self::HeightPx => ValueKind::Number(0, MAX_PIXELS),
+            Self::Retry
+            | Self::Exhausted
+            | Self::Completed
+            | Self::PhaseAvailable
+            | Self::ProxyPresent
+            | Self::LocalCancellationRequested
+            | Self::RouteInactiveObserved
+            | Self::ManifestStale
+            | Self::Crashed
+            | Self::Automatic
+            | Self::Success
+            | Self::TransportCancelled => ValueKind::Flag,
             _ => ValueKind::Name,
         }
     }
@@ -219,6 +363,11 @@ const MAX_ORDINAL: i64 = 999;
 const MAX_COUNT: i64 = 1_000_000;
 /// One day.
 const MAX_ELAPSED_MS: i64 = 86_400_000;
+/// WebView's network errors are small negative numbers; Media3's codes and
+/// HTTP statuses are positive.
+const MIN_CODE: i64 = -999;
+const MAX_CODE: i64 = 9_999_999;
+const MAX_PIXELS: i64 = 100_000;
 /// Fields after this many are left out.
 const MAX_FIELDS: usize = 16;
 const MAX_NAME_LENGTH: usize = 40;
@@ -243,8 +392,8 @@ pub fn diagnostic_line(tag: DiagnosticTag, fields: Vec<DiagnosticField>) -> Stri
 fn value_text(key: DiagnosticKey, value: &DiagnosticValue) -> String {
     let text = match (key.kind(), value) {
         (ValueKind::Name, DiagnosticValue::Name { value }) => name(value),
-        (ValueKind::Number(max), DiagnosticValue::Number { value }) => {
-            (0..=max).contains(value).then(|| value.to_string())
+        (ValueKind::Number(min, max), DiagnosticValue::Number { value }) => {
+            (min..=max).contains(value).then(|| value.to_string())
         }
         (ValueKind::Flag, DiagnosticValue::Flag { value }) => Some(value.to_string()),
         _ => None,

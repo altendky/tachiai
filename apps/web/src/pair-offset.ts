@@ -152,8 +152,9 @@ export class PairOffsetSession {
     return this.command = { id: planned.id, origin: planned.origin.toUpperCase() as Origin, token, deltaMs: planned.deltaMs,
       targetEnabled: planned.targetEnabled, targetOffsetMs: planned.targetOffsetMs, fallbackOffsetMs: planned.fallbackOffsetMs };
   }
-  // A host reason: its default stays a core message; other text is kept here.
-  private reason(text: string | undefined, fallback: PairOffsetMessage): PairOffsetMessage {
+  // A host reason: a core message, its default or other text kept here.
+  private reason(text: string | PairOffsetMessage | undefined, fallback: PairOffsetMessage): PairOffsetMessage {
+    if (typeof text === 'object') return text;
     if (text === undefined || text === this.messageText(fallback)) return fallback;
     const id = ++this.nextReason;
     this.hostReasons.set(id, text);
@@ -174,7 +175,7 @@ export class PairOffsetSession {
     this.token = token; this.pairId = id;
     return first;
   }
-  invalidate(token: object, reason?: string): void {
+  invalidate(token: object, reason?: string | PairOffsetMessage): void {
     this.apply({ kind: 'invalidate', pair: this.idOf(token), reason: this.reason(reason, { kind: 'baselineUnavailable' }) });
   }
   unbind(reason?: string): void { this.apply({ kind: 'unbind', reason: this.reason(reason, { kind: 'baselineChanged' }) }); }
@@ -353,13 +354,13 @@ export class PairOffsetRun {
     const session = this.session;
     if (!session) return;
     if (session.bind(token, baselineMs) && !restores) { this.skip = this.suppressed = true; }
-    if (this.baselineLost) session.invalidate(token, 'Waiting to restore the previous offset after feed recovery.');
+    if (this.baselineLost) session.invalidate(token, { kind: 'restoreAfterRecovery' });
     if (this.skip) session.skipStartup();
   }
   // Back to live, Live returning each feed to its own live point, or Start
   // over moving only a replay (#660, 2026-12-02): the pair no longer holds its
   // applied offset, and nothing restores the saved one in this viewer session.
-  baselineDropped(token: object | undefined, reason?: string): void {
+  baselineDropped(token: object | undefined, reason?: PairOffsetMessage): void {
     this.skip = this.suppressed = this.baselineLost = true;
     this.estimate.clear(); this.session?.skipStartup();
     if (token) this.session?.invalidate(token, reason);

@@ -17,6 +17,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.settingsText
 import net.fstab.tachiai.feature.connections.*
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.diagnostics.*
@@ -124,7 +127,7 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
     fun unavailable(): Snapshot {
         val instance = displayInstance.get()
         val choice = instance?.setup?.route
-        return Snapshot(TwitchCatalogConnectionOwner(instanceId, instance?.name ?: "Twitch", "Saved route unavailable",
+        return Snapshot(TwitchCatalogConnectionOwner(instanceId, instance?.name ?: "Twitch", settingsText(SettingsLine.SavedRouteUnavailable).render(),
             "UNAVAILABLE|$instanceId|${choice?.mode}|${choice?.connectionId}", routeUsable = false), null)
     }
     fun readOwner(): Snapshot {

@@ -207,7 +207,7 @@ test('a provider name or route that cannot be saved offers Retry saving or Disca
   // Discard leaves the provider, as Android's does.
   await t(page, 't.failWrites = true');
   await page.getByRole('button', { name: 'Add Twitch route', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'System network', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Add route: System network', exact: true }).click();
   await dialog.getByRole('button', { name: 'Discard unsaved changes', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Providers', exact: true })).toBeVisible();
   expect((await setup(page)).providers[1].routes).toEqual([]);
@@ -640,11 +640,11 @@ test('Android\'s provider labels: Delete…, Remove stream?, help, first route, 
   await page.locator('#app-title').click();
   // Providers: the first route only, Delete… and Android's help.
   await page.getByRole('button', { name: 'Add Twitch route', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'System network', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Add route: System network', exact: true }).click();
   await expect.poll(async () => (await setup(page)).providers[1].routes.length).toBe(2);
   await page.getByRole('button', { name: 'Back to providers', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Configure Twitch', exact: true }).locator('small')).toHaveText('Saved route unavailable');
-  await page.getByRole('button', { name: 'Options for Twitch', exact: true }).click();
+  await page.getByRole('button', { name: 'Provider actions: Twitch', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Delete…', exact: true })).toBeVisible();
   await page.locator('#app-help').click();
   await expect(dialog).toContainText('Drag its handle to change the saved order, or use the handle\'s menu to move it earlier or later.');

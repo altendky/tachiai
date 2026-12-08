@@ -30,6 +30,7 @@ import net.fstab.tachiai.core.abemaAccountDetailText
 import net.fstab.tachiai.core.abemaAccountHelpText
 import net.fstab.tachiai.core.AbemaSignInFinishLine
 import net.fstab.tachiai.core.abemaSignInFinishText
+import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.core.render
 
 @Composable
@@ -52,23 +53,23 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
     val actions: @Composable RowScope.() -> Unit = {
         Box {
             IconButton(onClick = { menuOpen = true }, enabled = enabled && ready,
-                modifier = Modifier.semantics { contentDescription = "ABEMA account actions" }) {
+                modifier = Modifier.semantics { contentDescription = SettingsLine.AbemaAccountActions.render() }) {
                 Text("⋮", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
             }
             DropdownMenu(expanded = menuOpen && enabled && ready, onDismissRequest = { menuOpen = false }) {
-                onSignInAgain?.let { action -> DropdownMenuItem(text = { Text("Sign in again") }, enabled = idleActions,
+                onSignInAgain?.let { action -> DropdownMenuItem(text = { Text(SettingsLine.SignInAgain.render()) }, enabled = idleActions,
                     onClick = { menuOpen = false; action() }) }
-                DropdownMenuItem(text = { Text("Check connection") }, enabled = idleActions,
+                DropdownMenuItem(text = { Text(SettingsLine.CheckConnection.render()) }, enabled = idleActions,
                     onClick = { menuOpen = false; onValidate() })
-                DropdownMenuItem(text = { Text("Forget account…") }, enabled = canForget,
+                DropdownMenuItem(text = { Text(SettingsLine.ForgetAccountEllipsis.render()) }, enabled = canForget,
                     onClick = { menuOpen = false; confirmingForget = true })
             }
         }
     }
     Column(Modifier.fillMaxWidth().then(if (onBack != null) Modifier.tvFocusGroup(ready && enabled) else Modifier)
         .testTag("abema-account-section"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (onBack == null) SettingsSection("ABEMA account", help, actions = actions)
-        else SettingsPageHeader("ABEMA account", onBack, "Back to providers", help, actions,
+        if (onBack == null) SettingsSection(SettingsLine.AbemaAccount.render(), help, actions = actions)
+        else SettingsPageHeader(SettingsLine.AbemaAccount.render(), onBack, SettingsLine.BackToProviders.render(), help, actions,
             backEnabled = enabled && state.progress != AbemaAccountProgress.FORGETTING)
         val density = LocalDensity.current
         val statusHeight = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() * 2 }
@@ -86,7 +87,7 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
                 Button({ if (showPending) onCancelConnection?.invoke() else onConnect() },
                     enabled = if (showPending) enabled && ready && state.progress != AbemaAccountProgress.FORGETTING else idleActions,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(if (showPending) "Cancel" else if (state.status == AbemaAccountStatus.CONNECTED) "Open account" else "Connect by email",
+                    Text((if (showPending) SettingsLine.Cancel else if (state.status == AbemaAccountStatus.CONNECTED) SettingsLine.OpenAccount else SettingsLine.ConnectByEmail).render(),
                         style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center)
                 }
@@ -94,10 +95,10 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
         }
     }
     if (confirmingForget && enabled && ready) AlertDialog(onDismissRequest = { confirmingForget = false },
-        title = { Text("Forget ABEMA account?") },
-        text = { Text("Disconnect this provider’s saved account access? Configured streams, routes and the browser login are kept.") },
-        confirmButton = { TextButton(onClick = { confirmingForget = false; onForget() }, enabled = canForget) { Text("Forget account") } },
-        dismissButton = { TextButton(onClick = { confirmingForget = false }) { Text("Cancel") } })
+        title = { Text(SettingsLine.ForgetAbemaAccount.render()) },
+        text = { Text(SettingsLine.ForgetAbemaAccountDetail.render()) },
+        confirmButton = { TextButton(onClick = { confirmingForget = false; onForget() }, enabled = canForget) { Text(SettingsLine.ForgetAccount.render()) } },
+        dismissButton = { TextButton(onClick = { confirmingForget = false }) { Text(SettingsLine.Cancel.render()) } })
 }
 
 // Hosted alongside the mounted account owner, outside lazy settings content.

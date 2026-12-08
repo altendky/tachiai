@@ -3,7 +3,7 @@ import { copyRequest, validRequest, type QualityKind, type QualityRequest } from
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
-import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, SkipHoldRefusal, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
+import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, PairOffsetMessage, SkipHoldRefusal, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { renderText } from './core-text';
@@ -1188,7 +1188,7 @@ export class PairFixture {
   // feed to its own when one outside its window can't come back that way.
   goLive(): PairMove {
     const result = this.moveTogether(feeds => this.core.livePlan(feeds));
-    if (moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped('Returned to live; reopen this pair to reapply its saved offset.');
+    if (moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped({ kind: 'returnedToLive' });
     return result;
   }
   // Start over (#655 part 2): back to the earliest feed's start, keeping a
@@ -1208,11 +1208,11 @@ export class PairFixture {
     const sample = this.sample(side);
     const plan = this.core.livePlan(feedSamples({ [side]: sample }));
     if (!moved(plan)) return { plan };
-    if (this.paired) this.offsetDropped('Returned to live; reopen this pair to reapply its saved offset.');
+    if (this.paired) this.offsetDropped({ kind: 'returnedToLive' });
     return this.dispatchMove(plan, false);
   }
 
-  private offsetDropped(reason?: string): void {
+  private offsetDropped(reason?: PairOffsetMessage): void {
     this.adjustmentValid = false;
     this.offsetRun?.baselineDropped(this.offsetToken, reason);
   }

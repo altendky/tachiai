@@ -1,6 +1,9 @@
 package net.fstab.tachiai.presentation
 
 import java.util.UUID
+import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.settingsText
 
 internal enum class SourceRouteMode { SOURCE_DEFAULT, SYSTEM, SAVED_CONNECTION }
 
@@ -18,7 +21,7 @@ internal data class SourceRouteChoice(
     }
     val title get() = when (mode) {
         SourceRouteMode.SOURCE_DEFAULT -> "Use source default"
-        SourceRouteMode.SYSTEM -> "System network"
+        SourceRouteMode.SYSTEM -> settingsText(SettingsLine.SystemNetwork).render()
         SourceRouteMode.SAVED_CONNECTION -> checkNotNull(connectionName)
     }
     companion object {

@@ -17,6 +17,7 @@ import net.fstab.tachiai.platform.network.ConnectionSummary
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.account.androidAbemaAccountInstanceRemoved
 import net.fstab.tachiai.provider.twitch.catalog.androidTwitchCatalogInstanceRemoved
+import net.fstab.tachiai.core.SettingsLine
 
 class ProvidersActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -31,7 +32,7 @@ class ProvidersActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent { TachiaiPrototypeTheme {
             val value = settings
-            if (value == null) Text(message ?: "Reading provider setup…")
+            if (value == null) Text(message ?: SettingsLine.ReadingProviderSetup.render())
             else ProviderInstancesScreen(value, profiles, busy, message,
                 { startActivity(Intent(this, ConnectionProfilesActivity::class.java)) }, ::save, ::finish,
                 onCreate = ::create,
@@ -55,7 +56,7 @@ class ProvidersActivity : ComponentActivity() {
             runOnUiThread {
                 if (isDestroyed || revision != current) return@runOnUiThread
                 result.fold(onSuccess = { settings = it.first; profiles = it.second; busy = false; message = null },
-                    onFailure = { message = "Provider settings or routes could not be read. Nothing was replaced. Close and reopen to retry." })
+                    onFailure = { message = SettingsLine.ProviderSetupUnreadable.render() })
             }
         }
     }
@@ -97,7 +98,7 @@ class ProvidersActivity : ComponentActivity() {
                 if (isDestroyed || revision != current) { completion.complete(); return@runOnUiThread }
                 busy = false
                 result.fold(onSuccess = { settings = it; message = null },
-                    onFailure = { message = "Provider setup could not be changed. Nothing was replaced; close and reopen to retry." })
+                    onFailure = { message = SettingsLine.ProviderSetupUnchanged.render() })
                 completion.complete()
             }
         }

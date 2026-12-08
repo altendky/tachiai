@@ -2,6 +2,7 @@ package net.fstab.tachiai.provider.twitch.catalog
 
 import android.content.Context
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.StartupReadFailure
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.provider.catalog.ProviderCatalog
 
@@ -48,19 +49,18 @@ internal interface TwitchCatalogStartupReceipt {
     val startupValidation: TwitchCatalogReadOnlyValidation
 }
 
-internal fun twitchStartupRejection(result: TwitchCatalogSessionResult): ProviderStartupRejection = when {
-    result.transportFailure != null -> ProviderStartupRejection(
-        if (result.transportFailure.failure == ProviderTransportFailure.TLS) ProviderStartupFailure.TLS
-        else ProviderStartupFailure.TRANSPORT, result.transportFailure)
-    result.summary.state in setOf(TwitchCatalogSessionState.MISSING, TwitchCatalogSessionState.RECONNECT_REQUIRED) ->
-        ProviderStartupRejection(ProviderStartupFailure.AUTHENTICATION)
-    result.summary.state in setOf(TwitchCatalogSessionState.SUPERSEDED, TwitchCatalogSessionState.PAUSED) ->
-        ProviderStartupRejection(ProviderStartupFailure.CANCELLED)
-    result.summary.failure in setOf(TwitchCatalogAuthFailure.INVALID_RESPONSE, TwitchCatalogAuthFailure.CLIENT_MISMATCH,
-        TwitchCatalogAuthFailure.USER_MISMATCH, TwitchCatalogAuthFailure.SCOPE_MISMATCH) ->
-        ProviderStartupRejection(ProviderStartupFailure.MALFORMED)
-    else -> ProviderStartupRejection(ProviderStartupFailure.UNKNOWN)
-}
+// The shared core's rule (provider_startup_rejection) for a validation's
+// session state. The startup has already checked cleanup before it asks.
+internal fun twitchStartupRejection(result: TwitchCatalogSessionResult): ProviderStartupRejection =
+    providerStartupRejection(result.transportFailure, when {
+        result.summary.state in setOf(TwitchCatalogSessionState.MISSING, TwitchCatalogSessionState.RECONNECT_REQUIRED) ->
+            StartupReadFailure.ACCESS_REQUIRED
+        result.summary.state in setOf(TwitchCatalogSessionState.SUPERSEDED, TwitchCatalogSessionState.PAUSED) ->
+            StartupReadFailure.CANCELLED
+        result.summary.failure in setOf(TwitchCatalogAuthFailure.INVALID_RESPONSE, TwitchCatalogAuthFailure.CLIENT_MISMATCH,
+            TwitchCatalogAuthFailure.USER_MISMATCH, TwitchCatalogAuthFailure.SCOPE_MISMATCH) -> StartupReadFailure.MALFORMED
+        else -> StartupReadFailure.OTHER
+    }, httpStatusSeen = false)
 
 internal fun prepareTwitchCatalogStartup(startup: ProviderRouteStartup,
     create: (ProviderEffectiveRoute, ProviderStartupAttemptContext) -> TwitchStartupConnection,

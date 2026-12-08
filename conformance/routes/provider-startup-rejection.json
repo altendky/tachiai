@@ -1,0 +1,252 @@
+{
+  "function": "provider_startup_rejection",
+  "description": "Why a provider's failed startup read rejects its route (AbemaChannelStartupObservation.rejection, twitchStartupRejection): unconfirmed cleanup, then transport evidence (TLS or transport, keeping the evidence), then the read's failure, then whether an HTTP status was seen, otherwise unknown. A failed network request without evidence is unknown.",
+  "cases": [
+    {
+      "name": "unconfirmed cleanup before transport evidence",
+      "input": {
+        "read": {
+          "transport": {
+            "failure": "dns",
+            "phase": "dns",
+            "localCancellation": false
+          },
+          "failure": "accessRequired",
+          "httpStatusSeen": true,
+          "cleanupConfirmed": false
+        }
+      },
+      "expected": {
+        "reason": "cleanupUnconfirmed",
+        "transport": null
+      }
+    },
+    {
+      "name": "unconfirmed cleanup of an other failure",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "other",
+          "httpStatusSeen": false,
+          "cleanupConfirmed": false
+        }
+      },
+      "expected": {
+        "reason": "cleanupUnconfirmed",
+        "transport": null
+      }
+    },
+    {
+      "name": "TLS evidence keeps the evidence",
+      "input": {
+        "read": {
+          "transport": {
+            "failure": "tls",
+            "phase": "tls",
+            "localCancellation": false
+          },
+          "failure": "other",
+          "httpStatusSeen": false,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "tls",
+        "transport": {
+          "failure": "tls",
+          "phase": "tls",
+          "localCancellation": false
+        }
+      }
+    },
+    {
+      "name": "DNS evidence is transport with the evidence",
+      "input": {
+        "read": {
+          "transport": {
+            "failure": "dns",
+            "phase": "dns",
+            "localCancellation": false
+          },
+          "failure": "other",
+          "httpStatusSeen": false,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "transport",
+        "transport": {
+          "failure": "dns",
+          "phase": "dns",
+          "localCancellation": false
+        }
+      }
+    },
+    {
+      "name": "transport evidence before access required",
+      "input": {
+        "read": {
+          "transport": {
+            "failure": "dns",
+            "phase": "dns",
+            "localCancellation": false
+          },
+          "failure": "accessRequired",
+          "httpStatusSeen": false,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "transport",
+        "transport": {
+          "failure": "dns",
+          "phase": "dns",
+          "localCancellation": false
+        }
+      }
+    },
+    {
+      "name": "transport evidence before an HTTP status",
+      "input": {
+        "read": {
+          "transport": {
+            "failure": "tls",
+            "phase": "tls",
+            "localCancellation": false
+          },
+          "failure": "other",
+          "httpStatusSeen": true,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "tls",
+        "transport": {
+          "failure": "tls",
+          "phase": "tls",
+          "localCancellation": false
+        }
+      }
+    },
+    {
+      "name": "access required is authentication",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "accessRequired",
+          "httpStatusSeen": false,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "authentication",
+        "transport": null
+      }
+    },
+    {
+      "name": "access required with an HTTP status",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "accessRequired",
+          "httpStatusSeen": true,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "authentication",
+        "transport": null
+      }
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "cancelled",
+          "httpStatusSeen": false,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "cancelled",
+        "transport": null
+      }
+    },
+    {
+      "name": "rate limited with its status",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "rateLimited",
+          "httpStatusSeen": true,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "rateLimited",
+        "transport": null
+      }
+    },
+    {
+      "name": "malformed",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "malformed",
+          "httpStatusSeen": false,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "malformed",
+        "transport": null
+      }
+    },
+    {
+      "name": "malformed with an HTTP status",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "malformed",
+          "httpStatusSeen": true,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "malformed",
+        "transport": null
+      }
+    },
+    {
+      "name": "other failure with an HTTP status is http",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "other",
+          "httpStatusSeen": true,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "http",
+        "transport": null
+      }
+    },
+    {
+      "name": "other failure without evidence or status is unknown",
+      "input": {
+        "read": {
+          "transport": null,
+          "failure": "other",
+          "httpStatusSeen": false,
+          "cleanupConfirmed": true
+        }
+      },
+      "expected": {
+        "reason": "unknown",
+        "transport": null
+      }
+    }
+  ]
+}

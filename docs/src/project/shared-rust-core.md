@@ -315,7 +315,7 @@ startup, Status and pane notices, the viewer's transport and timing notices
 and the Status panel's transport status, the viewer controls' labels and
 states, Mark, the pair offset session's status line, the picker's selection and
 status lines and its live status labels, a catalog item's listed length (`catalog_duration_text`), the
-catalog and episode listing failures, the [viewer](#viewer)'s feed panes and
+catalog and episode listing failures and the Episodes footer, the [viewer](#viewer)'s feed panes and
 pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), and the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
@@ -396,7 +396,7 @@ from Android's presentation rules with their tests turned into vectors under
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure`; the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf` |
+| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure`; the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf`; desktop main's check of the page's failures (`validPageFeedFailure`) |
 | Which cause wins | `feed_failure_latch_apply` | `PrototypeFeedFailureLatch` |
 | Recovery actions | `feed_recovery_action`, `feed_recovery_action_text` | `FeedRecovery.kt` |
 | Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` and their text functions | Rendered with `Text.render` |
@@ -450,6 +450,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Pool, proofs, identities (R1) | `route_pool`, `route_pool_resolve` | `providerRoutePoolSnapshot`, `ProviderRoutePoolSnapshot.resolve` |
 | An owner's route kept by a settings change (R12) | `route_pool_repin` | `abemaCatalogRouteKept` (a playing ABEMA feed's account lease) |
 | Retryable classification (R3) | `route_transport_retryable`, `startup_rejection_retryable` | `retryableAvailability`, `ProviderStartupRejection.retryable` |
+| A failed startup read's rejection | `provider_startup_rejection` | `AbemaChannelStartupObservation.rejection`, `twitchStartupRejection`; the web's Connection line (`app-accounts.ts`) |
 | Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
 | The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
@@ -674,6 +675,7 @@ turned into vectors under `conformance/catalog`:
 | The listing's end | `catalog_page_tail`, `catalog_page_end_text` | `StreamManagementScreen` end of the listing |
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
+| A collection's Episodes | `collection_episodes_apply`, `collection_episodes_footer`, `collection_episodes_footer_text` | `PickerCollectionEpisodes` (`CollectionEpisodes.kt`), `CollectionEpisodesPage` |
 | Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
 | Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`) |
 
@@ -708,6 +710,20 @@ turned into vectors under `conformance/catalog`:
 - **Failures** keep the shown entries, except lost access and a refused
   continuation of the shown listing (`InvalidInput` with a cursor, outside a
   rebuild). Those clear every listing, Back step and kept tab listing.
+- **A collection's Episodes** (#550, #622) list newest first, one page at a
+  time. A read takes the listing's single-use continuation: More reads after
+  it, and the newest page or a failed read discards it. While a read runs,
+  another read of the listed group is ignored; choosing another group
+  clears the listed episodes and replaces the read, whose late answer is
+  ignored. A later page adds its new episodes after the listed ones, each
+  listed once where it was first read; the listed group is the provider's,
+  or else the one asked for while the collection still offers it. A
+  failure keeps the episodes and offers no next page. The footer shows
+  "Loading episodes…" or "Loading more episodes…" while a page is read,
+  Retry after a failure or when nothing is listed, and More while another
+  page follows. Hosts keep the entries and requests: Android also checks
+  the account before a first page, which the web, listing as a guest, does
+  not.
 - **Navigation.** At most 8 child lists stack. Choosing the shown tab again,
   outside a child list or lookup and when not loading, reloads it. Leaving a
   tab keeps its own listing: the first Back step under a child list,
@@ -727,6 +743,10 @@ shown listing (Android builds the state from its snapshot each time); a
 `listed` outcome names each entry by its source (`previous` or `page` with an
 index), and navigation outcomes name the tab listings to keep and forget. Tab
 ids are the host's own (`@all` is Android's All tab).
+
+The web's Episodes (`app-collection-episodes.ts`) call the same exports as
+Android's `PickerCollectionEpisodes`, with each episode's provider service as
+the key's provider.
 
 The web and desktop Find streams (`app-discovery.ts`) call the same exports
 through `app-catalog-paging.ts`, the web's counterpart of `CatalogPaging.kt`,
@@ -1144,7 +1164,7 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Helix pages | `twitch_helix_following`, `twitch_helix_search`, `twitch_helix_users`, `twitch_helix_streams`, `twitch_helix_videos`, `twitch_helix_limits` | `TwitchCatalogMetadata.kt` | `twitch-app-catalog.ts` |
 | Twitch schedule | `twitch_helix_schedule_start` | `TwitchCatalogMetadata.kt` | not read yet |
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
-| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_live_batches`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
+| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_live_batches`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts`, `twitch-app-account.ts` (the guard) |
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
 | Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
@@ -1276,7 +1296,10 @@ with their tests turned into vectors under `conformance/provider`:
   100 IDs, each once; a search is 1 to 160 units without surrounding white
   space, a cursor 1 to 2,048, both without control or BMP format units; a
   schedule starts at a millisecond instant of years 1970 to 9999, written as
-  Java's `Instant.toString`. The route guard admits exactly those URLs. 200
+  Java's `Instant.toString`. The route guard admits exactly those URLs
+  (`twitch_helix_url_valid`): Android's `TwitchHelixTransport` and the web
+  account's closed fetch (`admittedTwitchAppApi`), which loads the core
+  before it admits a Helix request and refuses it if the core cannot load. 200
   is read, and a schedule's 404; the first 401 refreshes the grant and
   repeats the whole operation, a second needs access, as 403 does; the first
   503 is retried after 250 ms; 429 waits for the reset; anything else is

@@ -729,9 +729,9 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
       gone: [await catalog.refresh({ kind: 'broadcaster', identity: '404', intent: 'CHANNEL' }, signal), await catalog.refresh({ kind: 'video', identity: '404', intent: 'VIDEO' }, signal)]
         .map(entry => [entry.title, entry.availability]),
       limited,
-      admitted: [admit('user_id=1&user_id=2&first=20'), admit(Array.from({ length: 20 }, (_, i) => 'user_id=' + (i + 1)).join('&') + '&first=20'),
-        admit(Array.from({ length: 21 }, (_, i) => 'user_id=' + (i + 1)).join('&') + '&first=20'), admit('user_id=1&user_id=1&first=20'),
-        admit('user_id=1&user_id=2&first=20&first=20'), admit('user_id=1&user_id=2&first=100')] };
+      admitted: await Promise.all([admit('user_id=1&user_id=2&first=20'), admit(Array.from({ length: 100 }, (_, i) => 'user_id=' + (i + 1)).join('&') + '&first=20'),
+        admit(Array.from({ length: 101 }, (_, i) => 'user_id=' + (i + 1)).join('&') + '&first=20'), admit('user_id=1&user_id=1&first=20'),
+        admit('user_id=1&user_id=2&first=20&first=20'), admit('user_id=1&user_id=2&first=100')]) };
   });
   expect(result).toEqual({
     following: [['alpha', 'LIVE', null], ['Eight', 'LIVE', null], ['One', 'OFFLINE', null], ['Two', 'OFFLINE', null]],

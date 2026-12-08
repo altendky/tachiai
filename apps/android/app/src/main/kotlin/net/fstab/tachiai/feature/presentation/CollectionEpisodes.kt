@@ -4,11 +4,17 @@ import androidx.compose.runtime.mutableStateMapOf
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.CatalogEntrySource
+import net.fstab.tachiai.core.CollectionEpisodesEvent
+import net.fstab.tachiai.core.CollectionEpisodesOutcome
+import net.fstab.tachiai.core.CollectionEpisodesPaging
+import net.fstab.tachiai.core.collectionEpisodesApply
 import net.fstab.tachiai.core.collectionEpisodesFailure
 import net.fstab.tachiai.core.collectionEpisodesFailureText
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.feature.connections.page
 import net.fstab.tachiai.presentation.ConfiguredSource
+import net.fstab.tachiai.presentation.coreKey
 import net.fstab.tachiai.provider.catalog.*
 
 // One collection's episode list on the main picker (#550), newest first in the
@@ -58,8 +64,9 @@ internal class PickerCollectionEpisodes(
     private val open: (ConfiguredSource) -> ProviderCatalog,
 ) : CollectionEpisodes {
     private val states = mutableStateMapOf<String, CollectionEpisodesState>()
-    private val cursors = mutableMapOf<String, String>() // Main-owned.
-    private val requests = mutableMapOf<String, Long>() // Main-owned; the latest load per collection.
+    // Main-owned: each collection's listing as the shared core keeps it,
+    // with its single-use continuation and latest read.
+    private val pagings = mutableMapOf<String, CollectionEpisodesPaging>()
     private val catalogs = mutableMapOf<String, ProviderCatalog>() // Worker-owned.
     private var generation = 0L // Main-owned.
     // Replay lengths (#672): a listed finished broadcast shows its scheduled
@@ -75,33 +82,33 @@ internal class PickerCollectionEpisodes(
 
     override fun state(source: ConfiguredSource) = states[key(source)] ?: CollectionEpisodesState()
 
-    override fun load(source: ConfiguredSource, more: Boolean) = request(source, more, state(source).group)
+    override fun load(source: ConfiguredSource, more: Boolean) = request(source, CollectionEpisodesEvent.Load(more))
 
-    override fun selectGroup(source: ConfiguredSource, group: String) {
-        val current = state(source)
-        if (group == current.group || current.groups.none { it.id == group }) return
-        request(source, false, group)
+    override fun selectGroup(source: ConfiguredSource, group: String) = request(source, CollectionEpisodesEvent.SelectGroup(group))
+
+    // The shared core's paging rules (#991): each read, its single-use
+    // continuation, a tab switch superseding a pending load and which
+    // episodes are listed.
+    private fun apply(key: String, event: CollectionEpisodesEvent): CollectionEpisodesOutcome {
+        val applied = collectionEpisodesApply(pagings[key], listOf(event))
+        pagings[key] = applied.state
+        return applied.outcomes.single()
     }
 
-    private fun request(source: ConfiguredSource, more: Boolean, group: String?) {
+    private fun request(source: ConfiguredSource, event: CollectionEpisodesEvent) {
         val key = key(source)
-        val current = state(source)
-        // A tab switch supersedes a pending load; anything else waits for it.
-        if (current.loading && (more || group == current.group)) return
-        // A continuation is single use; a failed or missing one restarts from the newest page.
-        val cursor = if (more) cursors.remove(key) ?: return else null
-        if (!more) { cursors.remove(key); lengths.reset() }
+        val read = apply(key, event) as? CollectionEpisodesOutcome.Read ?: return
+        if (read.cursor == null) lengths.reset()
         // The listing comes first: a background length run yields to it.
         stopLengths()
-        val switching = group != current.group
-        states[key] = if (switching) current.copy(entries = emptyList(), group = group, loading = true, more = false, failure = null,
-            status = null) else current.copy(loading = true, failure = null, status = null)
+        val current = state(source)
+        val paging = pagings.getValue(key)
+        states[key] = current.copy(entries = if (read.cleared) emptyList() else current.entries, group = paging.group,
+            loading = true, more = paging.more, failure = null, status = null)
         val local = generation
-        val token = (requests[key] ?: 0L) + 1
-        requests[key] = token
-        val latest = { local == generation && requests[key] == token }
+        val latest = { local == generation && pagings[key]?.request == read.request }
         // Later pages continue an already admitted listing.
-        if (more) browse(source, key, cursor, group, latest)
+        if (read.cursor != null) browse(source, key, read, latest)
         else accountReady(source, { status ->
             if (latest()) states[key]?.takeIf { it.loading }?.let { states[key] = it.copy(status = status) }
         }) { refused ->
@@ -109,20 +116,20 @@ internal class PickerCollectionEpisodes(
             val previous = states[key] ?: CollectionEpisodesState()
             if (refused == null) {
                 states[key] = previous.copy(status = null)
-                browse(source, key, null, group, latest); return@accountReady
+                browse(source, key, read, latest); return@accountReady
             }
+            apply(key, CollectionEpisodesEvent.Failed(read.request))
             states[key] = previous.copy(loading = false, loaded = true, more = false, failure = refused, status = null)
         }
     }
 
-    private fun browse(source: ConfiguredSource, key: String, cursor: String?, group: String?, latest: () -> Boolean) {
+    private fun browse(source: ConfiguredSource, key: String, read: CollectionEpisodesOutcome.Read, latest: () -> Boolean) {
         val parent = source.entry.resource
-        val more = cursor != null
         worker.execute {
             val result = try {
                 // A continuation already names its group.
-                catalogs.getOrPut(key) { open(source) }.browse(CatalogQuery(parent = parent, cursor = cursor, newest = true,
-                    group = group.takeUnless { more }))
+                catalogs.getOrPut(key) { open(source) }.browse(CatalogQuery(parent = parent, cursor = read.cursor, newest = true,
+                    group = read.group))
             } catch (_: Throwable) { CatalogResult.Failure(CatalogFailure.TEMPORARY) }
             // A catalog captures its route when opened and can stay refused or
             // poisoned; after any failure the next load opens a fresh one.
@@ -130,18 +137,27 @@ internal class PickerCollectionEpisodes(
             post {
                 if (!latest()) return@post
                 val previous = states[key] ?: CollectionEpisodesState()
-                states[key] = when (result) {
+                when (result) {
                     is CatalogResult.Value -> {
-                        result.value.nextCursor?.let { cursors[key] = it }
-                        val entries = (if (more) previous.entries else emptyList()) + result.value.entries.map(lengths.cache::withLength)
-                        CollectionEpisodesState(entries.distinctBy { it.resource }, loaded = true,
-                            more = result.value.nextCursor != null, groups = result.value.groups,
-                            group = result.value.group ?: group?.takeIf { id -> result.value.groups.any { it.id == id } })
+                        val page = result.value
+                        val listed = apply(key, CollectionEpisodesEvent.Page(read.request, page.entries.map { it.resource.coreKey() },
+                            page.nextCursor, page.groups.map { it.id }, page.group)) as? CollectionEpisodesOutcome.Listed ?: return@post
+                        val paging = pagings.getValue(key)
+                        val entries = page.entries.map(lengths.cache::withLength)
+                        states[key] = CollectionEpisodesState(listed.entries.map {
+                            when (it) {
+                                is CatalogEntrySource.Previous -> previous.entries[it.index]
+                                is CatalogEntrySource.Page -> entries[it.index]
+                            }
+                        }, loaded = true, more = paging.more, groups = page.groups, group = paging.group)
+                        fetchLengths(key)
                     }
-                    is CatalogResult.Failure -> previous.copy(loading = false, loaded = true, more = false,
-                        failure = collectionEpisodesFailureMessage(result.reason), status = null)
+                    is CatalogResult.Failure -> {
+                        if (apply(key, CollectionEpisodesEvent.Failed(read.request)) !is CollectionEpisodesOutcome.FailureShown) return@post
+                        states[key] = previous.copy(loading = false, loaded = true, more = false,
+                            failure = collectionEpisodesFailureMessage(result.reason), status = null)
+                    }
                 }
-                if (result is CatalogResult.Value) fetchLengths(key)
             }
         }
     }
@@ -189,7 +205,7 @@ internal class PickerCollectionEpisodes(
     fun close() {
         generation++
         stopLengths()
-        states.clear(); cursors.clear(); requests.clear()
+        states.clear(); pagings.clear()
         lengths.reset(); shownKey = null
         worker.execute {
             catalogs.values.forEach { runCatching { it.close() } }

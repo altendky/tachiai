@@ -9,12 +9,14 @@
 //! and which tab listings are kept, and when the next page is read.
 
 mod duration;
+mod episodes;
 mod failure;
 mod navigation;
 mod page;
 mod replay_length;
 
 pub use duration::*;
+pub use episodes::*;
 pub use failure::*;
 pub use navigation::*;
 pub use page::*;

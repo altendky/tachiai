@@ -12,6 +12,8 @@
 
 use crate::export;
 
+use super::{FeedFailureReason, ProviderMediaEvent, provider_media_failure_reason};
+
 /// How many times one failed request is tried again: Android's tolerance
 /// for a failing live manifest (#722), now for every request but a license.
 pub(crate) const RETRIES: i32 = 6;
@@ -117,6 +119,34 @@ pub fn media_retry_delay_ms(
     Some(((failed_attempts - 1) * STEP_MS).min(MAX_DELAY_MS))
 }
 
+/// The feed's reason for a manifest or media request the rule gave up on,
+/// when that request's own failure is what the feed reports (#1346): a
+/// request whose last attempt failed without a usable answer, before or
+/// after part of its body arrived, is a failed request
+/// ([`provider_media_failure_reason`] for
+/// [`ProviderMediaEvent::RequestFailed`]: a network failure). The player's
+/// failure that follows it is the consequence, so a host reports this
+/// instead, through the failure latch's
+/// [`crate::FeedFailureLatchEvent::RememberMediaGaveUp`]. `None` for any
+/// other outcome: the request's own observation and the player's failure
+/// keep their existing order.
+///
+/// Android's players (`CoreMediaRetryPolicy`) and the browser's request
+/// plugins ask this when the rule gives up, so the feed shows the same
+/// failure on both.
+#[export]
+pub fn media_retry_gave_up_reason(outcome: MediaAttemptOutcome) -> Option<FeedFailureReason> {
+    match outcome {
+        MediaAttemptOutcome::NoAnswer | MediaAttemptOutcome::PartialBody => Some(
+            provider_media_failure_reason(ProviderMediaEvent::RequestFailed, None),
+        ),
+        MediaAttemptOutcome::Answered { .. }
+        | MediaAttemptOutcome::Stale
+        | MediaAttemptOutcome::Refused
+        | MediaAttemptOutcome::Cancelled => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,6 +211,25 @@ mod tests {
         }
         assert_eq!(media_retry_delay_ms(R::Manifest, O::Stale, 6), Some(5_000));
         assert_eq!(media_retry_delay_ms(R::Media, O::Stale, 1), None);
+    }
+
+    #[test]
+    fn a_request_given_up_without_a_usable_answer_is_a_network_failure() {
+        for outcome in [O::NoAnswer, O::PartialBody] {
+            assert_eq!(
+                media_retry_gave_up_reason(outcome),
+                Some(FeedFailureReason::NetworkFailed)
+            );
+        }
+        for outcome in [
+            O::Answered { http_status: 503 },
+            O::Answered { http_status: 403 },
+            O::Stale,
+            O::Refused,
+            O::Cancelled,
+        ] {
+            assert_eq!(media_retry_gave_up_reason(outcome), None);
+        }
     }
 
     #[test]

@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.twitch
 
+import net.fstab.tachiai.core.MediaAttemptOutcome
 import net.fstab.tachiai.platform.media.NativeMediaEvent
 import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
@@ -16,7 +17,12 @@ internal class TwitchNativeEventDispatcher(
     private val current: () -> Boolean,
     private val deliver: (NativeMediaEvent, Int) -> Unit,
     private val rememberTerminal: (PrototypeFeedFailure) -> Unit = remember,
+    private val rememberGaveUp: (MediaAttemptOutcome) -> Unit = {},
 ) {
+    // The core's retry rule gave up on a media request (#1346), just before
+    // the player's PLAYER_FAILED.
+    fun mediaGaveUp(outcome: MediaAttemptOutcome) = rememberGaveUp(outcome)
+
     fun dispatch(event: NativeMediaEvent, code: Int) {
         if (event == NativeMediaEvent.MANIFEST_BYTES || event == NativeMediaEvent.MEDIA_BYTES) return
         // Media3 interrupts an old loader when a seek supersedes its request.

@@ -3,6 +3,7 @@ package net.fstab.tachiai.platform.media
 import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.MediaAttemptOutcome
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
@@ -77,6 +78,9 @@ internal class BoundedNativeDashPlayer(
     private val liveCache: NativeLiveSegmentCache? = null,
     // #1276: the core's bounds on this player's manifest loads.
     manifestLoads: DashManifestLoads,
+    // #1346: how the last attempt failed at a request the core's retry rule
+    // gave up on, just before the PLAYER_FAILED it causes.
+    private val onMediaGaveUp: (MediaAttemptOutcome) -> Unit = {},
 ) : NativePairMember {
     private val handler = Handler(Looper.getMainLooper())
     private var released = false
@@ -154,7 +158,7 @@ internal class BoundedNativeDashPlayer(
             }
         }
         // #1279: the core's retry rule; a load it gives up on ends the feed now.
-        val policy = CoreMediaRetryPolicy { error -> handler.post { if (!released) failed(mediaRetryGaveUp(error)) } }
+        val policy = CoreMediaRetryPolicy { error, outcome -> handler.post { if (!released) failed(mediaRetryGaveUp(error), outcome) } }
         val manager = DefaultDrmSessionManager.Builder()
             .setUuidAndExoMediaDrmProvider(C.CLEARKEY_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
             .setMultiSession(false)
@@ -373,11 +377,13 @@ internal class BoundedNativeDashPlayer(
     override fun setQualityPreferences(preferences: NativeQualityPreferences): Boolean =
         Looper.myLooper() == player.applicationLooper && timingActive() && quality.request(player, preferences)
 
-    // A player error, or a load the core's retry rule gave up on (#1279).
-    private fun failed(error: PlaybackException) {
+    // A player error, or a load the core's retry rule gave up on (#1279)
+    // after an attempt that failed this way.
+    private fun failed(error: PlaybackException, gaveUp: MediaAttemptOutcome? = null) {
         diagnostics.recordPlayerError(error.errorCode)
         if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, observedFailure, error)
         if (!released) runCatching { onPlayerFailure(nativePlayerFailure(error)) }
+        if (!released && gaveUp != null) onMediaGaveUp(gaveUp)
         if (!released) { onEvent(NativeDashEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(observedFailure, ::close) }
     }
 

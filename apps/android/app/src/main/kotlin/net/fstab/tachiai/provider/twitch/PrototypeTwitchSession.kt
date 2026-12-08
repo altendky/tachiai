@@ -135,7 +135,8 @@ internal class PrototypeTwitchSession(
                 NativeMediaEvent.STOPPED -> fail(PrototypeFeedFailure(PrototypeFailureReason.STOPPED))
                 else -> Unit
             }
-        }, rememberTerminal = ::rememberTerminal)
+        }, rememberTerminal = ::rememberTerminal,
+        rememberGaveUp = { outcome -> if (!closed.get() && active()) firstFailure.rememberMediaGaveUp(outcome) })
 
     override fun prepare(budget: NativePlaybackBudget) {
         check(started.compareAndSet(false, true))
@@ -218,7 +219,7 @@ internal class PrototypeTwitchSession(
                             onManifestRejection = { code, body ->
                                 logDiagnostic(Log.DEBUG, DiagnosticTag.TWITCH_PLAYBACK,
                                     DiagnosticKey.REJECTION to parseTwitchManifestRejection(code, body), DiagnosticKey.HTTP to code)
-                            }, onEvent = mediaEvents::dispatch,
+                            }, onEvent = mediaEvents::dispatch, onMediaGaveUp = mediaEvents::mediaGaveUp,
                             // Twitch live low latency (user approval, 2026-11-22).
                             playlistRewrite = if (replay) { text -> text } else ::twitchLowLatencyPlaylist,
                             // #618: live feeds keep an in-memory rewind buffer beyond Twitch's window.

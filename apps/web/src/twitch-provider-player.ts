@@ -11,10 +11,10 @@ import { playbackFailureDiagnostic } from './diagnostics';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
 import { coreMediaTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
-import { mediaRetryTable } from './media-retry';
+import { mediaRetryTable, type MediaAttemptOutcome } from './media-retry';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
 import { failureObservation, httpStatus, playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
-import type { FeedObservation } from './feed-failure';
+import { mediaGaveUpReason, type FeedObservation } from './feed-failure';
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { TwitchSourcePhase } from './twitch-app-source';
 import { shakaPlayerCategory, twitchAccountFeedReason, twitchPlayerReason, twitchRequestReason } from './twitch-feed-failure';
@@ -162,7 +162,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         player.getNetworkingEngine()!.registerRequestFilter((type, request, context) => {
           const identity = twitchMediaRequest(type, request.method);
           const observe = ownedMediaObserver(current, this.evidence, () => {},
-            http => { this.mediaHttp ??= httpStatus(http); this.requestRefused(http); });
+            (http, gaveUp) => { this.mediaHttp ??= httpStatus(http); this.requestRefused(http, gaveUp); });
           route.bind(request, observe, context?.type); observe({ checkpoint: 'request-filter', ...identity });
           if (!current() || !request.uris.length || request.uris.some(value => !allowedTwitchMedia(value, replay))) throw refused();
           request.allowCrossSiteCredentials = false;
@@ -273,12 +273,15 @@ export class TwitchProviderPlayer implements PlayerSession {
 
   failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
   failureObservations(): readonly FeedObservation<PlaybackFailure>[] { return this.state === 'failed' ? this.observations : []; }
-  // A refused media request, observed before the player fails.
-  private requestRefused(http: number | undefined): void {
-    const media = this.evidence.snapshot(), status = httpStatus(http), reason = twitchRequestReason(this.core, status, media.refusal);
+  // A refused media request, observed before the player fails. One the core's
+  // retry rule gave up on without a usable answer has the core's reason, which
+  // the player's failure that follows does not replace, as on Android (#1346).
+  private requestRefused(http: number | undefined, gaveUp?: MediaAttemptOutcome): void {
+    const media = this.evidence.snapshot(), status = httpStatus(http), final = mediaGaveUpReason(this.core, gaveUp);
+    const reason = final ?? twitchRequestReason(this.core, status, media.refusal);
     if (!reason || !this.current()) return;
     // Android's media size limit is an explicit terminal failure.
-    this.observations.push({ kind: reason === 'playback-limit' ? 'terminal' : 'remember',
+    this.observations.push({ kind: final ? 'gaveUp' : reason === 'playback-limit' ? 'terminal' : 'remember',
       failure: { stage: 'media', phase: 'media', reason, ...(status === undefined ? {} : { httpStatus: status }), media } });
   }
   // A live feed whose playhead is behind its seek range when the player fails.

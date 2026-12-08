@@ -16,6 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.diagnosticVariant
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import net.fstab.tachiai.platform.media.NativeReplayPair
 import net.fstab.tachiai.platform.media.nativeReplayOffsetMs
 
@@ -35,15 +41,16 @@ internal fun NativeReplayPairControls(pair: NativeReplayPair?) {
             val b = pair.b.timingSnapshot()
             status = pair.status
             if (status != previousStatus) {
-                Log.d("TachiaiPair", "transaction=$status")
+                logDiagnostic(Log.DEBUG, DiagnosticTag.PAIR_PROBE, DiagnosticKey.TIMING_STATUS to diagnosticVariant(pair.statusMessage))
                 previousStatus = status
             }
             busy = pair.busy
             sample = "Requested A−B: ${pair.requestedOffsetMs} ms · observed: ${nativeReplayOffsetMs(a, b)} ms\n" +
                 "A ${a?.positionMs} ms / playing=${a?.playing} · B ${b?.positionMs} ms / playing=${b?.playing}"
             if (count++ % 20 == 0) {
-                Log.d("TachiaiPair", "sample A ${nativeTimingSummary(a)}")
-                Log.d("TachiaiPair", "sample B ${nativeTimingSummary(b)} requestedOffsetMs=${pair.requestedOffsetMs}")
+                logNativeTiming(DiagnosticTag.PAIR_PROBE, "SAMPLE", a, DiagnosticKey.SIDE to "A")
+                logNativeTiming(DiagnosticTag.PAIR_PROBE, "SAMPLE", b, DiagnosticKey.SIDE to "B",
+                    trailing = diagnosticFields(DiagnosticKey.REQUESTED_OFFSET_MS to pair.requestedOffsetMs))
             }
             delay(250)
         }
@@ -54,7 +61,9 @@ internal fun NativeReplayPairControls(pair: NativeReplayPair?) {
         val target = if (delta == null) 0 else try { Math.addExact(measured ?: return, delta) }
             catch (_: ArithmeticException) { return }
         val plan = selected.align(target, anchor)
-        Log.d("TachiaiPair", "align deltaMs=$delta requestedOffsetMs=$target anchorMs=$anchor plan=$plan")
+        logDiagnosticEvent(Log.DEBUG, DiagnosticTag.PAIR_PROBE, "ALIGN", DiagnosticKey.DELTA_MS to delta,
+            DiagnosticKey.REQUESTED_OFFSET_MS to target, DiagnosticKey.ANCHOR_MS to anchor,
+            DiagnosticKey.OUTCOME to plan.outcome, DiagnosticKey.A_MS to plan.aMs, DiagnosticKey.B_MS to plan.bMs)
         status = selected.status
         busy = selected.busy
     }

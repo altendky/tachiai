@@ -71,6 +71,31 @@ pub enum DiagnosticTag {
     AbemaReplayRuntime,
     /// Android's ABEMA episode metadata runtime (`TachiaiAbemaEpisodeRuntime`).
     AbemaEpisodeRuntime,
+    // Android's last hand-built lines (#1330).
+    /// Android's on-device frame text translation timings and counts, never text (`TachiaiFrameText`).
+    FrameText,
+    /// Android's scrub preview loader (`TachiaiScrubPreview`).
+    ScrubPreview,
+    /// Android's ABEMA metadata runtime preparation markers (`TachiaiAbemaPreparation`).
+    AbemaPreparation,
+    /// Android's developer native Twitch playback probe (`TachiaiNative`).
+    NativeProbe,
+    /// Android's developer native replay pair probe (`TachiaiPair`).
+    PairProbe,
+    /// Android's developer native timing controls (`TachiaiTiming`).
+    TimingProbe,
+    /// Android's developer access probes (`TachiaiAccess`).
+    AccessProbe,
+    /// Android's developer Twitch device authorization probes (`TachiaiOAuth`).
+    DeviceAuthProbe,
+    /// Android's debug launch routes (`TachiaiLaunch`).
+    Launch,
+    /// Android's debug browser popup events (`TachiaiPopup`).
+    Popup,
+    /// Android's debug browser settings (`TachiaiSettings`).
+    BrowserSettings,
+    /// Android's debug browser resource events (`TachiaiResource`).
+    BrowserResource,
 }
 
 impl DiagnosticTag {
@@ -101,6 +126,18 @@ impl DiagnosticTag {
             Self::AbemaSearchRuntime => "TachiaiAbemaSearchRuntime",
             Self::AbemaReplayRuntime => "TachiaiAbemaReplayRuntime",
             Self::AbemaEpisodeRuntime => "TachiaiAbemaEpisodeRuntime",
+            Self::FrameText => "TachiaiFrameText",
+            Self::ScrubPreview => "TachiaiScrubPreview",
+            Self::AbemaPreparation => "TachiaiAbemaPreparation",
+            Self::NativeProbe => "TachiaiNative",
+            Self::PairProbe => "TachiaiPair",
+            Self::TimingProbe => "TachiaiTiming",
+            Self::AccessProbe => "TachiaiAccess",
+            Self::DeviceAuthProbe => "TachiaiOAuth",
+            Self::Launch => "TachiaiLaunch",
+            Self::Popup => "TachiaiPopup",
+            Self::BrowserSettings => "TachiaiSettings",
+            Self::BrowserResource => "TachiaiResource",
         }
     }
 }
@@ -146,11 +183,13 @@ pub enum DiagnosticKey {
     Status,
     /// A catalog read (`SERIES`, `SEARCH`, …).
     Read,
-    /// A media source's policy decision (`ALLOWED`, `REFUSED`).
+    /// A media source's policy decision (`ALLOWED`, `REFUSED`), or where a debug
+    /// launch came from (`CREATE`, `NEW_INTENT`).
     Source,
     /// A route switch or route walk step.
     RouteSwitch,
-    /// A route process (`SIDECAR`, `DISPATCHER`, …).
+    /// A route process (`SIDECAR`, `DISPATCHER`, …), or on Android the app process
+    /// a route engine line comes from (`MAIN`, `PROTOTYPE_CACHED_PLAYER`).
     Process,
     /// A failed feed's automatic recovery decision.
     AutoRecovery,
@@ -187,9 +226,10 @@ pub enum DiagnosticKey {
     TransportPhase,
     /// A cleanup verdict.
     Cleanup,
-    /// The screen an event happened on.
+    /// The screen an event happened on, or a debug launch's route.
     Screen,
-    /// A provider service (`ABEMA`, `TWITCH`).
+    /// A provider service (`ABEMA`, `TWITCH`), or the ABEMA account service's
+    /// event (`LEASE_REVOKED`, `CHECK_REFUSED`).
     Service,
     /// A gate's admission (`READY`, `DEADLINE`, …).
     Admission,
@@ -287,7 +327,7 @@ pub enum DiagnosticKey {
     CdnReview,
     /// A refused replay source's policy category.
     SourcePolicy,
-    /// A refused source's shape category.
+    /// A refused source's shape category, or a provider error response's shape.
     Shape,
     /// The cached ABEMA feed's cleanup verdict.
     CachedCleanup,
@@ -363,7 +403,7 @@ pub enum DiagnosticKey {
     Reset,
     /// A Twitch manifest rejection's category.
     Rejection,
-    /// A Twitch token endpoint.
+    /// A Twitch token endpoint, or a probe's request endpoint.
     Endpoint,
     /// A Twitch token's lifetime category.
     Lifetime,
@@ -591,6 +631,183 @@ pub enum DiagnosticKey {
     // Codes, for Android's remaining lines (#1320).
     /// A player's error code.
     ErrorCode,
+    // Android's last hand-built lines (#1330).
+    /// Why an ABEMA account owner's route binding first refused (`POOL_CHANGED`, …).
+    RouteRefusal,
+    /// An ABEMA account HTTP connection's cleanup verdict.
+    AccountHttp,
+    /// How an ABEMA account HTTP connection's response stream closed.
+    Stream,
+    /// How an ABEMA account HTTP connection disconnected.
+    Disconnect,
+    /// Consumers attached to a shared ABEMA account proof.
+    Attachments,
+    /// Whether an ABEMA account lease is for playback.
+    Playback,
+    /// Whether an ABEMA account lease is for continuous playback.
+    Continuous,
+    /// Whether an ABEMA account lease was acquired.
+    Acquired,
+    /// A route engine's kind or state (`JOB`, `SHARED`, `RETIRED`).
+    Engine,
+    /// Route engines held.
+    Engines,
+    /// Route leases open.
+    Leases,
+    /// Whether frame text recognition ran (`SKIPPED_UNCHANGED`).
+    Ocr,
+    /// A frame text sample's capture resolution (`HIGH_RES`).
+    Capture,
+    /// An action taken (`RESET`, `PAUSE`, …).
+    Action,
+    /// Whether a stream window's start time is known (`KNOWN`, `UNKNOWN`).
+    WindowStart,
+    /// Whether a discontinuity stayed in the same media item.
+    SameItem,
+    /// Whether held frame text was dropped.
+    Resets,
+    /// Frame text blocks recognized.
+    Blocks,
+    /// Frame text blocks held stable.
+    Stable,
+    /// Frame text chips shown.
+    Shown,
+    /// Frame text blocks showing a romanized reading.
+    Romanized,
+    /// Frame text lines considered for name readings.
+    Lines,
+    /// Frame text lines in kana only.
+    KanaOnly,
+    /// Short kanji frame text lines that may be names.
+    ShortKanji,
+    /// Names paired with a reading.
+    Paired,
+    /// Names paired from a remembered reading.
+    Remembered,
+    /// Names left without a reading.
+    Unpaired,
+    /// Regions read at a higher resolution.
+    DetailRegions,
+    /// Readings found at a higher resolution.
+    DetailFound,
+    /// Readings found in their name's block.
+    SameBlock,
+    /// Frame text blocks left out as too small.
+    FilteredSmall,
+    /// The best reading's horizontal overlap with its name, in thousandths.
+    BestOverlapPermille,
+    /// The best reading's gap above its name, in thousandths of the name's height; negative when they overlap.
+    BestGapLinesPermille,
+    /// The time since the previous sample.
+    IntervalMs,
+    /// A frame capture's time.
+    CaptureMs,
+    /// A text recognition's time.
+    OcrMs,
+    /// The time spent reading regions at a higher resolution.
+    DetailMs,
+    /// The best reading's height in sample pixels.
+    ReadingHeightPx,
+    /// The best reading's name's height in sample pixels.
+    NameHeightPx,
+    /// A position's change within its window across a discontinuity.
+    WindowJumpMs,
+    /// How far a stream position moved between measurements.
+    MovedMs,
+    /// How far a stream position was expected to move.
+    ExpectedMs,
+    /// The previous stream position, on the stream's own clock.
+    PreviousMs,
+    /// A stream position, on the stream's own clock.
+    StreamMs,
+    /// A developer probe's media policy mode.
+    Mode,
+    /// The class of a media CDN a probe refused (`CLOUDFRONT`), never its host.
+    DeniedCdn,
+    /// A Twitch manifest rejection's category, in a developer probe.
+    ManifestRejection,
+    /// A saved authorization's use outcome.
+    Authorization,
+    /// A developer access probe's case.
+    Case,
+    /// Whether access fields were present (`PRESENT`, `ABSENT`).
+    AccessFields,
+    /// A Twitch authorization profile.
+    Profile,
+    /// A lifecycle event.
+    Lifecycle,
+    /// A device authorization rejection's category.
+    DeviceRejection,
+    /// A saved authorization's storage state.
+    Storage,
+    /// A device authorization response's issue.
+    ResponseIssue,
+    /// A device authorization grant's scope shape.
+    GrantScope,
+    /// A token validation's scope shape.
+    ValidationScopes,
+    /// A browser handoff's outcome.
+    Handoff,
+    /// The browser app a handoff used (`BRAVE`, `CHROME`).
+    BrowserApp,
+    /// A token validation's HTTP status, 0 when none was received.
+    ValidationHttp,
+    /// A local revision number, not a provider value.
+    Revision,
+    /// Whether a request was accepted.
+    Requested,
+    /// Whether cleanup reported a failure.
+    CleanupFailed,
+    /// Whether a player's window is live.
+    Live,
+    /// How far behind the live edge a player is.
+    LiveOffsetMs,
+    /// A requested pair offset (A minus B).
+    RequestedOffsetMs,
+    /// A pair alignment's anchor position.
+    AnchorMs,
+    /// Feed A's planned position.
+    AMs,
+    /// Feed B's planned position.
+    BMs,
+    /// A player's playback speed in parts per million.
+    SpeedPpm,
+    /// A live window's start, on the stream's clock.
+    WindowStartMs,
+    /// A player's content time, on the stream's clock when it has one.
+    ContentTimeMs,
+    /// A popup's local number in this process, not a provider value.
+    Popup,
+    /// A popup destination's class.
+    Destination,
+    /// Whether a browser's identity is the engine's default.
+    DefaultIdentity,
+    /// Whether a popup's identity matches its parent's.
+    IdentityMatchesParent,
+    /// Whether JavaScript is enabled.
+    JavaScript,
+    /// Whether DOM storage is enabled.
+    DomStorage,
+    /// Whether first-party cookies are accepted.
+    FirstPartyCookies,
+    /// Whether third-party cookies are accepted.
+    ThirdPartyCookies,
+    /// Whether the wide viewport is used.
+    WideViewport,
+    /// Whether pages load in overview mode.
+    OverviewMode,
+    /// Whether multiple windows are supported.
+    MultipleWindows,
+    /// Whether scripts may open windows automatically.
+    AutomaticWindows,
+    /// Whether mixed content is blocked.
+    MixedContentBlocked,
+    /// A scrub preview source's resolution (`READY`, `NONE`).
+    Resolve,
+    /// A scrub preview sheet's load outcome.
+    Sheet,
+    /// An ABEMA public bundle's slot.
+    Asset,
 }
 
 /// How a key's value is checked.
@@ -838,6 +1055,94 @@ impl DiagnosticKey {
             Self::DiscSeq => "discSeq",
             Self::CacheBytes => "cacheBytes",
             Self::EvictedBytes => "evictedBytes",
+            Self::RouteRefusal => "routeRefusal",
+            Self::AccountHttp => "accountHttp",
+            Self::Stream => "stream",
+            Self::Disconnect => "disconnect",
+            Self::Attachments => "attachments",
+            Self::Playback => "playback",
+            Self::Continuous => "continuous",
+            Self::Acquired => "acquired",
+            Self::Engine => "engine",
+            Self::Engines => "engines",
+            Self::Leases => "leases",
+            Self::Ocr => "ocr",
+            Self::Capture => "capture",
+            Self::Action => "action",
+            Self::WindowStart => "windowStart",
+            Self::SameItem => "sameItem",
+            Self::Resets => "resets",
+            Self::Blocks => "blocks",
+            Self::Stable => "stable",
+            Self::Shown => "shown",
+            Self::Romanized => "romanized",
+            Self::Lines => "lines",
+            Self::KanaOnly => "kanaOnly",
+            Self::ShortKanji => "shortKanji",
+            Self::Paired => "paired",
+            Self::Remembered => "remembered",
+            Self::Unpaired => "unpaired",
+            Self::DetailRegions => "detailRegions",
+            Self::DetailFound => "detailFound",
+            Self::SameBlock => "sameBlock",
+            Self::FilteredSmall => "filteredSmall",
+            Self::BestOverlapPermille => "bestOverlapPermille",
+            Self::BestGapLinesPermille => "bestGapLinesPermille",
+            Self::IntervalMs => "intervalMs",
+            Self::CaptureMs => "captureMs",
+            Self::OcrMs => "ocrMs",
+            Self::DetailMs => "detailMs",
+            Self::ReadingHeightPx => "readingHeightPx",
+            Self::NameHeightPx => "nameHeightPx",
+            Self::WindowJumpMs => "windowJumpMs",
+            Self::MovedMs => "movedMs",
+            Self::ExpectedMs => "expectedMs",
+            Self::PreviousMs => "previousMs",
+            Self::StreamMs => "streamMs",
+            Self::Mode => "mode",
+            Self::DeniedCdn => "deniedCdn",
+            Self::ManifestRejection => "manifestRejection",
+            Self::Authorization => "authorization",
+            Self::Case => "case",
+            Self::AccessFields => "accessFields",
+            Self::Profile => "profile",
+            Self::Lifecycle => "lifecycle",
+            Self::DeviceRejection => "deviceRejection",
+            Self::Storage => "storage",
+            Self::ResponseIssue => "responseIssue",
+            Self::GrantScope => "grantScope",
+            Self::ValidationScopes => "validationScopes",
+            Self::Handoff => "handoff",
+            Self::BrowserApp => "browserApp",
+            Self::ValidationHttp => "validationHttp",
+            Self::Revision => "revision",
+            Self::Requested => "requested",
+            Self::CleanupFailed => "cleanupFailed",
+            Self::Live => "live",
+            Self::LiveOffsetMs => "liveOffsetMs",
+            Self::RequestedOffsetMs => "requestedOffsetMs",
+            Self::AnchorMs => "anchorMs",
+            Self::AMs => "aMs",
+            Self::BMs => "bMs",
+            Self::SpeedPpm => "speedPpm",
+            Self::WindowStartMs => "windowStartMs",
+            Self::ContentTimeMs => "contentTimeMs",
+            Self::Popup => "popup",
+            Self::Destination => "destination",
+            Self::DefaultIdentity => "defaultIdentity",
+            Self::IdentityMatchesParent => "identityMatchesParent",
+            Self::JavaScript => "javaScript",
+            Self::DomStorage => "domStorage",
+            Self::FirstPartyCookies => "firstPartyCookies",
+            Self::ThirdPartyCookies => "thirdPartyCookies",
+            Self::WideViewport => "wideViewport",
+            Self::OverviewMode => "overviewMode",
+            Self::MultipleWindows => "multipleWindows",
+            Self::AutomaticWindows => "automaticWindows",
+            Self::MixedContentBlocked => "mixedContentBlocked",
+            Self::Resolve => "resolve",
+            Self::Sheet => "sheet",
+            Self::Asset => "asset",
         }
     }
 
@@ -971,6 +1276,61 @@ impl DiagnosticKey {
             | Self::Callable
             | Self::Pinned
             | Self::Shrank => ValueKind::Flag,
+            Self::Attachments
+            | Self::Engines
+            | Self::Leases
+            | Self::Blocks
+            | Self::Stable
+            | Self::Shown
+            | Self::Romanized
+            | Self::Lines
+            | Self::KanaOnly
+            | Self::ShortKanji
+            | Self::Paired
+            | Self::Remembered
+            | Self::Unpaired
+            | Self::DetailRegions
+            | Self::DetailFound
+            | Self::SameBlock
+            | Self::FilteredSmall
+            | Self::BestOverlapPermille
+            | Self::Revision
+            | Self::Popup => ValueKind::Number(0, MAX_COUNT),
+            Self::Playback
+            | Self::Continuous
+            | Self::Acquired
+            | Self::SameItem
+            | Self::Resets
+            | Self::Requested
+            | Self::CleanupFailed
+            | Self::Live
+            | Self::DefaultIdentity
+            | Self::IdentityMatchesParent
+            | Self::JavaScript
+            | Self::DomStorage
+            | Self::FirstPartyCookies
+            | Self::ThirdPartyCookies
+            | Self::WideViewport
+            | Self::OverviewMode
+            | Self::MultipleWindows
+            | Self::AutomaticWindows
+            | Self::MixedContentBlocked => ValueKind::Flag,
+            Self::BestGapLinesPermille => ValueKind::Number(-MAX_COUNT, MAX_COUNT),
+            Self::IntervalMs | Self::CaptureMs | Self::OcrMs | Self::DetailMs => {
+                ValueKind::Number(0, MAX_ELAPSED_MS)
+            }
+            Self::ReadingHeightPx | Self::NameHeightPx => ValueKind::Number(0, MAX_PIXELS),
+            Self::WindowJumpMs
+            | Self::MovedMs
+            | Self::ExpectedMs
+            | Self::LiveOffsetMs
+            | Self::RequestedOffsetMs => ValueKind::Number(-MAX_ELAPSED_MS, MAX_ELAPSED_MS),
+            Self::PreviousMs | Self::StreamMs | Self::WindowStartMs | Self::ContentTimeMs => {
+                ValueKind::Number(0, MAX_CLOCK_MS)
+            }
+            Self::ValidationHttp => ValueKind::Number(0, 999),
+            Self::AnchorMs | Self::AMs | Self::BMs => ValueKind::Number(0, MAX_MEDIA_MS),
+            Self::SpeedPpm => ValueKind::Number(0, MAX_RATE),
             _ => ValueKind::Name,
         }
     }
@@ -1018,6 +1378,9 @@ const MAX_PIXELS: i64 = 100_000;
 const MAX_TOTAL_MS: i64 = MAX_COUNT * MAX_ELAPSED_MS;
 /// Thirty days: a player's position, duration or buffered position.
 const MAX_MEDIA_MS: i64 = 30 * MAX_ELAPSED_MS;
+/// A position on a stream's own clock, which may be wall-clock milliseconds
+/// since the epoch: up to 2100-01-01 UTC.
+const MAX_CLOCK_MS: i64 = 4_102_444_800_000;
 /// A bitrate, byte count, sequence number or speed in parts per million.
 const MAX_RATE: i64 = 100_000_000_000;
 /// Fields after this many are left out.

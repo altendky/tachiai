@@ -10,6 +10,9 @@ import android.util.LruCache
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.presentation.ScrubPreviewSource
 import net.fstab.tachiai.presentation.ScrubSpriteSheets
@@ -111,7 +114,8 @@ internal class ScrubPreviewLoader(
             }
             val started = SystemClock.elapsedRealtime()
             val found = runCatching { request.source.resolve() }.getOrNull()
-            Log.d(TAG, "resolve=${if (found == null) "NONE" else "READY"} ms=${SystemClock.elapsedRealtime() - started}")
+            logDiagnostic(Log.DEBUG, DiagnosticTag.SCRUB_PREVIEW, DiagnosticKey.RESOLVE to if (found == null) "NONE" else "READY",
+                DiagnosticKey.MS to SystemClock.elapsedRealtime() - started)
             synchronized(lock) {
                 if (found == null) { unavailable += key; null }
                 else Resolved(request.source, found).also { resolved[key] = it }
@@ -139,12 +143,11 @@ internal class ScrubPreviewLoader(
             source.fetch(url)?.let { outcome = "UNDECODABLE"; decode(it) }
         } catch (_: Exception) { outcome = "FAILED"; null } catch (_: OutOfMemoryError) { outcome = "MEMORY"; null }
         // Fixed outcomes only: never the sheet's address.
-        Log.d(TAG, "sheet=${if (bitmap == null) outcome else "LOADED"} ms=${SystemClock.elapsedRealtime() - started}")
+        logDiagnostic(Log.DEBUG, DiagnosticTag.SCRUB_PREVIEW, DiagnosticKey.SHEET to if (bitmap == null) outcome else "LOADED",
+            DiagnosticKey.MS to SystemClock.elapsedRealtime() - started)
         if (bitmap == null) synchronized(lock) { failedSheets += url } else sheets.put(url, bitmap)
         return bitmap
     }
-
-    private companion object { const val TAG = "TachiaiScrubPreview" }
 
     private fun decode(bytes: ByteArray): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

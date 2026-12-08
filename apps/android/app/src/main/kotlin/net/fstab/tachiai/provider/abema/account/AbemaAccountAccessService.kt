@@ -12,6 +12,12 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.presentation.validProviderInstanceId
 
 // Closed RAM-only protocol. Bundle keys are unique; no JSON parsing or generic
@@ -109,14 +115,14 @@ internal object AbemaAccountAccessIpc {
             }
         }
     }.getOrNull()
-    // One closed line naming why an account lease stopped (#729): fixed event
-    // and cause tokens plus flags and a bounded age. Never account values.
-    fun lossLine(event: String, cause: String, playback: Boolean, continuous: Boolean, acquired: Boolean,
-        ageMs: Long? = null): String {
-        fun token(value: String) = value.takeIf { it.matches(Regex("[a-z]{1,16}=[A-Z_]{1,32}|[A-Z_]{1,32}")) } ?: "UNKNOWN"
-        val age = ageMs?.takeIf { it >= 0 }?.let { " ageMs=${minOf(it, 86_400_000L)}" } ?: ""
-        return "${token(event)} cause=${token(cause)} playback=$playback continuous=$continuous acquired=$acquired$age"
-    }
+    // One closed line naming why an account lease stopped (#729): the
+    // client's or service's event and its cause as closed names, flags and a
+    // bounded age. Never account values; the core redacts anything else.
+    fun lossLine(side: DiagnosticKey, event: String, cause: String, playback: Boolean, continuous: Boolean,
+        acquired: Boolean, ageMs: Long? = null): String = diagnosticMessage(DiagnosticTag.ABEMA_ACCOUNT,
+        side to event, DiagnosticKey.CAUSE to cause, DiagnosticKey.PLAYBACK to playback,
+        DiagnosticKey.CONTINUOUS to continuous, DiagnosticKey.ACQUIRED to acquired,
+        DiagnosticKey.AGE_MS to ageMs?.takeIf { it >= 0 }?.coerceAtMost(86_400_000L))
     fun bundle(fields: Map<String, Any>) = Bundle().apply {
         for ((key, value) in fields) when (value) {
             is String -> putString(key, value); is Long -> putLong(key, value); is Boolean -> putBoolean(key, value)
@@ -169,7 +175,7 @@ internal object AndroidAbemaAccountAccessOwners {
     private val owners = AbemaAccountAccessOwnerRegistry()
     private val blocked = ConcurrentHashMap.newKeySet<String>()
     fun poison(request: AbemaAccountAccessIpc.Request) {
-        runCatching { android.util.Log.d("TachiaiAbemaAccount", "owner=INSTANCE_POISONED cause=SESSION_END") }
+        logOwner("INSTANCE_POISONED", DiagnosticKey.CAUSE to "SESSION_END")
         blocked.add(request.instance)
         AbemaAccountWorkers.poisoned(request.instance).set(true)
     }
@@ -196,10 +202,10 @@ internal object AndroidAbemaAccountAccessOwners {
                 { gate -> binding.transport(captured, gate) },
                 { transport -> ((transport as? OwnedAbemaAccountTransport)?.cleanupConfirmed == true).also { confirmed ->
                     if (!confirmed) {
-                        runCatching { android.util.Log.d("TachiaiAbemaAccount", "owner=INSTANCE_POISONED cause=TRANSPORT_CLEANUP") }
+                        logOwner("INSTANCE_POISONED", DiagnosticKey.CAUSE to "TRANSPORT_CLEANUP")
                         blocked.add(instanceId); AbemaAccountWorkers.poisoned(instanceId).set(true)
                     }
-                } }, { marker -> android.util.Log.d("TachiaiAbemaAccount", "owner=$marker") },
+                } }, { marker -> logDiagnostic(android.util.Log.DEBUG, DiagnosticTag.ABEMA_ACCOUNT, marker) },
                 routeRefusal = { binding.routeRefusal }, routeKept = { binding.keepsRoute(captured) })
         }
         // A reused registry owner does not replace the fresh caller's scope
@@ -208,7 +214,7 @@ internal object AndroidAbemaAccountAccessOwners {
         return attachAbemaAccountAccessOwner(owner,
             freshScopeCurrent = { binding.sameOwner(captured) && instanceId !in blocked && !AbemaAccountWorkers.poisoned(instanceId).get() },
             cleanupFailed = {
-                runCatching { android.util.Log.d("TachiaiAbemaAccount", "owner=INSTANCE_POISONED cause=ATTACH_ROLLBACK") }
+                logOwner("INSTANCE_POISONED", DiagnosticKey.CAUSE to "ATTACH_ROLLBACK")
                 blocked.add(instanceId); AbemaAccountWorkers.poisoned(instanceId).set(true)
             },
             refresh = if (refresh) androidAbemaAccountAccessRefresh(context, AbemaReadinessTarget(instanceId, ownerProof)) else null,
@@ -299,7 +305,7 @@ class AbemaAccountAccessService : Service() {
                 lease?.current() == false -> "LEASE_LOST"
                 else -> "NONE"
             }
-            android.util.Log.d("TachiaiAbemaAccount", AbemaAccountAccessIpc.lossLine("service=$event", reason,
+            android.util.Log.d(DiagnosticTag.ABEMA_ACCOUNT.logTag, AbemaAccountAccessIpc.lossLine(DiagnosticKey.SERVICE, event, reason,
                 request.playback, request.continuousPlayback, lease != null))
         }
         fun open() {
@@ -363,7 +369,7 @@ class AbemaAccountAccessService : Service() {
                 } catch (_: Throwable) { result = AbemaAccountAccessIpc.Result(
                     AbemaAccountAccessIpc.Status.FAILURE, failure = AbemaAccountFailure.TEMPORARY) }
                 val observed = result
-                observed.failure?.let { android.util.Log.d("TachiaiAbemaAccount", "owner=ACQUIRE_FAILED stage=$stage category=${it.name}") }
+                observed.failure?.let { logOwner("ACQUIRE_FAILED", DiagnosticKey.STAGE to stage, DiagnosticKey.CATEGORY to it) }
                 lane.post {
                     busy.set(false)
                     if (ended.get()) return@post
@@ -432,7 +438,7 @@ class AbemaAccountAccessService : Service() {
                 // Debug builds can force this outcome (#783); the cleanup above still ran.
                 val result = if (DebugAbemaAccountCleanupFaults.take()) AbemaSessionEnd.DEBUG_FAULT else waited
                 val receipt = result == AbemaSessionEnd.CONFIRMED
-                runCatching { android.util.Log.d("TachiaiAbemaAccount",
+                runCatching { android.util.Log.d(DiagnosticTag.ABEMA_ACCOUNT.logTag,
                     abemaSessionEndLine(result, SystemClock.elapsedRealtime() - began)) }
                 if (!receipt) AndroidAbemaAccountAccessOwners.poison(request)
                 lane.post {
@@ -444,7 +450,7 @@ class AbemaAccountAccessService : Service() {
                     } // Uncertainty retains the exact session/owner until process restart.
                 }
             } } catch (_: Throwable) {
-                runCatching { android.util.Log.d("TachiaiAbemaAccount", abemaSessionEndLine(AbemaSessionEnd.REJECTED, -1)) }
+                runCatching { android.util.Log.d(DiagnosticTag.ABEMA_ACCOUNT.logTag, abemaSessionEndLine(AbemaSessionEnd.REJECTED, -1)) }
                 AndroidAbemaAccountAccessOwners.poison(request)
                 send(AbemaAccountAccessIpc.CLOSED, seq, mapOf("confirmed" to false))
             }
@@ -455,3 +461,8 @@ class AbemaAccountAccessService : Service() {
     // Sessions are lane-owned, so they end there.
     override fun onDestroy() { lane.post { sessions.values.toList().forEach { it.end(it.sequence) } }; super.onDestroy() }
 }
+
+// One owner marker under TachiaiAbemaAccount: a closed event and closed fields.
+private fun logOwner(event: String, vararg entries: Pair<DiagnosticKey, Any?>) =
+    logDiagnostic(android.util.Log.DEBUG, DiagnosticTag.ABEMA_ACCOUNT,
+        diagnosticFields(DiagnosticKey.OWNER to event) + diagnosticFields(*entries))

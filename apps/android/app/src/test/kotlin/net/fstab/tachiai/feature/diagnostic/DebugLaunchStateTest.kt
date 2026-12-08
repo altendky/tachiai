@@ -65,6 +65,6 @@ class DebugLaunchStateTest {
         val messages = mutableListOf<String>()
         logDebugLaunch(DebugLaunchSource.NEW_INTENT, DebugLaunchRoute.TWITCH_SESSION, 1, debug = true, sink = messages::add)
         logDebugLaunch(DebugLaunchSource.CREATE, DebugLaunchRoute.OTHER, 0, debug = true, sink = messages::add)
-        assertEquals(listOf("source=NEW_INTENT route=TWITCH_SESSION revision=1", "source=CREATE route=OTHER revision=0"), messages)
+        assertEquals(listOf("source=NEW_INTENT screen=TWITCH_SESSION revision=1", "source=CREATE screen=OTHER revision=0"), messages)
     }
 }

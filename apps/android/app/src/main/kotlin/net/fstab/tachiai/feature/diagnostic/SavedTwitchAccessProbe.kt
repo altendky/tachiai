@@ -27,6 +27,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 import net.fstab.tachiai.platform.net.AccessProbeHttp
 import net.fstab.tachiai.provider.twitch.AndroidTwitchAuthorization
 import net.fstab.tachiai.provider.twitch.DeviceAuthorizationForeground
@@ -36,6 +40,7 @@ import net.fstab.tachiai.provider.twitch.TwitchAccessCase
 import net.fstab.tachiai.provider.twitch.TwitchAccessErrorResult
 import net.fstab.tachiai.provider.twitch.TwitchErrorCategory
 import net.fstab.tachiai.provider.twitch.TwitchErrorShape
+import net.fstab.tachiai.provider.twitch.diagnosticFields
 import net.fstab.tachiai.provider.twitch.probeTwitchAccessErrors
 import net.fstab.tachiai.provider.twitch.safeSummary
 import net.fstab.tachiai.provider.twitch.TwitchDeviceHttpTransport
@@ -48,7 +53,6 @@ internal fun SavedTwitchAccessProbeScreen(kind: TwitchAccessCase, modifier: Modi
     profile: TwitchAuthorizationProfile = TwitchAuthorizationProfile.PROVIDER_SMART_TV) {
     if (!BuildConfig.DEBUG) return
     require(blankClientHeader && inspectErrors)
-    val logProfile = "profile=${profile.name} "
     val context = LocalContext.current
     val cache = remember(context, profile) { AndroidTwitchAuthorization.get(context, profile) }
     val scope = rememberCoroutineScope()
@@ -95,7 +99,8 @@ internal fun SavedTwitchAccessProbeScreen(kind: TwitchAccessCase, modifier: Modi
             errorResult = null
             storageState = null
             val validation = TwitchDeviceHttpTransport(canRequest = { foreground.isForeground },
-                onHttpStatus = { endpoint, status -> Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}saved endpoint=${endpoint.name} http=$status") })
+                onHttpStatus = { endpoint, status -> logDeviceAuthEvent("SAVED", DiagnosticKey.PROFILE to profile,
+                    DiagnosticKey.ENDPOINT to endpoint, DiagnosticKey.HTTP to status) })
             validationTransport = validation
             worker = scope.launch {
                 try {
@@ -125,13 +130,15 @@ internal fun SavedTwitchAccessProbeScreen(kind: TwitchAccessCase, modifier: Modi
                                     } else {
                                         if (kind == TwitchAccessCase.LIVE) NativeAccessCase.TWITCH_PROVIDER_LIVE else NativeAccessCase.TWITCH_PROVIDER_REPLAY
                                     }
-                                    Log.d("TachiaiAccess", "case=${case.name} ${it.safeSummary()}")
+                                    logDiagnostic(Log.DEBUG, DiagnosticTag.ACCESS_PROBE,
+                                        diagnosticFields(DiagnosticKey.CASE to case) + it.diagnosticFields())
                                 }
                             }
                         })
                     }
                     useResult = result
-                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}saved outcome=${result.outcome.name} validationHttp=${result.validationHttp}")
+                    logDeviceAuthEvent("SAVED", DiagnosticKey.PROFILE to profile, DiagnosticKey.OUTCOME to result.outcome,
+                        DiagnosticKey.VALIDATION_HTTP to result.validationHttp)
                 } catch (_: CancellationException) {
                     // Disposal/background owns cancellation; no stale publication.
                 } finally {
@@ -148,7 +155,7 @@ internal fun SavedTwitchAccessProbeScreen(kind: TwitchAccessCase, modifier: Modi
                 try {
                     val state = withContext(Dispatchers.IO) { cache.forget() }
                     storageState = state
-                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}saved storage=${state.name}")
+                    logDeviceAuthEvent("SAVED", DiagnosticKey.PROFILE to profile, DiagnosticKey.STORAGE to state)
                 } finally { if (worker === activeJob) worker = null }
             }
         }) { Text("Forget ${profile.name} token on this phone") }

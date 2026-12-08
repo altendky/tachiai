@@ -27,6 +27,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.net.AccessProbeEndpoint
 import net.fstab.tachiai.platform.net.AccessProbeHttp
 import net.fstab.tachiai.platform.net.AccessProbeOutcome
@@ -58,10 +62,15 @@ internal fun nativeAuthorizationProfile(case: NativeAccessCase): TwitchAuthoriza
 internal fun accessProbeSummary(result: AccessProbeResult) =
     "${result.endpoint.name} / ${result.outcome.name} / HTTP ${result.http}"
 
+// The closed line under TachiaiAccess (#1330).
+internal fun accessProbeMessage(case: NativeAccessCase, result: AccessProbeResult) =
+    diagnosticMessage(DiagnosticTag.ACCESS_PROBE, DiagnosticKey.CASE to case, DiagnosticKey.ENDPOINT to result.endpoint,
+        DiagnosticKey.OUTCOME to result.outcome, DiagnosticKey.HTTP to result.http)
+
 internal fun logAccessProbeResult(case: NativeAccessCase, result: AccessProbeResult) {
     // All callers use enum-derived case names. No resource IDs, body, headers,
     // tokens, manifest/signature values, URLs or exception text.
-    Log.d("TachiaiAccess", "case=${case.name} ${accessProbeSummary(result)}")
+    runCatching { Log.d(DiagnosticTag.ACCESS_PROBE.logTag, accessProbeMessage(case, result)) }
 }
 
 @Composable

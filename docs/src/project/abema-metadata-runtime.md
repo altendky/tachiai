@@ -217,7 +217,8 @@ Since [#629](https://github.com/altendky/tachiai/issues/629) each metadata runti
 operation logs closed preparation markers under `TachiaiAbemaPreparation`. A line holds a
 fixed phase name, for a bundle phase one fixed bundle slot
 (`APPLICATION`, `BOOTSTRAP_SUPPORT`, `LEGACY_SOURCE` or `SOURCE_UTILITIES`), and
-the milliseconds since preparation began. It holds no identifier, URL, account,
+the milliseconds since preparation began, as the core's closed line
+`BUNDLE_READY asset=APPLICATION elapsedMs=812` (#1330). It holds no identifier, URL, account,
 route, request or response detail. The phases, in order, are `OWNER_READ`,
 `ACCOUNT_ACQUIRED` (discovery operations only), `ROUTE_LEASED`, per bundle
 `BUNDLE_CACHE_HIT` or `BUNDLE_CACHE_MISS`/`BUNDLE_DOWNLOADED`/`BUNDLE_VERIFIED`

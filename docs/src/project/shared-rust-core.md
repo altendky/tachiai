@@ -459,6 +459,48 @@ fields. A line over 16 fields is split. What changed:
   `REWRITE_CACHE`. Viewer main-thread steps are written in capitals
   (`step=PLAYER_RELEASE`).
 
+Issue #1330 moved the rest of Android's ordinary lines to the core: ABEMA
+account owner and client markers, frame text, route engine events, the
+developer probes (`TachiaiNative`, `TachiaiPair`, `TachiaiTiming`,
+`TachiaiAccess`, `TachiaiOAuth`, `TachiaiLaunch`), browser popup, settings
+and resource lines, scrub previews and ABEMA preparation markers. Times on a
+stream's own clock may be wall-clock milliseconds, so their keys accept
+values up to the year 2100. What changed:
+
+- `TachiaiAbemaAccount`: a loss cause with a detail is two fields,
+  `cause=STORE_CHANGED store=…` and `cause=OWNER_RETIRED routeRefusal=…`
+  (`route` is a numeric key). A session end whose wait is unknown leaves out
+  `waitedMs` instead of writing `-1`, and a loss token that is not a closed
+  name is `REDACTED` rather than `UNKNOWN`.
+- `TachiaiRouteEngine` events lead with the event and write the process role
+  in capitals: `ENGINE_STARTED process=MAIN engines=1` rather than
+  `process=main ENGINE_STARTED engines=1`.
+- `TachiaiFrameText` events are capitals (`SAMPLE`, `TRANSLATE`, `PAIRING`,
+  `DISCONTINUITY`, `POSITION_JUMP`, `RESET`). A pairing's overlap and gap
+  ratios are thousandths (`bestOverlapPermille`, `bestGapLinesPermille`)
+  instead of decimals, and `detail=` is `detailRegions=`. A discontinuity
+  counts `periods=` instead of `of=` and `resets=` instead of `reset=`. The
+  sample size is `widthPx` and `heightPx` instead of `sample=WxH`. An unknown
+  value is left out rather than written `NONE` or `UNKNOWN`.
+- Timing snapshots in `TachiaiTiming` and `TachiaiPair` are two event lines,
+  the times (`SAMPLE`, `READ`, `BEFORE`, `AFTER`, `DISCONTINUITY`) and then
+  the player (`SAMPLE_PLAYER` …), with the playback speed in millionths
+  (`speedPpm`). An action is `REQUEST revision=… action=…` with
+  `requested=…` or a seek plan's `outcome` and `targetMs`. A pair's
+  transaction status is its variant (`timingStatus=…`), and its alignment
+  plan is `outcome`, `aMs` and `bMs`.
+- `TachiaiNative` names a refused Twitch CDN's class, `deniedCdn=CLOUDFRONT`,
+  instead of its host.
+- `TachiaiAccess` writes each Twitch error category as its own `category`
+  field rather than a joined list. `TachiaiOAuth` writes a request failure
+  as `endpoint`, `stage`, `failure` and `elapsedMs` fields, the browser as
+  `browserApp`, and its local extension and saved checks as
+  `LOCAL_EXTENSION` and `SAVED` event lines.
+- `TachiaiLaunch` writes the route as `screen=…`. `TachiaiScrubPreview` and
+  `TachiaiPopup`, `TachiaiSettings` and `TachiaiResource` keep their fields.
+  `TachiaiAbemaPreparation` writes `BUNDLE_READY asset=… elapsedMs=…`
+  instead of `BUNDLE_READY ASSET N`.
+
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 

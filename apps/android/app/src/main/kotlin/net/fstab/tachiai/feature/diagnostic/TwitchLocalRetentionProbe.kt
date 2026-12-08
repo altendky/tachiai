@@ -1,6 +1,5 @@
 package net.fstab.tachiai.feature.diagnostic
 
-import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.provider.twitch.AndroidTwitchAuthorization
 import net.fstab.tachiai.provider.twitch.DeviceAuthorizationForeground
 import net.fstab.tachiai.provider.twitch.TwitchAuthorizationProfile
@@ -67,7 +67,7 @@ internal fun TwitchLocalRetentionProbeScreen() {
             val request = TwitchDeviceHttpTransport(canRequest = {
                 foreground.isForeground && revision.get() == attempt && System.nanoTime() / 1_000_000 < deadline
             }, onHttpStatus = { endpoint, http ->
-                Log.d(DEVICE_AUTH_LOG_TAG, "localExtension endpoint=${endpoint.name} http=$http")
+                logDeviceAuthEvent("LOCAL_EXTENSION", DiagnosticKey.ENDPOINT to endpoint, DiagnosticKey.HTTP to http)
             })
             transport = request
             status = "Validating saved LOCAL authorization…"
@@ -78,7 +78,8 @@ internal fun TwitchLocalRetentionProbeScreen() {
                     }
                     if (revision.get() == attempt && foreground.isForeground) {
                         status = "Extension ${result.outcome.name} / validation HTTP ${result.validationHttp}"
-                        Log.d(DEVICE_AUTH_LOG_TAG, "localExtension outcome=${result.outcome.name} http=${result.validationHttp}")
+                        logDeviceAuthEvent("LOCAL_EXTENSION", DiagnosticKey.OUTCOME to result.outcome,
+                            DiagnosticKey.HTTP to result.validationHttp)
                     }
                 } catch (_: CancellationException) { /* cancellation owns status */ }
                 finally { request.close(); if (transport === request) { transport = null; worker = null } }

@@ -30,7 +30,7 @@ import { TwitchAccountStore } from './twitch-account-store.js';
 import { installUpdateIpc } from './update-ipc.js';
 import { Updates } from './updates.js';
 import {
-  APP_ENTRY, APP_ORIGIN, APP_PARTITION, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, externalOpenAllowed,
+  APP_ENTRY, APP_ORIGIN, APP_PARTITION, admitCors, corsUrlPatterns, externalOpenAllowed, providerCorsRules,
   ROUTE_FIXTURE_HOSTS, frameNavigationAllowed, isAppUrl, permissionAllowed, routeCiphertextUsable, routeEncryptionUsable, routeProviderHosts,
 } from './policy.js';
 
@@ -223,10 +223,14 @@ if (!app.requestSingleInstanceLock()) {
       : development && process.env.TACHIAI_DESKTOP_LICENSES ? { native: resolve(process.env.TACHIAI_DESKTOP_LICENSES) } : undefined;
     installAppProtocol(appSession, webRoot, async request =>
       await serveDesktopLicenses(licenseRoots, request) ?? serveAbemaRuntime(abemaRuntime, request));
+    // The route engine, ABEMA renewal's rules and the provider request rules
+    // run on the shared core's Node build.
+    const core = loadCore(coreDirectory(app.isPackaged));
     // A provider request's network error is its route's transport evidence
     // (D6), once the routes exist. The session has one error listener.
     let requestFailed: ((url: string, error: string) => void) | undefined;
-    installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request),
+    const corsRules = providerCorsRules(core);
+    installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(corsRules), request => admitCors(request, corsRules),
       details => requestFailed?.(details.url, details.error));
     const checked = (data: Buffer) => { if (!routeCiphertextUsable(process.platform, data, allowBasicText)) throw Error('Weak encryption'); return data; };
     // Saved routes, ABEMA and Twitch accounts and pair offsets share one OS-backed encryption and its checks.
@@ -244,8 +248,6 @@ if (!app.requestSingleInstanceLock()) {
       void routes.refresh();
       routesChanged();
     }, kind => routes.kinds.includes(kind), () => model ??= loadModel(coreDirectory(app.isPackaged)));
-    // The route engine and ABEMA renewal's rules run on the shared core's Node build.
-    const core = loadCore(coreDirectory(app.isPackaged));
     // Redacted diagnostic lines in the profile's logs directory (#1206), from
     // main and from the app page.
     const diagnostics = new DiagnosticLog(join(app.getPath('userData'), DIAGNOSTIC_LOG_DIRECTORY), core);

@@ -1,0 +1,4158 @@
+{
+  "function": "viewer_controls",
+  "description": "What each viewer control shows: visibility, enabled state, label and state description (Android's NativePairViewer refresh, refreshTimingStep and showMore; #1304).",
+  "cases": [
+    {
+      "name": "a playing pair",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a paused pair offers Play and Start over",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": false,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": true,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Play"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": false,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "an adjustment reads Pause, dims the steps and holds Mark and Start over",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": false,
+          "busy": true,
+          "pairBusy": true,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": true,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a pair skip's hold keeps Play while not requested, but a press pauses",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": false,
+          "busy": true,
+          "pairBusy": true,
+          "skipHold": true,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Play"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a pair skip's hold keeps Pause while requested",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": true,
+          "pairBusy": true,
+          "skipHold": true,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "the pair alone busy dims the steps and holds Mark, not Play or Start over",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": false,
+          "busy": false,
+          "pairBusy": true,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": true,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Play"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": false,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "playback alone busy dims the steps",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": true,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a delay building behind B: Advance A adds, Advance B reduces, neither dimmed",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": true,
+          "pairBusy": true,
+          "skipHold": false,
+          "delayBuilding": "b",
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Building delay; adds to the delay"
+              }
+            ]
+          }
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Building delay; reduces the delay"
+              }
+            ]
+          }
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a delay building behind A: Advance B adds, Advance A reduces",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": true,
+          "pairBusy": true,
+          "skipHold": false,
+          "delayBuilding": "a",
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Building delay; reduces the delay"
+              }
+            ]
+          }
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Building delay; adds to the delay"
+              }
+            ]
+          }
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a pair with one feed ready: Play stays, no Timing steps or Mark",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": false,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": true,
+          "pairBusy": true,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": false,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": false,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "no feed ready: Play disabled",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": false,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": false,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": false,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Play"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": false,
+        "advanceA": {
+          "enabled": false,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": false,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a marked feed can clear its marks while the other cannot mark",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": true,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": false,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Marked"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event marked; activate to clear both marks"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a marked feed is held while busy",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": true,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": true,
+          "pairBusy": true,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": true,
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Adjustment in progress"
+              }
+            ]
+          }
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Marked"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event marked; activate to clear both marks"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "each live feed's Back to live in a pair",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": true,
+            "backToLiveEnabled": true
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": true,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a Back to live that is not shown is not enabled",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": true
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a single feed in portrait",
+      "input": {
+        "input": {
+          "paired": false,
+          "a": {
+            "ready": true,
+            "label": "Alpha",
+            "marked": false,
+            "backToLiveShown": true,
+            "backToLiveEnabled": true
+          },
+          "b": {
+            "ready": false,
+            "label": "Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": false,
+          "television": false,
+          "startOver": true,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": false,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": false,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Landscape layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop playback"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a single feed in landscape",
+      "input": {
+        "input": {
+          "paired": false,
+          "a": {
+            "ready": false,
+            "label": "Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": false,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": false,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop playback"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a pair in portrait",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": false,
+          "television": false,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Landscape / PiP layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "a television has no layout toggle",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": true,
+          "startOver": false,
+          "quality": true
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    },
+    {
+      "name": "no quality to show",
+      "input": {
+        "input": {
+          "paired": true,
+          "a": {
+            "ready": true,
+            "label": "A · Alpha",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "b": {
+            "ready": true,
+            "label": "B · Beta",
+            "marked": false,
+            "backToLiveShown": false,
+            "backToLiveEnabled": false
+          },
+          "requestedPlaying": true,
+          "busy": false,
+          "pairBusy": false,
+          "skipHold": false,
+          "delayBuilding": null,
+          "canMark": true,
+          "landscape": true,
+          "television": false,
+          "startOver": false,
+          "quality": false
+        }
+      },
+      "expected": {
+        "play": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Pause"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playPauses": true,
+        "advanceA": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "advanceB": {
+          "enabled": true,
+          "dimmed": false,
+          "state": null
+        },
+        "markA": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "markB": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Mark"
+              }
+            ]
+          },
+          "state": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Event not marked"
+              }
+            ]
+          }
+        },
+        "startOver": {
+          "visible": false,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Start over"
+              }
+            ]
+          },
+          "state": null
+        },
+        "playbackStatus": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Playback status"
+              }
+            ]
+          },
+          "state": null
+        },
+        "quality": {
+          "visible": true,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Quality"
+              }
+            ]
+          },
+          "state": null
+        },
+        "layout": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Portrait / stacked layout"
+              }
+            ]
+          },
+          "state": null
+        },
+        "swap": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Swap primary feed"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveA": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live A · Alpha"
+              }
+            ]
+          },
+          "state": null
+        },
+        "backToLiveB": {
+          "visible": false,
+          "enabled": false,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Back to live B · Beta"
+              }
+            ]
+          },
+          "state": null
+        },
+        "stop": {
+          "visible": true,
+          "enabled": true,
+          "label": {
+            "parts": [
+              {
+                "kind": "literal",
+                "text": "Stop both"
+              }
+            ]
+          },
+          "state": null
+        }
+      }
+    }
+  ]
+}

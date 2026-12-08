@@ -4,8 +4,12 @@
 // copy (abema-media-rules.ts).
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaMediaCore = Pick<Core, 'abemaMediaSourceVerdict' | 'abemaReplaySourceBound' | 'abemaLicenseAllowed'>;
-let loadingCore: Promise<AbemaMediaCore> | undefined;
-export function loadAbemaMediaCore(): Promise<AbemaMediaCore> {
+// ABEMA's request URLs and the answers the guest and series pages read are
+// the shared core's too (#1300), as Android's runtime builds and reads them.
+export type AbemaProviderCore = Pick<Core, 'abemaRequestUrl' | 'abemaRequestOperation' | 'abemaSeriesStructure' |
+  'abemaSeriesSections' | 'abemaSeriesContents' | 'abemaLiveChannel' | 'abemaRegion' | 'abemaSlotPlan' | 'abemaReplayEligibility'>;
+let loadingCore: Promise<Core> | undefined;
+function loadCore(): Promise<Core> {
   const loading = loadingCore ??= (async () => {
     const core: Core = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
     await core.default(); return core;
@@ -13,3 +17,5 @@ export function loadAbemaMediaCore(): Promise<AbemaMediaCore> {
   loading.catch(() => { if (loadingCore === loading) loadingCore = undefined; });
   return loading;
 }
+export const loadAbemaMediaCore = (): Promise<AbemaMediaCore> => loadCore();
+export const loadAbemaProviderCore = (): Promise<AbemaProviderCore> => loadCore();

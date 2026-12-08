@@ -1,12 +1,12 @@
-import { abemaAppExact, abemaAppJson } from './abema-app-json';
-import type { AbemaMediaCore } from './abema-media-core';
+import { abemaAppExact } from './abema-app-json';
+import type { AbemaMediaCore, AbemaProviderCore } from './abema-media-core';
 import type { AbemaLiveContent } from './abema-protected-binding';
 import type { FeedFailureReason } from './feed-failure';
 
-// Guest live channel and broadcast slot admission (#885), ported from
-// Android's native-bootstrap.js prepareChannelSource, prepareSlotSource and
-// requireSlotRegion for a genuine guest: the legacy channel path, Free
-// catch-up only, no Premium or Chase authority.
+// Guest live channel and broadcast slot admission (#885): the shared core
+// reads the answers as Android's native-bootstrap.js prepareChannelSource,
+// prepareSlotSource and requireSlotRegion do (#1300), for a genuine guest on
+// the legacy channel path.
 
 // A refusal. A notice names Android's own feed reason for the same refusal;
 // a slot that hasn't started carries its scheduled start (#587).
@@ -15,19 +15,24 @@ export class AbemaAppLiveRefusal extends Error {
   constructor(readonly notice?: AbemaAppLiveNotice, readonly startMs?: number) { super('ABEMA live preparation refused.'); this.name = 'AbemaAppLiveRefusal'; }
 }
 const refuse = (notice?: AbemaAppLiveNotice, startMs?: number): never => { throw new AbemaAppLiveRefusal(notice, startMs); };
-const record = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value);
-const id = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
-
-export interface AbemaAppLivePlaylists { dash: string; yospace?: { dash?: string } }
-export const ABEMA_APP_CLEARKEY = 'https://license.p-c3-e.abema-tv.com/abematv-dash';
-export const ABEMA_APP_CHANNELS = 'https://api.abema.io/v1/channels';
-export const ABEMA_APP_REGION_PAGE = 'https://abema.tv/now-on-air/abema-news';
-export const ABEMA_APP_REGION_CDNS: readonly string[] = ['https://ds-glb-linear-abematv.akamaized.net/region', 'https://ds-linear-abematv.akamaized.net/region'];
-export const abemaAppSlotUri = (slotId: string) => {
-  if (!id(slotId)) refuse();
-  return 'https://api.p-c3-e.abema-tv.com/v1/media/slots/' + slotId + '?include=payperview';
+// The core's refusal, as the notice Android's viewer shows for it: a channel
+// ABEMA isn't opening (#632) is waited for; Android refuses DRM channels
+// (CHANNEL_DRM_REFUSED), which its viewer shows as its generic preparation
+// failure; a slot's SLOT_* refusals are its unsupported-media message.
+const refusedBy = (error: unknown): never => {
+  const kind = (error as { detail?: { kind?: unknown } } | null)?.detail?.kind;
+  return refuse(kind === 'channelClosed' ? 'channel-not-open' : kind === 'channelDrm' ? 'preparation-failed' :
+    kind === 'ineligible' ? 'unsupported-media' : undefined);
 };
 
+export interface AbemaAppLivePlaylists { dash: string; yospace?: { dash?: string } }
+type CorePlaylists = ReturnType<AbemaProviderCore['abemaLiveChannel']>;
+const playlistsOf = (value: CorePlaylists): AbemaAppLivePlaylists => ({ dash: value.dash,
+  ...(value.yospace ? { yospace: value.yospace.dash === null ? {} : { dash: value.yospace.dash } } : {}) });
+export const ABEMA_APP_CLEARKEY = 'https://license.p-c3-e.abema-tv.com/abematv-dash';
+
+// The selector's chosen playlist, as Android's usableChannelPlaylist and
+// usableSlotPlaylist check it before the core's source rules.
 function usablePlaylist(value: unknown, content: AbemaLiveContent, contentId: string): value is string {
   if (typeof value !== 'string' || value.length < 1 || value.length > 2048 || /[\u0000- \\#]/.test(value)) return false;
   const raw = value.split('?')[0];
@@ -40,93 +45,37 @@ function usablePlaylist(value: unknown, content: AbemaLiveContent, contentId: st
       (content === 'channel' ? url.pathname.startsWith('/channel/' + contentId + '/') : url.pathname.split('/').includes(contentId));
   } catch { return false; }
 }
-// The advertised playlists the selector reads: DASH and an optional alternate.
-function playlists(value: unknown, content: AbemaLiveContent, contentId: string): AbemaAppLivePlaylists {
-  if (!record(value) || !usablePlaylist(value.dash, content, contentId)) refuse();
-  const yospace = (value as Record<string, any>).yospace;
-  if (yospace !== undefined && (!record(yospace) || yospace.dash !== undefined && (typeof yospace.dash !== 'string' ||
-    yospace.dash.length > 2048 || /[\u0000- \\]/.test(yospace.dash)))) refuse();
-  return { dash: (value as Record<string, any>).dash, ...(yospace === undefined ? {} :
-    { yospace: yospace.dash === undefined ? {} : { dash: yospace.dash as string } }) };
-}
-
-// prepareChannelSource for a configured guest channel.
-export function abemaAppLiveChannel(raw: unknown, channelId: string): AbemaAppLivePlaylists {
-  if (!id(channelId) || !record(raw) || !Array.isArray(raw.channels) || raw.channels.length > 500 ||
-    raw.channels.some((channel: unknown) => !record(channel) || !id(channel.id))) refuse();
-  const channels = ((raw as Record<string, any>).channels as Array<Record<string, any>>).filter(channel => channel.id === channelId);
-  if (channels.length !== 1) refuse();
-  const channel = channels[0];
-  // A channel ABEMA isn't opening for viewing (between broadcasts, #632).
-  if (channel.viewingOpened !== true) refuse('channel-not-open');
-  if (typeof channel.playback?.dash !== 'string') refuse();
-  if (channel.status?.drm !== undefined && typeof channel.status.drm !== 'boolean') refuse();
-  if (!record(channel.playback)) refuse();
-  // Android refuses DRM channels (CHANNEL_DRM_REFUSED), which its viewer
-  // shows as its generic preparation failure.
-  if (channel.status != null && !record(channel.status) || channel.status?.drm === true) refuse('preparation-failed');
-  return playlists(channel.playback, 'channel', channelId);
+// prepareChannelSource for a configured guest channel: the channel list's
+// body, read by the core.
+export function abemaAppLiveChannel(core: AbemaProviderCore, body: string, channelId: string): AbemaAppLivePlaylists {
+  try { return playlistsOf(core.abemaLiveChannel(body, channelId)); } catch (error) { return refusedBy(error); }
 }
 
 // requireSlotRegion: fixed public HTML read as data, never executed. Positive
 // returned Japan/NONE-division eligibility is required; a CDN check follows
 // only when the provider's status flag asks for it.
 export interface AbemaAppRegion { status: boolean; cdnURL: string }
-export function abemaAppRegion(text: string): AbemaAppRegion {
-  if (typeof text !== 'string' || text.includes('com-application-SorryPage')) refuse();
-  const assignments = [...text.matchAll(/window\.__CLIENT_REGION__\s*=\s*/g)];
-  if (assignments.length !== 1) refuse();
-  const start = assignments[0].index! + assignments[0][0].length;
-  if (text[start] !== '{') refuse();
-  let quoted = false, escaped = false, depth = 0, end = -1;
-  for (let at = start; at < Math.min(text.length, start + 8192); at++) {
-    const char = text[at];
-    if (quoted) {
-      if (escaped) escaped = false;
-      else if (char === '\\') escaped = true;
-      else if (char === '"') quoted = false;
-    } else if (char === '"') quoted = true;
-    else if (char === '{') depth++;
-    else if (char === '}' && --depth === 0) { end = at + 1; break; }
-  }
-  if (end < 0 || !/^\s*;/.test(text.slice(end))) refuse();
-  let region: unknown;
-  try { region = abemaAppJson(text.slice(start, end), 8192); } catch { refuse(); }
-  if (!record(region) || region.isAllowed !== true || typeof region.status !== 'boolean' || region.isoCountryCode !== 'JP' ||
-    region.divisionCode !== 0 || !ABEMA_APP_REGION_CDNS.includes(region.cdnURL) ||
-    region.timezone !== undefined && (typeof region.timezone !== 'string' || region.timezone.length > 64)) refuse();
-  return { status: (region as Record<string, any>).status, cdnURL: (region as Record<string, any>).cdnURL };
+export function abemaAppRegion(core: AbemaProviderCore, text: string): AbemaAppRegion {
+  try { const region = core.abemaRegion(text); return { status: region.status, cdnURL: region.cdnUrl }; } catch { return refuse(); }
 }
 
-// prepareSlotSource for a guest with continuous broadcast playback: a future
-// slot hasn't started, a slot airing now plays its live channel, and an ended
-// slot needs Free catch-up. Premium and Chase are account-only.
+// prepareSlotSource with the viewer's capabilities: a future slot hasn't
+// started, a slot airing now plays its live channel when broadcast playback
+// is continuous, and an ended slot needs catch-up (Free without Premium).
+// A guest has continuous playback, no Premium and no Chase authority.
+export type AbemaAppSlotAccess = Parameters<AbemaProviderCore['abemaSlotPlan']>[3];
+export const ABEMA_APP_GUEST_ACCESS: Readonly<AbemaAppSlotAccess> = Object.freeze({ continuous: true, premium: false });
 export type AbemaAppSlotPlan = { mode: 'linear' } | { mode: 'catch-up'; playlists: AbemaAppLivePlaylists; expiresAtMs: number };
-const allowedRegion = (value: unknown) => [0, 1, 'BROADCAST_REGION_ALLOW_ALL', 'BROADCAST_REGION_ALLOW_ONLY_JAPAN'].includes(value as never);
-export function abemaAppSlotPlan(raw: unknown, channelId: string, slotId: string, now = Date.now()): AbemaAppSlotPlan {
-  if (!id(channelId) || !id(slotId) || !record(raw)) refuse();
-  const slot = (raw as Record<string, any>).slot;
-  if (!record(slot) || slot.id !== slotId || slot.channelId !== channelId) refuse();
-  const seconds = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0 && (value as number) < 100000000000;
-  const future = (value: unknown) => seconds(value) && value * 1000 > now;
-  if (!seconds(slot.startAt) || !seconds(slot.endAt) || slot.startAt >= slot.endAt) refuse();
+export function abemaAppSlotPlan(core: AbemaProviderCore, body: string, channelId: string, slotId: string, access: AbemaAppSlotAccess,
+  now = Date.now()): AbemaAppSlotPlan {
+  let plan: ReturnType<AbemaProviderCore['abemaSlotPlan']>;
+  try { plan = core.abemaSlotPlan(body, channelId, slotId, access, null, now); } catch (error) { return refusedBy(error); }
   // Android's SLOT_NOT_STARTED: the viewer waits for the slot's start.
-  if (slot.startAt * 1000 > now) refuse('not-live-yet', slot.startAt * 1000);
-  const paid = slot.payperview != null || (raw as Record<string, any>).payperview != null || (raw as Record<string, any>).payPerView != null;
-  // Android's SLOT_* refusals are its unsupported-media message.
-  if (slot.startAt * 1000 <= now && now < slot.endAt * 1000) {
-    if (slot.flags !== undefined && (!record(slot.flags) || slot.flags.paused !== undefined && slot.flags.paused !== false) || paid ||
-      !record(slot.broadcastRegionPolicies) || !allowedRegion(slot.broadcastRegionPolicies.linear)) refuse('unsupported-media');
-    return { mode: 'linear' };
-  }
-  if (!record(slot.flags) || slot.flags.timeshift !== true || slot.flags.timeshiftFree !== true) refuse('unsupported-media');
-  if (slot.flags.paused !== undefined && slot.flags.paused !== false ||
-    slot.mark !== undefined && (!record(slot.mark) || slot.mark.drm !== undefined && slot.mark.drm !== false) || paid ||
-    !record(slot.broadcastRegionPolicies) || !allowedRegion(slot.broadcastRegionPolicies.timeshift)) refuse('unsupported-media');
-  const free = slot.timeshiftFreeEndAt !== undefined && slot.timeshiftFreeEndAt !== 0;
-  if (!future(slot.timeshiftEndAt) || free && !future(slot.timeshiftFreeEndAt)) refuse('unsupported-media');
-  const expiresAtMs = Math.min(slot.timeshiftEndAt, ...(free ? [slot.timeshiftFreeEndAt as number] : [])) * 1000;
-  return { mode: 'catch-up', playlists: playlists(slot.playback, 'slot', slotId), expiresAtMs };
+  if (plan.kind === 'notStarted') return refuse('not-live-yet', plan.startMs);
+  if (plan.kind === 'linear') return { mode: 'linear' };
+  if (plan.kind === 'catchUp') return { mode: 'catch-up', playlists: playlistsOf(plan.playlists), expiresAtMs: plan.expiresAtMs };
+  // Chase play needs an account's Chase authority, which this never passes.
+  return refuse();
 }
 
 // The worker's selection, bound to this request before any media or license

@@ -503,6 +503,14 @@ hold. Android passes a single live feed's side for Back to live when there is
 no position row. The web passes none (UX-025), because its Back to live needs
 the live range that the missing row lacks.
 
+Both render the core's `viewer_controls` (#1304). Android passes its
+`playbackBusy` as playback busy and its pair's hold as pair busy. The web
+passes its Timing or offset run or move hold as both, and also counts a
+quality save as pair busy, because its pair refuses a Timing step or Mark
+during one; its steps then show dimmed and ignore presses. The web builds no
+delay, so it never passes a building side. Its attached feeds are those
+`viewer_transport_mode` counts.
+
 Both ask the core's `viewer_transport_mode` which controller runs the
 transport (UX-027). Android counts the members attached to its
 `PrototypePlaybackController`, which a feed joins once prepared and leaves when
@@ -800,6 +808,13 @@ WebAssembly, so it keeps a TypeScript copy of the same rules
 (`abema-protected-binding.ts`) that a test runs against every core vector.
 The desktop matches route hosts with the core's tables; Android's Go route
 bridge keeps its own matcher, tested against the same vectors.
+
+The app page's guest also builds its ABEMA requests and reads the program,
+channel list, region page and slot with the core
+([#1300](https://github.com/altendky/tachiai/issues/1300)), following
+Android's `native-bootstrap.js`; desktop main's CORS rules for those requests
+match the core's request grammar. The guest passes its capabilities to the
+slot plan (continuous broadcast playback, no Premium and no Chase authority).
 
 ### Route engine on web and desktop
 
@@ -1141,7 +1156,10 @@ series or season through the same three content-list requests as Android's
 series operation (#622), newest first, one page per fresh anonymous guest
 (guest login and profile, without a media token). The app page makes them
 with the guest bearer, as it does its other ABEMA metadata, and desktop main
-grants CORS only to those three exact request shapes. Android runs each page in
+grants CORS only to those three requests as the shared core builds them.
+The core builds the requests and reads the answers as Android's metadata
+runtime does ([#1300](https://github.com/altendky/tachiai/issues/1300)); the
+web asks newest first only. Android runs each page in
 its metadata runtime, account-bound when an account is saved, and first runs
 the account readiness check (#581); the web lists as a guest, as its ABEMA
 playback prepares, so it has no account check. A chosen episode is saved in

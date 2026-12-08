@@ -141,42 +141,47 @@ const ABEMA_SERVICE_HOST = 'api.p-c3-e.abema-tv.com';
 const ABEMA_PLAYBACK_HOST = 'streaming-api-cf.p-c2-x.abema-tv.com';
 // The two region resources the region page may name (abema-account-policy.ts ABEMA_REGION_HOSTS).
 const ABEMA_REGION_CDN_HOSTS: readonly string[] = ['ds-glb-linear-abematv.akamaized.net', 'ds-linear-abematv.akamaized.net'];
-export const ABEMA_API_RULES: readonly CorsRule[] = [
+// The shared core's ABEMA request grammar (abema_request_operation, #1300):
+// a rule admits exactly the URLs the core builds for its endpoint, which the
+// web app's ABEMA adapter requests.
+export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation'>;
+type AbemaRequestOperation = NonNullable<ReturnType<TachiaiCore['abemaRequestOperation']>>;
+const abemaRequest = (core: AbemaRequestCore, operation: AbemaRequestOperation) => (url: URL) =>
+  core.abemaRequestOperation(url.href) === operation;
+export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
   { name: 'abema-guest', patterns: ['https://abema.tv/api/auth/login/guest'], methods: ['POST'], headers: ['content-type'],
-    matches: url => host(url, 'abema.tv') && path(url, /^\/api\/auth\/login\/guest$/) },
+    matches: abemaRequest(core, 'guest') },
+  // The guest's private user ID and the device's media-token query are not
+  // in the core's grammar.
   { name: 'abema-profile', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/users/*`], methods: ['GET'], headers: ['authorization'],
     matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/users\/[A-Za-z0-9_-]{1,256}$/) },
   { name: 'abema-media-token', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/media/token*`], methods: ['GET'], headers: ['authorization'],
     matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/media\/token$/, true) },
   { name: 'abema-program', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/video/programs/*`], methods: ['GET'], headers: ['authorization'],
-    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/video\/programs\/[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/) },
+    matches: abemaRequest(core, 'program') },
   { name: 'abema-playback-resources', patterns: [`https://${ABEMA_PLAYBACK_HOST}/v1/playbackResources/*`], methods: ['GET'], headers: [],
-    matches: url => host(url, ABEMA_PLAYBACK_HOST) && path(url, /^\/v1\/playbackResources\/[A-Za-z0-9_:.~-]{1,256}$/) },
+    matches: abemaRequest(core, 'playbackResources') },
   // The catalog compares Content-Length with the body only for an unencoded
   // response, so it must see Content-Encoding (#1180): ABEMA sends gzip. A 429
   // carries Retry-After, which the core's rule reads, as on Android (#1185).
   { name: 'abema-channels', patterns: ['https://api.abema.io/v1/channels'], methods: ['GET'], headers: [], exposed: ['content-encoding', 'retry-after'],
-    matches: url => host(url, 'api.abema.io') && path(url, /^\/v1\/channels$/) },
+    matches: abemaRequest(core, 'channels') },
   // A broadcast slot (#885), as Android's guest slot preparation: the fixed
   // public region page, the region CDN check it names, then the slot itself.
   { name: 'abema-slot', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/media/slots/*`], methods: ['GET'], headers: ['authorization'],
-    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/media\/slots\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, true) &&
-      url.search === '?include=payperview' },
+    matches: abemaRequest(core, 'slot') },
   // A saved series' episodes (#550): the content-list chain ABEMA's series
-  // page uses (#622), with exactly the queries the app's series adapter builds.
+  // page uses (#622).
   { name: 'abema-contentlist-series', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/contentlist/series/*`], methods: ['GET'], headers: ['authorization'],
-    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/contentlist\/series\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/, true) &&
-      url.search === '?includes=liveEvent%2Cslot' },
+    matches: abemaRequest(core, 'seriesStructure') },
   { name: 'abema-contentlist-sections', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/contentlist/episodeGroups/*`], methods: ['GET'], headers: ['authorization'],
-    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/contentlist\/episodeGroups\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/sections$/, true) &&
-      /^\?seasonId=[A-Za-z0-9][A-Za-z0-9_-]{0,127}&premiumUser=false$/.test(url.search) },
+    matches: abemaRequest(core, 'seriesSections') },
   { name: 'abema-contentlist-contents', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/contentlist/episodeGroups/*`], methods: ['GET'], headers: ['authorization'],
-    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/contentlist\/episodeGroups\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/contents$/, true) &&
-      /^\?seasonId=[A-Za-z0-9][A-Za-z0-9_-]{0,127}&orderType=desc&limit=20&offset=(?:0|[1-9][0-9]{0,3})&includes=liveEvent%2Cslot&viewingTypes=[1-9][0-9]?(?:%2C[1-9][0-9]?){0,3}$/.test(url.search) },
+    matches: abemaRequest(core, 'seriesContents') },
   { name: 'abema-region-page', patterns: ['https://abema.tv/now-on-air/abema-news'], methods: ['GET'], headers: [],
-    matches: url => host(url, 'abema.tv') && path(url, /^\/now-on-air\/abema-news$/) },
+    matches: abemaRequest(core, 'regionPage') },
   { name: 'abema-region-cdn', patterns: ABEMA_REGION_CDN_HOSTS.map(name => `https://${name}/region`), methods: ['GET'], headers: [],
-    matches: url => ABEMA_REGION_CDN_HOSTS.includes(url.hostname) && path(url, /^\/region$/) },
+    matches: abemaRequest(core, 'regionCheck') },
 ];
 
 // ABEMA's ClearKey license exchange (#1256): the one JSON POST the player
@@ -210,7 +215,8 @@ export const ABEMA_MEDIA_RULE: CorsRule = {
   matches: url => /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname),
 };
 
-export const PROVIDER_CORS_RULES: readonly CorsRule[] = [TWITCH_MEDIA_RULE, ...ABEMA_API_RULES, ABEMA_LICENSE_RULE, ABEMA_MEDIA_RULE];
+export const providerCorsRules = (core: AbemaRequestCore): readonly CorsRule[] =>
+  [TWITCH_MEDIA_RULE, ...abemaApiRules(core), ABEMA_LICENSE_RULE, ABEMA_MEDIA_RULE];
 
 export interface ProviderRequest {
   url: string;
@@ -244,8 +250,7 @@ const providerUrl = (value: string) => {
 // match one rule admitting that origin: the app origin, unless the rule names
 // its own origins. A preflight is admitted only when its requested method and
 // headers fit that rule.
-export function admitCors(request: ProviderRequest, rules: readonly CorsRule[] = PROVIDER_CORS_RULES,
-  origin = APP_ORIGIN): CorsAdmission | undefined {
+export function admitCors(request: ProviderRequest, rules: readonly CorsRule[], origin = APP_ORIGIN): CorsAdmission | undefined {
   if (request.resourceType !== 'xhr') return undefined;
   const origins = headerValues(request.requestHeaders, 'origin');
   if (origins.length !== 1) return undefined;

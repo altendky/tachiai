@@ -1,0 +1,266 @@
+{
+  "function": "abema_region",
+  "description": "The public region page's region object (Android's native-bootstrap.js requireSlotRegion), read as text.",
+  "cases": [
+    {
+      "name": "Japan with a CDN check",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "ok": {
+          "status": true,
+          "cdnUrl": "https://ds-glb-linear-abematv.akamaized.net/region"
+        }
+      }
+    },
+    {
+      "name": "no CDN check asked",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":false,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "ok": {
+          "status": false,
+          "cdnUrl": "https://ds-linear-abematv.akamaized.net/region"
+        }
+      }
+    },
+    {
+      "name": "no time zone",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\"};</script></html>"
+      },
+      "expected": {
+        "ok": {
+          "status": true,
+          "cdnUrl": "https://ds-glb-linear-abematv.akamaized.net/region"
+        }
+      }
+    },
+    {
+      "name": "JavaScript white space around the assignment",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ =\n{\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"} 　;</script></html>"
+      },
+      "expected": {
+        "ok": {
+          "status": true,
+          "cdnUrl": "https://ds-glb-linear-abematv.akamaized.net/region"
+        }
+      }
+    },
+    {
+      "name": "braces and quotes inside strings",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\",\"note\":\"a\\\"}{\\\\\"};</script></html>"
+      },
+      "expected": {
+        "ok": {
+          "status": true,
+          "cdnUrl": "https://ds-glb-linear-abematv.akamaized.net/region"
+        }
+      }
+    },
+    {
+      "name": "a nested object",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\",\"extra\":{\"a\":{\"b\":1}}};</script></html>"
+      },
+      "expected": {
+        "ok": {
+          "status": true,
+          "cdnUrl": "https://ds-glb-linear-abematv.akamaized.net/region"
+        }
+      }
+    },
+    {
+      "name": "another country",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"US\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "not allowed",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":false,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a division",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":1,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a division written as a string",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":\"0\",\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a mistyped status",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":\"true\",\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "another CDN check",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://foreign.invalid/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a time zone of 65 units",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a null time zone",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":null};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "no semicolon",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"}</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "two assignments",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html><html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a property of the name is not an assignment",
+      "input": {
+        "pageText": "<script>window.__CLIENT_REGION__.x = 1;</script><html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "ok": {
+          "status": true,
+          "cdnUrl": "https://ds-glb-linear-abematv.akamaized.net/region"
+        }
+      }
+    },
+    {
+      "name": "the sorry page",
+      "input": {
+        "pageText": "<html class=\"com-application-SorryPage\"><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "no assignment",
+      "input": {
+        "pageText": "<html></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "not an object",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = [1];</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an object past 8,192 units",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\",\"padding\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an unclosed object",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a repeated key",
+      "input": {
+        "pageText": "<html><script>window.__CLIENT_REGION__ = {\"isAllowed\":true,\"status\":true,\"isoCountryCode\":\"JP\",\"divisionCode\":0,\"cdnURL\":\"https://ds-glb-linear-abematv.akamaized.net/region\",\"timezone\":\"Asia/Tokyo\",\"status\":true};</script></html>"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    }
+  ]
+}

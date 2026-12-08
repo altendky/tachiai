@@ -93,6 +93,12 @@ import net.fstab.tachiai.core.viewerTransportNoticeText
 import net.fstab.tachiai.core.viewerTransportShownMs
 import net.fstab.tachiai.core.viewerTransportMode
 import net.fstab.tachiai.core.viewerTransportOffer
+import net.fstab.tachiai.core.ViewerControl
+import net.fstab.tachiai.core.ViewerControls
+import net.fstab.tachiai.core.ViewerControlsFeed
+import net.fstab.tachiai.core.ViewerControlsInput
+import net.fstab.tachiai.core.ViewerTimingSteps
+import net.fstab.tachiai.core.viewerControls
 import net.fstab.tachiai.core.pairAdjustment
 import net.fstab.tachiai.core.pairAdjustmentText
 import net.fstab.tachiai.core.viewerStatusText
@@ -227,6 +233,8 @@ internal class NativePairViewer(
     private var focusRestoreTicket = 0L
     private var suppressedFocusPress: Pair<Int, Long>? = null
     private var requestedPlaying = false
+    // What the controls showed at the last refresh (#1304).
+    private var shownControls: ViewerControls? = null
     private var observedPair: NativeMixedPair? = null
     private var volumeApplied = false
     private var volumeFailed = false
@@ -926,17 +934,39 @@ internal class NativePairViewer(
     private fun row(vararg views: View) = LinearLayout(context).apply {
         views.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
     }
-    // adds: null when no delay builds; otherwise whether this row's steps add
-    // to the build (hold its feed further behind) or reduce it (#618).
-    private fun refreshTimingStep(control: View, ready: Boolean, busy: Boolean, adds: Boolean?) {
-        control.isEnabled = ready
-        control.alpha = if (ready && busy) 0.5f else 1f
-        ViewCompat.setStateDescription(control, when {
-            ready && adds == true -> TIMING_ADDS_TO_BUILD
-            ready && adds == false -> TIMING_REDUCES_BUILD
-            ready && busy -> TIMING_BUSY
-            else -> null
-        })
+    // A busy step is dimmed; while a delay builds, its state says whether this
+    // row's steps add to the build or reduce it (#618).
+    private fun refreshTimingStep(control: View, steps: ViewerTimingSteps) {
+        control.isEnabled = steps.enabled
+        control.alpha = if (steps.dimmed) 0.5f else 1f
+        ViewCompat.setStateDescription(control, steps.state?.render())
+    }
+    private fun refreshControl(view: TextView, control: ViewerControl) {
+        view.visibility = if (control.visible) VISIBLE else GONE
+        view.isEnabled = control.enabled
+        view.text = control.label.render()
+        ViewCompat.setStateDescription(view, control.state?.render())
+    }
+    // What the shared core's control rules take (#1304). Back to live is
+    // offered for each live feed shown at the last refresh, and enabled while
+    // that feed can still move to its live point.
+    private fun controlsInput(current: NativeMixedPair?, available: List<NativePairMember?>, holdingSkip: Boolean,
+        canMark: Boolean): ViewerControlsInput {
+        fun feed(side: NativeMixedSide): ViewerControlsFeed {
+            val shown = liveTargets[side.ordinal]?.takeIf { side in selectedSides }
+            return ViewerControlsFeed(ready = available.getOrNull(side.ordinal) != null,
+                label = if (side == NativeMixedSide.A) labelA else labelB,
+                marked = if (side == NativeMixedSide.A) eventMarks.markedA else eventMarks.markedB,
+                backToLiveShown = shown != null,
+                backToLiveEnabled = shown != null && backToLiveEnabled[side.ordinal] && liveMember(side) === shown &&
+                    currentCatchUpPlan(side, shown).outcome == NativeSeekOutcome.REQUESTED)
+        }
+        return ViewerControlsInput(paired = hasPairSlots, a = feed(NativeMixedSide.A), b = feed(NativeMixedSide.B),
+            requestedPlaying = requestedPlaying, busy = playbackBusy(), pairBusy = current?.busy != false,
+            skipHold = holdingSkip, delayBuilding = current?.delayBuild?.side?.core(), canMark = canMark,
+            landscape = landscape(), television = television,
+            startOver = onStartOver != null && startOverTarget() != null,
+            quality = selectedSides.any { qualityState(it, NativeQualityKind.VIDEO) != null })
     }
     private fun timingButtons(forA: Boolean) = ViewerTimingStep.entries.map { choice ->
         button(choice.label, "advance:${if (forA) "A" else "B"}:${choice.milliseconds}") {
@@ -1301,22 +1331,22 @@ internal class NativePairViewer(
 
     private fun showMore(anchor: View) {
         val shownPair = pair()
+        // The shared core decides each item (#1304); the menu shows no Mark.
+        val controls = viewerControls(controlsInput(shownPair, selectedMembers(),
+            transportState.skipInFlight && playbackBusy(), canMark = false))
+        fun android.view.Menu.add(control: ViewerControl, onClick: () -> Unit) {
+            if (control.visible) add(control.label.render()).apply {
+                isEnabled = control.enabled
+                setOnMenuItemClickListener { onClick(); true }
+            }
+        }
         showMenu(anchor) {
-            if (onStartOver != null && startOverTarget() != null) menu.add("Start over").apply {
-                isEnabled = !playbackBusy()
-                setOnMenuItemClickListener { startOver(); true }
-            }
-            menu.add("Playback status").setOnMenuItemClickListener { togglePanel("Status"); true }
-            menu.add("Quality").apply {
-                isEnabled = selectedSides.any { qualityState(it, NativeQualityKind.VIDEO) != null }
-                setOnMenuItemClickListener { togglePanel("Quality"); true }
-            }
+            menu.add(controls.startOver) { startOver() }
+            menu.add(controls.playbackStatus) { togglePanel("Status") }
+            menu.add(controls.quality) { togglePanel("Quality") }
             addFrameTextChoice(menu)
-            if (!television) menu.add(if (hasPairSlots) {
-                if (landscape()) "Portrait / stacked layout" else "Landscape / PiP layout"
-            } else if (landscape()) "Portrait layout" else "Landscape layout")
-                .setOnMenuItemClickListener { onLandscape(!landscape()); true }
-            if (hasPairSlots) menu.add("Swap primary feed").setOnMenuItemClickListener { stage.swap(); true }
+            menu.add(controls.layout) { onLandscape(!landscape()) }
+            menu.add(controls.swap) { stage.swap() }
             if (television && hasPairSlots) {
                 menu.addSubMenu("Floating feed position").apply {
                     listOf("Top left" to FloatingPosition(0f, 0f), "Top right" to FloatingPosition(1f, 0f),
@@ -1336,20 +1366,14 @@ internal class NativePairViewer(
             }
             // Each live feed's own Back to live, which breaks a pair's offset;
             // Live in the transport keeps it (user, 2026-11-25).
-            NativeMixedSide.entries.filter { it in selectedSides }.forEach { side ->
-                val shown = liveTargets[side.ordinal] ?: return@forEach
-                val label = if (side == NativeMixedSide.A) labelA else labelB
-                menu.add(if (hasPairSlots) "Back to live $label" else "Back to live · $label").apply {
-                    isEnabled = backToLiveEnabled[side.ordinal] && liveMember(side) === shown &&
-                        currentCatchUpPlan(side, shown).outcome == NativeSeekOutcome.REQUESTED
-                    setOnMenuItemClickListener {
-                        if (pair() === shownPair) requestBackToLive(side, shown) else refresh()
-                        true
-                    }
+            NativeMixedSide.entries.forEach { side ->
+                val shown = liveTargets[side.ordinal]
+                menu.add(if (side == NativeMixedSide.A) controls.backToLiveA else controls.backToLiveB) {
+                    if (pair() === shownPair && shown != null) requestBackToLive(side, shown) else refresh()
                 }
             }
             menu.add(setupLabel).setOnMenuItemClickListener { suspendControls(); onDiagnostics(); true }
-            menu.add(if (hasPairSlots) "Stop both" else "Stop playback").setOnMenuItemClickListener { suspendControls(); onStop(); true }
+            menu.add(controls.stop) { suspendControls(); onStop() }
         }
     }
 
@@ -1437,8 +1461,8 @@ internal class NativePairViewer(
         try { refreshControls() } finally { focusMutationDepth-- }
         // A focused step that just became busy is protected like a disabled one
         // (#617): if anything moves focus away, the next Select restores it.
-        val busyStep = focused != null && focused in advanceA + advanceB &&
-            ViewCompat.getStateDescription(focused)?.toString() == TIMING_BUSY
+        val busyStep = focused != null && (focused in advanceA && shownControls?.advanceA?.dimmed == true ||
+            focused in advanceB && shownControls?.advanceB?.dimmed == true)
         if (generation == focusGeneration && scope == panel && key != null && focused?.isShown == true &&
             (!focused.isEnabled || busyStep) && pendingFocus == null) {
             pendingFocus = FocusIntent(key, scope, generation)
@@ -1477,36 +1501,30 @@ internal class NativePairViewer(
         // so the overlay neither flickers nor appears for a hidden skip.
         val holdingSkip = transportState.skipInFlight && playbackBusy()
         if (!holdingSkip) requestedPlaying = available.any { it?.timingSnapshot()?.playWhenReady == true }
-        play.text = if (requestedPlaying || playbackBusy() && !holdingSkip) "Pause" else "Play"
-        play.isEnabled = available.any { it != null }
         refreshTransport(moveSettling())
-        // A busy timing step stays enabled and keeps focus (#617). Disabling the
-        // focused step let Android move focus to another control, where a quick
-        // next Select acted on it (for example Back to sources). The step's
-        // handler ignores presses until the adjustment completes.
         // The shared core's rule (UX-027): Timing, Mark and the requested
         // adjustment belong to a pair whose feeds are both attached, which
         // its pair controller holds.
         val timingReady = current != null && viewerTransportOffer(viewerTransportMode(hasPairSlots,
             available.getOrNull(0) != null, available.getOrNull(1) != null)).timing
-        // A building delay's steps adjust it, so they are not shown as busy.
-        // Advance A holds B further behind; Advance B holds A further behind.
-        val building = current?.delayBuild
-        val timingBusy = building == null && (current?.busy != false || playbackBusy())
-        advanceA.forEach { control -> refreshTimingStep(control, timingReady, timingBusy, building?.let { it.side == NativeMixedSide.B }) }
-        advanceB.forEach { control -> refreshTimingStep(control, timingReady, timingBusy, building?.let { it.side == NativeMixedSide.A }) }
         val sa = runCatching { current?.a?.timingSnapshot() }.getOrNull()
         val sb = runCatching { current?.b?.timingSnapshot() }.getOrNull()
         val ta = runCatching { current?.a?.timelineEvidence() }.getOrNull()
         val tb = runCatching { current?.b?.timelineEvidence() }.getOrNull()
         val markedOffset = eventMarks.offsetMs(sa, sb, ta, tb)
+        // The shared core decides what each control shows (#1304).
+        val controls = viewerControls(controlsInput(current, available, holdingSkip, eventMarks.canMark(sa, sb, ta, tb)))
+        shownControls = controls
+        refreshControl(play, controls.play)
+        // A busy timing step stays enabled and keeps focus (#617). Disabling the
+        // focused step let Android move focus to another control, where a quick
+        // next Select acted on it (for example Back to sources). The step's
+        // handler ignores presses until the adjustment completes.
+        advanceA.forEach { control -> refreshTimingStep(control, controls.advanceA) }
+        advanceB.forEach { control -> refreshTimingStep(control, controls.advanceB) }
         markButtons.forEachIndexed { index, control ->
-            val marked = if (index == 0) eventMarks.markedA else eventMarks.markedB
-            control.isEnabled = timingReady && current != null && !current.busy && !playbackBusy() &&
-                (marked || eventMarks.canMark(sa, sb, ta, tb))
-            control.text = if (marked) "Marked" else "Mark"
-            control.isSelected = marked
-            ViewCompat.setStateDescription(control, if (marked) "Event marked; activate to clear both marks" else "Event not marked")
+            refreshControl(control, if (index == 0) controls.markA else controls.markB)
+            control.isSelected = if (index == 0) eventMarks.markedA else eventMarks.markedB
         }
         markResult.text = eventMarkNoticeText(eventMarkNotice(eventMarks.markedA, eventMarks.markedB, playbackBusy(),
             markedOffset, markAlignmentMessage)).render()
@@ -1999,11 +2017,6 @@ private const val FRAME_TEXT_UNAVAILABLE = "unavailable for this feed"
 private const val OVERLAY_SCRIM = 0x99000000.toInt() // Black at 60%.
 private const val OVERLAY_TEXT = 0xFFE8ECEE.toInt()
 
-// State description of a timing step while an adjustment is in progress.
-internal const val TIMING_BUSY = "Adjustment in progress"
-// State descriptions of a timing step while a delay builds (#618).
-internal const val TIMING_ADDS_TO_BUILD = "Building delay; adds to the delay"
-internal const val TIMING_REDUCES_BUILD = "Building delay; reduces the delay"
 // A skip's settling (a pair hold, or a feed buffering at its new position)
 // stops queuing further presses after this long, like the pair hold.
 private const val SKIP_SETTLE_LIMIT_MS = 8_000L

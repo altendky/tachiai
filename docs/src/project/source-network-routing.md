@@ -116,7 +116,9 @@ wrong local route credentials) or `CAPACITY` (the connection cap was full; no
 host). A CONNECT with no credentials at all gets the ordinary 407 challenge,
 which WebView answers; it is logged at info level as `ROUTE_CHALLENGED
 reason=AUTH_CHALLENGE` instead, so the warning stays specific. The host is only the requested DNS name or IP literal, validated by both
-the bridge and the app and otherwise shown as `-`. The line names only its
+the bridge and the app; without a valid host or port the line leaves out
+`hostClass` or `port`. The shared core writes the line (#1320), with the
+process role in capitals (`process=MAIN`). The line names only its
 closed class from the shared core's provider host lists
 ([#1342](https://github.com/altendky/tachiai/issues/1342)): `ABEMA_PROVIDER`,
 `ABEMA_CDN`, `TWITCH_PROVIDER`, `TWITCH_CDN` or `OTHER` (IP literals and

@@ -1405,7 +1405,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | `abema-app-discovery.ts` |
-| ABEMA timetable and search (#946) | `abema_timetable`, `abema_search_modules` | `metadata-runtime.js` (`parseScheduleText`, `parseSearchText`) | `abema-app-discovery.ts` |
+| ABEMA timetable and search (#946) | `abema_timetable`, `abema_search_modules` | `AbemaMetadataReads.kt` (`abemaScheduleRead`, `abemaSearchRead`, called by `AbemaMetadataRuntimeCoordinator.kt`, #1300) | `abema-app-discovery.ts` |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
@@ -1427,12 +1427,13 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA account texts | `abema_account_compact_text`, `abema_account_status_text`, `abema_account_progress_text`, `abema_account_help_text`, `abema_account_detail_text`, `abema_account_readiness_text`, `abema_account_checking_text`, `abema_approval_text` | `AbemaAccountConnectionScreen.kt`, `AbemaAccountReadinessMessages.kt`, `AbemaApprovalBrowserActivity.kt`, `AbemaApprovalBrowserRuntime.kt` | `app-abema-account-desktop.ts`, `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
 | ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
-| ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
+| ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` (the results the isolated process returns over IPC) | not used |
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
-| ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `native-bootstrap.js` and `metadata-runtime.js` still write the URLs those policies admit | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`) |
-| ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `metadata-runtime.js` (series operation) | `abema-app-series.ts` |
+| ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `AbemaMetadataRuntimeCoordinator.kt` asks `metadata-runtime.js` to fetch the URLs they build, except playback's media-token query; `native-bootstrap.js` still writes the URLs its policy admits | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`) |
+| ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `AbemaMetadataRuntimeCoordinator.kt` (series chain), `AbemaMetadataReads.kt` (`abemaSeriesPage`) | `abema-app-series.ts` |
+| ABEMA program and slot titles (#1300) | `abema_program_title`, `abema_slot_title` | `AbemaMetadataReads.kt` (`abemaEpisodeRead`, `abemaSlotRead`) | not used |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `native-bootstrap.js` (`prepareChannelSource`, `requireSlotRegion`, `prepareSlotSource`, replay eligibility) | `abema-app-live.ts`, `abema-app-replay.ts` |
-| ABEMA replay lengths (#672) | `abema_replay_length_slot`, `abema_replay_length_manifest`, `abema_manifest_seconds` | `metadata-runtime.js` (`replayLengths`, `replayManifest`, `parseManifestSeconds`) | `abema-app-guest.ts`; desktop main's CORS rules (`policy.ts`) |
+| ABEMA replay lengths (#672) | `abema_replay_length_slot`, `abema_replay_length_manifest`, `abema_manifest_seconds`, `reveal_abema_media_token` | `AbemaMetadataRuntimeCoordinator.kt` (`replayLengths`, #1340); the provider's selector still runs in `metadata-runtime.js` | `abema-app-guest.ts`; desktop main's CORS rules (`policy.ts`) |
 | ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt` | `abema-app-live.ts`, `abema-app-replay.ts`; the provider frame's tested copy in `abema-protected-binding.ts` |
 | ABEMA timeline thumbnails (#673) | `abema_timeline_prefix`, `abema_timeline_geometry`, `abema_timeline_sheet_url`, `abema_timeline_sprite_allowed` | `AbemaTimelineThumbnails.kt` | not read yet |
 
@@ -1506,9 +1507,16 @@ with their tests turned into vectors under `conformance/provider`:
   skipped, at most 8 rows each, or one group's page of at most 20 rows, with
   each group's total (at most 1,000,000). Rows are episodes, seasons
   (`seriesId/seasonId`), series, slots (`channelId/slotId`) and live
-  events; a result listed twice must keep its title. The projection the
-  runtime would hand Android stays within its limit (256 KiB for a
-  timetable, 64 KiB for a search).
+  events; a result listed twice must keep its title. The result Android's
+  isolated process returns stays within its limit (256 KiB for a timetable,
+  64 KiB for a search).
+- **ABEMA program and slot titles.** As Android's metadata runtime read them
+  before its page became a fetch wrapper (#1300). A program answer (512 KiB,
+  depth 16, 4,096 values, 1,000 items per array) is an object whose `id` is
+  the requested episode and whose `episode.title` is the title; a slot
+  answer's `slot` has the requested `id` and `channelId` and its `title`.
+  A title is 1 to 160 UTF-16 units, not surrounded by white space, without
+  control or format characters.
 - **ABEMA guest sources.** The channel list (at most 500 channels) gives the
   one configured channel's advertised playlists; a closed channel refuses as
   `channelClosed` and a DRM channel (or a mistyped `drm`) as `channelDrm`.
@@ -1537,7 +1545,8 @@ with their tests turned into vectors under `conformance/provider`:
   length is the root's `mediaPresentationDuration`, else the sum of its
   periods' durations, in whole seconds rounded half up, from 1 second to 7
   days. Comments are skipped; a document type, entity or CDATA section
-  refuses.
+  refuses. The media token (`reveal_abema_media_token`, 64 KiB answer) is an
+  object's `token` of 1 to 8,192 printable ASCII characters.
 - **ABEMA media URLs.** Each rule is the stricter of Android's and the web's
   before the move. A media URL is `https://` on the CDN family (one lowercase
   label of 1 to 55 letters, digits or hyphens, not starting with a hyphen,
@@ -1809,14 +1818,18 @@ retry's wait), and keep their continuations, listings and snapshots.
 Android's Helix transport returns the 200 body instead of a projected field
 map.
 
-On Android, the ABEMA requests, series and guest source answers are still
-read inside the embedded provider page (the metadata runtime's and
-`native-bootstrap.js`'s JavaScript), whose rules the core's follow; Android
-checks that runtime's app-owned projections with `abema_json_check` before
-decoding them. The web app reads them with the core. Android's runtime
-policies build the URLs of those requests with `abema_request_url` and admit
-the runtime's requests only when they match exactly, so the JavaScript's
-requests follow the core's grammar.
+On 2026-12-08 the user decided, on #1300, that the shared core is the
+application and native code only a wrapper; information passing into the core
+is not a concern, which retires the limit that only closed results may leave
+Android's isolated ABEMA pages. Android's metadata runtime is now a fetch
+wrapper: Kotlin builds each discovery URL with `abema_request_url`, the page
+fetches it and returns the body, and Kotlin reads it with the core's functions
+above ([the fetch wrapper](abema-metadata-runtime.md#fetch-wrapper-and-the-shared-core)).
+Its runtime policies still admit each request only when it matches exactly.
+The guest source answers are still read inside `native-bootstrap.js`, whose
+rules the core's follow. The web app reads them all with the core. Android's
+IPC between the isolated process and the app still carries the runtime
+projections, which it checks with `abema_json_check` before decoding them.
 
 ## Behavior and platform boundary
 

@@ -14,7 +14,7 @@ class AbemaHelperScriptsTest {
     @Test fun helperRequestsTakeTheCoresLimit() {
         val limit = abemaRequestLimits().requestMs
         assertEquals(limit, ABEMA_REQUEST_MS)
-        for ((name, uses) in listOf("native-bootstrap.js" to 3, "metadata-runtime.js" to 2)) {
+        for ((name, uses) in listOf("native-bootstrap.js" to 3, "metadata-runtime.js" to 3)) {
             val source = asset(name)
             assertEquals(name, uses, source.split("__ABEMA_REQUEST_MS__").size - 1)
             val script = abemaHelperScript(source)
@@ -31,7 +31,7 @@ class AbemaHelperScriptsTest {
         assertEquals(1, source.split("__DASH_MANIFEST_BYTES__").size - 1)
         val script = abemaHelperScript(source)
         assertFalse(script.contains("__DASH_MANIFEST_BYTES__"))
-        assertTrue(script.contains("parseManifestSeconds, null, ${dashManifestLimits().bytes}, 7000)"))
+        assertTrue(script.contains("Math.max(8 * 1024 * 1024, ${dashManifestLimits().bytes})"))
     }
 
     @Test fun aScriptWithoutTheTokenIsRefused() {

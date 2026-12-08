@@ -4,7 +4,16 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import net.fstab.tachiai.presentation.ProviderId
+import net.fstab.tachiai.core.AbemaSeriesContents
+import net.fstab.tachiai.core.AbemaSeriesStructure
+import net.fstab.tachiai.core.abemaManifestSeconds
+import net.fstab.tachiai.core.abemaReplayLengthManifest
+import net.fstab.tachiai.core.abemaReplayLengthSlot
+import net.fstab.tachiai.core.abemaSeriesContents
+import net.fstab.tachiai.core.abemaSeriesSections
+import net.fstab.tachiai.core.abemaSeriesStructure
+import net.fstab.tachiai.core.revealAbemaMediaToken
+import net.fstab.tachiai.platform.media.DASH_MANIFEST
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
 import org.json.JSONObject
@@ -69,10 +78,21 @@ internal interface AbemaMetadataRuntimePreparation : AutoCloseable {
     // Worker-only access proof, checked before projection publication/closure.
     fun checkAccess(): Boolean = true
 }
+// Each call answers the page's raw JavaScript result, or null.
 internal interface AbemaMetadataRuntimeView {
     fun open()
     fun status(callback: (String?) -> Unit)
-    fun metadata(callback: (String?) -> Unit)
+    // The discovery operations' fetch wrapper (#1300): start one GET of a
+    // core-built URL (or the page's media token request) and answer its
+    // handle, then its reply's state, its body in chunks and, for replay
+    // lengths, the provider selector's manifest. complete ends the operation.
+    fun fetch(url: String, maximum: Int, timeoutMs: Int, item: Boolean, bearer: Boolean, callback: (String?) -> Unit) { callback(null) }
+    fun mediaToken(callback: (String?) -> Unit) { callback(null) }
+    fun reply(handle: Int, callback: (String?) -> Unit) { callback(null) }
+    fun body(handle: Int, offset: Int, callback: (String?) -> Unit) { callback(null) }
+    fun release(handle: Int) {}
+    fun select(playback: String, drm: Boolean, slotId: String, mediaToken: String, callback: (String?) -> Unit) { callback(null) }
+    fun complete(callback: (String?) -> Unit) { callback(null) }
     fun accountLink(callback: (String?) -> Unit) { callback(null) }
     fun accountValidation(callback: (String?) -> Unit) { callback(null) }
     fun destroy(): Boolean
@@ -103,6 +123,8 @@ internal class AbemaMetadataRuntimeCoordinator(
     private val worker: Executor,
     private val cleanup: Executor,
     private val clockMs: () -> Long,
+    // Wall time, for whether a broadcast has ended (replay lengths).
+    private val wallMs: () -> Long = System::currentTimeMillis,
 ) {
     private val admission = AbemaMetadataRuntimeLifecycle(clockMs)
     private class Attempt(val run: Long, val request: AbemaMetadataRuntimeRequest, val beganElapsedMs: Long,
@@ -114,6 +136,7 @@ internal class AbemaMetadataRuntimeCoordinator(
         val retained = AtomicBoolean()
         @Volatile var owner: AbemaMetadataRuntimeOwner? = null
         @Volatile var view: AbemaMetadataRuntimeView? = null
+        var fetching = false
         var entry: CatalogEntry? = null
         var accountChallenge: AbemaAccountChallenge? = null
         var accountValidation: AbemaAccountValidationContext? = null
@@ -230,64 +253,10 @@ internal class AbemaMetadataRuntimeCoordinator(
             val state = value?.opt("state") as? String
             val failure = value?.opt("failure") as? String
             when {
-                state == "REPLAY_LENGTHS" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS ->
-                    view.metadata { metadata ->
-                        if (!runtimeCurrent(active) || active.view !== view) return@metadata
-                        val lengths = runCatching {
-                            val outer = JSONTokener(metadata?.takeIf { it.length <= ABEMA_REPLAY_LENGTH_PROJECTION_BYTES * 2 } ?: error("Replay response refused"))
-                            val text = outer.nextValue() as? String ?: error("Replay response refused")
-                            check(outer.nextClean() == '\u0000')
-                            decodeAbemaReplayLengthProjection(text, checkNotNull(active.request.replayRequest))
-                        }.getOrNull()
-                        if (lengths == null) stop(active, "GUEST_REPLAY_RESPONSE")
-                        else { active.replayLengths = lengths; verifyThen(active) { stop(active, "REPLAY_LENGTHS") } }
-                    }
-                state == "SEARCH_PAGE" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SEARCH ->
-                    view.metadata { metadata ->
-                        if (!runtimeCurrent(active) || active.view !== view) return@metadata
-                        val reply = runCatching {
-                            val outer = JSONTokener(metadata?.takeIf { it.length <= ABEMA_SEARCH_PROJECTION_BYTES * 2 } ?: error("Search response refused"))
-                            val text = outer.nextValue() as? String ?: error("Search response refused")
-                            check(outer.nextClean() == '\u0000')
-                            decodeAbemaSearchProjection(text, checkNotNull(active.request.searchRequest))
-                        }.getOrNull()
-                        if (reply == null) stop(active, "GUEST_SEARCH_RESPONSE")
-                        else { active.searchReply = reply; verifyThen(active) { stop(active, "SEARCH_PAGE") } }
-                    }
-                state == "SCHEDULE_SNAPSHOT" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SCHEDULE ->
-                    view.metadata { metadata ->
-                        if (!runtimeCurrent(active) || active.view !== view) return@metadata
-                        val snapshot = runCatching {
-                            val outer = JSONTokener(metadata?.takeIf { it.length <= ABEMA_SCHEDULE_PROJECTION_BYTES * 2 } ?: error("Schedule response refused"))
-                            val text = outer.nextValue() as? String ?: error("Schedule response refused")
-                            check(outer.nextClean() == '\u0000')
-                            decodeAbemaScheduleProjection(text, active.request.scheduleRequest)
-                        }.getOrNull()
-                        if (snapshot == null) stop(active, "GUEST_SCHEDULE_RESPONSE")
-                        else { active.scheduleSnapshot = snapshot; verifyThen(active) { stop(active, "SCHEDULE_SNAPSHOT") } }
-                    }
-                state == "EXACT_SLOT_METADATA" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SLOT ->
-                    view.metadata { metadata ->
-                        if (!runtimeCurrent(active) || active.view !== view) return@metadata
-                        val value = json(metadata, 4096)?.takeIf { it.length() == 3 }
-                        val slot = checkNotNull(active.request.slotRequest)
-                        val title = value?.opt("title") as? String
-                        if (value?.opt("id") != slot.slotId || value?.opt("channelId") != slot.channelId ||
-                            title == null || !safeEpisodeTitle(title)) stop(active, "GUEST_SLOT_RESPONSE")
-                        else { active.entry = CatalogEntry(slot.resource, title); verifyThen(active) { stop(active, "EXACT_SLOT_METADATA") } }
-                    }
-                state == "EXACT_SERIES_PAGE" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SERIES ->
-                    view.metadata { metadata ->
-                        if (!runtimeCurrent(active) || active.view !== view) return@metadata
-                        val page = runCatching {
-                            val outer = JSONTokener(metadata?.takeIf { it.length <= 65536 } ?: error("Series response refused"))
-                            val text = outer.nextValue() as? String ?: error("Series response refused")
-                            check(outer.nextClean() == '\u0000')
-                            decodeAbemaSeriesProjection(text, checkNotNull(active.request.seriesRequest))
-                        }.getOrNull()
-                        if (page == null) stop(active, "GUEST_SERIES_RESPONSE")
-                        else { active.seriesPage = page; verifyThen(active) { stop(active, "EXACT_SERIES_PAGE") } }
-                    }
+                state == "READY" && failure == "NONE" && active.request.operation in AbemaMetadataRuntimePolicy.FETCHING ->
+                    // The page asks for nothing itself; a second READY means a request went missing.
+                    if (active.fetching) stop(active, "STATUS_REFUSED")
+                    else { active.fetching = true; guarded(active) { fetchOperation(active, view) } }
                 observation != null -> verifyThen(active) { stop(active, observation) }
                 state == "PREPARED" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.GUEST_ONLY ->
                     verifyThen(active) { stop(active, "PREPARED") }
@@ -320,15 +289,6 @@ internal class AbemaMetadataRuntimeCoordinator(
                         if (link == null) stop(active, "GUEST_CHALLENGE_RESPONSE")
                         else { active.accountChallenge = link; verifyThen(active) { stop(active, "ACCOUNT_LINK_READY") } }
                     }
-                state == "EXACT_EPISODE_METADATA" && failure == "NONE" && active.request.operation in
-                    setOf(AbemaMetadataRuntimeOperation.VERIFY_EPISODE, AbemaMetadataRuntimeOperation.FETCH_EPISODE) -> {
-                    if (active.request.operation == AbemaMetadataRuntimeOperation.FETCH_EPISODE) view.metadata { metadata ->
-                        if (!runtimeCurrent(active) || active.view !== view) return@metadata
-                        val entry = decodeMetadata(active.request, metadata)
-                        if (entry == null) stop(active, "GUEST_EPISODE_RESPONSE")
-                        else { active.entry = entry; verifyThen(active) { stop(active, "EXACT_EPISODE_METADATA") } }
-                    } else verifyThen(active) { stop(active, "EXACT_EPISODE_METADATA") }
-                }
                 state == "REFUSED" && failure in FAILURES && (failure?.startsWith("CHALLENGE_") != true ||
                     active.request.operation in setOf(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION,
                         AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK)) && (failure?.startsWith("TOKEN_") != true ||
@@ -345,11 +305,7 @@ internal class AbemaMetadataRuntimeCoordinator(
                         failure?.startsWith("EPISODE_") != true && failure?.startsWith("SERIES_") != true && failure?.startsWith("PROFILE_") != true) &&
                     (active.request.operation != AbemaMetadataRuntimeOperation.FETCH_SLOT ||
                         failure?.startsWith("EPISODE_") != true && failure?.startsWith("SERIES_") != true && failure?.startsWith("PROFILE_") != true) -> stop(active, "GUEST_$failure")
-                raw == null || raw == "null" || ((state in setOf("WAITING", "MODULES", "GUEST", "PROFILE", "EPISODE", "SERIES") ||
-                    state == "SLOT" && active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SLOT ||
-                    state == "SCHEDULE" && active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SCHEDULE ||
-                    state == "SEARCH" && active.request.operation == AbemaMetadataRuntimeOperation.FETCH_SEARCH ||
-                    state == "REPLAY" && active.request.operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS ||
+                raw == null || raw == "null" || ((state in setOf("WAITING", "MODULES", "GUEST", "PROFILE") ||
                     state == "CHALLENGE" && active.request.operation in setOf(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION,
                         AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK) ||
                     state == "TOKEN" && active.request.operation == AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) && failure == "NONE") ->
@@ -359,13 +315,193 @@ internal class AbemaMetadataRuntimeCoordinator(
         }
     }
 
-    private fun decodeMetadata(request: AbemaMetadataRuntimeRequest, raw: String?): CatalogEntry? = runCatching {
-        val value = json(raw, 4096)?.takeIf { it.length() == 2 } ?: return null
-        val id = value.opt("id") as? String ?: return null
-        val title = value.opt("title") as? String ?: return null
-        if (id != request.episodeId || !AbemaMetadataRuntimePolicy.validEpisodeId(id) || !safeEpisodeTitle(title)) return null
-        CatalogEntry(CatalogResource(ProviderId("abema"), "episode", id, CatalogIntent.VIDEO), title)
-    }.getOrNull()
+    // Kotlin drives a discovery operation (#1300): it builds each request with
+    // the shared core, the page fetches it and the core reads each answer. A
+    // refused answer ends the operation as the page's refusal of it did.
+    private fun fetchOperation(active: Attempt, view: AbemaMetadataRuntimeView) {
+        val request = active.request
+        val refused = "GUEST_${AbemaMetadataRuntimePolicy.FETCHING.getValue(request.operation)}RESPONSE"
+        // Each step ends the operation on a refused read.
+        fun <T> step(text: String?, read: (String) -> T?, next: (T) -> Unit) =
+            parse(active, view, checkNotNull(text), read) { value -> if (value == null) stop(active, refused) else next(value) }
+        fun finish(category: String, publish: () -> Unit) = view.complete { raw ->
+            if (!live(active, view)) return@complete
+            // The page's last account and budget check: its refusal keeps the
+            // page's own category (poll); anything else is a refused answer.
+            when (raw) {
+                "true" -> guarded(active) { publish(); verifyThen(active) { stop(active, category) } }
+                "false" -> poll(active)
+                else -> stop(active, refused)
+            }
+        }
+        fun get(url: String, maximum: Int, next: (String?) -> Unit) =
+            read(active, view, { view.fetch(url, maximum, ABEMA_REQUEST_MS, false, true, it) }, maximum, false, next)
+        when (request.operation) {
+            AbemaMetadataRuntimeOperation.VERIFY_EPISODE, AbemaMetadataRuntimeOperation.FETCH_EPISODE ->
+                get(AbemaMetadataRuntimePolicy.episodeUrl(request.policyEpisodeId), 512 * 1024) { text ->
+                    step(text, { abemaEpisodeRead(it, request.policyEpisodeId) }) { entry ->
+                        finish("EXACT_EPISODE_METADATA") {
+                            if (request.operation == AbemaMetadataRuntimeOperation.FETCH_EPISODE) active.entry = entry
+                        }
+                    }
+                }
+            AbemaMetadataRuntimeOperation.FETCH_SLOT -> {
+                val slot = checkNotNull(request.slotRequest)
+                get(slot.url(), 512 * 1024) { text ->
+                    step(text, { abemaSlotRead(it, slot) }) { entry -> finish("EXACT_SLOT_METADATA") { active.entry = entry } }
+                }
+            }
+            AbemaMetadataRuntimeOperation.FETCH_SCHEDULE -> get(AbemaMetadataRuntimePolicy.SCHEDULE, 8 * 1024 * 1024) { text ->
+                step(text, { abemaScheduleRead(it, request.scheduleRequest) }) { snapshot ->
+                    finish("SCHEDULE_SNAPSHOT") { active.scheduleSnapshot = snapshot }
+                }
+            }
+            AbemaMetadataRuntimeOperation.FETCH_SEARCH -> {
+                val search = checkNotNull(request.searchRequest)
+                get(search.url(), 512 * 1024) { text ->
+                    step(text, { abemaSearchRead(it, search) }) { reply -> finish("SEARCH_PAGE") { active.searchReply = reply } }
+                }
+            }
+            // Only the series chain, in order: the structure and the chosen
+            // group's sections on a first page, then that group's contents.
+            AbemaMetadataRuntimeOperation.FETCH_SERIES -> {
+                val series = checkNotNull(request.seriesRequest)
+                fun contents(structure: AbemaSeriesStructure?, season: String?, group: String?, types: List<Int>) {
+                    fun page(contents: AbemaSeriesContents?) {
+                        val page = abemaSeriesPage(series, structure, types, contents) ?: return stop(active, refused)
+                        finish("EXACT_SERIES_PAGE") { active.seriesPage = page }
+                    }
+                    if (types.isEmpty() || group == null || season == null) page(null)
+                    else get(series.contentsUrl(group, season, types), 512 * 1024) { text ->
+                        step(text, ::abemaSeriesContents, ::page)
+                    }
+                }
+                val types = series.viewingTypes
+                if (types != null) contents(null, series.seasonId, series.groupId, types)
+                else get(series.seriesUrl(), 256 * 1024) { text ->
+                    step(text, { abemaSeriesStructure(it, series.seriesId, series.seasonId, series.groupId) }) { structure ->
+                        val group = structure.groupId
+                        val season = structure.seasonId
+                        if (group == null || season == null) contents(structure, season, group, emptyList())
+                        else get(series.sectionsUrl(group, season), 64 * 1024) { sections ->
+                            step(sections, ::abemaSeriesSections) { found ->
+                                contents(structure, season, group, found)
+                            }
+                        }
+                    }
+                }
+            }
+            AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS -> replayLengths(active, view, checkNotNull(request.replayRequest), refused) { lengths ->
+                finish("REPLAY_LENGTHS") { active.replayLengths = lengths }
+            }
+            else -> stop(active, "STATUS_REFUSED")
+        }
+    }
+
+    // Finished broadcasts' replay lengths (#672, #1340), through playback's
+    // own source path: one media token, each slot's answer and the unchanged
+    // provider selector's catch-up manifest, read by the core. Five at a
+    // time, starting nothing after 16 s so every request ends inside the
+    // operation's budget; a slot never started is unread, for another run.
+    // A refused, unreadable, live or upcoming slot keeps its listed span.
+    private fun replayLengths(active: Attempt, view: AbemaMetadataRuntimeView, request: AbemaReplayLengthRequest,
+        refused: String, done: (AbemaReplayLengths) -> Unit) {
+        val began = clockMs()
+        read(active, view, view::mediaToken, 65536, false) { tokenText ->
+            parse(active, view, checkNotNull(tokenText), ::revealAbemaMediaToken) { mediaToken ->
+                if (mediaToken == null) return@parse stop(active, refused)
+                val found = arrayOfNulls<Long>(request.slots.size)
+                var next = 0
+                var running = REPLAY_WORKERS
+                fun item(url: String, maximum: Int, bearer: Boolean, then: (String?) -> Unit) =
+                    read(active, view, { view.fetch(url, maximum, REPLAY_ITEM_MS, true, bearer, it) }, maximum, true, then)
+                fun length(slot: AbemaSlotRequest, then: (Long?) -> Unit) = item(slot.url(), 512 * 1024, true) { text ->
+                    if (text == null) return@item then(null)
+                    parse(active, view, text, { abemaReplayLengthSlot(it, slot.channelId, slot.slotId, wallMs()) }) { admitted ->
+                        if (admitted == null) return@parse then(null)
+                        view.select(admitted.playback, admitted.drm, slot.slotId, mediaToken) { raw ->
+                            if (!live(active, view)) return@select
+                            val selected = json(raw, 16384) ?: return@select poll(active)
+                            val uri = selected.opt("uri") as? String
+                            if (selected.length() != 1 || uri == null || !abemaReplayLengthManifest(uri, slot.slotId, mediaToken)) {
+                                return@select then(null)
+                            }
+                            item(uri, DASH_MANIFEST.bytes, false) { manifest ->
+                                if (manifest == null) then(null)
+                                else parse(active, view, manifest, ::abemaManifestSeconds, then)
+                            }
+                        }
+                    }
+                }
+                fun nextSlot() {
+                    if (next < request.slots.size && clockMs() - began < REPLAY_START_MS) {
+                        val index = next++
+                        length(request.slots[index]) { seconds -> found[index] = seconds; nextSlot() }
+                    } else if (--running == 0) {
+                        val lengths = runCatching {
+                            AbemaReplayLengths(request, request.slots.indices.mapNotNull { index ->
+                                found[index]?.let { request.slots[index].resource to it } }.toMap(), request.slots.size - next)
+                        }.getOrNull()
+                        if (lengths == null) stop(active, refused) else done(lengths)
+                    }
+                }
+                repeat(REPLAY_WORKERS) { nextSlot() }
+            }
+        }
+    }
+
+    private fun live(active: Attempt, view: AbemaMetadataRuntimeView) = runtimeCurrent(active) && active.view === view
+
+    // The core reads an answer off the main thread; null when it refuses it.
+    private fun <T> parse(active: Attempt, view: AbemaMetadataRuntimeView, text: String, read: (String) -> T?, next: (T?) -> Unit) {
+        try {
+            worker.execute {
+                val value = runCatching { read(text) }.getOrNull()
+                main.post(active) { if (live(active, view)) guarded(active) { next(value) } }
+            }
+        } catch (error: Exception) { environment.report(error); stop(active, "RUNTIME_REFUSED") }
+    }
+
+    // One request through the page: start it, wait for its answer and read
+    // the body back in chunks. A replay item's refusal is null; any other
+    // refusal ends the operation with the page's closed category (poll).
+    private fun read(active: Attempt, view: AbemaMetadataRuntimeView, start: ((String?) -> Unit) -> Unit, maximum: Int,
+        item: Boolean, done: (String?) -> Unit) {
+        start { raw -> if (live(active, view)) guarded(active) {
+            val handle = raw?.toIntOrNull()?.takeIf { it > 0 } ?: return@guarded poll(active)
+            fun answer() {
+                view.reply(handle) reply@{ rawReply ->
+                    if (!live(active, view)) return@reply
+                    val value = json(rawReply, 256) ?: return@reply poll(active)
+                    when (value.opt("state") as? String) {
+                        "PENDING" -> main.delay(active, REPLY_POLL_MS) { if (live(active, view)) answer() }
+                        "FAILED" -> if (item) { view.release(handle); done(null) } else poll(active)
+                        "DONE" -> {
+                            val length = (value.opt("length") as? Int)?.takeIf { it in 0..maximum }
+                                ?: return@reply stop(active, "STATUS_REFUSED")
+                            val text = StringBuilder(length)
+                            fun chunk() {
+                                if (text.length == length) { view.release(handle); done(text.toString()); return }
+                                view.body(handle, text.length) body@{ rawChunk ->
+                                    if (!live(active, view)) return@body
+                                    if (rawChunk == null || rawChunk == "null") return@body poll(active)
+                                    val part = runCatching {
+                                        val outer = JSONTokener(rawChunk.takeIf { it.length <= REPLY_CHUNK_RAW } ?: return@runCatching null)
+                                        (outer.nextValue() as? String)?.takeIf { outer.nextClean() == '\u0000' }
+                                    }.getOrNull()
+                                    if (part.isNullOrEmpty() || text.length + part.length > length) return@body stop(active, "STATUS_REFUSED")
+                                    text.append(part); chunk()
+                                }
+                            }
+                            chunk()
+                        }
+                        else -> stop(active, "STATUS_REFUSED")
+                    }
+                }
+            }
+            answer()
+        } }
+    }
 
     fun cancel(nonce: String) {
         main.checkThread()
@@ -461,6 +597,15 @@ internal class AbemaMetadataRuntimeCoordinator(
     }
 
     companion object {
+        // How often a pending page request is asked for its answer.
+        private const val REPLY_POLL_MS = 20L
+        // One body chunk's page result: 262,144 units, each escaped at most 6 characters.
+        private const val REPLY_CHUNK_RAW = 262_144 * 6 + 2
+        // A replay-length run (#672): concurrent slots, the time after which
+        // none starts, and one slot or manifest request's limit.
+        private const val REPLAY_WORKERS = 5
+        private const val REPLAY_START_MS = 16_000L
+        private const val REPLAY_ITEM_MS = 7000
         private val FAILURES = setOf("HTTP", "RESPONSE", "POLICY", "RUNTIME", "TIMEOUT", "PROFILE_HTTP", "PROFILE_RESPONSE",
             "REPLAY_RESPONSE", "REPLAY_TIMEOUT", "REPLAY_TRANSPORT", "REPLAY_REDIRECT",
             "REPLAY_HTTP_401", "REPLAY_HTTP_403", "REPLAY_HTTP_404", "REPLAY_HTTP_410", "REPLAY_HTTP_429",

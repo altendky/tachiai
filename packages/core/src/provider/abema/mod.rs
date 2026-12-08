@@ -26,6 +26,7 @@ mod series;
 mod source;
 mod subscription;
 mod timeline;
+mod title;
 
 pub use account::*;
 pub use approval::*;
@@ -43,6 +44,7 @@ pub use series::*;
 pub use source::*;
 pub use subscription::*;
 pub use timeline::*;
+pub use title::*;
 
 use crate::export;
 use crate::provider::strict::{self, Strict, StrictRefusal};

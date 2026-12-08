@@ -9,7 +9,6 @@ import org.junit.Test
 // entitlement or playback proof. Only the public channel/slot pair escapes.
 internal object AbemaScheduleOngoingCandidateObservation {
     const val MARKER = "tachiaiTestOngoingCandidate"
-    const val ANCHOR = AbemaScheduleShapeObservation.ANCHOR
     private const val MARKER_BYTES = 1024
     val TEST_SCHEDULE_PROJECTION = """
         const tachiaiOngoing = (() => {

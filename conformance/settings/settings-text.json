@@ -1,0 +1,1824 @@
+{
+  "function": "settings_text",
+  "description": "The settings screens' lines: headings and common actions, Providers, a provider's Connection, name, account and Configured streams, and Find streams' labels (Android's SettingsComponents, ProvidersScreen, ProvidersActivity, ManageStreamsActivity, ProviderPreferencesController, AbemaAccountConnectionScreen, TwitchCatalogConnectionScreen, TwitchActivationQr, StreamManagementScreen and StreamManagementController).",
+  "cases": [
+    {
+      "name": "back",
+      "input": {
+        "line": {
+          "kind": "back"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back"
+          }
+        ]
+      }
+    },
+    {
+      "name": "backToProviders",
+      "input": {
+        "line": {
+          "kind": "backToProviders"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to providers"
+          }
+        ]
+      }
+    },
+    {
+      "name": "backToStreams",
+      "input": {
+        "line": {
+          "kind": "backToStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to streams"
+          }
+        ]
+      }
+    },
+    {
+      "name": "infoAbout",
+      "input": {
+        "line": {
+          "kind": "infoAbout",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Info about Sumo Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "close",
+      "input": {
+        "line": {
+          "kind": "close"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Close"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cancel",
+      "input": {
+        "line": {
+          "kind": "cancel"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "name": "delete",
+      "input": {
+        "line": {
+          "kind": "delete"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Delete"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deleteEllipsis",
+      "input": {
+        "line": {
+          "kind": "deleteEllipsis"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Delete…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "done",
+      "input": {
+        "line": {
+          "kind": "done"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Done"
+          }
+        ]
+      }
+    },
+    {
+      "name": "retry",
+      "input": {
+        "line": {
+          "kind": "retry"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Retry"
+          }
+        ]
+      }
+    },
+    {
+      "name": "restart",
+      "input": {
+        "line": {
+          "kind": "restart"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Restart"
+          }
+        ]
+      }
+    },
+    {
+      "name": "remove",
+      "input": {
+        "line": {
+          "kind": "remove"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Remove"
+          }
+        ]
+      }
+    },
+    {
+      "name": "add",
+      "input": {
+        "line": {
+          "kind": "add"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add"
+          }
+        ]
+      }
+    },
+    {
+      "name": "moveEarlier",
+      "input": {
+        "line": {
+          "kind": "moveEarlier"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Move earlier"
+          }
+        ]
+      }
+    },
+    {
+      "name": "moveLater",
+      "input": {
+        "line": {
+          "kind": "moveLater"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Move later"
+          }
+        ]
+      }
+    },
+    {
+      "name": "providers",
+      "input": {
+        "line": {
+          "kind": "providers"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Providers"
+          }
+        ]
+      }
+    },
+    {
+      "name": "routes",
+      "input": {
+        "line": {
+          "kind": "routes"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Routes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "providersHelp",
+      "input": {
+        "line": {
+          "kind": "providersHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tap a provider to configure it. Drag its handle to change the saved order, or use the handle's menu to move it earlier or later. The trailing menu removes a provider from this setup after confirmation. Shared routes and other providers are kept. Each provider instance has its own name, routes and account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "readingProviderSetup",
+      "input": {
+        "line": {
+          "kind": "readingProviderSetup"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reading provider setup…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "providerSetupUnreadable",
+      "input": {
+        "line": {
+          "kind": "providerSetupUnreadable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider settings or routes could not be read. Nothing was replaced. Close and reopen to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "providerSetupUnchanged",
+      "input": {
+        "line": {
+          "kind": "providerSetupUnchanged"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider setup could not be changed. Nothing was replaced; close and reopen to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "providerUnavailable",
+      "input": {
+        "line": {
+          "kind": "providerUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Selected provider instance is unavailable. Choose an existing instance."
+          }
+        ]
+      }
+    },
+    {
+      "name": "noProviders",
+      "input": {
+        "line": {
+          "kind": "noProviders"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No providers configured."
+          }
+        ]
+      }
+    },
+    {
+      "name": "addInstance",
+      "input": {
+        "line": {
+          "kind": "addInstance",
+          "service": "ABEMA"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add ABEMA instance"
+          }
+        ]
+      }
+    },
+    {
+      "name": "routesImportSetup",
+      "input": {
+        "line": {
+          "kind": "routesImportSetup"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Routes · import / setup"
+          }
+        ]
+      }
+    },
+    {
+      "name": "configureProvider",
+      "input": {
+        "line": {
+          "kind": "configureProvider",
+          "name": "Home VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Configure Home VPN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reorderProvider",
+      "input": {
+        "line": {
+          "kind": "reorderProvider",
+          "name": "Home VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reorder provider: Home VPN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "providerActions",
+      "input": {
+        "line": {
+          "kind": "providerActions",
+          "name": "Home VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider actions: Home VPN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deleteProvider",
+      "input": {
+        "line": {
+          "kind": "deleteProvider",
+          "name": "Home VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Delete Home VPN?"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deleteProviderDetail",
+      "input": {
+        "line": {
+          "kind": "deleteProviderDetail"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Remove this provider and its configured streams from this setup? Shared routes and other providers are kept."
+          }
+        ]
+      }
+    },
+    {
+      "name": "connection",
+      "input": {
+        "line": {
+          "kind": "connection"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connection"
+          }
+        ]
+      }
+    },
+    {
+      "name": "connectionHelp",
+      "input": {
+        "line": {
+          "kind": "connectionHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Routes are tried in this order during startup. Only confirmed transport availability failures can try another route; authentication, entitlement, DRM, TLS and unknown failures stop. The successful route stays selected for this session. Changes apply to this provider instance’s streams and account requests. System network is used only when explicitly listed and includes any external VPN. Missing profiles require repair. Earlier routes awaiting review are not alternatives."
+          }
+        ]
+      }
+    },
+    {
+      "name": "earlierRoutes",
+      "input": {
+        "line": {
+          "kind": "earlierRoutes",
+          "routes": "Home VPN, Office"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Earlier routes requiring review: Home VPN, Office."
+          }
+        ]
+      }
+    },
+    {
+      "name": "chooseRoute",
+      "input": {
+        "line": {
+          "kind": "chooseRoute"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Choose a route"
+          }
+        ]
+      }
+    },
+    {
+      "name": "chooseRouteLine",
+      "input": {
+        "line": {
+          "kind": "chooseRouteLine"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Choose a route."
+          }
+        ]
+      }
+    },
+    {
+      "name": "chooseRouteToUse",
+      "input": {
+        "line": {
+          "kind": "chooseRouteToUse"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Choose a route to use this provider."
+          }
+        ]
+      }
+    },
+    {
+      "name": "profileUnavailable",
+      "input": {
+        "line": {
+          "kind": "profileUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Profile unavailable · remove or restore it"
+          }
+        ]
+      }
+    },
+    {
+      "name": "removeRoute",
+      "input": {
+        "line": {
+          "kind": "removeRoute",
+          "route": "Home VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Remove route: Home VPN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reorderRoute",
+      "input": {
+        "line": {
+          "kind": "reorderRoute",
+          "route": "Home VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reorder route: Home VPN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "addRoute",
+      "input": {
+        "line": {
+          "kind": "addRoute"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add route"
+          }
+        ]
+      }
+    },
+    {
+      "name": "addServiceRoute",
+      "input": {
+        "line": {
+          "kind": "addServiceRoute",
+          "service": "ABEMA"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add ABEMA route"
+          }
+        ]
+      }
+    },
+    {
+      "name": "addRouteNamed",
+      "input": {
+        "line": {
+          "kind": "addRouteNamed",
+          "route": "Home VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add route: Home VPN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "setupImportRoutes",
+      "input": {
+        "line": {
+          "kind": "setupImportRoutes"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Setup / import routes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "systemNetwork",
+      "input": {
+        "line": {
+          "kind": "systemNetwork"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "System network"
+          }
+        ]
+      }
+    },
+    {
+      "name": "savedRouteUnavailable",
+      "input": {
+        "line": {
+          "kind": "savedRouteUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved route unavailable"
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeChoiceRequired",
+      "input": {
+        "line": {
+          "kind": "routeChoiceRequired"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Route choice required"
+          }
+        ]
+      }
+    },
+    {
+      "name": "editProviderName",
+      "input": {
+        "line": {
+          "kind": "editProviderName"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Edit provider name"
+          }
+        ]
+      }
+    },
+    {
+      "name": "name",
+      "input": {
+        "line": {
+          "kind": "name"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Name"
+          }
+        ]
+      }
+    },
+    {
+      "name": "nameInvalid",
+      "input": {
+        "line": {
+          "kind": "nameInvalid"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Use a unique name, up to 64 printable characters."
+          }
+        ]
+      }
+    },
+    {
+      "name": "savingChanges",
+      "input": {
+        "line": {
+          "kind": "savingChanges"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saving changes…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "changesSaveAutomatically",
+      "input": {
+        "line": {
+          "kind": "changesSaveAutomatically"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Changes save automatically."
+          }
+        ]
+      }
+    },
+    {
+      "name": "changesNotSaved",
+      "input": {
+        "line": {
+          "kind": "changesNotSaved"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Changes could not be saved"
+          }
+        ]
+      }
+    },
+    {
+      "name": "changesNotSavedRetry",
+      "input": {
+        "line": {
+          "kind": "changesNotSavedRetry"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Changes could not be saved. Retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "closeToRetry",
+      "input": {
+        "line": {
+          "kind": "closeToRetry",
+          "message": "Changes could not be saved. Retry."
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Changes could not be saved. Retry. Close to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "retrySaving",
+      "input": {
+        "line": {
+          "kind": "retrySaving"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Retry saving"
+          }
+        ]
+      }
+    },
+    {
+      "name": "discardUnsavedChanges",
+      "input": {
+        "line": {
+          "kind": "discardUnsavedChanges"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Discard unsaved changes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "abemaAccount",
+      "input": {
+        "line": {
+          "kind": "abemaAccount"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA account"
+          }
+        ]
+      }
+    },
+    {
+      "name": "twitchAccount",
+      "input": {
+        "line": {
+          "kind": "twitchAccount"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch account"
+          }
+        ]
+      }
+    },
+    {
+      "name": "abemaAccountActions",
+      "input": {
+        "line": {
+          "kind": "abemaAccountActions"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA account actions"
+          }
+        ]
+      }
+    },
+    {
+      "name": "signInAgain",
+      "input": {
+        "line": {
+          "kind": "signInAgain"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in again"
+          }
+        ]
+      }
+    },
+    {
+      "name": "checkConnection",
+      "input": {
+        "line": {
+          "kind": "checkConnection"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Check connection"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forgetAccountEllipsis",
+      "input": {
+        "line": {
+          "kind": "forgetAccountEllipsis"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Forget account…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forgetAccount",
+      "input": {
+        "line": {
+          "kind": "forgetAccount"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Forget account"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forgetAbemaAccount",
+      "input": {
+        "line": {
+          "kind": "forgetAbemaAccount"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Forget ABEMA account?"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forgetAbemaAccountDetail",
+      "input": {
+        "line": {
+          "kind": "forgetAbemaAccountDetail"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Disconnect this provider’s saved account access? Configured streams, routes and the browser login are kept."
+          }
+        ]
+      }
+    },
+    {
+      "name": "openAccount",
+      "input": {
+        "line": {
+          "kind": "openAccount"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Open account"
+          }
+        ]
+      }
+    },
+    {
+      "name": "connectByEmail",
+      "input": {
+        "line": {
+          "kind": "connectByEmail"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connect by email"
+          }
+        ]
+      }
+    },
+    {
+      "name": "twitchAccountHelp",
+      "input": {
+        "line": {
+          "kind": "twitchAccountHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connect this provider for Following, stream discovery and playback. The connection uses Twitch’s Smart TV identity and requests permission to read the channels you follow. Other provider instances keep their own accounts.\n\nTachiai’s authorization requests use the saved route. The external consent browser uses its own network and login. Return here after approving; polling pauses while you are away and the original code expiry still applies.\n\nForget disconnects discovery and playback for this provider. Browser login, configured streams, routes and other provider instances are retained."
+          }
+        ]
+      }
+    },
+    {
+      "name": "connectTwitch",
+      "input": {
+        "line": {
+          "kind": "connectTwitch"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connect Twitch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reconnectTwitch",
+      "input": {
+        "line": {
+          "kind": "reconnectTwitch"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reconnect Twitch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "validateAccount",
+      "input": {
+        "line": {
+          "kind": "validateAccount"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Validate account"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openTwitchActivation",
+      "input": {
+        "line": {
+          "kind": "openTwitchActivation"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Open Twitch activation"
+          }
+        ]
+      }
+    },
+    {
+      "name": "activationCode",
+      "input": {
+        "line": {
+          "kind": "activationCode",
+          "code": "ABCD-EFGH"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Your activation code: ABCD-EFGH"
+          }
+        ]
+      }
+    },
+    {
+      "name": "twitchActivationQr",
+      "input": {
+        "line": {
+          "kind": "twitchActivationQr"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Twitch activation QR code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "configuredStreams",
+      "input": {
+        "line": {
+          "kind": "configuredStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Configured streams"
+          }
+        ]
+      }
+    },
+    {
+      "name": "configuredStreamsHelp",
+      "input": {
+        "line": {
+          "kind": "configuredStreamsHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add items to your selection page. Changes stay in Tachiai and do not change provider favorites. Drag a handle to reorder, or tap it for move actions. Refresh reloads the same stream’s title, availability and scheduled start; identity, order and quality are retained. It does not start playback or renew your account. Removing asks for confirmation."
+          }
+        ]
+      }
+    },
+    {
+      "name": "streamLimitHelp",
+      "input": {
+        "line": {
+          "kind": "streamLimitHelp",
+          "max": 32
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Up to 32 streams can be configured. Remove an item to add another when the limit is reached."
+          }
+        ]
+      }
+    },
+    {
+      "name": "abemaCatalogHelp",
+      "input": {
+        "line": {
+          "kind": "abemaCatalogHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Browse channels and Schedule, search ABEMA, or paste a public link. Open a series or season to choose an episode. Add saves the item to Tachiai, including offline or future content. Playback depends on current provider access. My List and History require a connected ABEMA account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "twitchCatalogHelp",
+      "input": {
+        "line": {
+          "kind": "twitchCatalogHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connect Twitch account in Providers for Following, channel search, published replays and playback. Live channels is a live listing; search and exact lookup also find offline channels. Without available account access, only bare public Twitch video links can be imported; their metadata and playback are not checked. Adding saves only to Tachiai. Playback availability is checked when opening the viewer."
+          }
+        ]
+      }
+    },
+    {
+      "name": "addLink",
+      "input": {
+        "line": {
+          "kind": "addLink"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add link"
+          }
+        ]
+      }
+    },
+    {
+      "name": "noConfiguredStreams",
+      "input": {
+        "line": {
+          "kind": "noConfiguredStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No configured streams. Add an item below to show it on your selection page."
+          }
+        ]
+      }
+    },
+    {
+      "name": "reorderStream",
+      "input": {
+        "line": {
+          "kind": "reorderStream",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reorder Sumo Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "moveStreamEarlier",
+      "input": {
+        "line": {
+          "kind": "moveStreamEarlier",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Move Sumo Live earlier"
+          }
+        ]
+      }
+    },
+    {
+      "name": "moveStreamLater",
+      "input": {
+        "line": {
+          "kind": "moveStreamLater",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Move Sumo Live later"
+          }
+        ]
+      }
+    },
+    {
+      "name": "actionFor",
+      "input": {
+        "line": {
+          "kind": "actionFor",
+          "action": "Browse videos",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Browse videos for Sumo Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "refreshMetadata",
+      "input": {
+        "line": {
+          "kind": "refreshMetadata",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Refresh metadata for Sumo Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "removeStream",
+      "input": {
+        "line": {
+          "kind": "removeStream",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Remove Sumo Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "removeStreamQuestion",
+      "input": {
+        "line": {
+          "kind": "removeStreamQuestion"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Remove stream?"
+          }
+        ]
+      }
+    },
+    {
+      "name": "removeStreamDetail",
+      "input": {
+        "line": {
+          "kind": "removeStreamDetail",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Remove “Sumo Live” from your configured streams?"
+          }
+        ]
+      }
+    },
+    {
+      "name": "confirmRemove",
+      "input": {
+        "line": {
+          "kind": "confirmRemove",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Confirm remove Sumo Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "addByLink",
+      "input": {
+        "line": {
+          "kind": "addByLink"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add by URL or channel"
+          }
+        ]
+      }
+    },
+    {
+      "name": "providerLink",
+      "input": {
+        "line": {
+          "kind": "providerLink"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider URL or channel"
+          }
+        ]
+      }
+    },
+    {
+      "name": "resolvingStream",
+      "input": {
+        "line": {
+          "kind": "resolvingStream"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Resolving stream"
+          }
+        ]
+      }
+    },
+    {
+      "name": "savingStream",
+      "input": {
+        "line": {
+          "kind": "savingStream"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saving stream"
+          }
+        ]
+      }
+    },
+    {
+      "name": "editLink",
+      "input": {
+        "line": {
+          "kind": "editLink"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Edit link"
+          }
+        ]
+      }
+    },
+    {
+      "name": "findStreams",
+      "input": {
+        "line": {
+          "kind": "findStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Find streams"
+          }
+        ]
+      }
+    },
+    {
+      "name": "findStreamsHelp",
+      "input": {
+        "line": {
+          "kind": "findStreamsHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Browse, search or look up items to add to your configured streams."
+          }
+        ]
+      }
+    },
+    {
+      "name": "searchStreams",
+      "input": {
+        "line": {
+          "kind": "searchStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Search streams"
+          }
+        ]
+      }
+    },
+    {
+      "name": "searchResults",
+      "input": {
+        "line": {
+          "kind": "searchResults"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Search results"
+          }
+        ]
+      }
+    },
+    {
+      "name": "backTo",
+      "input": {
+        "line": {
+          "kind": "backTo",
+          "place": "Following"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to Following"
+          }
+        ]
+      }
+    },
+    {
+      "name": "backToItems",
+      "input": {
+        "line": {
+          "kind": "backToItems"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to items"
+          }
+        ]
+      }
+    },
+    {
+      "name": "backToResults",
+      "input": {
+        "line": {
+          "kind": "backToResults"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to results"
+          }
+        ]
+      }
+    },
+    {
+      "name": "backToSearchResults",
+      "input": {
+        "line": {
+          "kind": "backToSearchResults"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to search results"
+          }
+        ]
+      }
+    },
+    {
+      "name": "backToLookupResults",
+      "input": {
+        "line": {
+          "kind": "backToLookupResults"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to lookup results"
+          }
+        ]
+      }
+    },
+    {
+      "name": "browse",
+      "input": {
+        "line": {
+          "kind": "browse",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Browse Sumo Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "addStream",
+      "input": {
+        "line": {
+          "kind": "addStream",
+          "title": "Sumo Live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Add Sumo Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "alreadyAdded",
+      "input": {
+        "line": {
+          "kind": "alreadyAdded"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Already added"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notAdded",
+      "input": {
+        "line": {
+          "kind": "notAdded"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Not added"
+          }
+        ]
+      }
+    },
+    {
+      "name": "retryCatalog",
+      "input": {
+        "line": {
+          "kind": "retryCatalog"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Retry catalog"
+          }
+        ]
+      }
+    },
+    {
+      "name": "readingStreams",
+      "input": {
+        "line": {
+          "kind": "readingStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reading streams"
+          }
+        ]
+      }
+    },
+    {
+      "name": "savingConfiguredStreams",
+      "input": {
+        "line": {
+          "kind": "savingConfiguredStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saving configured streams"
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismissStreamNotice",
+      "input": {
+        "line": {
+          "kind": "dismissStreamNotice"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Dismiss stream notice"
+          }
+        ]
+      }
+    }
+  ]
+}

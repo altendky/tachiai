@@ -13,6 +13,7 @@ import net.fstab.tachiai.core.CatalogPageEvent
 import net.fstab.tachiai.core.CatalogPageFailure
 import net.fstab.tachiai.core.CatalogPageOutcome
 import net.fstab.tachiai.core.CatalogPageState
+import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.core.catalogNoticeText
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.platform.diagnostics.*
@@ -483,16 +484,17 @@ internal class StreamManagementController(
                 snapshot.configured.firstOrNull { it.entry.resource == resource }?.entry)?.title
             val title = known ?: resource.identity
             val label = when {
-                snapshot.query.parent != null -> "Back to ${snapshot.childHeading ?: "items"}"
-                lastLookup != null -> "Back to lookup results"
-                snapshot.query.search != null -> "Back to search results"
-                snapshot.query.collectionId != null -> "Back to ${snapshot.capabilities?.collections?.firstOrNull { it.id == snapshot.query.collectionId }?.title ?: "results"}"
-                else -> "Back to ${snapshot.capabilities?.browseTitle ?: "results"}"
+                snapshot.query.parent != null -> snapshot.childHeading?.let { SettingsLine.BackTo(it) } ?: SettingsLine.BackToItems
+                lastLookup != null -> SettingsLine.BackToLookupResults
+                snapshot.query.search != null -> SettingsLine.BackToSearchResults
+                snapshot.query.collectionId != null -> snapshot.capabilities?.collections?.firstOrNull { it.id == snapshot.query.collectionId }?.title
+                    ?.let { SettingsLine.BackTo(it) } ?: SettingsLine.BackToResults
+                else -> snapshot.capabilities?.browseTitle?.let { SettingsLine.BackTo(it) } ?: SettingsLine.BackToResults
             }
             val id = discoveryContexts.incrementAndGet()
             publish { it.copy(discoveryContextId = id, retainedDiscoveryContextIds = retainedIds(id),
                 childHeading = "${snapshot.capabilities?.childrenFor(resource, catalog.providerId)?.headingPrefix ?: "Items under"} $title",
-                childTitle = known, navigationBackLabel = label,
+                childTitle = known, navigationBackLabel = label.render(),
                 childGroups = emptyList(), childGroup = null) }
         }
         browse(CatalogQuery(parent = resource), preserveContext = true)

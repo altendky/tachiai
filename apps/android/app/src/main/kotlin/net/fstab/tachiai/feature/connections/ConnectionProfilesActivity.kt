@@ -28,6 +28,7 @@ import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.platform.network.checkConnectionImportUri
 import net.fstab.tachiai.platform.network.connectionImportUri
 import net.fstab.tachiai.platform.network.parseConnectionProfile
+import net.fstab.tachiai.core.RouteSettingsLine
 import net.fstab.tachiai.platform.network.readConnectionUri
 import net.fstab.tachiai.platform.network.CONNECTION_IMPORT_TIMEOUT_MS
 
@@ -68,11 +69,11 @@ class ConnectionProfilesActivity : ComponentActivity() {
         setIntent(Intent(this, ConnectionProfilesActivity::class.java))
         discard()
         val uri = try { connectionImportUri(delivered, packageName) } catch (_: Exception) {
-            message = "Could not read this handoff. Share or open one configuration file with read permission; do not share the browser page."
+            message = RouteSettingsLine.HandoffUnreadable.render()
             refresh(); return
         }
         if (uri != null) importFile(uri) else {
-            if (delivered.action == null) message = "Ready to import. Nothing is connected automatically."
+            if (delivered.action == null) message = RouteSettingsLine.ReadyToImport.render()
             refresh()
         }
     }
@@ -94,7 +95,7 @@ class ConnectionProfilesActivity : ComponentActivity() {
         val timeout = Runnable {
             if (revision == current && busy) {
                 revision++; busy = false; signal?.cancel(); importSignal = null
-                message = "File import timed out. Paste the configuration, or close and reopen before trying another file source. Nothing was saved."
+                message = RouteSettingsLine.FileImportTimedOut.render()
             }
         }
         if (signal != null) handler.postDelayed(timeout, CONNECTION_IMPORT_TIMEOUT_MS)
@@ -104,7 +105,7 @@ class ConnectionProfilesActivity : ComponentActivity() {
                 handler.removeCallbacks(timeout)
                 if (revision != current || isDestroyed) return@runOnUiThread
                 busy = false; importSignal = null
-                result.fold(onSuccess = { draft = it; message = "Review before saving. No connection was started." },
+                result.fold(onSuccess = { draft = it; message = RouteSettingsLine.ReviewBeforeSaving.render() },
                     onFailure = { message = (it as? ConnectionImportFailure)?.message
                         ?: routeImportUnreadableText().render() })
             }
@@ -117,7 +118,7 @@ class ConnectionProfilesActivity : ComponentActivity() {
             val result = runCatching { store.summaries() }
             runOnUiThread {
                 if (!isDestroyed) result.fold(onSuccess = { profiles = it },
-                    onFailure = { message = "Saved connections could not be read. Nothing was replaced; close and reopen to retry." })
+                    onFailure = { message = RouteSettingsLine.SavedRoutesUnreadable.render() })
             }
         }
     }
@@ -132,8 +133,8 @@ class ConnectionProfilesActivity : ComponentActivity() {
             runOnUiThread {
                 if (revision != current || isDestroyed) return@runOnUiThread
                 busy = false
-                result.fold(onSuccess = { profiles = it; draft = null; message = "Connection saved locally. It is not connected or tested." },
-                    onFailure = { message = "Could not save. Storage may be unavailable or full (8 profiles / 8 KiB total). Nothing was replaced." })
+                result.fold(onSuccess = { profiles = it; draft = null; message = RouteSettingsLine.Saved.render() },
+                    onFailure = { message = RouteSettingsLine.SaveFailed.render() })
             }
         }
     }
@@ -147,8 +148,8 @@ class ConnectionProfilesActivity : ComponentActivity() {
             runOnUiThread {
                 if (revision != current || isDestroyed) return@runOnUiThread
                 busy = false
-                result.fold(onSuccess = { profiles = it; message = "Local connection deleted." },
-                    onFailure = { message = "Could not delete the saved connection. Close and reopen to retry." })
+                result.fold(onSuccess = { profiles = it; message = RouteSettingsLine.Deleted.render() },
+                    onFailure = { message = RouteSettingsLine.DeleteFailed.render() })
             }
         }
     }
@@ -157,12 +158,12 @@ class ConnectionProfilesActivity : ComponentActivity() {
 
     private fun openProton() {
         try { startActivity(Intent(Intent.ACTION_VIEW, "https://account.protonvpn.com/downloads".toUri())) }
-        catch (_: Exception) { message = "No browser could open Proton. Use your browser to visit account.protonvpn.com → Downloads." }
+        catch (_: Exception) { message = RouteSettingsLine.ProtonUnavailable.render() }
     }
 
     private fun openWindscribe() {
         try { startActivity(Intent(Intent.ACTION_VIEW, "https://windscribe.com/myaccount#configgenerator-wireguard".toUri())) }
-        catch (_: Exception) { message = "No browser could open Windscribe. Use your browser to visit windscribe.com → My Account → Config Generator → WireGuard." }
+        catch (_: Exception) { message = RouteSettingsLine.WindscribeUnavailable.render() }
     }
 
     override fun onDestroy() {

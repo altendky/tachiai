@@ -110,6 +110,11 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
         apply(Event.Invalidate(idOf(token), reason(reason, PairOffsetMessage.BaselineUnavailable)))
     }
 
+    // A reason the core words.
+    fun invalidate(token: Any, reason: PairOffsetMessage) {
+        apply(Event.Invalidate(idOf(token), reason))
+    }
+
     fun unbind(reason: String = "Offset baseline changed; saved preference retained.") {
         apply(Event.Unbind(reason(reason, PairOffsetMessage.BaselineChanged)))
     }

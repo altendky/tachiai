@@ -30,6 +30,8 @@ import net.fstab.tachiai.platform.network.ConnectionSummary
 import net.fstab.tachiai.platform.network.validConnectionName
 import net.fstab.tachiai.platform.network.routeProtocols
 import net.fstab.tachiai.platform.network.CONNECTION_IMPORT_LIMIT
+import net.fstab.tachiai.core.RouteSettingsLine
+import net.fstab.tachiai.core.SettingsLine
 
 @Composable
 internal fun ConnectionProfilesScreen(profiles: List<ConnectionSummary>, draft: ConnectionProfile?, busy: Boolean,
@@ -42,51 +44,52 @@ internal fun ConnectionProfilesScreen(profiles: List<ConnectionSummary>, draft: 
     Column(Modifier.fillMaxSize().safeDrawingPadding().tvFocusGroup(!busy, profiles.map { it.id })
         .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsPageHeader("Routes", onClose, help = routeProtocols.help, backEnabled = !busy)
+        SettingsPageHeader(SettingsLine.Routes.render(), onClose, help = routeProtocols.help, backEnabled = !busy)
         message?.let { Text(it) }
-        if (busy) Text("Processing…")
+        if (busy) Text(RouteSettingsLine.Processing.render())
         if (draft == null) {
-            SettingsSection("Add route")
+            SettingsSection(SettingsLine.AddRoute.render())
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onProton, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Set up Proton") }
-            SettingsHelp("Proton setup", "1. Sign in on Proton’s site in your browser.\n2. Downloads → WireGuard configuration: select Android and your desired server, then Create and Download.\n3. Open or share the downloaded file with Tachiai—not the web page.\n4. Preview and save here. No filename renaming is needed.\n\nAn export is a one-server profile, not access to the app’s automatic server selection. Use Import file if Open/Share is unavailable.")
+            Button(onClick = onProton, enabled = !busy, modifier = Modifier.weight(1f)) { Text(RouteSettingsLine.SetUpProton.render()) }
+            SettingsHelp(RouteSettingsLine.ProtonSetup.render(), RouteSettingsLine.ProtonSetupHelp.render())
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onWindscribe, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Set up Windscribe") }
-            SettingsHelp("Windscribe setup", "Paid Windscribe account required: Pro includes all locations; Build-A-Plan includes your paid locations.\n\n1. Sign in on Windscribe’s site in your browser.\n2. My Account → Config Generator → WireGuard: choose a location, a port (443 if unsure), and a new key pair for this device.\n3. Download Config, then open or share the downloaded file with Tachiai.\n4. Preview and save here. Use Import file if Open/Share is unavailable.\n\nChoose WireGuard. Password-based OpenVPN exports and IKEv2 are unsupported. This imports one configuration; it does not control Windscribe’s app or automatic server selection.")
+            Button(onClick = onWindscribe, enabled = !busy, modifier = Modifier.weight(1f)) { Text(RouteSettingsLine.SetUpWindscribe.render()) }
+            SettingsHelp(RouteSettingsLine.WindscribeSetup.render(), RouteSettingsLine.WindscribeSetupHelp.render())
             }
-            Button(onClick = onFile, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Import file (fallback)") }
-            TextButton(onClick = { editor = !editor; input = "" }, enabled = !busy) { Text(if (editor) "Close manual entry" else "Paste / enter manually") }
+            Button(onClick = onFile, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(RouteSettingsLine.ImportFile.render()) }
+            TextButton(onClick = { editor = !editor; input = "" }, enabled = !busy) { Text((if (editor) RouteSettingsLine.CloseManualEntry else RouteSettingsLine.EnterManually).render()) }
             if (editor) {
-                SettingsSection("Manual import", "Input is hidden because configurations can contain private keys or proxy credentials.")
+                SettingsSection(RouteSettingsLine.ManualImport.render(), RouteSettingsLine.ManualImportHelp.render())
                 OutlinedTextField(value = input, onValueChange = { if (it.toByteArray(Charsets.UTF_8).size <= CONNECTION_IMPORT_LIMIT) input = it },
                     label = { Text(routeProtocols.formatLabel) },
                     visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                Button(onClick = { val value = input; input = ""; editor = false; onParse(value) }, enabled = !busy && input.isNotBlank()) { Text("Preview import") }
+                Button(onClick = { val value = input; input = ""; editor = false; onParse(value) }, enabled = !busy && input.isNotBlank()) { Text(RouteSettingsLine.PreviewImport.render()) }
             }
         } else {
-            SettingsSection("Import preview", actions = { SettingsHelp("Saving a route", "Saved locally with encryption, excluded from backups. The original downloaded file remains outside Tachiai; delete it yourself after saving if no longer needed.") })
-            Text("${draft.kind.title}\nEndpoint: ${draft.endpoint}" +
-                (draft.publicKey?.let { "\nPublic key: $it" } ?: "") +
-                "\nPrivate keys and credentials: hidden")
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Route name") },
+            SettingsSection(RouteSettingsLine.ImportPreview.render(), actions = { SettingsHelp(RouteSettingsLine.SavingRoute.render(), RouteSettingsLine.SavingRouteHelp.render()) })
+            Text("${draft.kind.title}\n${RouteSettingsLine.Endpoint(draft.endpoint).render()}" +
+                (draft.publicKey?.let { "\n${RouteSettingsLine.PublicKey(it).render()}" } ?: "") +
+                "\n${RouteSettingsLine.CredentialsHidden.render()}")
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(RouteSettingsLine.RouteName.render()) },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
-            Text("Not connected or tested.", style = MaterialTheme.typography.bodySmall)
-            Button(onClick = { onSave(name.trim()) }, enabled = !busy && validConnectionName(name.trim())) { Text("Save route") }
-            TextButton(onClick = onDiscard, enabled = !busy) { Text("Discard import") }
+            Text(RouteSettingsLine.NotConnected.render(), style = MaterialTheme.typography.bodySmall)
+            Button(onClick = { onSave(name.trim()) }, enabled = !busy && validConnectionName(name.trim())) { Text(RouteSettingsLine.SaveRoute.render()) }
+            TextButton(onClick = onDiscard, enabled = !busy) { Text(RouteSettingsLine.DiscardImport.render()) }
         }
-        SettingsSection("Saved routes")
-        if (profiles.isEmpty()) Text("No saved routes.")
+        SettingsSection(RouteSettingsLine.SavedRoutes.render())
+        if (profiles.isEmpty()) Text(RouteSettingsLine.NoSavedRoutes.render())
         profiles.forEach { profile ->
             Text("${profile.name} · ${profile.kind.title}\n${profile.endpoint}" +
-                (profile.publicKey?.let { "\nPublic key: $it" } ?: "") + "\nSaved only · not connected")
-            TextButton(onClick = { removal = profile }, enabled = !busy) { Text("Delete ${profile.name}") }
+                (profile.publicKey?.let { "\n${RouteSettingsLine.PublicKey(it).render()}" } ?: "") +
+                "\n${RouteSettingsLine.SavedOnly.render()}")
+            TextButton(onClick = { removal = profile }, enabled = !busy) { Text(RouteSettingsLine.DeleteRoute(profile.name).render()) }
         }
     }
     removal?.let { profile ->
-        AlertDialog(onDismissRequest = { removal = null }, title = { Text("Delete route?") },
-            text = { Text("Delete ${profile.name} and its locally stored configuration? This does not revoke it at your VPN or proxy provider or delete your downloaded file.") },
-            confirmButton = { TextButton(onClick = { removal = null; onRemove(profile.id) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { removal = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { removal = null }, title = { Text(RouteSettingsLine.DeleteRouteQuestion.render()) },
+            text = { Text(RouteSettingsLine.DeleteRouteDetail(profile.name).render()) },
+            confirmButton = { TextButton(onClick = { removal = null; onRemove(profile.id) }) { Text(SettingsLine.Delete.render()) } },
+            dismissButton = { TextButton(onClick = { removal = null }) { Text(SettingsLine.Cancel.render()) } })
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.fstab.tachiai.provider.twitch.DeviceActivation
+import net.fstab.tachiai.core.SettingsLine
 
 @Composable
 internal fun TwitchActivationQr(activation: DeviceActivation, maxSize: Dp = 320.dp, modifier: Modifier = Modifier,
@@ -31,7 +32,7 @@ internal fun TwitchActivationQr(activation: DeviceActivation, maxSize: Dp = 320.
     Text("Scan with another device to open Twitch activation. If Twitch asks for a code, enter the code below.")
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.widthIn(max = maxSize).fillMaxWidth().aspectRatio(1f)
-            .semantics { contentDescription = "Twitch activation QR code" }) {
+            .semantics { contentDescription = SettingsLine.TwitchActivationQr.render() }) {
             drawRect(Color.White)
             val modulePixels = size.minDimension.toInt() / qr.size
             if (modulePixels > 0) {

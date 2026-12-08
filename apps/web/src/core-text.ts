@@ -27,6 +27,14 @@ export const BEFORE_CORE = Object.freeze({
   // collection_episodes_failure_text of a listing that could not be loaded,
   // when the core could not load.
   episodesUnloaded: 'Episodes could not be loaded.',
+  // route_settings_text of SavedRoutesUnreadable, when saved routes are read first.
+  savedRoutesUnreadable: 'Saved connections could not be read. Nothing was replaced; close and reopen to retry.',
+  // settings_text of SavedRouteUnavailable, a route the app's routes name first.
+  savedRouteUnavailable: 'Saved route unavailable',
+  // settings_text of ReadingStreams, while Find streams' core loads.
+  readingStreams: 'Reading streams',
+  // settings_text of ChooseRoute, a provider's status without routes.
+  chooseRoute: 'Choose a route',
 });
 
 export interface TextFormats {

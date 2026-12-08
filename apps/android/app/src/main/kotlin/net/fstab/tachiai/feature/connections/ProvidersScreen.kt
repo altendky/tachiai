@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Job
 import net.fstab.tachiai.R
+import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.platform.network.ConnectionSummary
 import net.fstab.tachiai.presentation.*
 
@@ -84,17 +85,17 @@ internal fun ProviderInstancesScreen(instances: List<ProviderInstance>, profiles
     LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().tvFocusGroup(!busy, ids).testTag("Providers list").onGloballyPositioned { drag.viewport = it },
         state = list, contentPadding = PaddingValues(16.dp)) {
         item(key = "heading") {
-        SettingsPageHeader("Providers", if (editing == null) onBack else ({ editing = null }),
-            backDescription = if (editing == null) "Back to streams" else "Back to providers",
-            help = "Tap a provider to configure it. Drag its handle to change the saved order, or use the handle's menu to move it earlier or later. The trailing menu removes a provider from this setup after confirmation. Shared routes and other providers are kept. Each provider instance has its own name, routes and account.",
+        SettingsPageHeader(SettingsLine.Providers.render(), if (editing == null) onBack else ({ editing = null }),
+            backDescription = (if (editing == null) SettingsLine.BackToStreams else SettingsLine.BackToProviders).render(),
+            help = SettingsLine.ProvidersHelp.render(),
             backEnabled = !busy)
         Spacer(Modifier.height(12.dp))
         }
         message?.let { item(key = "message") { Text(it) } }
         val instance = instances.singleOrNull { it.id == editing }
         if (instance == null) {
-            if (editing != null) item { Text("Selected provider instance is unavailable. Choose an existing instance.") }
-            if (instances.isEmpty()) item { Text("No providers configured.", Modifier.padding(vertical = 12.dp)) }
+            if (editing != null) item { Text(SettingsLine.ProviderUnavailable.render()) }
+            if (instances.isEmpty()) item { Text(SettingsLine.NoProviders.render(), Modifier.padding(vertical = 12.dp)) }
             items(displayed, key = { "provider:${it.id}" }) { entry ->
                 val index = displayed.indexOf(entry)
                 fun move(delta: Int) {
@@ -111,12 +112,12 @@ internal fun ProviderInstancesScreen(instances: List<ProviderInstance>, profiles
                 item(key = "create:${service.name}") {
                 Button(onClick = { create(service) }, enabled = actionsEnabled && instances.size < MAX_PROVIDER_INSTANCES,
                     modifier = Modifier.padding(top = 12.dp)) {
-                    Text("Add ${service.title} instance")
+                    Text(SettingsLine.AddInstance(service.title).render())
                 }
                 }
             } }
             item(key = "routes") {
-                Button(onClick = onRoutes, enabled = actionsEnabled, modifier = Modifier.padding(top = 12.dp)) { Text("Routes · import / setup") }
+                Button(onClick = onRoutes, enabled = actionsEnabled, modifier = Modifier.padding(top = 12.dp)) { Text(SettingsLine.RoutesImportSetup.render()) }
             }
         } else item(key = "editor:${instance.id}") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -124,16 +125,16 @@ internal fun ProviderInstancesScreen(instances: List<ProviderInstance>, profiles
                 { name, route -> onSave(instance.id, name, route) }, { editing = null }, { twitchLogin(instance.id) })
             onManageStreams?.let { manage -> Button(onClick = { manage(instance.id) }, enabled = !busy) { Text("Manage streams") } }
             if (instance.service in setOf(PrototypeService.TWITCH, PrototypeService.ABEMA)) onCatalogConnection?.let { connect ->
-                Button(onClick = { connect(instance.id) }, enabled = !busy) { Text("${instance.service.title} account") }
+                Button(onClick = { connect(instance.id) }, enabled = !busy) { Text((if (instance.service == PrototypeService.TWITCH) SettingsLine.TwitchAccount else SettingsLine.AbemaAccount).render()) }
             }
             }
         }
     }
     instances.singleOrNull { it.id == removing }?.let { entry ->
-        AlertDialog(onDismissRequest = { removing = null }, title = { Text("Delete ${entry.name}?") },
-            text = { Text("Remove this provider and its configured streams from this setup? Shared routes and other providers are kept.") },
-            confirmButton = { TextButton(onClick = { removing = null; onRemove?.invoke(entry.id) }, enabled = actionsEnabled) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { removing = null }, title = { Text(SettingsLine.DeleteProvider(entry.name).render()) },
+            text = { Text(SettingsLine.DeleteProviderDetail.render()) },
+            confirmButton = { TextButton(onClick = { removing = null; onRemove?.invoke(entry.id) }, enabled = actionsEnabled) { Text(SettingsLine.Delete.render()) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(SettingsLine.Cancel.render()) } })
     }
 }
 
@@ -148,17 +149,17 @@ private fun ProviderInstanceRow(entry: ProviderInstance, index: Int, count: Int,
         Column(Modifier.graphicsLayer { translationY = drag.translation(entry.id) }) {
             Surface(color = if (drag.draggedId == entry.id) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).testTag("Provider row ${entry.id}")
-                    .tvFocusIndicator().clickable(enabled = enabled, role = Role.Button, onClickLabel = "Configure ${entry.name}", onClick = onOpen)
+                    .tvFocusIndicator().clickable(enabled = enabled, role = Role.Button, onClickLabel = SettingsLine.ConfigureProvider(entry.name).render(), onClick = onOpen)
                     .semantics {
                         customActions = if (!enabled || !canDrag) emptyList() else buildList {
-                            if (index > 0) add(CustomAccessibilityAction("Move earlier") { onMove(-1); true })
-                            if (index < count - 1) add(CustomAccessibilityAction("Move later") { onMove(1); true })
+                            if (index > 0) add(CustomAccessibilityAction(SettingsLine.MoveEarlier.render()) { onMove(-1); true })
+                            if (index < count - 1) add(CustomAccessibilityAction(SettingsLine.MoveLater.render()) { onMove(1); true })
                         }
                     }, verticalAlignment = Alignment.CenterVertically) {
                     Box {
                         IconButton(onClick = { moveMenu = true }, enabled = canDrag && enabled,
                             modifier = Modifier.size(48.dp).onGloballyPositioned { handleCoordinates = it }
-                                .semantics { contentDescription = "Reorder provider: ${entry.name}"; stateDescription = "${index + 1} of $count" }
+                                .semantics { contentDescription = SettingsLine.ReorderProvider(entry.name).render(); stateDescription = "${index + 1} of $count" }
                                 .pointerInput(entry.id, drag, canDrag) {
                                     if (canDrag) detectDragGestures(onDragStart = { point ->
                                         handleCoordinates?.takeIf { it.isAttached }?.let { drag.start(entry.id, it.localToRoot(point).y, pinnable) }
@@ -171,8 +172,8 @@ private fun ProviderInstanceRow(entry: ProviderInstance, index: Int, count: Int,
                                     }
                                 }) { Icon(painterResource(R.drawable.stream_drag), null) }
                         DropdownMenu(expanded = moveMenu && enabled, onDismissRequest = { moveMenu = false }) {
-                            DropdownMenuItem(text = { Text("Move earlier") }, enabled = index > 0, onClick = { moveMenu = false; onMove(-1) })
-                            DropdownMenuItem(text = { Text("Move later") }, enabled = index < count - 1, onClick = { moveMenu = false; onMove(1) })
+                            DropdownMenuItem(text = { Text(SettingsLine.MoveEarlier.render()) }, enabled = index > 0, onClick = { moveMenu = false; onMove(-1) })
+                            DropdownMenuItem(text = { Text(SettingsLine.MoveLater.render()) }, enabled = index < count - 1, onClick = { moveMenu = false; onMove(1) })
                         }
                     }
                     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
@@ -181,11 +182,11 @@ private fun ProviderInstanceRow(entry: ProviderInstance, index: Int, count: Int,
                     }
                     Box {
                         IconButton(onClick = { menu = true }, enabled = enabled && onRemove != null,
-                            modifier = Modifier.size(48.dp).semantics { contentDescription = "Provider actions: ${entry.name}" }) {
+                            modifier = Modifier.size(48.dp).semantics { contentDescription = SettingsLine.ProviderActions(entry.name).render() }) {
                             Text("⋮", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
                         }
                         DropdownMenu(expanded = menu && enabled, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Delete…") }, onClick = { menu = false; onRemove?.invoke() })
+                            DropdownMenuItem(text = { Text(SettingsLine.DeleteEllipsis.render()) }, onClick = { menu = false; onRemove?.invoke() })
                         }
                     }
                 }
@@ -251,9 +252,9 @@ private class ProviderRouteDrag(
 internal fun ProviderRoutePoolSettings(instance: ProviderInstance, profiles: List<ConnectionSummary>,
     selectedRoutes: List<SourceRouteChoice>, onRoutesChanged: (List<SourceRouteChoice>) -> Unit,
     onRoutes: () -> Unit, enabled: Boolean = true, startupStatus: String? = null) {
-    SettingsSection("Connection", "Routes are tried in this order during startup. Only confirmed transport availability failures can try another route; authentication, entitlement, DRM, TLS and unknown failures stop. The successful route stays selected for this session. Changes apply to this provider instance’s streams and account requests. System network is used only when explicitly listed and includes any external VPN. Missing profiles require repair. Earlier routes awaiting review are not alternatives." +
+    SettingsSection(SettingsLine.Connection.render(), SettingsLine.ConnectionHelp.render() +
         if (selectedRoutes.isEmpty() && instance.setup.previousRoutes.isNotEmpty())
-            " Earlier routes requiring review: ${instance.setup.previousRoutes.joinToString { it.title }}." else "", status = startupStatus)
+            " " + SettingsLine.EarlierRoutes(instance.setup.previousRoutes.joinToString { it.title }).render() else "", status = startupStatus)
     val current by rememberUpdatedState(selectedRoutes)
     val active by rememberUpdatedState(enabled)
     val changed by rememberUpdatedState(onRoutesChanged)
@@ -266,7 +267,7 @@ internal fun ProviderRoutePoolSettings(instance: ProviderInstance, profiles: Lis
         SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, it.id, it.name)
     }).filter { candidate -> selectedRoutes.none { routeKey(it) == routeKey(candidate) } }
     var expanded by remember(instance.id) { mutableStateOf(false) }
-    if (selectedRoutes.isEmpty()) Text("Choose a route.")
+    if (selectedRoutes.isEmpty()) Text(SettingsLine.ChooseRouteLine.render())
     displayed.forEachIndexed { index, route -> key(routeKey(route)) {
         val key = routeKey(route)
         val profile = profiles.firstOrNull { it.id == route.connectionId }
@@ -285,14 +286,14 @@ internal fun ProviderRoutePoolSettings(instance: ProviderInstance, profiles: Lis
                 drag.centers[key] = coordinates.localToRoot(androidx.compose.ui.geometry.Offset(0f, coordinates.size.height / 2f)).y
             }.semantics {
                 customActions = if (!enabled || drag.dragged != null) emptyList() else buildList {
-                    if (index > 0) add(CustomAccessibilityAction("Move earlier") { move(-1); true })
-                    if (index < displayed.lastIndex) add(CustomAccessibilityAction("Move later") { move(1); true })
+                    if (index > 0) add(CustomAccessibilityAction(SettingsLine.MoveEarlier.render()) { move(-1); true })
+                    if (index < displayed.lastIndex) add(CustomAccessibilityAction(SettingsLine.MoveLater.render()) { move(1); true })
                 }
             }, verticalAlignment = Alignment.CenterVertically) {
             Box {
                 IconButton(onClick = { moveMenu = true }, enabled = enabled && displayed.size > 1,
                     modifier = Modifier.size(48.dp).onGloballyPositioned { handleCoordinates = it }
-                        .semantics { contentDescription = "Reorder route: $title"; stateDescription = "${index + 1} of ${displayed.size}" }
+                        .semantics { contentDescription = SettingsLine.ReorderRoute(title).render(); stateDescription = "${index + 1} of ${displayed.size}" }
                         .pointerInput(key, drag, enabled) {
                             if (enabled) detectDragGestures(onDragStart = { point ->
                                 handleCoordinates?.takeIf { it.isAttached }?.let { drag.start(key, it.localToRoot(point).y) }
@@ -304,35 +305,35 @@ internal fun ProviderRoutePoolSettings(instance: ProviderInstance, profiles: Lis
                             }
                         }) { Icon(painterResource(R.drawable.stream_drag), contentDescription = null) }
                 DropdownMenu(expanded = moveMenu && enabled, onDismissRequest = { moveMenu = false }) {
-                    DropdownMenuItem(text = { Text("Move earlier") }, enabled = index > 0,
+                    DropdownMenuItem(text = { Text(SettingsLine.MoveEarlier.render()) }, enabled = index > 0,
                         onClick = { moveMenu = false; move(-1) })
-                    DropdownMenuItem(text = { Text("Move later") }, enabled = index < displayed.lastIndex,
+                    DropdownMenuItem(text = { Text(SettingsLine.MoveLater.render()) }, enabled = index < displayed.lastIndex,
                         onClick = { moveMenu = false; move(1) })
                 }
             }
             Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                 Text("${index + 1}. $title", maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (missing) Text("Profile unavailable · remove or restore it", style = MaterialTheme.typography.bodySmall,
+                if (missing) Text(SettingsLine.ProfileUnavailable.render(), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error)
             }
             IconButton(onClick = { changed(current.filterNot { routeKey(it) == key }) }, enabled = enabled && drag.dragged == null) {
-                Icon(painterResource(R.drawable.stream_remove), "Remove route: $title")
+                Icon(painterResource(R.drawable.stream_remove), SettingsLine.RemoveRoute(title).render())
             }
         }
     } }
     Box {
         OutlinedButton(onClick = { expanded = true }, enabled = enabled && drag.dragged == null,
-            modifier = Modifier.semantics { contentDescription = "Add ${instance.service.title} route" }) {
-            Text("Add route")
+            modifier = Modifier.semantics { contentDescription = SettingsLine.AddServiceRoute(instance.service.title).render() }) {
+            Text(SettingsLine.AddRoute.render())
             Icon(painterResource(R.drawable.settings_expand), contentDescription = null)
         }
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
             choices.forEach { route -> DropdownMenuItem(text = { Text(route.title) },
                 enabled = selectedRoutes.size < MAX_PROVIDER_ROUTES,
                 onClick = { expanded = false; changed(current + route) },
-                modifier = Modifier.semantics { contentDescription = "Add route: ${route.title}" }) }
+                modifier = Modifier.semantics { contentDescription = SettingsLine.AddRouteNamed(route.title).render() }) }
             HorizontalDivider()
-            DropdownMenuItem(text = { Text("Setup / import routes") }, onClick = { expanded = false; onRoutes() })
+            DropdownMenuItem(text = { Text(SettingsLine.SetupImportRoutes.render()) }, onClick = { expanded = false; onRoutes() })
         }
     }
 }
@@ -373,7 +374,7 @@ internal fun ProviderSettingsFields(instance: ProviderInstance, profiles: List<C
     SettingsSection("General")
     OutlinedTextField(nameDraft, onNameChanged, enabled = enabled, singleLine = true,
         label = { Text("Provider instance name") }, placeholder = { Text(instance.defaultName) }, isError = !validName)
-    if (!validName) Text("Use a unique name, up to 64 printable characters.")
+    if (!validName) Text(SettingsLine.NameInvalid.render())
     ProviderConnectionSettings(instance, profiles, selectedRoute, onRouteChanged, onRoutes, enabled, compact = false)
 }
 
@@ -384,28 +385,28 @@ internal fun ProviderDetailHeading(instance: ProviderInstance, nameDraft: String
     var editing by rememberSaveable(instance.id) { mutableStateOf(false) }
     val names = providerDisplayNames(instance)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.navigation_back), "Back to providers") }
+        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.navigation_back), SettingsLine.BackToProviders.render()) }
         Column(Modifier.weight(1f)) {
             Text(names.primary, style = MaterialTheme.typography.headlineSmall)
             names.provider?.let { Text(it, style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         IconButton(onClick = { editing = true }, enabled = enabled) {
-            Icon(painterResource(R.drawable.settings_edit), "Edit provider name")
+            Icon(painterResource(R.drawable.settings_edit), SettingsLine.EditProviderName.render())
         }
     }
     if (!validName) Text("Edit name to fix an invalid name.", color = MaterialTheme.colorScheme.error)
     if (editing) AlertDialog(onDismissRequest = { editing = false },
-        title = { Text("Edit provider name") }, text = {
+        title = { Text(SettingsLine.EditProviderName.render()) }, text = {
             OutlinedTextField(nameDraft, onNameChanged, enabled = enabled, singleLine = true,
-                label = { Text("Name") }, placeholder = { Text(instance.defaultName) }, isError = !validName,
+                label = { Text(SettingsLine.Name.render()) }, placeholder = { Text(instance.defaultName) }, isError = !validName,
                 supportingText = { Text(when {
-                    !validName -> "Use a unique name, up to 64 printable characters."
-                    error != null -> "$error Close to retry."
-                    saving -> "Saving changes…"
-                    else -> "Changes save automatically."
+                    !validName -> SettingsLine.NameInvalid.render()
+                    error != null -> SettingsLine.CloseToRetry(error).render()
+                    saving -> SettingsLine.SavingChanges.render()
+                    else -> SettingsLine.ChangesSaveAutomatically.render()
                 }) })
-        }, confirmButton = { TextButton(onClick = { editing = false }) { Text("Done") } })
+        }, confirmButton = { TextButton(onClick = { editing = false }) { Text(SettingsLine.Done.render()) } })
 }
 
 @Composable

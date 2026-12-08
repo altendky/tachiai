@@ -24,6 +24,7 @@ import net.fstab.tachiai.core.TwitchSignInProgress
 import net.fstab.tachiai.core.twitchSignInProgressText
 import net.fstab.tachiai.provider.twitch.DeviceAuthPhase
 import net.fstab.tachiai.provider.twitch.catalog.*
+import net.fstab.tachiai.core.SettingsLine
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -61,31 +62,29 @@ internal fun TwitchCatalogConnectionScreen(state: TwitchCatalogConnectionState, 
         val columnModifier = if (onBack == null) Modifier else Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         Column(columnModifier,
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val help = "Connect this provider for Following, stream discovery and playback. The connection uses Twitch’s Smart TV identity and requests permission to read the channels you follow. Other provider instances keep their own accounts.\n\n" +
-                "Tachiai’s authorization requests use the saved route. The external consent browser uses its own network and login. Return here after approving; polling pauses while you are away and the original code expiry still applies.\n\n" +
-                "Forget disconnects discovery and playback for this provider. Browser login, configured streams, routes and other provider instances are retained."
-            if (onBack == null) SettingsSection("Twitch account", help)
-            else SettingsPageHeader("Twitch account", onBack, "Back to providers", help,
+            val help = SettingsLine.TwitchAccountHelp.render()
+            if (onBack == null) SettingsSection(SettingsLine.TwitchAccount.render(), help)
+            else SettingsPageHeader(SettingsLine.TwitchAccount.render(), onBack, SettingsLine.BackToProviders.render(), help,
                 backEnabled = enabled && state.operation != TwitchCatalogConnectionOperation.FORGET)
             Text(state.status)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                 maxItemsInEachRow = 2) {
                 Button({ revealPending = true; onConnect() }, enabled = enabled && state.ready && !state.busy) {
-                    Text(if (state.hasSavedGrant) "Reconnect Twitch" else "Connect Twitch")
+                    Text((if (state.hasSavedGrant) SettingsLine.ReconnectTwitch else SettingsLine.ConnectTwitch).render())
                 }
-                TextButton(onValidate, enabled = enabled && state.ready && state.hasSavedGrant && !state.busy) { Text("Validate account") }
+                TextButton(onValidate, enabled = enabled && state.ready && state.hasSavedGrant && !state.busy) { Text(SettingsLine.ValidateAccount.render()) }
                 TextButton(onForget, enabled = enabled && state.canForget && state.operation != TwitchCatalogConnectionOperation.FORGET) {
-                    Text("Forget account")
+                    Text(SettingsLine.ForgetAccount.render())
                 }
                 TextButton(onCancel, Modifier.focusRequester(cancelFocus), enabled = enabled && (state.operation == TwitchCatalogConnectionOperation.CONNECT ||
-                    state.operation == TwitchCatalogConnectionOperation.VALIDATE)) { Text("Cancel") }
+                    state.operation == TwitchCatalogConnectionOperation.VALIDATE)) { Text(SettingsLine.Cancel.render()) }
             }
             activation?.let {
                 Column(Modifier.bringIntoViewRequester(panelInView), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TwitchActivationQr(it, maxSize = maxQrSize, modifier = Modifier.bringIntoViewRequester(qrInView))
-                    SelectionContainer { Text("Your activation code: ${it.userCode}", Modifier.bringIntoViewRequester(codeInView)) }
+                    SelectionContainer { Text(SettingsLine.ActivationCode(it.userCode).render(), Modifier.bringIntoViewRequester(codeInView)) }
                     if (!LocalTelevision.current) {
-                        Button(onBrowser, enabled = enabled) { Text("Open Twitch activation") }
+                        Button(onBrowser, enabled = enabled) { Text(SettingsLine.OpenTwitchActivation.render()) }
                     }
                 }
             }

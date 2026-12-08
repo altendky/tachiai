@@ -1,7 +1,7 @@
 import { appLimits, type AppProvider, type AppResource, type AppStream } from './app-config';
 import { samePublicResource } from './app-public-links';
 import { BEFORE_CORE } from './core-text';
-import { formatCatalogDuration, type DurationCore } from './app-collection-episodes';
+import type { CatalogEntryIntent, SettingsLine, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
   type AppCatalogQuery } from './app-services';
 import { catalogAccessExplanation, catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState,
@@ -22,19 +22,15 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, clas
 };
 const button = (title: string, run: () => void) => { const value = node('button', title); value.type = 'button'; value.onclick = run; return value; };
 
-// Android's entryDetails (StreamManagementScreen.kt): the intent, or a
-// browsable row's action, then availability, a known scheduled start and a
-// known length.
-const intentDetails = { CHANNEL: 'Ongoing channel', BROADCAST: 'Specific broadcast', VIDEO: 'On-demand video',
-  COLLECTION: 'Show / series · choose an item before playback' } as const;
-const availabilityDetails = { UNKNOWN: 'Availability unknown', UPCOMING: 'Upcoming', LIVE: 'Live', OFFLINE: 'Offline', AVAILABLE: 'Available',
-  EXPIRED: 'Expired', UNAVAILABLE: 'Unavailable' } as const;
-export const entryDetails = (core: DurationCore, entry: Entry, actionLabel?: string) => {
-  const length = entry.durationSeconds !== undefined ? formatCatalogDuration(core, entry.durationSeconds) : undefined;
-  return `${actionLabel ? actionLabel + ' ›' : intentDetails[entry.resource.intent]} · ${availabilityDetails[entry.availability]}` +
-    (entry.scheduledStartMs !== undefined ? ` · Scheduled ${new Date(entry.scheduledStartMs).toLocaleString()}` : '') +
-    (length !== undefined ? ` · ${length}` : '');
-};
+// The core's details line, as Android's entryDetails (StreamManagementScreen.kt):
+// the intent, or a browsable row's action, then availability, a known
+// scheduled start and a known length.
+export const entryDetails = (core: Pick<CatalogCore, 'catalogEntryDetailsText'>, entry: Entry, actionLabel?: string) =>
+  renderText(core.catalogEntryDetailsText({ intent: entry.resource.intent.toLowerCase() as CatalogEntryIntent, action: actionLabel || null,
+    availability: entry.availability.toLowerCase() as StreamAvailability, scheduledStartEpochMs: entry.scheduledStartMs ?? null,
+    durationSeconds: entry.durationSeconds ?? null }));
+// The settings screens' English (#1317), once the catalog's core has loaded.
+const say = (core: Pick<CatalogCore, 'settingsText'>, line: SettingsLine) => renderText(core.settingsText(line));
 // Android's stream_plus, stream_check, stream_search and stream_remove drawables.
 export const icon = (path: string, size = 24) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -318,7 +314,7 @@ export class AppStreamDiscovery {
     const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'leave', shown: this.shownListing() });
     if (outcome.kind !== 'left') throw Error('Unexpected search');
     this.search = query; this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.tab = undefined;
-    void this.load({ search: query }, emptyFrame({ search: query }, 'Search results'));
+    void this.load({ search: query }, emptyFrame({ search: query }, say(core, { kind: 'searchResults' })));
   }
   // Android's children: the shown listing becomes a Back step with its label.
   children(resource: AppResource, title: string) {
@@ -327,8 +323,9 @@ export class AppStreamDiscovery {
     if (catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'openChildren' }).kind === 'tooDeep') {
       this.fail('INVALID_INPUT'); this.changed(); return;
     }
-    const label = 'parent' in frame.query ? `Back to ${frame.heading ?? 'items'}` : 'search' in frame.query ? 'Back to search results' :
-      `Back to ${this.tabs(provider).find(tab => tab.id === (frame.query as { collection: string }).collection)?.title ?? 'results'}`;
+    const place = 'parent' in frame.query ? frame.heading : this.tabs(provider).find(tab => tab.id === (frame.query as { collection: string }).collection)?.title;
+    const label = say(core, 'search' in frame.query ? { kind: 'backToSearchResults' } : place !== undefined ? { kind: 'backTo', place } :
+      { kind: 'parent' in frame.query ? 'backToItems' : 'backToResults' });
     this.parents.push(frame); this.lastRefresh = undefined;
     void this.load({ parent: resource }, emptyFrame({ parent: resource }, `${children.heading} ${title}`, label));
   }
@@ -419,7 +416,7 @@ export class AppStreamDiscovery {
       const end = node('div', undefined, 'discovery-end'), shown = this.shownPageFailure();
       const status = node('p', pageFailureExplanation(core, tail.failure, shown?.retryAtMs)); status.setAttribute('role', 'status'); end.append(status);
       if (tail.retry) {
-        const again = focusKey(button('Retry catalog', () => this.nextPage(frame, 'retryPage')), FOCUS_RETRY), wait = this.retryWait();
+        const again = focusKey(button(say(core, { kind: 'retryCatalog' }), () => this.nextPage(frame, 'retryPage')), FOCUS_RETRY), wait = this.retryWait();
         again.className = 'text-button'; again.disabled = this.loading || this.saving || wait > 0;
         if (wait > 0) setTimeout(this.changed, Math.min(wait, 1000));
         end.append(again);
@@ -444,10 +441,10 @@ export class AppStreamDiscovery {
     // The shared core's paging rules load with the page; reading waits for them.
     if (!this.core) {
       if (this.coreFailed) { const status = node('p', BEFORE_CORE.catalogUnloaded); status.setAttribute('role', 'status'); container.append(status); }
-      else { const bar = node('div', undefined, 'discovery-progress'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Reading streams'); container.append(bar); }
+      else { const bar = node('div', undefined, 'discovery-progress'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', BEFORE_CORE.readingStreams); container.append(bar); }
       return;
     }
-    const capabilities = this.capabilities(provider);
+    const capabilities = this.capabilities(provider), core = this.core;
     // Results from a collection that lost its access are erased; it is read
     // again once access returns.
     const shown = this.frame && !this.parents.length && 'collection' in this.frame.query ? tabs.find(tab => tab.id === (this.frame!.query as { collection: string }).collection)?.access : undefined;
@@ -478,13 +475,13 @@ export class AppStreamDiscovery {
       // Android's search field submits with its trailing icon or the keyboard's Search.
       const mutable = !this.saving && !this.loading;
       const field = node('div', undefined, 'search-field'), input = node('input'); input.type = 'search'; input.maxLength = 160; input.value = this.search;
-      input.disabled = !mutable; input.setAttribute('enterkeyhint', 'search'); input.setAttribute('aria-label', 'Search streams');
-      const submit = button('', () => this.searchFor(input.value)); submit.className = 'icon-button'; submit.setAttribute('aria-label', 'Search streams');
+      input.disabled = !mutable; input.setAttribute('enterkeyhint', 'search'); input.setAttribute('aria-label', say(core, { kind: 'searchStreams' }));
+      const submit = button('', () => this.searchFor(input.value)); submit.className = 'icon-button'; submit.setAttribute('aria-label', say(core, { kind: 'searchStreams' }));
       submit.append(icon(SEARCH)); submit.disabled = !mutable || !this.search.trim();
       input.oninput = () => { this.search = input.value; submit.disabled = !mutable || !input.value.trim(); };
       input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); if (!submit.disabled) submit.click(); } };
       const box = node('span', undefined, 'search-box'); box.append(input, submit);
-      const label = node('span', 'Search streams'); label.setAttribute('aria-hidden', 'true'); field.append(label, box); controls.append(field);
+      const label = node('span', say(core, { kind: 'searchStreams' })); label.setAttribute('aria-hidden', 'true'); field.append(label, box); controls.append(field);
     }
     container.append(controls);
     const frame = this.frame;
@@ -492,7 +489,7 @@ export class AppStreamDiscovery {
       // Android's page header for a child list: Back, then its heading.
       const header = node('div', undefined, 'discovery-header'), back = button('', () => { this.back(); }); back.append(icon(BACK));
       back.className = 'icon-button'; back.setAttribute('aria-label', frame.backLabel);
-      header.append(back, node('h3', frame.heading ?? 'Find streams')); container.append(header);
+      header.append(back, node('h3', frame.heading ?? say(core, { kind: 'findStreams' }))); container.append(header);
     } else if (frame?.heading) container.append(node('h3', frame.heading));
     if (frame && !frame.entries.length && !this.loading && !this.failure) container.append(node('p', renderText(this.core.catalogNoticeText('noItems'))));
     for (const entry of frame?.entries ?? []) {
@@ -504,7 +501,7 @@ export class AppStreamDiscovery {
       const details = node('span', undefined, 'row-details'); details.append(node('small', entryDetails(this.core, entry)));
       copy.append(node('strong', entry.title), details);
       if (children && copy instanceof HTMLButtonElement) {
-        copy.type = 'button'; copy.setAttribute('aria-label', 'Browse ' + entry.title); copy.setAttribute('aria-description', children.label);
+        copy.type = 'button'; copy.setAttribute('aria-label', say(core, { kind: 'browse', title: entry.title })); copy.setAttribute('aria-description', children.label);
         focusKey(copy, 'discovery-browse:' + identity);
         copy.onclick = () => this.children(entry.resource, entry.title);
         copy.disabled = this.loading || this.saving;
@@ -512,7 +509,8 @@ export class AppStreamDiscovery {
       }
       const already = provider.streams.some(stream => samePublicResource(stream.resource, entry.resource));
       const add = focusKey(button('', () => this.save(entry)), 'discovery-add:' + identity); add.className = 'icon-button'; add.append(icon(already ? CHECK : PLUS));
-      add.setAttribute('aria-label', 'Add ' + entry.title); add.setAttribute('aria-description', already ? 'Already added' : 'Not added');
+      add.setAttribute('aria-label', say(core, { kind: 'addStream', title: entry.title }));
+      add.setAttribute('aria-description', say(core, { kind: already ? 'alreadyAdded' : 'notAdded' }));
       add.disabled = already || provider.streams.length >= appLimits().streams || this.loading || this.saving;
       row.append(copy, add); container.append(row);
     }
@@ -520,7 +518,7 @@ export class AppStreamDiscovery {
     // Android's top progress bar and bottom snackbar overlay the page.
     if (this.loading || this.saving || frame?.requested !== undefined) {
       const bar = node('div', undefined, 'discovery-progress'); bar.setAttribute('role', 'progressbar');
-      bar.setAttribute('aria-label', this.saving ? 'Saving configured streams' : 'Reading streams'); container.append(bar);
+      bar.setAttribute('aria-label', say(core, { kind: this.saving ? 'savingConfiguredStreams' : 'readingStreams' })); container.append(bar);
     }
     const { text, retry } = this.feedback();
     if (!text) this.dismissed = undefined;
@@ -528,13 +526,13 @@ export class AppStreamDiscovery {
       const bar = node('div', undefined, 'snackbar'), status = node('p', text); status.setAttribute('role', 'status'); bar.append(status);
       const actions = node('div', undefined, 'snackbar-actions');
       if (retry) {
-        const again = button('Retry catalog', () => this.retry()), wait = this.retryWait();
+        const again = button(say(core, { kind: 'retryCatalog' }), () => this.retry()), wait = this.retryWait();
         again.className = 'text-button'; again.disabled = this.loading || this.saving || wait > 0;
         if (wait > 0) setTimeout(this.changed, Math.min(wait, 1000));
         actions.append(again);
       }
       const dismiss = button('', () => { this.dismissed = text; this.changed(); }); dismiss.className = 'icon-button';
-      dismiss.setAttribute('aria-label', 'Dismiss stream notice'); dismiss.append(icon(CLOSE)); actions.append(dismiss);
+      dismiss.setAttribute('aria-label', say(core, { kind: 'dismissStreamNotice' })); dismiss.append(icon(CLOSE)); actions.append(dismiss);
       bar.append(actions); container.append(bar);
     }
   }

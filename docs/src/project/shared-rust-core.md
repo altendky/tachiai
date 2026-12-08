@@ -319,7 +319,14 @@ catalog and episode listing failures and the Episodes footer, the [viewer](#view
 pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), and the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
-including why the route engine stopped the viewer). Each structured message has a text function
+including why the route engine stopped the viewer). The settings screens
+(Providers, a provider's Connection, name, account and stream sections, Find
+streams, Routes) and the picker's own labels and dialogs come from the core too
+(#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
+line enum, in Android's wording, and `catalog_entry_details_text` writes a
+configured or listed item's details line. The pair offset reasons the hosts
+gave as text (returned to live, waiting to restore after recovery, resumed from
+the oldest point) are `PairOffsetMessage` variants. Each structured message has a text function
 (`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
 English literals in order, with typed holes for what follows the device's
 locale:
@@ -342,8 +349,10 @@ locale, and the web's (also the desktop app's) is `renderText` in
 `apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. A few
 web lines can show before the core module has loaded, or when it could not
 load (`BEFORE_CORE`: the waiting route status, the two unreadable-setup lines,
-the stopping route, the unsaved streams and the catalog and episode lines that
-could not be loaded); a test checks they equal the core's. The structured messages stay, so hosts still decide on them and the
+the stopping route, the unsaved streams, the catalog and episode lines that
+could not be loaded, and the saved-routes, Choose a route and Reading streams
+lines); a test checks they equal the core's. The rest of the settings screens
+and the picker wait for the core before showing their text. The structured messages stay, so hosts still decide on them and the
 vectors still pin them.
 
 Most text functions have no vectors of their own: each text-bearing suite
@@ -353,9 +362,10 @@ names its text function, and the Rust runner
 browser and Node modules and the web's renderer) render every case's
 `expected` through it and compare it with `text`. The vectors keep the
 English, so a wording change shows in the cases where it appears. The Find
-streams, Episodes and playback notice functions take a plain enum, so their
-suites (`conformance/catalog/*-text.json`,
-`conformance/picker/playback-*-text.json`) call them directly, with the
+streams, Episodes, playback notice and settings line functions take a plain
+or data enum, so their suites (`conformance/catalog/*-text.json`,
+`conformance/picker/playback-*-text.json`, `conformance/picker/picker-text.json`,
+`conformance/settings/*-text.json`) call them directly, with the
 `Text` as the expected value. The mixed
 straight and typographic apostrophes are kept as they were.
 

@@ -318,7 +318,7 @@ test('route import previews hidden configuration, saves independently and retain
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure ABEMA', exact: true }).click();
   await page.getByRole('button', { name: 'Add ABEMA route', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Owned proxy', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Add route: Owned proxy', exact: true }).click();
   await page.getByRole('button', { name: 'Remove route: System network', exact: true }).click();
   await expect.poll(() => page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return (await new AppConfigStore().read()).providers[0].routes.length; })).toBe(1);
   await page.reload();

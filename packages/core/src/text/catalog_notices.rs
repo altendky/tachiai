@@ -1,10 +1,11 @@
-//! Find streams and Episodes notices, with Android's wording
+//! Find streams and Episodes notices and a listed item's details, with
+//! Android's wording
 //! (`A/feature/connections/StreamManagementScreen.kt`,
 //! `StreamManagementController.kt` and
 //! `A/feature/presentation/CollectionEpisodes.kt`).
 
-use super::Text;
-use crate::export;
+use super::{Text, TextPart};
+use crate::{StreamAvailability, catalog_duration, export};
 
 /// Whether a catalog list can be read with the provider's current access.
 #[export]
@@ -101,4 +102,66 @@ pub fn catalog_notice_text(notice: CatalogNotice) -> Text {
             "Configured streams could not be read. Retry to continue."
         }
     })
+}
+
+/// What a catalog item is to playback.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CatalogEntryIntent {
+    Channel,
+    Broadcast,
+    Video,
+    Collection,
+}
+
+/// A configured or listed item's details line.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CatalogEntryDetails {
+    pub intent: CatalogEntryIntent,
+    /// A browsable item's action, such as "Browse videos", shown in place of
+    /// its intent.
+    pub action: Option<String>,
+    pub availability: StreamAvailability,
+    pub scheduled_start_epoch_ms: Option<i64>,
+    /// Its length; one the core cannot list is left out.
+    pub duration_seconds: Option<i64>,
+}
+
+/// "Ongoing channel · Live", then a scheduled start in the medium local date
+/// and time and a listed length, each when known.
+#[export]
+pub fn catalog_entry_details_text(details: CatalogEntryDetails) -> Text {
+    let intent = match details.action {
+        Some(action) => format!("{action} ›"),
+        None => match details.intent {
+            CatalogEntryIntent::Channel => "Ongoing channel",
+            CatalogEntryIntent::Broadcast => "Specific broadcast",
+            CatalogEntryIntent::Video => "On-demand video",
+            CatalogEntryIntent::Collection => "Show / series · choose an item before playback",
+        }
+        .to_owned(),
+    };
+    let availability = match details.availability {
+        StreamAvailability::Unknown => "Availability unknown",
+        StreamAvailability::Upcoming => "Upcoming",
+        StreamAvailability::Live => "Live",
+        StreamAvailability::Offline => "Offline",
+        StreamAvailability::Available => "Available",
+        StreamAvailability::Expired => "Expired",
+        StreamAvailability::Unavailable => "Unavailable",
+    };
+    let text = Text::from(format!("{intent} · {availability}"));
+    let text = match details.scheduled_start_epoch_ms {
+        Some(epoch_ms) => text
+            .push(" · Scheduled ")
+            .hole(TextPart::DateTime { epoch_ms }),
+        None => text,
+    };
+    match details.duration_seconds.and_then(catalog_duration) {
+        Some(duration) => text
+            .push(" · ")
+            .append(super::catalog_duration_text(duration)),
+        None => text,
+    }
 }

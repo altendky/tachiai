@@ -478,6 +478,7 @@ functions! {
     viewer_transport_offer(mode);
     viewer_transport_mode_status(mode, playing);
     viewer_transport_playing(mode);
+    viewer_controls(input);
 }
 
 fn camel_case(snake: &str) -> String {

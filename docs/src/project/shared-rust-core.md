@@ -312,8 +312,8 @@ generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
 The core writes the English for its own messages once (#991; user decision
 2026-12-04): feed failures, recovery actions and waiting panes, route
 startup, Status and pane notices, the viewer's transport and timing notices
-and the Status panel's transport status,
-Mark, the pair offset session's status line, the picker's selection and
+and the Status panel's transport status, the viewer controls' labels and
+states, Mark, the pair offset session's status line, the picker's selection and
 status lines and its live status labels, a catalog item's listed length (`catalog_duration_text`), the
 catalog and episode listing failures, the [viewer](#viewer)'s feed panes and
 pair offset controls, Find streams' and Episodes' other lines
@@ -813,6 +813,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); a pair's held skip refusals (`pair.ts`) |
 | Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
 | Which controller runs the transport, what it offers and the status a change leaves | `viewer_transport_mode`, `viewer_transport_offer`, `viewer_transport_mode_status`, `viewer_transport_playing` | `PrototypePlaybackController` `setMember` and `play`; `NativePairViewer`'s Timing steps, Mark and adjustment line | `transportMode` and `autoPlay` (`pair.ts`); the status, Timing steps, Mark and adjustment line (`shared-viewer.ts`); `playStatus`, `pauseStatus` (`viewer-status.ts`) |
+| What each control shows: Play/Pause, the Advance steps, Mark and ⋯ More's items | `viewer_controls` | `NativePairViewer` `refresh`, `refreshTimingStep` and `showMore` | `viewerControls`, `render` and `renderTransport` (`shared-viewer.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -886,6 +887,24 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   playing words, or a pair's "Prepared paused; press Play." A pair that forms
   while its first feed plays keeps that feed's words until Play runs for
   both, and `viewer_transport_playing` words what Play then reports.
+- **Controls** (#1304). `viewer_controls` gives each control's visibility,
+  enabled state, label and state for accessibility, as `Text`. Play/Pause is
+  enabled while a feed is attached and reads Pause while play is requested
+  or playback is busy, except during a pair skip's hold, which keeps the
+  requested state; a press pauses while either holds. The Advance steps
+  need a pair with both feeds ready; while busy they stay enabled and
+  focusable but dimmed, read "Adjustment in progress", and the host ignores
+  their presses (#617). While a delay builds they are not busy, and each
+  row reads whether it adds to or reduces the delay (#618). Mark reads
+  "Mark" or "Marked" and is held while busy. ⋯ More lists Start over (held
+  while busy), Playback status, Quality, the layout toggle (not on a
+  television), Swap primary feed (a pair's), each live feed's Back to live
+  and Stop both or Stop playback. Hosts pass neutral observations: which
+  feeds are attached, the requested play state, playback and pair busy, a
+  skip hold, the side a delay builds behind, the marks and their labels.
+  Focus, the views, the controls' accessibility names and the items only
+  one platform has (a television's floating feed menus, Android's setup
+  item and Translate text in video) stay native.
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing

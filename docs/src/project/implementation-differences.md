@@ -499,6 +499,14 @@ hold. Android passes a single live feed's side for Back to live when there is
 no position row. The web passes none (UX-025), because its Back to live needs
 the live range that the missing row lacks.
 
+Both render the core's `viewer_controls` (#1304). Android passes its
+`playbackBusy` as playback busy and its pair's hold as pair busy. The web
+passes its Timing or offset run or move hold as both, and also counts a
+quality save as pair busy, because its pair refuses a Timing step or Mark
+during one; its steps then show dimmed and ignore presses. The web builds no
+delay, so it never passes a building side. Its attached feeds are those
+`viewer_transport_mode` counts.
+
 Both ask the core's `viewer_transport_mode` which controller runs the
 transport (UX-027). Android counts the members attached to its
 `PrototypePlaybackController`, which a feed joins once prepared and leaves when

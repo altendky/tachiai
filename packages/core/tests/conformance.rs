@@ -124,6 +124,7 @@ functions! {
     replay_length_accepted(asked, found);
     replay_length_finish(outcome, current);
     replay_length_next(candidates);
+    diagnostic_event_line(tag, event, fields);
     diagnostic_line(tag, fields);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);

@@ -1,5 +1,7 @@
 package net.fstab.tachiai.platform.network
 
+import net.fstab.tachiai.core.DiagnosticField
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceRegistrySnapshot
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
@@ -30,9 +32,9 @@ internal class ProviderRouteOwnerReads(
         // whose key became unusable while its record stayed byte-identical.
         const val VERDICT_MAX_AGE_MS = 30_000L
         // Process-wide hit/full counts, drained with the store lock costs.
-        private val stats = OperationStats("routeOwner=VERDICT_STATS")
+        private val stats = OperationStats(DiagnosticKey.ROUTE_OWNER, "VERDICT_STATS")
         private fun statsNow() = System.nanoTime() / 1_000_000
-        fun drainStats(): List<String> = StoreLockStats.drain() + listOfNotNull(stats.drain(statsNow()))
+        fun drainStats(): List<List<DiagnosticField>> = StoreLockStats.drain() + stats.drain(statsNow())
     }
     private class Verdict(val key: Any, val value: Any, val instances: PrivateSecretRevision,
         val profiles: PrivateSecretRevision?, val atMs: Long)

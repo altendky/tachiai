@@ -1008,8 +1008,17 @@ of its lines with the core too (#1316): its WebView page lines
 (`TachiaiPage`), native release and transport lines (`TachiaiNativeRelease`,
 `TachiaiNativeTransport`), startup cleanup lines (`TachiaiStartupCleanup`),
 failure journal markers (`TachiaiFailure`), ABEMA approval browser lines
-(`TachiaiAbemaApproval`) and the viewer's failed-feed line. Its other lines,
-including its counter lines and route refusals, are still built by hand
+(`TachiaiAbemaApproval`) and the viewer's failed-feed line. Since #1320 it
+also formats its counter lines, stall lines, renewal lines
+(`TachiaiAbemaRenewal`), viewer lines (`TachiaiPrototype`,
+`TachiaiPairOffset`, `TachiaiViewerMain`), cached ABEMA lines
+(`TachiaiCachedAbema`), Twitch playback and account lines
+(`TachiaiPrototypeTwitch`, `TachiaiTwitchAuth`), live rewind lines
+(`TachiaiLiveRewind`) and ABEMA metadata runtime categories with the core.
+Its remaining lines are still built by hand: ABEMA account owner and client
+markers (`TachiaiAbemaAccount`), frame text timings (`TachiaiFrameText`),
+route engine lines (`TachiaiRouteEngine`), developer probes, browser
+diagnostics, route refusals and the inspection build's host lines
 ([shared core](shared-rust-core.md#diagnostic-lines)). There is no
 user-visible difference.
 

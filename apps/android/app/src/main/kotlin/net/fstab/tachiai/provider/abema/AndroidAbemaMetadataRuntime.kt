@@ -1,5 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
+import net.fstab.tachiai.core.DiagnosticTag
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -265,7 +267,8 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
     override fun report(error: Throwable) {
         // The coordinator's PREPARATION_REFUSED hides why; an account refusal is a
         // closed category (EXPIRED, REFUSED, …) and safe to name in logcat.
-        if (error is AbemaAccountException) android.util.Log.i("TachiaiAbemaGuestRuntime", "ACCOUNT_${error.category.name}")
+        if (error is AbemaAccountException)
+            logDiagnosticEvent(android.util.Log.INFO, DiagnosticTag.ABEMA_GUEST_RUNTIME, "ACCOUNT_${error.category.name}")
         diagnostics.report(FailureStage.CATALOG_LOAD, error)
     }
     override fun newView(request: AbemaMetadataRuntimeRequest, preparation: AbemaMetadataRuntimePreparation,

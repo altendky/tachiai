@@ -1,5 +1,7 @@
 package net.fstab.tachiai.platform.storage
 
+import net.fstab.tachiai.core.DiagnosticField
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.platform.diagnostics.OperationStats
 
 // The shared owner stores whose locks route and account checks contend for (#745).
@@ -16,7 +18,7 @@ internal enum class StoreReadStep(val event: String) { DECRYPT("decrypt"), DECOD
 // times per store and use, and the time of each read step after its locks
 // are released. Counts and milliseconds only.
 internal object StoreLockStats {
-    private val stats = StoreLockKind.entries.associateWith { OperationStats("store=${it.name}") }
+    private val stats = StoreLockKind.entries.associateWith { OperationStats(DiagnosticKey.STORE, it.name) }
     private fun nowMs() = System.nanoTime() / 1_000_000
 
     fun <T> measure(kind: StoreLockKind, use: StoreLockUse, enter: (() -> T) -> T, action: () -> T): T {
@@ -47,5 +49,5 @@ internal object StoreLockStats {
         }
     }
 
-    fun drain(): List<String> = nowMs().let { now -> stats.values.mapNotNull { it.drain(now) } }
+    fun drain(): List<List<DiagnosticField>> = nowMs().let { now -> stats.values.flatMap { it.drain(now) } }
 }

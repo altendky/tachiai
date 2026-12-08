@@ -1,5 +1,8 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.DiagnosticKey
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
@@ -291,7 +294,8 @@ internal class BoundedNativeDashPlayer(
         val pinned = cache.recordedRendition(C.TRACK_TYPE_VIDEO)
         if ((pinned != null) != recordedRenditionPinned) {
             recordedRenditionPinned = pinned != null
-            android.util.Log.d("TachiaiLiveRewind", "recordedRendition pinned=${pinned != null} bandwidth=${pinned?.bandwidth}")
+            logDiagnosticEvent(android.util.Log.DEBUG, DiagnosticTag.LIVE_REWIND, "RECORDED_RENDITION",
+                DiagnosticKey.PINNED to (pinned != null), DiagnosticKey.BANDWIDTH to pinned?.bandwidth)
         }
     }
     private var recordedRenditionPinned = false

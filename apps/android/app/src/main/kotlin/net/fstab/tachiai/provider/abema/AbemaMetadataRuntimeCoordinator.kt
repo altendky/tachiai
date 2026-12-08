@@ -19,9 +19,10 @@ import net.fstab.tachiai.provider.catalog.*
 import org.json.JSONObject
 import org.json.JSONTokener
 import net.fstab.tachiai.provider.abema.account.AbemaAccountChallenge
-import net.fstab.tachiai.provider.abema.account.decodeAbemaAccountChallenge
+import net.fstab.tachiai.provider.abema.account.abemaAccountChallenge
 import net.fstab.tachiai.provider.abema.account.AbemaAccountValidationContext
-import net.fstab.tachiai.provider.abema.account.decodeAbemaAccountValidationContext
+import net.fstab.tachiai.provider.abema.account.abemaAccountValidationContext
+import net.fstab.tachiai.provider.abema.account.validAbemaTokenBody
 
 internal class AbemaMetadataRuntimeRequest(
     val instanceId: String,
@@ -82,19 +83,30 @@ internal interface AbemaMetadataRuntimePreparation : AutoCloseable {
 internal interface AbemaMetadataRuntimeView {
     fun open()
     fun status(callback: (String?) -> Unit)
-    // The discovery operations' fetch wrapper (#1300): start one GET of a
-    // core-built URL (or the page's media token request) and answer its
-    // handle, then its reply's state, its body in chunks and, for replay
-    // lengths, the provider selector's manifest. complete ends the operation.
+    // Whether the page holds the saved account's bearer (configured
+    // discovery), so no guest signs in.
+    val accountBound: Boolean get() = false
+    // The page's fetch wrapper (#1300): start one GET of a core-built URL
+    // (or the page's media token request) and answer its handle, then its
+    // reply's state, its body in chunks and, for replay lengths, the provider
+    // selector's manifest. complete ends the operation.
     fun fetch(url: String, maximum: Int, timeoutMs: Int, item: Boolean, bearer: Boolean, callback: (String?) -> Unit) { callback(null) }
+    // The guest chain: the guest login's handle, then binding the ID and
+    // bearer the core read; the device-authorization request body (from
+    // ABEMA's model) and, once the core has checked it, its handle; the
+    // token request body and, for the observation, its handle.
+    fun guest(callback: (String?) -> Unit) { callback(null) }
+    fun bind(userId: String, bearer: String, callback: (String?) -> Unit) { callback(null) }
+    fun challengeBody(clientId: String, callback: (String?) -> Unit) { callback(null) }
+    fun challenge(callback: (String?) -> Unit) { callback(null) }
+    fun tokenBody(deviceCode: String, expiresIn: Long, callback: (String?) -> Unit) { callback(null) }
+    fun deviceToken(callback: (String?) -> Unit) { callback(null) }
     fun mediaToken(callback: (String?) -> Unit) { callback(null) }
     fun reply(handle: Int, callback: (String?) -> Unit) { callback(null) }
     fun body(handle: Int, offset: Int, callback: (String?) -> Unit) { callback(null) }
     fun release(handle: Int) {}
     fun select(playback: String, drm: Boolean, slotId: String, mediaToken: String, callback: (String?) -> Unit) { callback(null) }
     fun complete(callback: (String?) -> Unit) { callback(null) }
-    fun accountLink(callback: (String?) -> Unit) { callback(null) }
-    fun accountValidation(callback: (String?) -> Unit) { callback(null) }
     fun destroy(): Boolean
     val cleanupConfirmed: Boolean get() = true
 }
@@ -246,49 +258,14 @@ internal class AbemaMetadataRuntimeCoordinator(
         val view = active.view ?: return
         view.status { raw ->
             if (!runtimeCurrent(active) || active.view !== view) return@status
-            val decoded = json(raw, if (active.request.operation == AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) 1024 else 256)
-            val observation = decoded?.takeIf { active.request.operation == AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN }
-                ?.let(AbemaDeviceTokenObservation::category)
-            val value = decoded?.takeIf { it.length() == 2 }
+            val value = json(raw, 256)?.takeIf { it.length() == 2 }
             val state = value?.opt("state") as? String
             val failure = value?.opt("failure") as? String
             when {
-                state == "READY" && failure == "NONE" && active.request.operation in AbemaMetadataRuntimePolicy.FETCHING ->
+                state == "READY" && failure == "NONE" ->
                     // The page asks for nothing itself; a second READY means a request went missing.
                     if (active.fetching) stop(active, "STATUS_REFUSED")
-                    else { active.fetching = true; guarded(active) { fetchOperation(active, view) } }
-                observation != null -> verifyThen(active) { stop(active, observation) }
-                state == "PREPARED" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.GUEST_ONLY ->
-                    verifyThen(active) { stop(active, "PREPARED") }
-                state == "GUEST_PROFILE_BOUND" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.VERIFY_PROFILE ->
-                    verifyThen(active) { stop(active, "GUEST_PROFILE_BOUND") }
-                state == "ACCOUNT_VALIDATION_READY" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION ->
-                    view.accountValidation { rawContext ->
-                        if (!runtimeCurrent(active) || active.view !== view) return@accountValidation
-                        val context = runCatching {
-                            val outer = JSONTokener(rawContext?.takeIf { it.length <= 49152 } ?: error("Account response refused"))
-                            val text = outer.nextValue() as? String ?: error("Account response refused")
-                            check(outer.nextClean() == '\u0000')
-                            val now = clockMs(); check(now >= active.beganElapsedMs)
-                            decodeAbemaAccountValidationContext(text, active.request.deadlineElapsedMs, now)
-                        }.getOrNull()
-                        if (context == null) stop(active, "GUEST_PROFILE_RESPONSE")
-                        else { active.accountValidation = context; verifyThen(active) { stop(active, "ACCOUNT_VALIDATION_READY") } }
-                    }
-                state == "CHALLENGE_VALIDATED_AND_DISCARDED" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION ->
-                    verifyThen(active) { stop(active, "CHALLENGE_VALIDATED_AND_DISCARDED") }
-                state == "ACCOUNT_LINK_READY" && failure == "NONE" && active.request.operation == AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK ->
-                    view.accountLink { rawLink ->
-                        if (!runtimeCurrent(active) || active.view !== view) return@accountLink
-                        val link = runCatching {
-                            val outer = JSONTokener(rawLink?.takeIf { it.length <= 49152 } ?: error("Account response refused"))
-                            val text = outer.nextValue() as? String ?: error("Account response refused")
-                            check(outer.nextClean() == '\u0000')
-                            decodeAbemaAccountChallenge(text, active.beganElapsedMs, clockMs())
-                        }.getOrNull()
-                        if (link == null) stop(active, "GUEST_CHALLENGE_RESPONSE")
-                        else { active.accountChallenge = link; verifyThen(active) { stop(active, "ACCOUNT_LINK_READY") } }
-                    }
+                    else { active.fetching = true; guarded(active) { drive(active, view) } }
                 state == "REFUSED" && failure in FAILURES && (failure?.startsWith("CHALLENGE_") != true ||
                     active.request.operation in setOf(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION,
                         AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK)) && (failure?.startsWith("TOKEN_") != true ||
@@ -305,15 +282,141 @@ internal class AbemaMetadataRuntimeCoordinator(
                         failure?.startsWith("EPISODE_") != true && failure?.startsWith("SERIES_") != true && failure?.startsWith("PROFILE_") != true) &&
                     (active.request.operation != AbemaMetadataRuntimeOperation.FETCH_SLOT ||
                         failure?.startsWith("EPISODE_") != true && failure?.startsWith("SERIES_") != true && failure?.startsWith("PROFILE_") != true) -> stop(active, "GUEST_$failure")
-                raw == null || raw == "null" || ((state in setOf("WAITING", "MODULES", "GUEST", "PROFILE") ||
-                    state == "CHALLENGE" && active.request.operation in setOf(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION,
-                        AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK) ||
-                    state == "TOKEN" && active.request.operation == AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) && failure == "NONE") ->
+                raw == null || raw == "null" || (state in setOf("WAITING", "MODULES") && failure == "NONE") ->
                     main.delay(active, 100) { poll(active) }
                 else -> stop(active, "STATUS_REFUSED")
             }
         }
     }
+
+    // Kotlin drives every operation (#1300): a guest signs in first unless the
+    // page holds the saved account, then each request is built here, sent by
+    // the page and its answer read by the shared core.
+    private fun drive(active: Attempt, view: AbemaMetadataRuntimeView) {
+        val discovery = active.request.operation in AbemaMetadataRuntimePolicy.FETCHING
+        when {
+            view.accountBound -> if (discovery) fetchOperation(active, view) else stop(active, "STATUS_REFUSED")
+            discovery -> signIn(active, view) { fetchOperation(active, view) }
+            else -> signIn(active, view) { guest -> guestOperation(active, view, guest) }
+        }
+    }
+
+    // Completes the operation: the page's last account, budget and challenge
+    // check. Its refusal keeps the page's own category (poll); anything else,
+    // or a result the host cannot take, ends with `refused`.
+    private fun complete(active: Attempt, view: AbemaMetadataRuntimeView, category: String, refused: String,
+        publish: () -> Boolean) = view.complete { raw ->
+        if (!live(active, view)) return@complete
+        when (raw) {
+            "true" -> guarded(active) { if (publish()) verifyThen(active) { stop(active, category) } else stop(active, refused) }
+            "false" -> poll(active)
+            else -> stop(active, refused)
+        }
+    }
+
+    // The page's string result (a request body it built), or null.
+    private fun string(raw: String?, maximum: Int): String? = runCatching {
+        val outer = JSONTokener(raw?.takeIf { it.length <= maximum } ?: return null)
+        (outer.nextValue() as? String)?.takeIf { outer.nextClean() == '\u0000' }
+    }.getOrNull()
+
+    // The guest login: the page sends it with ABEMA's own models, the core
+    // reads the answer and the page binds the guest's ID and bearer for the
+    // requests that follow. A refused answer is the page's RESPONSE.
+    private fun signIn(active: Attempt, view: AbemaMetadataRuntimeView, next: (AbemaGuestIdentity) -> Unit) =
+        read(active, view, view::guest, ANSWER_UNITS, false) { text ->
+            parse(active, view, checkNotNull(text), ::abemaGuestRead) { guest ->
+                if (guest == null) return@parse stop(active, "GUEST_RESPONSE")
+                view.bind(guest.userId, guest.bearer) { raw ->
+                    if (!live(active, view)) return@bind
+                    when (raw) {
+                        "true" -> guarded(active) { next(guest) }
+                        "false" -> poll(active)
+                        else -> stop(active, "GUEST_RESPONSE")
+                    }
+                }
+            }
+        }
+
+    // A guest operation after sign-in: the guest's own profile must name the
+    // guest, then a validation or device authorization continues from it.
+    private fun guestOperation(active: Attempt, view: AbemaMetadataRuntimeView, guest: AbemaGuestIdentity) {
+        val operation = active.request.operation
+        if (operation == AbemaMetadataRuntimeOperation.GUEST_ONLY) return complete(active, view, "PREPARED", "GUEST_RESPONSE") { true }
+        val url = AbemaMetadataRuntimePolicy.profileUrl(guest.userId)
+        read(active, view, { view.fetch(url, ANSWER_UNITS, ABEMA_REQUEST_MS, false, true, it) }, ANSWER_UNITS, false) { text ->
+            parse(active, view, checkNotNull(text), ::abemaGuestProfileRead) { profileId ->
+                if (profileId == null || profileId != guest.userId) return@parse stop(active, "GUEST_PROFILE_RESPONSE")
+                when (operation) {
+                    AbemaMetadataRuntimeOperation.VERIFY_PROFILE ->
+                        complete(active, view, "GUEST_PROFILE_BOUND", "GUEST_PROFILE_RESPONSE") { true }
+                    // The fresh guest's proof, for the validation's original deadline.
+                    AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION ->
+                        complete(active, view, "ACCOUNT_VALIDATION_READY", "GUEST_PROFILE_RESPONSE") {
+                            val now = clockMs()
+                            active.accountValidation = runCatching {
+                                check(now >= active.beganElapsedMs)
+                                abemaAccountValidationContext(guest.userId, guest.bearer, active.request.deadlineElapsedMs, now)
+                            }.getOrNull()
+                            active.accountValidation != null
+                        }
+                    else -> deviceAuthorization(active, view, guest, profileId)
+                }
+            }
+        }
+    }
+
+    // The device authorization: the page builds each request body from
+    // ABEMA's model for the profile matched to this guest, the core checks it
+    // before the page sends it, and the core reads the challenge. Only the
+    // observation sends the token request.
+    private fun deviceAuthorization(active: Attempt, view: AbemaMetadataRuntimeView, guest: AbemaGuestIdentity, clientId: String) {
+        val operation = active.request.operation
+        val observe = operation == AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN
+        view.challengeBody(clientId) { raw ->
+            if (!live(active, view)) return@challengeBody
+            val body = string(raw, BODY_RAW) ?: return@challengeBody poll(active)
+            parse(active, view, body, { abemaChallengeBodyRead(it, clientId) }) { valid ->
+                if (valid != true) return@parse stop(active, "GUEST_CHALLENGE_POLICY")
+                read(active, view, view::challenge, ANSWER_UNITS, false) { text ->
+                    parse(active, view, checkNotNull(text), ::abemaDeviceChallengeRead) { challenge ->
+                        if (challenge == null) return@parse stop(active, "GUEST_CHALLENGE_RESPONSE")
+                        if (operation == AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION)
+                            return@parse complete(active, view, "CHALLENGE_VALIDATED_AND_DISCARDED", "GUEST_CHALLENGE_RESPONSE") { true }
+                        view.tokenBody(challenge.deviceCode, challenge.expiresIn) { rawToken ->
+                            if (!live(active, view)) return@tokenBody
+                            val tokenBody = string(rawToken, BODY_RAW) ?: return@tokenBody poll(active)
+                            parse(active, view, tokenBody, { validAbemaTokenBody(it, clientId, challenge.deviceCode) }) { validToken ->
+                                if (validToken != true) return@parse stop(active, if (observe) "GUEST_TOKEN_POLICY" else "GUEST_CHALLENGE_POLICY")
+                                if (observe) observeToken(active, view)
+                                else complete(active, view, "ACCOUNT_LINK_READY", "GUEST_CHALLENGE_RESPONSE") {
+                                    active.accountChallenge = runCatching {
+                                        abemaAccountChallenge(guest.userId, guest.bearer, clientId, challenge.deviceCode, tokenBody,
+                                            challenge.verificationUri, challenge.expiresIn, active.beganElapsedMs, clockMs())
+                                    }.getOrNull()
+                                    active.accountChallenge != null
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The one token request's observation: the page's closed HTTP category
+    // and, for a refusal body it read, the core's closed reading of it.
+    private fun observeToken(active: Attempt, view: AbemaMetadataRuntimeView) =
+        answer(active, view, view::deviceToken, ANSWER_UNITS, false) { reply, text ->
+            val http = reply?.opt("http") as? String
+            val schema = reply?.opt("schema")
+            if (reply == null || text == null || http == null || schema != null && schema !is String ||
+                reply.keys().asSequence().any { it !in setOf("state", "length", "http", "schema") }) return@answer stop(active, "STATUS_REFUSED")
+            parse(active, view, text, { abemaDeviceTokenRead(http, schema as String?, it) }) { category ->
+                if (category == null) stop(active, "STATUS_REFUSED")
+                else complete(active, view, category, "GUEST_TOKEN_RESPONSE") { true }
+            }
+        }
 
     // Kotlin drives a discovery operation (#1300): it builds each request with
     // the shared core, the page fetches it and the core reads each answer. A
@@ -324,16 +427,7 @@ internal class AbemaMetadataRuntimeCoordinator(
         // Each step ends the operation on a refused read.
         fun <T> step(text: String?, read: (String) -> T?, next: (T) -> Unit) =
             parse(active, view, checkNotNull(text), read) { value -> if (value == null) stop(active, refused) else next(value) }
-        fun finish(category: String, publish: () -> Unit) = view.complete { raw ->
-            if (!live(active, view)) return@complete
-            // The page's last account and budget check: its refusal keeps the
-            // page's own category (poll); anything else is a refused answer.
-            when (raw) {
-                "true" -> guarded(active) { publish(); verifyThen(active) { stop(active, category) } }
-                "false" -> poll(active)
-                else -> stop(active, refused)
-            }
-        }
+        fun finish(category: String, publish: () -> Unit) = complete(active, view, category, refused) { publish(); true }
         fun get(url: String, maximum: Int, next: (String?) -> Unit) =
             read(active, view, { view.fetch(url, maximum, ABEMA_REQUEST_MS, false, true, it) }, maximum, false, next)
         when (request.operation) {
@@ -466,22 +560,27 @@ internal class AbemaMetadataRuntimeCoordinator(
     // the body back in chunks. A replay item's refusal is null; any other
     // refusal ends the operation with the page's closed category (poll).
     private fun read(active: Attempt, view: AbemaMetadataRuntimeView, start: ((String?) -> Unit) -> Unit, maximum: Int,
-        item: Boolean, done: (String?) -> Unit) {
+        item: Boolean, done: (String?) -> Unit) = answer(active, view, start, maximum, item) { _, text -> done(text) }
+
+    // read, also handing over the page's reply object (a device-token reply
+    // names its closed HTTP category); null with a skipped item.
+    private fun answer(active: Attempt, view: AbemaMetadataRuntimeView, start: ((String?) -> Unit) -> Unit, maximum: Int,
+        item: Boolean, done: (JSONObject?, String?) -> Unit) {
         start { raw -> if (live(active, view)) guarded(active) {
             val handle = raw?.toIntOrNull()?.takeIf { it > 0 } ?: return@guarded poll(active)
-            fun answer() {
+            fun await() {
                 view.reply(handle) reply@{ rawReply ->
                     if (!live(active, view)) return@reply
                     val value = json(rawReply, 256) ?: return@reply poll(active)
                     when (value.opt("state") as? String) {
-                        "PENDING" -> main.delay(active, REPLY_POLL_MS) { if (live(active, view)) answer() }
-                        "FAILED" -> if (item) { view.release(handle); done(null) } else poll(active)
+                        "PENDING" -> main.delay(active, REPLY_POLL_MS) { if (live(active, view)) await() }
+                        "FAILED" -> if (item) { view.release(handle); done(null, null) } else poll(active)
                         "DONE" -> {
                             val length = (value.opt("length") as? Int)?.takeIf { it in 0..maximum }
                                 ?: return@reply stop(active, "STATUS_REFUSED")
                             val text = StringBuilder(length)
                             fun chunk() {
-                                if (text.length == length) { view.release(handle); done(text.toString()); return }
+                                if (text.length == length) { view.release(handle); done(value, text.toString()); return }
                                 view.body(handle, text.length) body@{ rawChunk ->
                                     if (!live(active, view)) return@body
                                     if (rawChunk == null || rawChunk == "null") return@body poll(active)
@@ -499,7 +598,7 @@ internal class AbemaMetadataRuntimeCoordinator(
                     }
                 }
             }
-            answer()
+            await()
         } }
     }
 
@@ -599,6 +698,12 @@ internal class AbemaMetadataRuntimeCoordinator(
     companion object {
         // How often a pending page request is asked for its answer.
         private const val REPLY_POLL_MS = 20L
+        // The guest chain's longest answer: the page reads at most 64 KiB,
+        // so at most as many UTF-16 units.
+        private const val ANSWER_UNITS = 65536
+        // A request body the page built (at most 8 KiB) as its page result,
+        // each character escaped at most 6 characters.
+        private const val BODY_RAW = 8192 * 6 + 2
         // One body chunk's page result: 262,144 units, each escaped at most 6 characters.
         private const val REPLY_CHUNK_RAW = 262_144 * 6 + 2
         // A replay-length run (#672): concurrent slots, the time after which

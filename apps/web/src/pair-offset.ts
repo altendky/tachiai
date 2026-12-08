@@ -316,6 +316,10 @@ export class PairOffsetRun {
   // core's retry intent (Android's ViewerRetryIntentPolicy), for this run.
   private skip = false;
   private intent: ViewerRetryIntentState | null = null;
+  // Android's automaticPairRestoreWanted: whether the saved offset was
+  // applied when a feed first failed, so an automatic retry restores it.
+  // A timing action, Play or Pause clears it; a manual retry sets it.
+  private incident: boolean | null = null;
   baselineLost = false;
   readonly estimate: PairOffsetRetryEstimate;
   constructor(private readonly core: SessionCore & RetryCore & IntentCore, private readonly offsets: PairOffsets, selected: Readonly<Record<'A' | 'B', string>>,
@@ -344,17 +348,33 @@ export class PairOffsetRun {
     return applied.outcomes;
   }
   // An explicit Play, Pause, timing change or toggle supersedes an automatic restore.
-  skipStartup(): void { this.skip = true; this.session?.skipStartup(); }
+  // A pair skip keeps the incident's restore, as Android's requestSkip.
+  skipStartup(keepsIncident = false): void {
+    this.skip = true; this.session?.skipStartup();
+    if (!keepsIncident) this.incident = null;
+  }
+  // Captured once, before either failed feed invalidates the pair.
+  feedFailed(): void {
+    const state = this.session?.state;
+    this.incident ??= state?.preference?.enabled === true && state.enabledApplied;
+  }
   toggleRequested(enabled: boolean): void { this.applyIntent([{ kind: 'offsetToggleRequested', enabled }]); }
   // A feed retry loses the applied baseline. This fresh retry supersedes
   // older timing actions, unless the core's retry intent skips the restore
-  // (the offset was turned off, or a move dropped it). The web uses only the
-  // intent's skip; its pair's own rules resume playback after a retry.
-  retryRequested(desiredPlaying: boolean, siblingRequested: boolean): void {
+  // (the offset was turned off, a move dropped it, or an automatic retry's
+  // incident had no applied offset). The web uses only the intent's skip;
+  // its pair's own rules resume playback after a retry. `retry`: an
+  // automatic attempt, a manual one (the user's Retry or a waiting check,
+  // which sets the incident's restore), or neither (the route engine's
+  // reopen to show its failure).
+  retryRequested(desiredPlaying: boolean, siblingRequested: boolean, retry?: 'automatic' | 'manual'): void {
     const [outcome] = this.applyIntent([{ kind: 'plan', savedOffsetEnabled: this.session?.state.preference?.enabled === true,
-      automaticRestoreOffset: null, incidentRestoreWanted: null, desiredPlaying, siblingRequested, explicitPlaybackHeld: false }]);
+      automaticRestoreOffset: retry === 'automatic' ? this.incident === true : null, incidentRestoreWanted: this.incident,
+      desiredPlaying, siblingRequested, explicitPlaybackHeld: false }]);
     this.baselineLost = true;
-    this.skip = outcome?.kind === 'planned' && outcome.decision.skipOffsetStartup;
+    const decision = outcome?.kind === 'planned' ? outcome.decision : undefined;
+    this.skip = decision?.skipOffsetStartup === true;
+    if (retry === 'manual' && decision) this.incident = decision.restoreOffset;
   }
   get startupSkipped(): boolean { return this.skip; }
   // A new pair of feeds: after a retry its baseline is unknown until restored.
@@ -373,7 +393,7 @@ export class PairOffsetRun {
   // over moving only a replay (#660, 2026-12-02): the pair no longer holds its
   // applied offset, and nothing restores the saved one in this viewer session.
   baselineDropped(token: object | undefined, event: 'backToLiveDispatched' | 'replayStartedOver', reason?: string): void {
-    this.skip = this.baselineLost = true;
+    this.skip = this.baselineLost = true; this.incident = null;
     this.applyIntent([{ kind: event }]);
     this.estimate.clear(); this.session?.skipStartup();
     if (token) this.session?.invalidate(token, reason);

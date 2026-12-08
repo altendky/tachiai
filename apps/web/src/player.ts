@@ -291,16 +291,23 @@ export class Harness {
       return new BrowserPlayer(source, timing, changed);
     }) {}
 
-  async open(source: Source): Promise<CommandResult> {
+  // A retry gives a cleanup deadline: an old player whose disposal is not
+  // confirmed by then leaves cleanup unconfirmed, and a late finish is no
+  // receipt (Android's retry deadline, the core's feed_retry_plan).
+  async open(source: Source, cleanupDeadlineMs?: number): Promise<CommandResult> {
     const generation = ++this.generation;
     const old = this.current;
     this.current = undefined; this.failedOpen = undefined;
     if (old) this.teardown = this.teardown.then(() => old.dispose());
-    try { await this.teardown; } catch {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = cleanupDeadlineMs === undefined ? undefined : new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Player cleanup unconfirmed.')), cleanupDeadlineMs);
+    });
+    try { await (deadline ? Promise.race([this.teardown, deadline]) : this.teardown); } catch {
       this.failedCleanup = true;
       if (generation === this.generation) this.failedOpen = { stage: 'cleanup', phase: 'setup' };
       return 'failed';
-    }
+    } finally { clearTimeout(timer); }
     if (generation !== this.generation) return 'cancelled';
     let session: PlayerSession | undefined;
     try {
@@ -324,6 +331,8 @@ export class Harness {
     const old = this.current;
     this.current = undefined; this.failedOpen = undefined;
     if (old) this.teardown = this.teardown.then(() => old.dispose());
+    // Cleanup already left unconfirmed is not waited for again.
+    if (this.failedCleanup) { this.teardown.catch(() => undefined); throw new Error('Player cleanup failed.'); }
     try { await this.teardown; } catch { this.failedCleanup = true; throw new Error('Player cleanup failed.'); }
     if (generation !== this.generation) return;
     this.mount.replaceChildren();

@@ -372,7 +372,7 @@ export class PairFixture {
         this.positions[side] = observation.positionMs;
       // Each feed attempt's failure is decided once.
       if (this.feedFailed(side) && this.failedRuns[side] !== this.feedRuns[side]) {
-        this.failedRuns[side] = this.feedRuns[side]; this.feedFailedOnce(side);
+        this.failedRuns[side] = this.feedRuns[side]; this.offsetRun?.feedFailed(); this.feedFailedOnce(side);
       }
     }
     if (this.offsetRun && !this.offsetScheduled) {
@@ -577,11 +577,11 @@ export class PairFixture {
     return this.status;
   }
 
-  private async prepare(side: Side, run: number, retrying = false): Promise<CommandResult> {
+  private async prepare(side: Side, run: number, retrying = false, cleanupDeadlineMs?: number): Promise<CommandResult> {
     const feedRun = ++this.feedRuns[side];
     this.preparing[side] = feedRun;
     this.prepared[side] = false; this.resumeTimedOut[side] = false; this.resuming[side] = undefined;
-    try { return await this.prepareFeed(side, run, feedRun, retrying); }
+    try { return await this.prepareFeed(side, run, feedRun, retrying, cleanupDeadlineMs); }
     finally {
       if (run === this.generation && this.preparing[side] === feedRun) {
         this.preparing[side] = undefined;
@@ -601,12 +601,14 @@ export class PairFixture {
         })) this.desiredPlaying = false;
   }
 
-  private async prepareFeed(side: Side, run: number, feedRun: number, retrying: boolean): Promise<CommandResult> {
+  private async prepareFeed(side: Side, run: number, feedRun: number, retrying: boolean, cleanupDeadlineMs?: number): Promise<CommandResult> {
     const source = this.sources.get(this.selected[side] ?? '');
     if (!source) return 'invalid';
     const current = () => this.mode === 'viewer' && run === this.generation && feedRun === this.feedRuns[side];
-    let outcome = await this.slots[side].open(source);
+    let outcome = await this.slots[side].open(source, cleanupDeadlineMs);
     if (!current()) return 'cancelled';
+    // Cleanup left unconfirmed, at once or past a retry's deadline, stops
+    // playback, as Android's PlaybackCleanupUnconfirmed.
     if (this.slots[side].cleanupFailed) {
       this.cleanupFailed = true;
       await this.stop();
@@ -1219,7 +1221,7 @@ export class PairFixture {
     if (!this.moveAvailable()) return { plan: UNAVAILABLE_PLAN };
     const sides = this.listed();
     if (!sides.length) return { plan: UNAVAILABLE_PLAN };
-    this.offsetRun?.skipStartup();
+    this.offsetRun?.skipStartup(true);
     const pre = this.samples(sides), initial = planner(feedSamples(pre));
     if (!moved(initial)) return { plan: initial };
     if (sides.length === 1) return this.dispatchMove(initial, false);
@@ -1451,7 +1453,7 @@ export class PairFixture {
         const id = this.selected[side];
         if (id === undefined || !this.lifecycle?.routeRetry) return 'unavailable';
         this.lifecycle.routeRetry(id);
-        return this.reopen(side);
+        return this.reopen(side, undefined, 'manual');
       }
       case 'reopen': return this.reopen(side, plan);
       default: return 'unavailable';
@@ -1462,7 +1464,8 @@ export class PairFixture {
   // only for the route engine: its failure for a feed without a player shows
   // on the feed's next attempt, and the user's Retry after every route
   // failed goes to it there.
-  async reopen(side: Side, plan?: Extract<FeedRetryPlan, { kind: 'reopen' }>): Promise<CommandResult> {
+  async reopen(side: Side, plan?: Extract<FeedRetryPlan, { kind: 'reopen' }>,
+    retry: 'automatic' | 'manual' | undefined = plan && (plan.endsAutomaticRecovery ? 'manual' : 'automatic')): Promise<CommandResult> {
     if (this.mode !== 'viewer' || this.retrying[side] || !this.feedFailed(side) && this.results[side] !== 'failed') return 'unavailable';
     const generation = this.generation, id = this.selected[side];
     if (plan?.endsAutomaticRecovery && id !== undefined) this.lifecycle?.retried?.(id);
@@ -1473,10 +1476,13 @@ export class PairFixture {
     this.adjustmentValid = false;
     // The replacement's baseline is unknown; the saved offset is reapplied as
     // an estimate once both feeds play (Android's planRestart).
-    this.offsetRun?.retryRequested(this.desiredPlaying, siblingRequested);
+    this.offsetRun?.retryRequested(this.desiredPlaying, siblingRequested, retry);
     if (this.offsetToken) { this.offsetToken = undefined; this.offsetRun?.session?.unbind(); }
     this.publish();
-    try { return await this.prepare(side, generation, true); }
+    // The old player's cleanup has the plan's deadline; the route engine's
+    // own reopen has the same core cleanup policy.
+    const deadline = plan?.cleanupDeadlineMs ?? this.core.cleanupRecoveryPolicy().timeoutMs;
+    try { return await this.prepare(side, generation, true, deadline); }
     finally {
       if (generation === this.generation) this.retrying[side] = false;
       this.publish();

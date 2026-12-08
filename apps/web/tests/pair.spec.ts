@@ -939,3 +939,24 @@ test('uncertain retired-player cleanup stops the presentation and prevents repla
   await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
   expect(await page.evaluate(() => window.pair.watch())).toBe('unavailable');
 });
+
+test('a retired player whose cleanup is unconfirmed by the retry deadline stops the presentation', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('pair.html');
+  await expect(page.getByRole('status')).toHaveText('Timing core ready');
+  let requests = 0;
+  await page.route('**/media/a/manifest.mpd', (route) => ++requests === 1 ? route.abort() : route.continue());
+  await watch(page);
+  await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.A?.state)).toBe('failed');
+  await page.evaluate(() => {
+    const failed = window.pair.slots.A.current!;
+    failed.dispose = () => new Promise<void>(() => undefined);
+    (window as any).retried = window.pair.retry('A');
+  });
+  await page.clock.fastForward(19_000);
+  expect(await page.evaluate(() => window.pair.observe().status)).not.toBe('cleanup-failed');
+  await page.clock.fastForward(1_000);
+  expect(await page.evaluate(() => (window as any).retried)).toBe('failed');
+  await expect.poll(() => page.evaluate(() => window.pair.observe().status)).toBe('cleanup-failed');
+  await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+});

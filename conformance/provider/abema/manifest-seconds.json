@@ -1,0 +1,181 @@
+{
+  "function": "abema_manifest_seconds",
+  "description": "A replay's whole length from its selected catch-up manifest, as Android's metadata runtime parseManifestSeconds reads it (#672).",
+  "cases": [
+    {
+      "name": "the root's presentation duration",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT1H58M3S\"><Period/></MPD>"
+      },
+      "expected": 7083
+    },
+    {
+      "name": "after an XML declaration and white space",
+      "input": {
+        "text": "﻿<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT45M\"/>"
+      },
+      "expected": 2700
+    },
+    {
+      "name": "without a type",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" mediaPresentationDuration=\"PT40S\"/>"
+      },
+      "expected": 40
+    },
+    {
+      "name": "days and hours",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration='P1DT2H'/>"
+      },
+      "expected": 93600
+    },
+    {
+      "name": "half a second rounds up",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT10.5S\"/>"
+      },
+      "expected": 11
+    },
+    {
+      "name": "under half a second rounds down",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT10.499999S\"/>"
+      },
+      "expected": 10
+    },
+    {
+      "name": "the periods' durations, comments removed",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\"><!-- <Period duration=\"PT9H\"/> --><Period duration=\"PT10M0.5S\"/><Period\nduration=\"PT20M\"></Period></MPD>"
+      },
+      "expected": 1801
+    },
+    {
+      "name": "seven days",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"P7D\"/>"
+      },
+      "expected": 604800
+    },
+    {
+      "name": "over seven days",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"P7DT1S\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "under a second once rounded",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT0.4S\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "a dynamic (live) manifest",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"dynamic\" mediaPresentationDuration=\"PT1M\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "another namespace",
+      "input": {
+        "text": "<MPD xmlns=\"urn:example\" mediaPresentationDuration=\"PT1M\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "a document type",
+      "input": {
+        "text": "<!doctype MPD><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT1M\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "CDATA",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT1M\"><![CDATA[x]]></MPD>"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unclosed comment",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT1M\"/><!-- x"
+      },
+      "expected": null
+    },
+    {
+      "name": "two roots",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT1M\"/><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "text before the root",
+      "input": {
+        "text": "x<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT1M\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "a repeated attribute",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" type=\"static\" mediaPresentationDuration=\"PT1M\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "an attribute without white space before it",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\"mediaPresentationDuration=\"PT1M\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unquoted attribute",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=PT1M/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "a malformed duration",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT1M1H\"/>"
+      },
+      "expected": null
+    },
+    {
+      "name": "a period without a duration",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\"><Period duration=\"PT1M\"/><Period/></MPD>"
+      },
+      "expected": null
+    },
+    {
+      "name": "a malformed period tag",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\"><Period duration=\"PT1M\"/><Period duration=\"<\"/></MPD>"
+      },
+      "expected": null
+    },
+    {
+      "name": "no period and no presentation duration",
+      "input": {
+        "text": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\"></MPD>"
+      },
+      "expected": null
+    },
+    {
+      "name": "not XML",
+      "input": {
+        "text": "{\"duration\":60}"
+      },
+      "expected": null
+    }
+  ]
+}

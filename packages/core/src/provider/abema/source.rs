@@ -17,7 +17,7 @@ use crate::export;
 use crate::provider::strict::Strict;
 
 /// The runtime's reach for a program, channel list, slot or region object.
-const ANSWER: Reach = reply::reach(512 * 1024);
+pub(super) const ANSWER: Reach = reply::reach(512 * 1024);
 /// The region page, in bytes, and the region object within it, in UTF-16
 /// units.
 const REGION_PAGE_BYTES: usize = 512 * 1024;
@@ -26,7 +26,7 @@ const MAX_CHANNELS: usize = 500;
 /// The longest advertised playlist, in UTF-16 units.
 const MAX_PLAYLIST: usize = 2048;
 /// Provider times are epoch seconds below this.
-const MAX_SECONDS: i64 = 100_000_000_000;
+pub(super) const MAX_SECONDS: i64 = 100_000_000_000;
 const MAX_TERMS: usize = 64;
 const REGION_CDNS: [&str; 2] = [
     "https://ds-glb-linear-abematv.akamaized.net/region",
@@ -86,7 +86,7 @@ pub struct AbemaLivePlaylists {
 }
 
 /// Which content a playlist must belong to.
-enum Owner<'a> {
+pub(super) enum Owner<'a> {
     Channel(&'a str),
     Slot(&'a str),
 }
@@ -146,7 +146,7 @@ fn usable_playlist(value: &str, owner: &Owner) -> bool {
 /// The advertised playlists: an object whose `dash` is usable for `owner`,
 /// and an optional `yospace` object whose optional `dash` is a string of at
 /// most 2,048 units without control characters, spaces or `\`.
-fn playlists(value: Option<&Strict>, owner: &Owner) -> Option<AbemaLivePlaylists> {
+pub(super) fn playlists(value: Option<&Strict>, owner: &Owner) -> Option<AbemaLivePlaylists> {
     let playlists = reply::record(value)?;
     let dash = reply::string(playlists.get("dash")).filter(|dash| usable_playlist(dash, owner))?;
     let yospace = match playlists.get("yospace") {

@@ -70,8 +70,8 @@ test('arguments are bounded before main parses them', () => {
   const model = loadModel();
   assert.ok(validAppRouteName(model, 'Japan route') && validAppRouteName(model, 'あ'.repeat(48)));
   for (const name of ['', ' x', 'x ', 'a'.repeat(49), 'a\u0000', 'a‮', 1, null]) assert.ok(!validAppRouteName(model, name), String(name));
-  assert.ok(validRouteText('http://127.0.0.1:9') && validRouteText('é'.repeat(4096)));
-  for (const text of ['x'.repeat(8193), 'é'.repeat(4097), '\ud800', 3, undefined]) assert.ok(!validRouteText(text), String(text).slice(0, 10));
+  assert.ok(validRouteText(model, 'http://127.0.0.1:9') && validRouteText(model, 'é'.repeat(4096)));
+  for (const text of ['x'.repeat(8193), 'é'.repeat(4097), '\ud800', 3, undefined]) assert.ok(!validRouteText(model, text), String(text).slice(0, 10));
   assert.ok(validRouteId('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'));
   for (const id of ['', '../x', '0B5F9D0E-7A3C-4D5E-8F6A-1B2C3D4E5F60', 7]) assert.ok(!validRouteId(id), String(id));
   const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', instance = 'a0000000-0000-4000-8000-000000000001';

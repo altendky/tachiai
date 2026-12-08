@@ -79,18 +79,18 @@ test('the web\'s closed failure classification falls back to Android\'s reason f
   expect(reason({ stage: 'stream', phase: 'program', reason: 'http-rejected', httpStatus: 204 })).toEqual(feedFailure('httpRejected', { httpStatus: 204 }));
   expect(reason({ stage: 'media', reason: 'player-failed', httpStatus: 403 })).toEqual(feedFailure('playerFailed'));
   // A player failure carries only its neutral category, never an SDK number.
-  expect(reason(playbackFailureView({ stage: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' })))
+  expect(reason(playbackFailureView(core, { stage: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' })))
     .toEqual(feedFailure('playerFailed', { player: { category: 'behindLiveWindow', code: null } }));
-  expect(playbackFailureView({ stage: 'media', reason: 'player-failed', playerCategory: 'fell-behind' })).toEqual({ stage: 'media', reason: 'player-failed' });
-  expect(playbackFailureView({ stage: 'media', reason: 'network-failed', playerCategory: 'other' })).toEqual({ stage: 'media', reason: 'network-failed' });
+  expect(playbackFailureView(core, { stage: 'media', reason: 'player-failed', playerCategory: 'fell-behind' })).toEqual({ stage: 'media', reason: 'player-failed' });
+  expect(playbackFailureView(core, { stage: 'media', reason: 'network-failed', playerCategory: 'other' })).toEqual({ stage: 'media', reason: 'network-failed' });
   // A scheduled start crosses the boundary only with not-live-yet, and only bounded.
   const start = Date.UTC(2026, 10, 21);
-  expect(reason(playbackFailureView({ stage: 'stream', reason: 'not-live-yet', scheduledStartMs: start })))
+  expect(reason(playbackFailureView(core, { stage: 'stream', reason: 'not-live-yet', scheduledStartMs: start })))
     .toEqual(feedFailure('notLiveYet', { scheduledStartEpochMs: start }));
-  expect(playbackFailureView({ stage: 'stream', reason: 'media-not-found', scheduledStartMs: start })).toEqual({ stage: 'stream', reason: 'media-not-found' });
-  expect(playbackFailureView({ stage: 'stream', reason: 'not-live-yet', scheduledStartMs: 1e17 })).toEqual({ stage: 'stream', reason: 'not-live-yet' });
-  expect(playbackFailureView({ stage: 'stream', reason: 'https://example.invalid/?token=x' })).toEqual({ stage: 'stream' });
-  expect(playbackFailureView({ stage: 'stream', reason: 'stream-removed' })).toEqual({ stage: 'stream', reason: 'stream-removed' });
+  expect(playbackFailureView(core, { stage: 'stream', reason: 'media-not-found', scheduledStartMs: start })).toEqual({ stage: 'stream', reason: 'media-not-found' });
+  expect(playbackFailureView(core, { stage: 'stream', reason: 'not-live-yet', scheduledStartMs: 1e17 })).toEqual({ stage: 'stream', reason: 'not-live-yet' });
+  expect(playbackFailureView(core, { stage: 'stream', reason: 'https://example.invalid/?token=x' })).toEqual({ stage: 'stream' });
+  expect(playbackFailureView(core, { stage: 'stream', reason: 'stream-removed' })).toEqual({ stage: 'stream', reason: 'stream-removed' });
   // A single failure is recorded as Android's fail(value) records it.
   expect(failureObservation({ stage: 'cancelled', reason: 'stopped' }).kind).toBe('remember');
   expect(failureObservation({ stage: 'unknown', phase: 'setup' }).kind).toBe('fallback');
@@ -100,10 +100,10 @@ test('the web\'s closed failure classification falls back to Android\'s reason f
 // A failed feed's diagnostic line names the step ABEMA's provider worker
 // refused in (#1221); the closed view drops any other value.
 test('an ABEMA failure line names the step its provider worker refused in', () => {
-  const failure = playbackFailureView({ stage: 'stream', phase: 'selection', workerStage: 'SOURCE', httpStatus: 200 })!;
+  const failure = playbackFailureView(core, { stage: 'stream', phase: 'selection', workerStage: 'SOURCE', httpStatus: 200 })!;
   expect(failure).toEqual({ stage: 'stream', phase: 'selection', workerStage: 'SOURCE', httpStatus: 200 });
   expect(feedFailureOf(core, failure)).toEqual(feedFailure('preparationFailed'));
-  expect(playbackFailureView({ stage: 'stream', workerStage: 'https://abema.example.invalid/x.js' })).toEqual({ stage: 'stream' });
+  expect(playbackFailureView(core, { stage: 'stream', workerStage: 'https://abema.example.invalid/x.js' })).toEqual({ stage: 'stream' });
   const lines = core as unknown as { diagnosticLine(tag: DiagnosticTag, fields: DiagnosticField[]): string };
   expect(lines.diagnosticLine('abemaPlayback', diagnosticFields(playbackFailureEntries('live', failure))))
     .toBe('TachiaiCachedAbema kind=LIVE helper=FAILED stage=STREAM phase=SELECTION worker=SOURCE http=200 failure=UNKNOWN');

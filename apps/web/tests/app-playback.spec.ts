@@ -772,18 +772,25 @@ test('the failure serializer copies only closed fields and values', async ({ pag
   await page.goto('app.html');
   const result = await page.evaluate(async () => {
     const { playbackFailureView, PlaybackFailureError } = await import('/harness/src/playback-failure.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const secret = 'https://usher.ttvnw.net/x?token=ownedopaquevalue';
     let read = false;
     const hostile: any = { stage: 'gql', phase: secret, httpStatus: '401', gqlErrors: 'true', accountReason: secret, url: secret, message: secret,
       livePermission: { status: 'forbidden', reason: secret }, media: { checkpoint: 'response', refusal: 'http-status', requestKind: secret,
         method: 'GET', sdkCategory: 11, sdkCode: 1001, url: secret, http: 403 } };
     Object.defineProperty(hostile, 'gqlErrors', { get() { read = true; return true; }, enumerable: true });
+    // A failure's routes within the core's limits (#1357): at most 8, each
+    // imported title at most 48 UTF-16 code units; none without the core.
+    const imported = (title: string) => ({ kind: 'imported', title });
     return {
-      hostile: playbackFailureView(hostile),
-      stage: playbackFailureView({ stage: secret, httpStatus: 99, accountReason: 'network', livePermission: { status: 'forbidden', reason: 'GEOBLOCKED', extra: secret } }),
-      media: playbackFailureView({ stage: 'media', media: { checkpoint: secret, refusal: 'sdk' } }),
+      hostile: playbackFailureView(core, hostile),
+      stage: playbackFailureView(core, { stage: secret, httpStatus: 99, accountReason: 'network', livePermission: { status: 'forbidden', reason: 'GEOBLOCKED', extra: secret } }),
+      media: playbackFailureView(core, { stage: 'media', media: { checkpoint: secret, refusal: 'sdk' } }),
       error: new PlaybackFailureError(secret, { stage: 'account', accountReason: secret } as any).failure,
-      none: [playbackFailureView(undefined), playbackFailureView(secret)],
+      none: [playbackFailureView(core, undefined), playbackFailureView(core, secret)],
+      routes: [[{ kind: 'systemNetwork' }, imported('あ'.repeat(48))], [imported('x'.repeat(49))], Array.from({ length: 9 }, (_, index) => imported('r' + index))]
+        .map(routes => playbackFailureView(core, { stage: 'unknown', routes })?.routes ?? null),
+      withoutCore: playbackFailureView(undefined, { stage: 'unknown', routes: [{ kind: 'systemNetwork' }] }),
       read,
     };
   });
@@ -793,6 +800,8 @@ test('the failure serializer copies only closed fields and values', async ({ pag
     media: { stage: 'media' },
     error: { stage: 'account' },
     none: [undefined, undefined],
+    routes: [[{ kind: 'systemNetwork' }, { kind: 'imported', title: 'あ'.repeat(48) }], null, null],
+    withoutCore: { stage: 'unknown' },
     read: false,
   });
 });

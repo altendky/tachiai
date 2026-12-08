@@ -150,6 +150,8 @@ functions! {
     dash_admission_limits();
     dash_manifest_limits();
     media_retry_limits();
+    text_may_be_in_language(text, language);
+    feed_failure_limits();
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
     media_retry_table();

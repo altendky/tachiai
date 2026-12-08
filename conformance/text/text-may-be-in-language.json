@@ -1,0 +1,406 @@
+{
+  "function": "text_may_be_in_language",
+  "description": "Whether text may be in a fixed source language (Android's textMayBeInLanguage): false when the language is written in its own script and no character's Unicode Script property (Unicode 17.0, as Java's Character.UnicodeScript.of; not Script_Extensions) is that script. Latin-script and unknown tags are not checked. Characters assigned to these scripts after a platform's Unicode version (CJK Extensions I and J and a few Arabic, Cyrillic, Telugu and Kannada letters after 15.0) count only in the core.",
+  "cases": [
+    {
+      "name": "a Latin-script language is not checked",
+      "input": {
+        "text": "Hello",
+        "language": "en"
+      },
+      "expected": true
+    },
+    {
+      "name": "an unknown tag is not checked",
+      "input": {
+        "text": "Hello",
+        "language": "xx"
+      },
+      "expected": true
+    },
+    {
+      "name": "auto is not checked",
+      "input": {
+        "text": "Hello",
+        "language": "auto"
+      },
+      "expected": true
+    },
+    {
+      "name": "tags are compared as written",
+      "input": {
+        "text": "Hello",
+        "language": "JA"
+      },
+      "expected": true
+    },
+    {
+      "name": "empty text in a checked language",
+      "input": {
+        "text": "",
+        "language": "ja"
+      },
+      "expected": false
+    },
+    {
+      "name": "Latin and digits under Japanese",
+      "input": {
+        "text": "Hello 123",
+        "language": "ja"
+      },
+      "expected": false
+    },
+    {
+      "name": "ABEMA NEWS under Japanese",
+      "input": {
+        "text": "ABEMA NEWS",
+        "language": "ja"
+      },
+      "expected": false
+    },
+    {
+      "name": "full-width Latin under Japanese",
+      "input": {
+        "text": "ＡＢＥＭＡ Prime",
+        "language": "ja"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji with Latin under Japanese",
+      "input": {
+        "text": "大相撲LIVE 十一月場所",
+        "language": "ja"
+      },
+      "expected": true
+    },
+    {
+      "name": "katakana under Japanese",
+      "input": {
+        "text": "ニュース",
+        "language": "ja"
+      },
+      "expected": true
+    },
+    {
+      "name": "hiragana under Japanese",
+      "input": {
+        "text": "おすもう",
+        "language": "ja"
+      },
+      "expected": true
+    },
+    {
+      "name": "kanji only under Japanese",
+      "input": {
+        "text": "大相撲",
+        "language": "ja"
+      },
+      "expected": true
+    },
+    {
+      "name": "the prolonged sound mark and punctuation are Common, not Japanese",
+      "input": {
+        "text": "ー、。「」",
+        "language": "ja"
+      },
+      "expected": false
+    },
+    {
+      "name": "the iteration mark is Han",
+      "input": {
+        "text": "々",
+        "language": "ja"
+      },
+      "expected": true
+    },
+    {
+      "name": "a halfwidth katakana",
+      "input": {
+        "text": "ｱ",
+        "language": "ja"
+      },
+      "expected": true
+    },
+    {
+      "name": "a supplementary-plane ideograph",
+      "input": {
+        "text": "𠀀",
+        "language": "ja"
+      },
+      "expected": true
+    },
+    {
+      "name": "Han under Chinese",
+      "input": {
+        "text": "中文频道",
+        "language": "zh"
+      },
+      "expected": true
+    },
+    {
+      "name": "Latin under Chinese",
+      "input": {
+        "text": "Chillhop",
+        "language": "zh"
+      },
+      "expected": false
+    },
+    {
+      "name": "kana is not Chinese",
+      "input": {
+        "text": "ニュース",
+        "language": "zh"
+      },
+      "expected": false
+    },
+    {
+      "name": "Hangul under Korean",
+      "input": {
+        "text": "한국어 방송",
+        "language": "ko"
+      },
+      "expected": true
+    },
+    {
+      "name": "Latin under Korean",
+      "input": {
+        "text": "Live now",
+        "language": "ko"
+      },
+      "expected": false
+    },
+    {
+      "name": "Hangul compatibility jamo",
+      "input": {
+        "text": "ㅋㅋ",
+        "language": "ko"
+      },
+      "expected": true
+    },
+    {
+      "name": "Cyrillic under Russian",
+      "input": {
+        "text": "Привет",
+        "language": "ru"
+      },
+      "expected": true
+    },
+    {
+      "name": "Latin under Russian",
+      "input": {
+        "text": "Stream",
+        "language": "ru"
+      },
+      "expected": false
+    },
+    {
+      "name": "Cyrillic under Ukrainian",
+      "input": {
+        "text": "Привіт",
+        "language": "uk"
+      },
+      "expected": true
+    },
+    {
+      "name": "Cyrillic under Belarusian",
+      "input": {
+        "text": "Прывітанне",
+        "language": "be"
+      },
+      "expected": true
+    },
+    {
+      "name": "Cyrillic under Bulgarian",
+      "input": {
+        "text": "Здравей",
+        "language": "bg"
+      },
+      "expected": true
+    },
+    {
+      "name": "Cyrillic under Macedonian",
+      "input": {
+        "text": "Здраво",
+        "language": "mk"
+      },
+      "expected": true
+    },
+    {
+      "name": "Arabic under Arabic",
+      "input": {
+        "text": "مرحبا",
+        "language": "ar"
+      },
+      "expected": true
+    },
+    {
+      "name": "Arabic under Persian",
+      "input": {
+        "text": "سلام",
+        "language": "fa"
+      },
+      "expected": true
+    },
+    {
+      "name": "Arabic under Urdu",
+      "input": {
+        "text": "سلام",
+        "language": "ur"
+      },
+      "expected": true
+    },
+    {
+      "name": "Arabic-Indic digits are Arabic",
+      "input": {
+        "text": "٣٤",
+        "language": "ar"
+      },
+      "expected": true
+    },
+    {
+      "name": "Hebrew under Hebrew",
+      "input": {
+        "text": "שלום",
+        "language": "he"
+      },
+      "expected": true
+    },
+    {
+      "name": "Thai under Thai",
+      "input": {
+        "text": "สวัสดี",
+        "language": "th"
+      },
+      "expected": true
+    },
+    {
+      "name": "Latin under Thai",
+      "input": {
+        "text": "Bangkok",
+        "language": "th"
+      },
+      "expected": false
+    },
+    {
+      "name": "Greek under Greek",
+      "input": {
+        "text": "Γειά",
+        "language": "el"
+      },
+      "expected": true
+    },
+    {
+      "name": "Devanagari under Hindi",
+      "input": {
+        "text": "नमस्ते",
+        "language": "hi"
+      },
+      "expected": true
+    },
+    {
+      "name": "Devanagari under Marathi",
+      "input": {
+        "text": "नमस्कार",
+        "language": "mr"
+      },
+      "expected": true
+    },
+    {
+      "name": "Devanagari under Nepali",
+      "input": {
+        "text": "नमस्ते",
+        "language": "ne"
+      },
+      "expected": true
+    },
+    {
+      "name": "the danda is Common",
+      "input": {
+        "text": "।",
+        "language": "hi"
+      },
+      "expected": false
+    },
+    {
+      "name": "Bengali under Bengali",
+      "input": {
+        "text": "নমস্কার",
+        "language": "bn"
+      },
+      "expected": true
+    },
+    {
+      "name": "Tamil under Tamil",
+      "input": {
+        "text": "வணக்கம்",
+        "language": "ta"
+      },
+      "expected": true
+    },
+    {
+      "name": "Telugu under Telugu",
+      "input": {
+        "text": "నమస్కారం",
+        "language": "te"
+      },
+      "expected": true
+    },
+    {
+      "name": "Kannada under Kannada",
+      "input": {
+        "text": "ನಮಸ್ಕಾರ",
+        "language": "kn"
+      },
+      "expected": true
+    },
+    {
+      "name": "Gujarati under Gujarati",
+      "input": {
+        "text": "નમસ્તે",
+        "language": "gu"
+      },
+      "expected": true
+    },
+    {
+      "name": "Georgian under Georgian",
+      "input": {
+        "text": "გამარჯობა",
+        "language": "ka"
+      },
+      "expected": true
+    },
+    {
+      "name": "Cyrillic is not Greek",
+      "input": {
+        "text": "Привет",
+        "language": "el"
+      },
+      "expected": false
+    },
+    {
+      "name": "an emoji is Common",
+      "input": {
+        "text": "😀",
+        "language": "ja"
+      },
+      "expected": false
+    },
+    {
+      "name": "Latin under French is not checked",
+      "input": {
+        "text": "Bonjour à tous",
+        "language": "fr"
+      },
+      "expected": true
+    },
+    {
+      "name": "a CJK Extension J ideograph (Unicode 17.0) is Han",
+      "input": {
+        "text": "𲎰",
+        "language": "ja"
+      },
+      "expected": true
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "function": "media_request_limits",
-  "description": "The time limits for one media request (manifest or segment), as Android's player sets them: connect and each read; for a browser, the headers and a body stall. And the most bytes one segment's response may carry, 32 MiB.",
+  "description": "The time limits for one media request (manifest or segment), as Android's player sets them: connect and each read; for a browser, the headers and a body stall. And the most bytes one response may carry: a segment 32 MiB, a DASH manifest or HLS playlist the DASH manifest's bytes.",
   "cases": [
     {
       "name": "limits",
@@ -10,7 +10,8 @@
         "readMs": 10000,
         "headersMs": 15000,
         "stallMs": 10000,
-        "responseBytes": 33554432
+        "responseBytes": 33554432,
+        "manifestBytes": 11322112
       }
     }
   ]

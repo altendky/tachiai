@@ -1,6 +1,7 @@
 package net.fstab.tachiai.presentation
 
 import java.util.Locale
+import net.fstab.tachiai.core.textMayBeInLanguage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

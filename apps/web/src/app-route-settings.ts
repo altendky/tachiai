@@ -1,4 +1,4 @@
-import { AppRouteError, APP_ROUTE_UNREADABLE, appRouteHelp, appRouteLabel, appRouteRefusal, appRouteTitle, parseAppRoute, validAppRouteName, APP_ROUTE_KINDS, APP_ROUTE_LIMIT,
+import { AppRouteError, APP_ROUTE_UNREADABLE, appRouteHelp, appRouteLabel, appRouteRefusal, appRouteTitle, parseAppRoute, validAppRouteName, APP_ROUTE_KINDS,
   type AppRouteImport, type AppRouteKind } from './app-route-profile';
 import type { TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
@@ -108,9 +108,13 @@ export class AppRouteSettings {
       file.onchange = () => {
         const selected = file.files?.[0], generation = this.generation; file.value = '';
         if (!selected || this.busy) return;
-        if (selected.size > APP_ROUTE_LIMIT) { this.tooLarge(); return; }
         this.busy = true; this.changed();
-        this.work = selected.arrayBuffer().then(bytes => { if (generation === this.generation) return this.preview(new Uint8Array(bytes)); })
+        // The model's import limit, before the file is read.
+        this.work = loadAppModel().then(model => {
+          if (generation !== this.generation) return;
+          if (selected.size > model.modelLimits().routeImportLimit) { this.tooLarge(); return; }
+          return selected.arrayBuffer().then(bytes => { if (generation === this.generation) return this.preview(new Uint8Array(bytes)); });
+        })
           .catch(() => { if (generation === this.generation) { this.message = APP_ROUTE_UNREADABLE; this.changed(); } })
           .finally(() => { this.busy = false; this.changed(); });
       };
@@ -122,7 +126,8 @@ export class AppRouteSettings {
       if (this.manual) {
         const heading = node('div'); heading.className = 'section-heading'; heading.append(node('h2', say({ kind: 'manualImport' })), help(say({ kind: 'manualImport' }), say({ kind: 'manualImportHelp' }))); add.append(heading);
         const field = node('label'); field.className = 'name-field';
-        const input = node('input'); input.type = 'password'; input.autocomplete = 'off'; input.spellcheck = false; input.maxLength = APP_ROUTE_LIMIT;
+        const input = node('input'); input.type = 'password'; input.autocomplete = 'off'; input.spellcheck = false;
+        if (this.model) input.maxLength = this.model.modelLimits().routeImportLimit;
         input.value = this.input ? '•'.repeat(Math.min(this.input.length, 64)) : ''; let pasted = !!this.input;
         // Android's label: the offered kinds' formats.
         field.append(node('span', this.model ? appRouteLabel(this.model, offered()) : ''), input);
@@ -130,7 +135,9 @@ export class AppRouteSettings {
         // private draft and show only an opaque placeholder until Preview.
         input.onpaste = event => {
           event.preventDefault(); const text = event.clipboardData?.getData('text') ?? '';
-          if (new TextEncoder().encode(text).length > APP_ROUTE_LIMIT) { this.input = ''; input.value = ''; this.tooLarge(); return; }
+          // Over the model's import limit; before the model loads, Preview's parse refuses it.
+          const limit = this.model?.modelLimits().routeImportLimit;
+          if (limit !== undefined && new TextEncoder().encode(text).length > limit) { this.input = ''; input.value = ''; this.tooLarge(); return; }
           this.input = text; pasted = true; input.value = '•'.repeat(Math.min(text.length, 64)); input.select(); preview.disabled = !text;
         };
         input.onfocus = () => { if (pasted) input.select(); };
@@ -144,7 +151,8 @@ export class AppRouteSettings {
       add.append(node('p', `${this.model ? appRouteTitle(this.model, this.draft.kind) : ''} · ${say({ kind: 'endpoint', endpoint: this.draft.endpoint })}`),
         ...this.draft.publicKey ? [node('p', say({ kind: 'publicKey', key: this.draft.publicKey }))] : [],
         node('p', say({ kind: 'credentialsHidden' })), node('p', say({ kind: 'notConnected' })));
-      const field = node('label'); field.className = 'name-field'; const input = node('input'); input.maxLength = 48; input.value = this.name;
+      const field = node('label'); field.className = 'name-field'; const input = node('input'); input.value = this.name;
+      if (this.model) input.maxLength = this.model.modelLimits().maxRouteName;
       field.append(node('span', say({ kind: 'routeName' })), input);
       const save = button(say({ kind: 'saveRoute' }), () => {
         if (this.busy || !this.draft || !this.model || !validAppRouteName(this.model, this.name.trim())) return;

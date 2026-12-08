@@ -27,8 +27,9 @@ pub const MAX_LINK_INPUT: u32 = 2048;
 pub const MAX_PROVIDER_NAME: u32 = 64;
 /// Stream and episode titles.
 pub const MAX_STREAM_TITLE: u32 = 160;
-/// Saved route profile names.
-pub const MAX_ROUTE_NAME: u32 = 48;
+/// Saved route profile names: the core's limit, which its failures' route
+/// titles keep.
+pub const MAX_ROUTE_NAME: u32 = tachiai_core::MAX_ROUTE_NAME;
 /// Sync device names.
 pub const MAX_DEVICE_NAME: u32 = 64;
 

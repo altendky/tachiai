@@ -99,7 +99,8 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       const input: unknown = parse(wire);
       if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry', 'scope'] :
           ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry']) ||
-        !exact(input.media, ['headersMs', 'stallMs', 'responseBytes']) && !exact(input.media, ['headersMs', 'stallMs', 'responseBytes', 'callMs', 'setupMs']) ||
+        !exact(input.media, ['headersMs', 'stallMs', 'responseBytes', 'manifestBytes']) &&
+        !exact(input.media, ['headersMs', 'stallMs', 'responseBytes', 'manifestBytes', 'callMs', 'setupMs']) ||
         !exact(input.admission, [...DASH_ADMISSION_NAMES]) ||
         !exact(input.source, ['id', 'kind']) || !Number.isSafeInteger(input.remainingMs) || (input.remainingMs as number) < 1 ||
         !Number.isSafeInteger(input.requestMs) || (input.requestMs as number) < 1 || (input.requestMs as number) > 120000 ||

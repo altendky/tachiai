@@ -378,12 +378,51 @@ test('the policy refuses a request limit that is not a bounded whole number of m
 test('the policy refuses missing or unbounded media request limits', async ({ page }) => {
   const refused = await page.evaluate(async () => {
     const { make } = (window as any).protectedPolicyTest;
-    const responseBytes = 32 * 1024 * 1024;
-    return [undefined, {}, { headersMs: 0, stallMs: 10000, responseBytes }, { headersMs: 15000, stallMs: 120001, responseBytes },
-      { headersMs: 1.5, stallMs: 10, responseBytes }, { headersMs: 15000, stallMs: 10000 }, { headersMs: 15000, stallMs: 10000, responseBytes: 0 }]
+    const responseBytes = 32 * 1024 * 1024, manifestBytes = 11322112;
+    return [undefined, {}, { headersMs: 0, stallMs: 10000, responseBytes, manifestBytes }, { headersMs: 15000, stallMs: 120001, responseBytes, manifestBytes },
+      { headersMs: 1.5, stallMs: 10, responseBytes, manifestBytes }, { headersMs: 15000, stallMs: 10000, manifestBytes },
+      { headersMs: 15000, stallMs: 10000, responseBytes: 0, manifestBytes }, { headersMs: 15000, stallMs: 10000, responseBytes },
+      { headersMs: 15000, stallMs: 10000, responseBytes, manifestBytes: 0 }]
       .map(media => { try { make({ media }); return false; } catch { return true; } });
   });
-  expect(refused).toEqual([true, true, true, true, true, true, true]);
+  expect(refused).toEqual([true, true, true, true, true, true, true, true, true]);
+});
+
+// The core's response limit (#1357), as Android's data source applies it: a
+// declared range is not bounded when the manifest is admitted; a request for
+// a range longer than a response may carry is refused once it is answered,
+// before its body. A small limit stands in for the core's 32 MiB.
+test('a declared range over the response limit is admitted and its request refused before the body', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { make, shaka } = (window as any).protectedPolicyTest;
+    const results = [];
+    for (const size of [64, 65]) {
+      const scope = { mode: 'app', episodeId: '394-72_s10_p8529', sourceId: '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000001' };
+      let fetches = 0, pulled = 0;
+      const fetch = async () => {
+        fetches++;
+        const body = new ReadableStream<Uint8Array>({ pull(controller) { pulled++; controller.enqueue(new Uint8Array(size)); controller.close(); } });
+        return new Response(body, { status: 206, headers: { 'Content-Range': 'bytes 0-' + (size - 1) + '/' + size } });
+      };
+      const f = make({ scope, segmentBytes: size, binding: { scope, deadlineMs: performance.now() + 60000, expiresAtMs: Date.now() + 60000 },
+        media: { headersMs: 400, stallMs: 300, responseBytes: 64, manifestBytes: 11322112 }, fetch });
+      f.audit(); let published = true; try { await f.policy.publish(f.model); } catch { published = false; }
+      let bytes = 0;
+      if (published) {
+        const plugin = f.plugin(), request = { uris: [f.media('one')], method: 'GET', body: null, headers: { Range: 'bytes=0-' + (size - 1) } };
+        await f.policy.admitPlayback(shaka.net.NetworkingEngine.RequestType.SEGMENT, request,
+          { stream: f.stream, type: shaka.net.NetworkingEngine.AdvancedRequestType.MEDIA_SEGMENT });
+        try { bytes = (await plugin(request.uris[0], request, shaka.net.NetworkingEngine.RequestType.SEGMENT, () => {}, () => {}).promise).data.byteLength; } catch {}
+      }
+      results.push({ size, published, fetches, read: pulled > 0 && bytes > 0, bytes, boundary: f.policy.boundary });
+      f.policy.close();
+    }
+    return results;
+  });
+  expect(results).toEqual([
+    { size: 64, published: true, fetches: 1, read: true, bytes: 64, boundary: 'NONE' },
+    { size: 65, published: true, fetches: 1, read: false, bytes: 0, boundary: 'LIMIT' },
+  ]);
 });
 
 // The shared core's media limits (#1263): no headers in time, or a stalled
@@ -415,8 +454,8 @@ test('a media request without headers in time or with a stalled body ends withou
         return new Response(body, { status: 206, headers: { 'Content-Range': 'bytes 0-' + (size - 1) + '/' + size, 'Content-Length': String(size) } });
       };
       const f = make({ scope, segmentBytes: size, binding: { scope, deadlineMs: performance.now() + 60000, expiresAtMs: Date.now() + 60000 },
-        media: routed ? { headersMs: 400, stallMs: 300, responseBytes: 32 * 1024 * 1024, callMs: 500, setupMs: 400 } :
-          { headersMs: 400, stallMs: 300, responseBytes: 32 * 1024 * 1024 }, fetch });
+        media: routed ? { headersMs: 400, stallMs: 300, responseBytes: 32 * 1024 * 1024, manifestBytes: 11322112, callMs: 500, setupMs: 400 } :
+          { headersMs: 400, stallMs: 300, responseBytes: 32 * 1024 * 1024, manifestBytes: 11322112 }, fetch });
       f.audit(); await f.policy.publish(f.model); const plugin = f.plugin();
       const request = { uris: [f.media(init ? 'init' : 'one')], method: 'GET', body: null, headers: { Range: 'bytes=0-' + (init ? '' : size - 1) } };
       await f.policy.admitPlayback(shaka.net.NetworkingEngine.RequestType.SEGMENT, request,

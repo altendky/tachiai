@@ -27,6 +27,9 @@ pub use transport::*;
 /// The most routes a provider instance configures (Android's
 /// `MAX_PROVIDER_ROUTES`).
 pub const MAX_PROVIDER_ROUTES: usize = 8;
+/// The most UTF-16 code units in a saved route's name, and so in a failed
+/// route's title (Android's validConnectionName, #1357).
+pub const MAX_ROUTE_NAME: u32 = 48;
 /// A startup walk's deadline after its scope opens.
 pub const STARTUP_DEADLINE_MS: i64 = 45_000;
 /// The wait for a previous startup scope's cleanup before a switch walks.

@@ -65,9 +65,14 @@ pub struct MediaRequestLimits {
     /// arrived: one read.
     pub stall_ms: i32,
     /// The most bytes one response may carry: a media segment or
-    /// initialization file. A DASH manifest has its own
-    /// ([`crate::dash_manifest_limits`]).
+    /// initialization file. A response is refused once its requested byte
+    /// range, its declared length or the bytes received are more than its
+    /// kind's limit: this one, or `manifest_bytes` (#1357).
     pub response_bytes: i32,
+    /// The most bytes a manifest response may carry: a DASH manifest or an
+    /// HLS playlist alike, as Android's players load both
+    /// ([`crate::dash_manifest_limits`]' bytes, #1357).
+    pub manifest_bytes: i32,
 }
 
 /// The time and size limits for one media request.
@@ -79,6 +84,7 @@ pub fn media_request_limits() -> MediaRequestLimits {
         headers_ms: MEDIA_CONNECT_MS + MEDIA_READ_MS,
         stall_ms: MEDIA_READ_MS,
         response_bytes: MEDIA_RESPONSE_BYTES,
+        manifest_bytes: crate::dash_manifest_limits().bytes,
     }
 }
 

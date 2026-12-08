@@ -1,0 +1,14 @@
+{
+  "function": "feed_failure_limits",
+  "description": "What a failure may name: at most 8 routes, each imported route's title at most a saved route name's 48 UTF-16 code units.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "routes": 8,
+        "routeTitle": 48
+      }
+    }
+  ]
+}

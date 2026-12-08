@@ -1,6 +1,7 @@
 package net.fstab.tachiai.presentation
 
 import java.util.Locale
+import net.fstab.tachiai.core.textMayBeInLanguage
 import net.fstab.tachiai.model.LanguageChoice
 import net.fstab.tachiai.model.ProviderTextSettings
 import net.fstab.tachiai.model.SourceLanguage
@@ -146,33 +147,6 @@ internal data class ProviderTextTranslationSettings(
         if (!language.auto && (language.tag == target || !textMayBeInLanguage(text, language.tag))) return null
         return TranslationRequest(text, language, target)
     }
-}
-
-// Languages written in a distinctive script. A fixed Source language keeps text
-// without any character of that script (for example a Latin-only title under
-// ABEMA's Japanese) as the original. Latin-script languages are not checked.
-private val LANGUAGE_SCRIPTS: Map<String, Set<Character.UnicodeScript>> = buildMap {
-    put("ja", setOf(Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HAN))
-    put("zh", setOf(Character.UnicodeScript.HAN))
-    put("ko", setOf(Character.UnicodeScript.HANGUL))
-    listOf("ru", "uk", "be", "bg", "mk").forEach { put(it, setOf(Character.UnicodeScript.CYRILLIC)) }
-    listOf("ar", "fa", "ur").forEach { put(it, setOf(Character.UnicodeScript.ARABIC)) }
-    put("he", setOf(Character.UnicodeScript.HEBREW))
-    put("th", setOf(Character.UnicodeScript.THAI))
-    put("el", setOf(Character.UnicodeScript.GREEK))
-    listOf("hi", "mr", "ne").forEach { put(it, setOf(Character.UnicodeScript.DEVANAGARI)) }
-    put("bn", setOf(Character.UnicodeScript.BENGALI))
-    put("ta", setOf(Character.UnicodeScript.TAMIL))
-    put("te", setOf(Character.UnicodeScript.TELUGU))
-    put("kn", setOf(Character.UnicodeScript.KANNADA))
-    put("gu", setOf(Character.UnicodeScript.GUJARATI))
-    put("ka", setOf(Character.UnicodeScript.GEORGIAN))
-}
-
-/** False when [language] has a distinctive script and [text] has no character in it. */
-internal fun textMayBeInLanguage(text: String, language: String): Boolean {
-    val scripts = LANGUAGE_SCRIPTS[language] ?: return true
-    return text.codePoints().anyMatch { Character.UnicodeScript.of(it) in scripts }
 }
 
 internal const val MAX_TRANSLATED_TEXT = 2_000

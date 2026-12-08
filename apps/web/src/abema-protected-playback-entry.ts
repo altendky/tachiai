@@ -30,7 +30,7 @@ const api = Object.freeze({
       if (!limits || typeof limits !== 'object' || Object.keys(limits).sort().join() !== 'admission,media,requestMs') return 'refused';
       const { requestMs, media, admission } = limits as { requestMs: unknown; media: unknown; admission: unknown };
       if (!Number.isSafeInteger(requestMs) || (requestMs as number) < 1 || (requestMs as number) > 120000) return 'refused';
-      if (!media || typeof media !== 'object' || Object.keys(media).sort().join() !== 'headersMs,responseBytes,stallMs') return 'refused';
+      if (!media || typeof media !== 'object' || Object.keys(media).sort().join() !== 'headersMs,manifestBytes,responseBytes,stallMs') return 'refused';
       const mediaTiming = mediaRequestTiming(media as Parameters<typeof mediaRequestTiming>[0]);
       if (!admission || typeof admission !== 'object' || Object.keys(admission).sort().join() !== [...DASH_ADMISSION_NAMES].sort().join()) return 'refused';
       const declared = dashAdmission(admission as Parameters<typeof dashAdmission>[0]);

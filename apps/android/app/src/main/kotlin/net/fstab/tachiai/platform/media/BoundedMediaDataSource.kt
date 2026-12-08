@@ -124,7 +124,7 @@ internal class BoundedMediaRequests(
         private var batchStart = 0
         private var batchEnd = 0
         private val diagnosticOwner = transportDiagnostics?.let { AtomicReference<Any?>() }
-        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) DASH_MANIFEST.bytes.toLong() else mediaResponseLimitBytes
+        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) MEDIA_REQUEST_LIMITS.manifestBytes.toLong() else mediaResponseLimitBytes
         // Whether this source refused a response over its limit, declared or
         // streamed, for a reader that reports that limit as its own (#1276).
         @Volatile var responseLimitReached = false

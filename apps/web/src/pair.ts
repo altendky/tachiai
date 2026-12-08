@@ -9,11 +9,16 @@ import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type P
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { renderText } from './core-text';
 import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
-import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, MarkAlignment, PairMoveEvent, PairMoveKind, PairSkipPlan, PlaybackItem,
-  PairOffsetCommandOrigin, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, LiveCatchUpEvent, LiveCatchUpUpdate, MarkAlignment, PairMoveEvent,
+  PairMoveKind, PairMoveState, PairSkipPlan, PlaybackItem, PairOffsetCommandOrigin, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, SeekPlan,
+  SeekReply, TimingSample, TransactionResumeEvent, TransactionResumeStart, TransportCheck } from '../../../build/core/web/tachiai_core_web.js';
 
 export type Side = 'A' | 'B';
 export const SIDES: readonly Side[] = ['A', 'B'];
+// How often a held move or Back to live checks whether its feeds settled.
+const MOVE_POLL_MS = 100;
+const UNAVAILABLE_REPLY: SeekReply = Object.freeze({ outcome: 'unavailable', targetMs: null }) as SeekReply;
+const reply = (plan: SeekPlan): SeekReply => ({ outcome: plan.kind, targetMs: 'targetMs' in plan ? plan.targetMs : null });
 export interface PairLifecycle {
   canWatch(selected: Readonly<Record<Side, string | undefined>>): boolean;
   retire(): Promise<void>;
@@ -238,6 +243,8 @@ export class PairFixture {
   // Replay and live navigation (#655, #660): the settling move, when it
   // started, and announcements for the viewer to show.
   private move?: object;
+  // The pending poll of a held move or Back to live.
+  private moveTimer?: ReturnType<typeof setTimeout>;
   private moveStartedAt = -Infinity;
   private movedStatus?: MoveStatus;
   private announcements: string[] = [];
@@ -697,6 +704,8 @@ export class PairFixture {
 
   pause(): boolean {
     this.offsetRun?.skipStartup();
+    // Pause cancels a held move or Back to live, as on Android.
+    if (this.move) this.endMove(this.move);
     const held = this.hold();
     this.savePositions(true);
     return held;
@@ -1164,11 +1173,12 @@ export class PairFixture {
       atLive = plan.limitedAtLive && plan.keepsOffset && plan.movementMs <= this.core.timingConstants().liveEdgeMs;
     }
     const backToLive: Record<Side, boolean | undefined> = { A: undefined, B: undefined };
+    // As Android: offered for each live feed, enabled while the shared
+    // core's catch-up plan for it is requested.
     for (const side of this.listed()) {
       const sample = this.playable(side) ? this.sample(side) : null;
-      // The web moves a live feed to its live point itself, so only a feed it can seek has Back to live.
-      if (sample && (sample.live || sample.dynamic) && sample.seekable)
-        backToLive[side] = !this.move && !this.timing && !this.qualitySave && this.offsetRun?.busy !== true;
+      if (sample?.live) backToLive[side] = this.moveAvailable() &&
+        this.core.liveCatchUpPlan(feedSamples(this.samples()), coreSide(side)).kind === 'requested';
     }
     return { ...(transport ? { transport } : {}), ...(startOver ? { startOver } : {}), liveView, atLive, backToLive };
   }
@@ -1207,15 +1217,120 @@ export class PairFixture {
     if (onlyReplays && moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped('replayStartedOver');
     return result;
   }
-  // A live feed's own Back to live (⋯ More): it alone moves to its live
-  // point, so a pair's offset is dropped until it is reopened.
-  backToLive(side: Side): PairMove {
-    if (this.selected[side] === undefined || !this.moveAvailable()) return { plan: UNAVAILABLE_PLAN };
-    const sample = this.sample(side);
-    const plan = this.core.livePlan(feedSamples({ [side]: sample }));
-    if (!moved(plan)) return { plan };
-    if (this.paired) this.offsetDropped('backToLiveDispatched', 'Returned to live; reopen this pair to reapply its saved offset.');
-    return this.dispatchMove(plan, false);
+  // A live feed's own Back to live (⋯ More). Its steps are the shared
+  // core's (liveCatchUpNext, #1299), as Android's NativeLiveRecovery: hold
+  // every participant, plan again, seek the feed to its player's own live
+  // default, then poll until the participants are held ready with the feed
+  // live in its window, and resume what was playing. A pair's offset is
+  // dropped once the feed is sought, until the pair is reopened. Resolves to
+  // the seek's plan once dispatched or refused.
+  async backToLive(side: Side): Promise<SeekReply> {
+    if (this.mode !== 'viewer') return UNAVAILABLE_REPLY;
+    const sides = this.listed(), owner = {}, generation = this.generation, started = performance.now();
+    const players = { A: this.slots.A.current, B: this.slots.B.current };
+    const busy = this.timing !== undefined || this.move !== undefined || this.qualitySave !== undefined || this.offsetRun?.busy === true;
+    const available = sides.includes(side) && players[side] !== undefined;
+    let claimed = false;
+    const current = () => this.mode === 'viewer' && this.generation === generation && (!claimed || this.move === owner) &&
+      sides.every(value => this.slots[value].current === players[value]);
+    // The web's feeds stay admitted while they are current.
+    const check = (): TransportCheck => ({ current: current(), admitted: true, elapsedMs: Math.max(0, Math.floor(performance.now() - started)) });
+    let held = false;
+    let update = this.core.liveCatchUpNext(null, { kind: 'start', side: coreSide(side), participants: sides.map(coreSide), busy, available,
+      canceledBuild: null, check: check() });
+    for (;;) {
+      const { state, action } = update;
+      // Other commands wait while Back to live holds the feeds; Pause still cancels it.
+      if (state.step === 'preflight' && current()) { this.move = owner; claimed = true; this.moveStartedAt = started; }
+      if (action.kind === 'finish' && action.pause) { this.hold(); held = false; }
+      if (update.status) this.moveStatus(update.status);
+      let event: LiveCatchUpEvent;
+      switch (action.kind) {
+        case 'read': event = { kind: 'read', feeds: feedSamples(this.samples(action.sides.map(webSide))), check: check() }; break;
+        case 'hold': held = true; event = { kind: 'held', held: this.holdFeeds(), check: check() }; break;
+        case 'seekDefault': event = { kind: 'soughtDefault', plan: await this.seekLiveDefault(webSide(action.side), sides.length > 1), check: check() }; break;
+        case 'play': {
+          const player = this.slots[webSide(action.side)].current;
+          const result = player ? await player.play().catch((): CommandResult => 'failed') : 'unavailable';
+          if (result === 'completed') held = false;
+          event = { kind: 'played', accepted: result === 'completed', check: check() }; break;
+        }
+        // Browsers have no audio focus to request: it is granted.
+        case 'focus': event = { kind: 'focused', granted: true, check: check() }; break;
+        case 'started':
+          this.publish();
+          this.moveTimer = setTimeout(() => void this.pollBackToLive(owner, update, started, current), MOVE_POLL_MS);
+          return action.plan;
+        default:
+          if (action.kind === 'finish' && held && current()) this.desiredPlaying = false;
+          if (this.move === owner) this.endMove(owner);
+          this.publish();
+          return action.kind === 'finish' ? action.plan : UNAVAILABLE_REPLY;
+      }
+      update = this.core.liveCatchUpNext(update.state, event);
+    }
+  }
+
+  // Seeks a live feed to its player's own default position, as Android's
+  // seekLiveDefault: the core plans it from the feed, and its reply is that
+  // plan once the player dispatched the seek.
+  private async seekLiveDefault(side: Side, paired: boolean): Promise<SeekReply> {
+    // A pair's requested offset no longer holds once one feed is sought.
+    if (paired) this.offsetDropped('backToLiveDispatched', 'Returned to live; reopen this pair to reapply its saved offset.');
+    const player = this.slots[side].current, sample = this.sample(side);
+    if (!player || !sample) return UNAVAILABLE_REPLY;
+    const plan = this.core.planLiveDefault({ positionMs: sample.positionMs, durationMs: sample.durationMs, windowStartMs: sample.windowStartMs,
+      defaultPositionMs: sample.defaultPositionMs, live: sample.live, seekable: sample.seekable, canSeekDefault: sample.canSeekDefault,
+      playingAd: sample.playingAd });
+    if (plan.kind !== 'requested' && plan.kind !== 'clamped') return reply(plan);
+    const result = await player.seekLiveDefault().catch((): CommandResult => 'failed');
+    return result === 'completed' ? reply(plan) : UNAVAILABLE_REPLY;
+  }
+
+  // A started Back to live polls until the core settles it.
+  private async pollBackToLive(owner: object, last: LiveCatchUpUpdate, started: number, current: () => boolean): Promise<void> {
+    this.moveTimer = undefined;
+    if (this.move !== owner) return;
+    const check = (): TransportCheck => ({ current: current() && this.move === owner, admitted: true,
+      elapsedMs: Math.max(0, Math.floor(performance.now() - started)) });
+    let held = true;
+    let update = this.core.liveCatchUpNext(last.state, { kind: 'poll', check: check() });
+    for (;;) {
+      const { action } = update;
+      if (action.kind === 'finish' && action.pause) { this.hold(); held = false; }
+      if (update.status) this.moveStatus(update.status);
+      let event: LiveCatchUpEvent;
+      switch (action.kind) {
+        case 'read': event = { kind: 'read', feeds: feedSamples(this.samples(action.sides.map(webSide))), check: check() }; break;
+        case 'hold': held = true; event = { kind: 'held', held: this.holdFeeds(), check: check() }; break;
+        case 'play': {
+          const player = this.slots[webSide(action.side)].current;
+          const result = player ? await player.play().catch((): CommandResult => 'failed') : 'unavailable';
+          if (result === 'completed') held = false;
+          event = { kind: 'played', accepted: result === 'completed', check: check() }; break;
+        }
+        case 'focus': event = { kind: 'focused', granted: true, check: check() }; break;
+        case 'wait':
+          if (check().current) this.moveTimer = setTimeout(() => void this.pollBackToLive(owner, update, started, current), MOVE_POLL_MS);
+          return;
+        case 'resume':
+          await this.resumeTransaction(action.start, () => check().current, undefined);
+          this.endMove(owner); this.publish();
+          return;
+        default:
+          if (action.kind === 'finish' && held && check().current) this.desiredPlaying = false;
+          this.endMove(owner); this.publish();
+          return;
+      }
+      update = this.core.liveCatchUpNext(update.state, event);
+    }
+  }
+
+  // Ends a held move or Back to live this owner still holds.
+  private endMove(owner: object): void {
+    if (this.move !== owner) return;
+    this.move = undefined; ++this.settlements;
+    clearTimeout(this.moveTimer); this.moveTimer = undefined;
   }
 
   private offsetDropped(event: 'backToLiveDispatched' | 'replayStartedOver', reason?: string): void {
@@ -1238,7 +1353,6 @@ export class PairFixture {
     const players = { A: this.slots.A.current, B: this.slots.B.current };
     const current = () => this.mode === 'viewer' && this.generation === generation &&
       sides.every(side => this.slots[side].current === players[side]);
-    const settles: Promise<CommandResult>[] = [];
     let update = this.core.pairMoveNext(null, { kind: 'start', movement, feeds: feedSamples(this.samples(sides)), hold,
       delayBuilding: false, adjustmentValid: this.adjustmentValid });
     const adjustment = () => { if (update.adjustmentValid !== null) this.adjustmentValid = update.adjustmentValid; };
@@ -1261,7 +1375,7 @@ export class PairFixture {
           }
           if (!action.rollback && !current()) { event = { kind: 'lost' }; break; }
           adjustment();
-          event = this.seekFeed(webSide(action.side), action.targetMs, action.rollback ? undefined : settles);
+          event = this.seekFeed(webSide(action.side), action.targetMs);
           if (!action.rollback && !current()) event = { kind: 'lost' };
           break;
         }
@@ -1280,7 +1394,7 @@ export class PairFixture {
         case 'settle':
           adjustment();
           if (!current()) { event = { kind: 'lost' }; break; }
-          this.settleMove(owner, generation, settles, action.resume);
+          this.settleMove(owner, current, update.state);
           return { plan: action.plan };
         case 'finish': {
           adjustment();
@@ -1290,10 +1404,11 @@ export class PairFixture {
             this.hold();
             if (outcome.status) this.moveStatus(outcome.status);
           }
-          if (this.move === owner) { this.move = undefined; ++this.settlements; }
+          this.endMove(owner);
           this.publish();
           return { plan: outcome.plan, ...(outcome.reason ? { reason: outcome.reason } : {}) };
         }
+        default: return { plan: UNAVAILABLE_PLAN };
       }
       update = this.core.pairMoveNext(update.state, event);
     }
@@ -1301,8 +1416,8 @@ export class PairFixture {
 
   // Seeks a feed to a window position, as Android's seekToMs: the player
   // plans the seek from where it is, and its reply is the target it accepted.
-  // An accepted seek's settlement joins `settles`.
-  private seekFeed(side: Side, targetMs: number, settles: Promise<CommandResult>[] | undefined): PairMoveEvent {
+  // Whether it settled is polled afterwards.
+  private seekFeed(side: Side, targetMs: number): PairMoveEvent {
     const refused: PairMoveEvent = { kind: 'sought', outcome: 'unavailable', targetMs: null };
     const player = this.slots[side].current;
     if (!player) return refused;
@@ -1315,87 +1430,101 @@ export class PairFixture {
     } catch { return refused; }
     if (plan.outcome === 'unchanged') return { kind: 'sought', outcome: 'noChange', targetMs: position };
     if (plan.outcome !== 'requested' && plan.outcome !== 'clamped' || plan.targetMs === undefined) return refused;
-    let accepted = false, settled: Promise<CommandResult>;
-    try { settled = player.seekRelative(deltaMs, false, () => { accepted = true; }); }
-    catch { settled = Promise.resolve('failed'); }
-    const outcome = settled.catch((): CommandResult => 'failed');
+    let accepted = false;
+    try { void player.seekRelative(deltaMs, false, () => { accepted = true; }).catch(() => {}); }
+    catch { return refused; }
     if (!accepted) return refused;
-    settles?.push(outcome);
     return { kind: 'sought', outcome: plan.outcome, targetMs: Number(plan.targetMs) };
   }
 
-  // Waits for a pair's accepted seeks to settle, then resumes both if they
-  // were playing. A seek that does not settle pauses both, as Android's held
-  // skip check does. No timing settlement is recorded: the requested offset,
-  // the saved pair offset and Timing history are unchanged.
-  private settleMove(owner: object, generation: number, settles: Promise<CommandResult>[], resume: boolean): void {
-    this.publish();
-    void Promise.all(settles).then(outcomes => {
-      if (this.move !== owner || generation !== this.generation) return;
-      this.move = undefined; ++this.settlements;
-      if (outcomes.some(outcome => outcome !== 'completed')) {
-        this.hold();
-        this.moveStatus({ kind: 'skipCheckFailed' });
-      } else if (resume && this.desiredPlaying) {
-        void this.play(true).then(result => {
-          if (generation !== this.generation || result === 'completed' || result === 'cancelled') return;
-          const held = this.hold();
-          this.moveStatus({ kind: 'resumeFailed', transaction: 'skip', failure: { kind: 'playRefused' }, held });
-        });
+  // A held pair's move settles by polling the shared core (pairMoveNext's
+  // settle steps, as Android's pollSkip) until both feeds are held ready at
+  // their targets, then resumes both through the shared resume transaction
+  // if they were playing. No timing settlement is recorded: the requested
+  // offset, the saved pair offset and Timing history are unchanged.
+  private settleMove(owner: object, moving: () => boolean, settling: PairMoveState): void {
+    const started = performance.now();
+    let state = settling;
+    const current = () => moving() && this.move === owner;
+    const check = (): TransportCheck => ({ current: current(), admitted: true, elapsedMs: Math.max(0, Math.floor(performance.now() - started)) });
+    const poll = async () => {
+      this.moveTimer = undefined;
+      if (this.move !== owner) return;
+      let update = this.core.pairMoveNext(state, { kind: 'settlePoll', check: check() });
+      for (;;) {
+        const action = update.action;
+        switch (action.kind) {
+          case 'settleRead':
+            update = this.core.pairMoveNext(update.state, { kind: 'settleRead', feeds: feedSamples(this.samples(SIDES)), check: check() });
+            continue;
+          case 'settleWait':
+            state = update.state; this.moveTimer = setTimeout(() => void poll(), MOVE_POLL_MS);
+            return;
+          case 'resume':
+            await this.resumeTransaction(action.start, current, started);
+            break;
+          case 'finish':
+            if (action.outcome.pause && current()) {
+              this.hold();
+              if (action.outcome.status) this.moveStatus(action.outcome.status);
+            }
+            break;
+          default: break;
+        }
+        this.endMove(owner); this.publish();
+        return;
       }
-      this.publish();
-    });
+    };
+    this.publish();
+    this.moveTimer = setTimeout(() => void poll(), MOVE_POLL_MS);
+  }
+
+  // Resumes held feeds after a transaction: the shared core's steps
+  // (transactionResumeNext, #1299), as Android's resumeTiming. Each feed is
+  // read, then played in turn, A before B, each awaited. Browsers have no
+  // audio focus to request, so it is granted.
+  private async resumeTransaction(start: TransactionResumeStart, current: () => boolean, startedAt: number | undefined): Promise<void> {
+    const check = (): TransportCheck => ({ current: current(), admitted: true,
+      elapsedMs: startedAt === undefined ? 0 : Math.max(0, Math.floor(performance.now() - startedAt)) });
+    let update = this.core.transactionResumeNext(null, { kind: 'start', start, check: check() });
+    for (;;) {
+      const action = update.action;
+      let event: TransactionResumeEvent;
+      switch (action.kind) {
+        case 'read':
+          event = { kind: 'read', feeds: feedSamples(this.samples(action.sides.map(webSide))), replaced: [], check: check() };
+          break;
+        case 'focus': event = { kind: 'focused', granted: true, check: check() }; break;
+        case 'play': {
+          const side = webSide(action.side), player = this.slots[side].current;
+          const result = player ? await player.play().catch((): CommandResult => 'failed') : 'unavailable';
+          if (player && this.slots[side].current === player) this.results[side] = result;
+          event = { kind: 'played', accepted: result === 'completed', check: check() };
+          break;
+        }
+        case 'fail':
+          if (current()) {
+            const held = this.hold();
+            this.moveStatus({ kind: 'resumeFailed', transaction: action.transaction, failure: action.failure, held });
+          }
+          return;
+        case 'finish':
+          if (current()) {
+            this.desiredPlaying = true;
+            const status = action.status ?? (start.keepStatus ? undefined : { kind: 'resumeRequested', transaction: start.transaction } as ViewerStatus);
+            if (status) this.moveStatus(status);
+          }
+          return;
+        default: return;
+      }
+      update = this.core.transactionResumeNext(update.state, event);
+    }
   }
 
   // The Status line a move leaves (Android's NativeMixedPair statusMessage).
   private moveStatus(status: ViewerStatus): void {
     this.movedStatus = { count: (this.movedStatus?.count ?? 0) + 1, status };
     this.publish();
-  }
-
-  // Seeks each target by its planned movement in the same turn as the plan,
-  // then waits for the seeks to settle and resumes a held pair if it was
-  // playing. No timing settlement is recorded: the requested offset, the
-  // saved pair offset and Timing history are unchanged.
-  private dispatchMove(plan: PairSkipPlan, resume: boolean): PairMove {
-    const owner = {}, generation = this.generation, wasValid = this.adjustmentValid;
-    const moves = plan.targets.map(target => ({ side: webSide(target.side), player: this.slots[webSide(target.side)].current,
-      deltaMs: target.targetMs - target.fromMs }));
-    if (moves.some(entry => !entry.player || !Number.isSafeInteger(entry.deltaMs))) {
-      if (resume && this.desiredPlaying) void this.play(true);
-      return { plan: UNAVAILABLE_PLAN };
-    }
-    this.move = owner; this.moveStartedAt = performance.now();
-    // Until every seek settles, one feed may have moved alone.
-    if (this.paired) this.adjustmentValid = false;
-    const seeks = moves.map(entry => {
-      try { return entry.player!.seekRelative(BigInt(entry.deltaMs), true); } catch { return Promise.resolve<CommandResult>('failed'); }
-    });
-    this.publish();
-    void Promise.all(seeks).then(async outcomes => {
-      if (this.move !== owner || generation !== this.generation) return;
-      const refused = outcomes.findIndex(outcome => outcome !== 'completed');
-      // Feeds moved by different amounts no longer hold the requested offset.
-      if (refused < 0) this.adjustmentValid = wasValid && plan.keepsOffset;
-      else {
-        // Return moved feeds to where they were; if that fails, the requested offset is unknown.
-        let restored = true;
-        for (const [index, entry] of moves.entries()) {
-          if (outcomes[index] !== 'completed' || this.slots[entry.side].current !== entry.player) continue;
-          if (await entry.player!.seekRelative(BigInt(-entry.deltaMs), true).catch(() => 'failed') !== 'completed') restored = false;
-        }
-        if (this.move !== owner || generation !== this.generation) return;
-        this.adjustmentValid = wasValid && restored;
-        if (moves.length > 1) {
-          this.hold();
-          this.announce(renderText(this.core.viewerStatusText({ kind: 'skipRefusedBy', side: coreSide(moves[refused].side) })));
-        }
-      }
-      this.move = undefined; ++this.settlements;
-      if (refused < 0 && resume && this.desiredPlaying) void this.play(true);
-      this.publish();
-    });
-    return { plan };
   }
 
   private announce(message: string): void { this.announcements.push(message); }
@@ -1594,6 +1723,7 @@ export class PairFixture {
     // Positions are written at once when the viewer is left.
     this.savePositions(true); this.stopSaving(); this.saver = undefined;
     this.move = undefined; this.announcements = [];
+    clearTimeout(this.moveTimer); this.moveTimer = undefined;
     const generation = ++this.generation;
     ++this.playGeneration;
     this.pendingPlay = undefined;

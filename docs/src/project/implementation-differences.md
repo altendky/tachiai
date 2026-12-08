@@ -145,15 +145,22 @@ differ:
   A browser player has no absolute seek, so the web reads the feed's position
   and asks the player for the difference: the player plans that seek
   (`relativePlan`), and the target it plans and its synchronous dispatch are
-  the reply the core verifies. Android then polls both held feeds until each
-  is at its target; the web waits for the browser's `seeked`, and a seek that
-  does not land pauses both with Android's skip check status.
+  the reply the core verifies. Both then poll the held feeds with the core's
+  settle steps until each is at its target, and resume them with the core's
+  `transaction_resume_next`.
 - **Live point.** Android's live point is the window's resolved target live
   offset (the default position when none is reported), with Media3's
   continuous live offset. A browser live window has neither, so the web's live
-  point is its seek range end, and Back to live moves that feed alone to it
-  with the core's Live plan instead of the player's default-position command.
-  The web therefore offers Back to live only for a live feed it can seek.
+  point is its seek range end. Back to live is the core's `live_catch_up_next`
+  on both (#1299). Its seek is each player's own live default: Media3's
+  `seekToDefaultPosition` on Android, and Shaka's `goToLive` (the seek range
+  end, which already allows the presentation delay) on the web, for the
+  web's own players, Twitch and ABEMA's frame alike. No web player in use
+  lacks such a position.
+- **Audio focus.** The core's resume steps request audio focus. Android asks
+  the shared focus owner; browsers have no audio-focus request, so the web
+  reports focus granted. This is a mechanism difference with no visible
+  flow of its own.
 - **Which feeds can skip.** A feed the web cannot seek has no transport: that
   includes replays, where Android always seeks. Owned media and the app's
   Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
@@ -502,9 +509,8 @@ players for the inputs. On Android, “settling” is the pair's hold, or a move
 feed still buffering, within the settle limit. On the web it is the pair's
 `skipping` observation. On Android, “busy” is the pair's playback hold without
 a building delay. On the web it is a Timing or offset run, or the pair's move
-hold. Android passes a single live feed's side for Back to live when there is
-no position row. The web passes none (UX-025), because its Back to live needs
-the live range that the missing row lacks.
+hold. Both pass a single live feed's side for Back to live when there is no
+position row (#1299).
 
 Both render the core's `viewer_controls` (#1304). Android passes its
 `playbackBusy` as playback busy and its pair's hold as pair busy. The web

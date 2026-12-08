@@ -8,6 +8,7 @@ export interface OwnedProtectedFrameBridge {
   pause(): void;
   relativePlan(deltaMs: bigint): RelativePlan;
   seekRelative(deltaMs: bigint, fullStep?: boolean, dispatched?: () => void): Promise<CommandResult>;
+  seekLiveDefault(): Promise<CommandResult>;
   setGain(volume: number, muted: boolean): void;
   setQuality(id?: number): CommandResult;
   setQualityPreferences(wire: string): CommandResult;
@@ -81,7 +82,7 @@ export class OwnedProtectedFrame implements PlayerSession {
         this.fail(); return;
       }
       const bridge = child.ownedProtectedFrame;
-      if (!bridge || !Object.isFrozen(bridge) || !['initialize', 'observe', 'play', 'pause', 'relativePlan', 'seekRelative', 'setGain', 'setQuality', 'setQualityPreferences', 'close']
+      if (!bridge || !Object.isFrozen(bridge) || !['initialize', 'observe', 'play', 'pause', 'relativePlan', 'seekRelative', 'seekLiveDefault', 'setGain', 'setQuality', 'setQualityPreferences', 'close']
         .every(name => typeof bridge[name as keyof OwnedProtectedFrameBridge] === 'function')) { this.fail(); return; }
       this.child = child; this.childDocument = doc; this.bridge = bridge; this.resolveFrame?.(); this.resolveFrame = undefined;
     } catch { this.fail(); }
@@ -169,6 +170,11 @@ export class OwnedProtectedFrame implements PlayerSession {
     if (!this.active() || this.state !== 'ready' || !this.ownsDocument()) return Promise.resolve('unavailable');
     try { return this.bridge!.seekRelative(deltaMs, fullStep, () => { if (this.active() && this.ownsDocument()) dispatched?.(); })
       .then(result => this.active() && this.ownsDocument() ? result : 'cancelled', () => { this.fail(); return 'failed'; }); }
+    catch { this.fail(); return Promise.resolve('failed'); }
+  }
+  seekLiveDefault(): Promise<CommandResult> {
+    if (!this.active() || this.state !== 'ready' || !this.ownsDocument()) return Promise.resolve('unavailable');
+    try { return this.bridge!.seekLiveDefault().then(result => this.active() && this.ownsDocument() ? result : 'cancelled', () => { this.fail(); return 'failed'; }); }
     catch { this.fail(); return Promise.resolve('failed'); }
   }
   setGain(volume: number, muted: boolean): void {

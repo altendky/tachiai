@@ -835,7 +835,9 @@ those tests assert:
 | Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice` | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` |
 | Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown` | `NativeDelayBuild.kt` |
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
-| Moving the feeds together (#1299) | `pair_move_next` | `NativeMixedPair.moveTogether`, `PrototypePlaybackController.seekSingle` |
+| Moving the feeds together (#1299) | `pair_move_next` | `NativeMixedPair.moveTogether`, `NativeMixedPair.pollSkip`, `PrototypePlaybackController.seekSingle` |
+| Resuming after a held transaction (#1299) | `transaction_resume_next` | `NativeMixedPair.resumeTransaction` |
+| Back to live (#1299) | `live_catch_up_plan`, `live_catch_up_next` | `NativeLiveRecovery.kt`, `NativeMixedPair.catchUp`, `PrototypePlaybackController.catchUp` |
 | Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes) |
 | Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
 | Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms`, `pair_offset_restore_step` (#1308) | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt`, `PrototypeActivity.processPairOffset` |
@@ -863,13 +865,29 @@ a reply only for that exact target. If one is refused it returns every feed
 already asked, the refused one included, to its start point, pauses both and
 names the feed. The requested offset is unknown while the seeks are made and
 afterwards only if a return was refused. A single feed is sought at once,
-without a hold, and keeps its play state. The machine gives each status the
-move leaves. Hosts hold, seek, resume and report what their players did, and
-keep their admission checks, settlement and the resume after it: Android's
-`NativeMixedPair` and `PrototypePlaybackController`, and the web's `pair.ts`,
-which reports the target each browser player plans for the difference from
-its position (it has no absolute seek). Each platform's Back to live for one
-feed is its own catch-up, outside this machine.
+without a hold, and keeps its play state. A held pair's move then polls
+(`SettlePoll`, `SettleRead`) until both feeds are held ready at their targets,
+within the settle limit, and resumes both through `transaction_resume_next`
+if they were playing. The machines give each status the move leaves,
+including every settle and resume failure. Hosts hold, seek, play and report
+what their players did, each step as one action in Android's order:
+Android's `NativeMixedPair` and `PrototypePlaybackController`, and the web's
+`pair.ts`, which reports the target each browser player plans for the
+difference from its position (it has no absolute seek).
+
+`transaction_resume_next` is the resume after a held transaction: Android's
+after Timing, Mark, a skip or a pair's Back to live, and the web's after a
+skip or a pair's Back to live. It checks admission and the settle limit,
+requests audio focus, reads each feed again, then plays each targeted or
+continuing feed in turn, A before B, naming the first failure (#1299).
+
+Back to live for one feed is `live_catch_up_next` (#1299), Android's
+catch-up: it holds every participant (both feeds of a pair, or the one feed),
+plans again, seeks the feed to its player's own live default position, then
+polls until the participants are held ready with the feed live in its window,
+within the settle limit, and resumes what was playing. `live_catch_up_plan`
+is the plan that enables Back to live. Its `CatchUp…` and `BackToLive…`
+statuses are the same on every platform.
 
 The Timing panel's requested total ("Requested A relative to B") is the sum
 of the movements the viewer asked for, kept by each platform's pair
@@ -994,8 +1012,8 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   skips queued behind it; Play or Pause drops queued presses; Start over
   waits only while the pair is held; and an otherwise idle press while
   busy says “Wait for the current adjustment to finish.” Hosts read their
-  players for the inputs and carry out the action (UX-025 for the web's
-  Live without a position row).
+  players for the inputs and carry out the action; Live without a position
+  row runs the single live feed's Back to live on both (#1299).
 - **Transport mode.** `viewer_transport_mode` decides which controller runs
   the transport (UX-027): a pair's while both of a pair's feeds are ready,
   otherwise the single-feed controller over the one ready feed, as Android's

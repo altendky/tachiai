@@ -11,7 +11,7 @@ import { pairOffsetView } from './pair-offset';
 import { feedPane, type FeedPaneRoute } from './feed-pane';
 import { MARK_HOLDING, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
   adjustmentText, markStatus, pauseStatus, playStatus, qualityDetails, statusDetails, statusText, timingStatus } from './viewer-status';
-import { mediaKey, moved, remoteKey } from './viewer-transport';
+import { coreSide, mediaKey, moved, remoteKey, webSide } from './viewer-transport';
 import { renderText, type Text as CoreText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
 import type { QualityMessage, SkipHoldRefusal, ViewerControl, ViewerControls, ViewerControlsFeed, ViewerStatus, ViewerTapState,
@@ -615,7 +615,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   for (const side of SIDES) {
     const item = backToLiveItems[side] = document.createElement('button');
     item.id = `back-to-live-${side}`; item.setAttribute('role', 'menuitem'); item.hidden = true;
-    item.onclick = () => { menu = false; reveal(); const result = pair.backToLive(side); if (moved(result.plan)) skipDispatched(undefined); render(); };
+    item.onclick = () => { menu = false; reveal(); requestBackToLive(side); };
     element('more-menu').insertBefore(item, element('stop-menu'));
   }
   generated.push(positionRow, transportRow, startOverItem, ...Object.values(backToLiveItems));
@@ -687,12 +687,20 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const goLive = () => {
     const state = pair.observe(), target = state.transport;
     if (state.mode !== 'viewer') return;
-    // The web has no Back to live for a live feed without a transport target:
-    // its Back to live needs the live range that target lacks (UX-025).
+    // A single live feed without a transport target (no stable live point)
+    // uses Back to live, as on Android.
+    const shown = SIDES.filter(side => state.backToLive[side] !== undefined);
+    const side = !pair.paired && shown.length === 1 ? shown[0] : undefined;
     const action = transportNext({ kind: 'live', target: coreTarget(target), atLive: state.atLive, settling: settling(state),
-      busy: pairHeld(state), backToLive: null });
+      busy: pairHeld(state), backToLive: side ? coreSide(side) : null });
     if (action?.kind === 'live' && target) dispatchLive(target);
+    else if (action?.kind === 'backToLive') requestBackToLive(webSide(action.side));
     else if (action?.kind === 'refresh') render();
+  };
+  // Back to live runs while it is enabled; its Status line reports it.
+  const requestBackToLive = (side: Side) => {
+    if (pair.observe().backToLive[side] === true) void pair.backToLive(side).then(render);
+    render();
   };
   const dispatchLive = (target: TransportTarget) => {
     const result = pair.goLive();

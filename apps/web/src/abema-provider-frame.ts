@@ -24,6 +24,7 @@ export interface AbemaProviderFrameBridge {
   initialize(wire: string, changed: () => void): Promise<CommandResult>;
   observe(): string; diagnostic(): string;
   play(): Promise<CommandResult>; pause(): void;
+  seekLiveDefault(): Promise<CommandResult>;
   setGain(volume: number, muted: boolean): void;
   setQualityPreferences(wire: string): CommandResult;
   close(): Promise<'confirmed' | 'unconfirmed'>;
@@ -313,6 +314,15 @@ export class AbemaProviderFrame implements PlayerSession {
   play(): Promise<CommandResult> {
     if (!this.active() || this.state !== 'ready' || !this.port) return Promise.resolve('unavailable');
     return this.port.call('play').then(value => {
+      if (!RESULTS.includes(value as CommandResult)) throw refused();
+      return this.active() && this.connected() ? value as CommandResult : 'cancelled';
+    }).catch(() => { this.fail(this.mediaFailure()); return 'failed'; });
+  }
+  // The frame's player returns to its own live default position, as
+  // Android's ABEMA player does; it has no other seeking.
+  seekLiveDefault(): Promise<CommandResult> {
+    if (!this.active() || this.state !== 'ready' || !this.port) return Promise.resolve('unavailable');
+    return this.port.call('seekLiveDefault').then(value => {
       if (!RESULTS.includes(value as CommandResult)) throw refused();
       return this.active() && this.connected() ? value as CommandResult : 'cancelled';
     }).catch(() => { this.fail(this.mediaFailure()); return 'failed'; });

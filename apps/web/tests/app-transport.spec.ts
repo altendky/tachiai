@@ -63,12 +63,20 @@ async function openViewer(page: Page) {
       }
       observe() { const value = super.observe(); return this.stalled && flags.stall ? { ...value, seeking: true } : value; }
     }
+    // Its live default is its live point, which Back to live seeks to.
     class LivePlayer extends StallingPlayer {
       started = performance.now();
       observe() {
         const value = super.observe();
         if (value.state !== 'ready' || value.durationMs === undefined) return value;
-        return { ...value, live: true, windowStartMs: 0, durationMs: Math.min(value.durationMs - 1000, Math.round(20000 + performance.now() - this.started)) };
+        const durationMs = Math.min(value.durationMs - 1000, Math.round(20000 + performance.now() - this.started));
+        return { ...value, live: true, windowStartMs: 0, durationMs, defaultPositionMs: durationMs };
+      }
+      seekLiveDefault() {
+        const value = this.observe();
+        if (value.state !== 'ready' || value.positionMs === undefined) return Promise.resolve('unavailable');
+        void this.seekRelative(BigInt(value.defaultPositionMs - value.positionMs), true).catch(() => {});
+        return Promise.resolve('completed');
       }
     }
     const sources = [['replay-a', 'a'], ['replay-b', 'b'], ['live-b', 'b']].map(([id, media]) =>

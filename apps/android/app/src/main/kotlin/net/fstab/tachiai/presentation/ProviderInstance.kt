@@ -1,8 +1,10 @@
 package net.fstab.tachiai.presentation
 
 import java.util.UUID
+import net.fstab.tachiai.model.modelLimits
 
-internal const val MAX_PROVIDER_INSTANCES = 16
+// The model's provider instances, the web app's limit too.
+internal val MAX_PROVIDER_INSTANCES: Int = modelLimits().maxProviderInstances.toInt()
 
 internal fun sameProviderInstanceName(first: String, second: String): Boolean =
     first.lowercase(java.util.Locale.ROOT) == second.lowercase(java.util.Locale.ROOT)

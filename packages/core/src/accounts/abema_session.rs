@@ -41,6 +41,48 @@ pub enum AbemaAccountFailure {
     StorageFailed,
 }
 
+/// An automatic renewal's limit, in the approval browser and in the
+/// readiness memo ([`crate::abema_readiness_config`]).
+pub(crate) const ABEMA_RENEWAL_MS: i64 = 90_000;
+
+/// The time limits on a saved ABEMA account's work, as Android's account
+/// code sets them (`AbemaAccountConnectionController`,
+/// `AbemaAccountTransport`, `AbemaMyListHttpTransport`, the renewal browser
+/// and its readiness). Running out fails the work as having reached its
+/// time limit.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaAccountLimits {
+    /// A sign-in, from opening ABEMA's page to saving the account.
+    pub sign_in_ms: i64,
+    /// An automatic renewal, from its start to saving the renewed grant.
+    pub renewal_ms: i64,
+    /// Checking a saved account, all its requests together.
+    pub check_ms: i64,
+    /// One account request (the profile or the email registration).
+    pub request_ms: i64,
+    /// One read of the account's My List.
+    pub my_list_ms: i64,
+    /// How often a caller waiting for a renewal in progress, or for the
+    /// renewal retry loop's backoff, looks again.
+    pub renewal_poll_ms: i64,
+}
+
+/// The time limits on a saved ABEMA account's work: 10 min to sign in,
+/// 90 s to renew, 30 s to check, 15 s for one request and 30 s for one My
+/// List read; a waiting renewal looks again every 500 ms.
+#[export]
+pub fn abema_account_limits() -> AbemaAccountLimits {
+    AbemaAccountLimits {
+        sign_in_ms: 600_000,
+        renewal_ms: ABEMA_RENEWAL_MS,
+        check_ms: 30_000,
+        request_ms: 15_000,
+        my_list_ms: 30_000,
+        renewal_poll_ms: 500,
+    }
+}
+
 /// The status with nothing validated: paused in the background, else
 /// missing without a saved account, else unverified (Android's `load`,
 /// `setForeground` and `invalidateValidation`).

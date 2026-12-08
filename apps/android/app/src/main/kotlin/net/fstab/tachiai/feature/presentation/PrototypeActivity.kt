@@ -110,6 +110,7 @@ import net.fstab.tachiai.platform.media.NativePairSkipPlan
 import net.fstab.tachiai.platform.media.NativeFailureStage
 import net.fstab.tachiai.platform.media.NativePlaybackLivenessTracker
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
+import net.fstab.tachiai.platform.network.ROUTE_STARTUP_LIMITS
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthIntent
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthReason
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthSlot
@@ -733,7 +734,7 @@ open class PrototypeActivity : ComponentActivity() {
             fun active() = check == accountCheckRevision && resumed.get() && !isFinishing && !isDestroyed
             val effective = pools.mapValues { (id, captured) -> runCatching {
                 val pool = captured.getOrThrow()
-                check(ProviderStartupScopeCleanup.awaitReady(id, SystemClock.elapsedRealtime() + 45_000L, ::active) ==
+                check(ProviderStartupScopeCleanup.awaitReady(id, SystemClock.elapsedRealtime() + ROUTE_STARTUP_LIMITS.scopeCleanupWaitMs, ::active) ==
                     ProviderStartupCleanupAdmission.READY)
                 val startupStatus = ViewerStartupStatus(
                     post = { action -> handler.post(action) }, current = ::active,
@@ -2719,7 +2720,7 @@ open class PrototypeActivity : ComponentActivity() {
         try {
             routeSwitchWorker.execute {
                 val admission = when (ProviderStartupScopeCleanup.awaitReady(effect.instanceId,
-                    SystemClock.elapsedRealtime() + 45_000L, ::active)) {
+                    SystemClock.elapsedRealtime() + ROUTE_STARTUP_LIMITS.scopeCleanupWaitMs, ::active)) {
                     ProviderStartupCleanupAdmission.READY -> CleanupAdmission.READY
                     ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED -> CleanupAdmission.CLEANUP_UNCONFIRMED
                     else -> CleanupAdmission.CANCELLED

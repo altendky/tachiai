@@ -281,7 +281,7 @@ if (!app.requestSingleInstanceLock()) {
     // Through the app session, so ABEMA's route and request guard apply.
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
       fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), appSession) : undefined,
-      admitted: url => !routes.blocks(url) });
+      admitted: url => !routes.blocks(url), routeWaitMs: core.routeStartupLimits().startupDeadlineMs });
     installUpdateIpc(ipcMain, appWindows, new Updates());
     // Quitting stops the routes first (will-quit); the new instance starts
     // once this one has exited.

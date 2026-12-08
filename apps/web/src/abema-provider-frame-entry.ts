@@ -99,7 +99,7 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       const input: unknown = parse(wire);
       if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry', 'scope'] :
           ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry']) ||
-        !exact(input.media, ['headersMs', 'stallMs']) && !exact(input.media, ['headersMs', 'stallMs', 'callMs', 'setupMs']) ||
+        !exact(input.media, ['headersMs', 'stallMs', 'responseBytes']) && !exact(input.media, ['headersMs', 'stallMs', 'responseBytes', 'callMs', 'setupMs']) ||
         !exact(input.admission, [...DASH_ADMISSION_NAMES]) ||
         !exact(input.source, ['id', 'kind']) || !Number.isSafeInteger(input.remainingMs) || (input.remainingMs as number) < 1 ||
         !Number.isSafeInteger(input.requestMs) || (input.requestMs as number) < 1 || (input.requestMs as number) > 120000 ||
@@ -108,7 +108,7 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       const requestMs = input.requestMs as number;
       // The shared core's media request limits, as the app read them, with its
       // routed limits when ABEMA goes through a configured route (#1263).
-      const media = mediaRequestTiming(input.media as { headersMs: number; stallMs: number; callMs?: number; setupMs?: number });
+      const media = mediaRequestTiming(input.media as Parameters<typeof mediaRequestTiming>[0]);
       // The shared core's limits on what one manifest may declare, as the app read them (#1276).
       const admission = dashAdmission(input.admission as Parameters<typeof dashAdmission>[0]);
       // The shared core's retry rule for a failed media request, as the app projected it (#1279).

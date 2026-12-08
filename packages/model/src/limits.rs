@@ -7,7 +7,8 @@
 use crate::export;
 
 pub const MAX_PROVIDER_INSTANCES: u32 = 16;
-pub const MAX_PROVIDER_ROUTES: u32 = 8;
+/// The core route engine's limit, which the model's setup documents keep.
+pub const MAX_PROVIDER_ROUTES: u32 = tachiai_core::MAX_PROVIDER_ROUTES as u32;
 pub const MAX_PREVIOUS_ROUTES: u32 = 32;
 pub const MAX_ROUTE_PROFILES: u32 = 8;
 pub const MAX_STREAMS_PER_PROVIDER: u32 = 32;

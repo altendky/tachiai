@@ -43,7 +43,7 @@ internal object AbemaRenewalBrowserProtocol {
     const val START = 1
     const val CANCEL = 2
     const val RESULT = 3
-    const val LIMIT_MS = 90_000L
+    val LIMIT_MS = ABEMA_ACCOUNT_LIMITS.renewalMs
     private val requestKeys = setOf("instance", "proof", "nonce", "deadline")
 
     fun requestFields(request: AbemaApprovalBrowserRequest): Map<String, Any?> = mapOf(

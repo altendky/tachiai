@@ -10,6 +10,8 @@
 //! URL: a saved route crosses as an opaque configuration digest and the
 //! user's own display name.
 
+use crate::export;
+
 mod engine;
 mod pool;
 mod presentation;
@@ -35,3 +37,25 @@ pub const ROUTE_TRANSPORT_RECENT_MS: i64 = 5_000;
 pub const SWITCH_FEED_CLEANUP_MS: i64 = 20_000;
 /// The deadline for applying a shared route (Android's ABEMA proxy).
 pub const SHARED_ROUTE_APPLY_MS: i64 = 3_000;
+
+/// How long a host waits for a provider's route to start, for a host that
+/// waits outside the engine's own effects.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RouteStartupLimits {
+    /// A startup walk's deadline after its scope opens: also how long a
+    /// provider request waits for its route to be ready.
+    pub startup_deadline_ms: i64,
+    /// The wait for a previous startup scope's cleanup before a new walk.
+    pub scope_cleanup_wait_ms: i64,
+}
+
+/// How long a host waits for a provider's route to start: 45 s for the
+/// walk, and 45 s for a previous walk's cleanup.
+#[export]
+pub fn route_startup_limits() -> RouteStartupLimits {
+    RouteStartupLimits {
+        startup_deadline_ms: STARTUP_DEADLINE_MS,
+        scope_cleanup_wait_ms: SCOPE_CLEANUP_WAIT_MS,
+    }
+}

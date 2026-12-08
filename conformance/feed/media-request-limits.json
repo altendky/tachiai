@@ -1,6 +1,6 @@
 {
   "function": "media_request_limits",
-  "description": "The time limits for one media request (manifest or segment), as Android's player sets them: connect and each read; for a browser, the headers and a body stall.",
+  "description": "The time limits for one media request (manifest or segment), as Android's player sets them: connect and each read; for a browser, the headers and a body stall. And the most bytes one segment's response may carry, 32 MiB.",
   "cases": [
     {
       "name": "limits",
@@ -9,7 +9,8 @@
         "connectMs": 5000,
         "readMs": 10000,
         "headersMs": 15000,
-        "stallMs": 10000
+        "stallMs": 10000,
+        "responseBytes": 33554432
       }
     }
   ]

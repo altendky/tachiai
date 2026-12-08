@@ -297,8 +297,8 @@ internal object AndroidAbemaRenewalJobs {
             // backoff instead of ending it with nothing armed.
             val network = params.network ?: return main.post { service.jobFinished(params, true) }
             val began = SystemClock.elapsedRealtime()
-            if (began < 0 || began > Long.MAX_VALUE - 90_000) return false
-            val deadline = began + 90_000
+            if (began < 0 || began > Long.MAX_VALUE - ABEMA_ACCOUNT_LIMITS.renewalMs) return false
+            val deadline = began + ABEMA_ACCOUNT_LIMITS.renewalMs
             val owner = Running(service, params, key)
             owner.run = AbemaRenewalJobRun(key, network, deadline, ledger, worker,
                 { main.post(it) }, SystemClock::elapsedRealtime, System::currentTimeMillis,

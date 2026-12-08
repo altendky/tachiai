@@ -121,11 +121,6 @@ export interface AbemaAccountClock {
   clearTimeout(handle: unknown): void;
 }
 
-const SIGN_IN_MS = 600_000;
-const CHECK_MS = 30_000;
-const REQUEST_MS = 15_000;
-// Android's collection request limit (AbemaMyListHttpTransport.kt).
-const MY_LIST_MS = 30_000;
 const MAXIMUM_TIMER_MS = 2 ** 31 - 1;
 
 // Automatic renewal (#969), ported from Android: AbemaAutomaticRenewal.kt,
@@ -141,7 +136,7 @@ export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | '
   'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict' | AbemaSessionCoreFunction>;
 // The core's account status rules (Android's AbemaAccountSession) and the
 // readiness memo's replay (its AbemaRenewalReadinessCoordinator).
-type AbemaSessionCoreFunction = 'abemaAccountBaseStatus' | 'abemaAccountExpiryWaitMs' | 'abemaAccountFailureStatus' | 'abemaAccountObservedStatus' |
+type AbemaSessionCoreFunction = 'abemaAccountBaseStatus' | 'abemaAccountLimits' | 'abemaAccountExpiryWaitMs' | 'abemaAccountFailureStatus' | 'abemaAccountObservedStatus' |
   'abemaAccountWallUsable' | 'abemaReadinessConfig' | 'abemaReadinessCooldownMs' | 'abemaAccountForegroundAction' | 'abemaAccountInForeground' |
   'abemaSignInReturn' | 'abemaSignInOffersFinish';
 // The core (renewal's rules and My List's page), and where renewal plans are
@@ -151,11 +146,6 @@ type AbemaSessionCoreFunction = 'abemaAccountBaseStatus' | 'abemaAccountExpiryWa
 // category and each renewal's result, never the account, its email or grant.
 export interface AbemaRenewalDependencies { core: AbemaRenewalCore & AbemaMyListCore & AbemaAccountCore; ledger: AbemaRenewalLedgerStorage;
   diagnostic?: (tag: DiagnosticTag, fields: DiagnosticField[]) => void }
-// One renewal's limit (Android's browser and readiness limit).
-const RENEWAL_MS = 90_000;
-// How often a caller waiting for the retry loop's backoff looks again
-// (Android's readiness polling).
-const RENEWAL_RETRY_POLL_MS = 500;
 // The core's status and failure names ('reconnectRequired') as the page's ('RECONNECT_REQUIRED').
 const statusOf = (status: CoreAccountStatus) => status.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AbemaAccountStatus;
 const coreFailure = (failure: AbemaAccountFailure) =>
@@ -300,6 +290,10 @@ export class AbemaAccounts {
   private readonly myListResponse: ReturnType<typeof abemaMyListResponse>;
   private readonly policy: AbemaRenewalPolicy;
   private readonly readiness: AbemaReadinessConfig;
+  // The core's time limits (Android's): a sign-in, a renewal, a check, one
+  // account request and one My List read, and how often a caller waiting for
+  // the renewal retry loop's backoff looks again.
+  private readonly limits: ReturnType<AbemaRenewalCore['abemaAccountLimits']>;
   private readonly ledger: AbemaRenewalLedger;
   private readonly diagnostic: (tag: DiagnosticTag, fields: DiagnosticField[]) => void;
   // A failed renewal ledger stops automatic renewal for this run of the app,
@@ -316,6 +310,7 @@ export class AbemaAccounts {
       now: () => Date.now(), setTimeout: (run, ms) => setTimeout(run, ms), clearTimeout: handle => clearTimeout(handle as NodeJS.Timeout),
     }) {
     this.core = renewal.core; this.policy = renewal.core.abemaRenewalPolicy(); this.readiness = renewal.core.abemaReadinessConfig();
+    this.limits = renewal.core.abemaAccountLimits();
     this.myListResponse = abemaMyListResponse(renewal.core);
     this.ledger = new AbemaRenewalLedger(renewal.ledger, renewal.core);
     this.diagnostic = renewal.diagnostic ?? (() => {});
@@ -424,7 +419,7 @@ export class AbemaAccounts {
   private async request(instanceId: string, entry: Entry, run: number, url: string, bearer: string, limit: number, phase: 'PROFILE' | 'EMAIL') {
     if (entry.run !== run) throw new AbemaAccountError('CANCELLED');
     const abort = entry.abort = new AbortController();
-    const timer = this.clock.setTimeout(() => abort.abort(), Math.max(0, Math.min(REQUEST_MS, limit - this.clock.now())));
+    const timer = this.clock.setTimeout(() => abort.abort(), Math.max(0, Math.min(this.limits.requestMs, limit - this.clock.now())));
     try {
       const reply = await this.host.request(instanceId, url, bearer, abort.signal);
       this.log([['phase', phase], ['http', reply.status]]);
@@ -457,7 +452,7 @@ export class AbemaAccounts {
       // expired grant needs reconnection (#1245).
       const record = entry.record;
       if (initial && record && this.clock.now() >= record.expiresAtMs) {
-        await this.ready(entry, 0, this.clock.now() + RENEWAL_MS, () => entry.run === run && entry.epoch === epoch, () => {
+        await this.ready(entry, 0, this.clock.now() + this.limits.renewalMs, () => entry.run === run && entry.epoch === epoch, () => {
           if (entry.run === run && entry.progress !== 'RENEWING') { entry.progress = 'RENEWING'; this.publish(); }
         });
         if (entry.run !== run || entry.epoch !== epoch) throw new AbemaAccountError('CANCELLED');
@@ -468,7 +463,7 @@ export class AbemaAccounts {
       this.finishRun(entry, run);
       return false;
     }
-    const began = this.clock.now(), deadline = began + CHECK_MS;
+    const began = this.clock.now(), deadline = began + this.limits.checkMs;
     const checkTime = () => { const now = this.clock.now(); if (now < began || now >= deadline) throw new AbemaAccountError('TIME_LIMIT_REACHED'); };
     entry.validated = false; this.dropList(entry);
     if (entry.status === 'CONNECTED') entry.status = 'UNVERIFIED';
@@ -521,7 +516,7 @@ export class AbemaAccounts {
       const admission = this.admit(entry, leadMs, deadline, true);
       if (admission.kind === 'result') return admission.result;
       renewing();
-      if (admission.kind === 'wait') { await new Promise<void>(resolve => { this.clock.setTimeout(resolve, RENEWAL_RETRY_POLL_MS); }); continue; }
+      if (admission.kind === 'wait') { await new Promise<void>(resolve => { this.clock.setTimeout(resolve, this.limits.renewalPollMs); }); continue; }
       const renewal = admission.kind === 'join' ? admission.renewal : this.launch(entry, deadline, admission.relaunch ? 'relaunch' : 'ordinary');
       const result = await renewal.promise;
       if (result === 'SUCCESS' || !current()) return result;
@@ -593,7 +588,7 @@ export class AbemaAccounts {
     entry.renewal = renewal;
     if (loop === 'relaunch') this.retryEvent(entry, scope, { kind: 'launched' });
     else if (loop === 'ordinary') entry.retry = undefined;
-    renewal.promise = this.runRenewal(entry, renewal, Math.min(now + RENEWAL_MS, deadline)).then(result => {
+    renewal.promise = this.runRenewal(entry, renewal, Math.min(now + this.limits.renewalMs, deadline)).then(result => {
       renewal.ended = true; this.log([['phase', 'RENEWAL'], ['outcome', result]]);
       if (entry.renewal === renewal) entry.renewal = undefined;
       const ownerCancelled = renewal.abort.signal.aborted && !renewal.expired, success = result === 'SUCCESS';
@@ -668,7 +663,7 @@ export class AbemaAccounts {
     const abort = new AbortController(), stop = () => abort.abort();
     if (signal.aborted) throw new AbemaAccountError('CANCELLED');
     signal.addEventListener('abort', stop, { once: true });
-    const timer = this.clock.setTimeout(stop, Math.max(0, Math.min(REQUEST_MS, deadline - this.clock.now())));
+    const timer = this.clock.setTimeout(stop, Math.max(0, Math.min(this.limits.requestMs, deadline - this.clock.now())));
     try {
       const reply = await this.host.request(instanceId, url, bearer, abort.signal);
       this.log([['phase', 'RENEWAL_CHECK'], ['http', reply.status]]);
@@ -743,7 +738,7 @@ export class AbemaAccounts {
     slot.fired = true; entry.timing = true;
     const generation = slot.generation;
     const current = () => this.automatic && this.entries.get(entry.id) === entry && !!entry.timer && sameGeneration(entry.timer.generation, generation);
-    void this.ready(entry, this.policy.leadMs, now + RENEWAL_MS, current, () => {}).then(result => {
+    void this.ready(entry, this.policy.leadMs, now + this.limits.renewalMs, current, () => {}).then(result => {
       entry.timing = false;
       // Only the same window retries; a replaced one has its own schedule.
       if (entry.timer !== slot || slot.retries >= this.policy.timer.retryMs.length ||
@@ -786,7 +781,7 @@ export class AbemaAccounts {
     // A changed or removed grant gets its own plan.
     if (!record || !sameGeneration(generationOf(record), plan.generation)) { void this.reconcileJob(entry); return; }
     entry.jobRunning = true;
-    const epoch = entry.epoch, route = this.host.route(), deadline = now + RENEWAL_MS;
+    const epoch = entry.epoch, route = this.host.route(), deadline = now + this.limits.renewalMs;
     const current = () => this.automatic && this.entries.get(entry.id) === entry && entry.epoch === epoch && sameRecord(entry.record, record) &&
       this.host.route() === route;
     try {
@@ -846,7 +841,7 @@ export class AbemaAccounts {
     this.endRenewal(entry);
     entry.flow = true; this.publish();
     const now = this.clock.now();
-    const pending: Pending = { nonce: randomBytes(16).toString('hex'), deadline: now + SIGN_IN_MS, ended: false, route: this.host.route() };
+    const pending: Pending = { nonce: randomBytes(16).toString('hex'), deadline: now + this.limits.signInMs, ended: false, route: this.host.route() };
     const current = () => entry.run === run && entry.pending === pending && !pending.ended && this.clock.now() < pending.deadline &&
       this.host.route() === pending.route;
     try {
@@ -1003,7 +998,7 @@ export class AbemaAccounts {
   }
   private async fetchMyList(instanceId: string, list: MyList, next?: string): Promise<{ status: number; page?: AbemaMyListPage; retryAtMs?: number }> {
     const abort = list.abort = new AbortController();
-    const timer = this.clock.setTimeout(() => abort.abort(), MY_LIST_MS);
+    const timer = this.clock.setTimeout(() => abort.abort(), this.limits.myListMs);
     try {
       const reply = await this.host.request(instanceId, abemaCollectionUrl(this.core, list.kind, next), list.record.bearer, abort.signal, this.myListResponse);
       if (abort.signal.aborted) throw new AbemaAccountError('CANCELLED');

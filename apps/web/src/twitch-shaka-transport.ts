@@ -101,7 +101,7 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
               bodyArrived = true;
               timeout?.progressed();
               size += next.value.byteLength;
-              if (size > 32 * 1024 * 1024) deny('body', 'body-limit');
+              if (size > timing.responseBytes) deny('body', 'body-limit');
               chunks.push(next.value);
               if (request.streamDataCallback) {
                 try { await request.streamDataCallback(next.value); } catch { deny('body', 'processing'); }

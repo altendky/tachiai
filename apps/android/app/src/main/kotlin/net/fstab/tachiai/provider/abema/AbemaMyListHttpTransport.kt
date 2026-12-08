@@ -2,6 +2,7 @@ package net.fstab.tachiai.provider.abema
 
 import net.fstab.tachiai.core.abemaJsonContentType
 import net.fstab.tachiai.core.abemaRetryAtMs
+import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_LIMITS
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.CookieHandler
@@ -198,7 +199,7 @@ internal class AbemaMyListHttpTransport(
         }
         if (Thread.currentThread().isInterrupted || !canRequest()) fail(AbemaCollectionFailure.CANCELLED)
         val now = clockMs()
-        if (now < began || now - began !in 0 until 30_000) fail(AbemaCollectionFailure.TIME_LIMIT_REACHED)
+        if (now < began || now - began !in 0 until ABEMA_ACCOUNT_LIMITS.myListMs) fail(AbemaCollectionFailure.TIME_LIMIT_REACHED)
         if (CookieHandler.getDefault() != null) fail(AbemaCollectionFailure.COOKIE_HANDLER_REFUSED)
         if (handle != null && handle.connection.url.toExternalForm() != handle.expected)
             fail(AbemaCollectionFailure.POLICY_REFUSED)

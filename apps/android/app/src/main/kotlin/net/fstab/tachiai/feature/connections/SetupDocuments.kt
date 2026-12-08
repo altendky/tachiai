@@ -7,7 +7,6 @@ import net.fstab.tachiai.model.ConfiguredStream
 import net.fstab.tachiai.model.EpisodeChoice
 import net.fstab.tachiai.model.ExtraField
 import net.fstab.tachiai.model.FeedChoice
-import net.fstab.tachiai.model.LanguageChoice
 import net.fstab.tachiai.model.ProviderTextSettings
 import net.fstab.tachiai.model.QualityPreference
 import net.fstab.tachiai.model.RouteRef
@@ -16,7 +15,6 @@ import net.fstab.tachiai.model.SourceLanguage
 import net.fstab.tachiai.model.VideoCodec
 import net.fstab.tachiai.model.VideoRequest
 import net.fstab.tachiai.model.ViewerSelection
-import net.fstab.tachiai.model.sourceLanguageFromTag
 import net.fstab.tachiai.platform.media.NativeQualityCodec
 import net.fstab.tachiai.platform.media.NativeQualityKind
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
@@ -29,7 +27,6 @@ import net.fstab.tachiai.presentation.ConfiguredSource
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.ProviderInstance
 import net.fstab.tachiai.presentation.ProviderSetup
-import net.fstab.tachiai.presentation.ProviderSourceLanguage
 import net.fstab.tachiai.presentation.ProviderTextTranslationSettings
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.SourceRouteChoice
@@ -45,11 +42,6 @@ import net.fstab.tachiai.provider.catalog.CatalogResource
 // Android's changes to it, so a value Android cannot show (an unsupported
 // service, intent, codec or language from a newer version) and unknown fields
 // are kept and written back rather than dropped. These functions only convert.
-
-internal fun PrototypeService.model(): Service = when (this) {
-    PrototypeService.ABEMA -> Service.Abema
-    PrototypeService.TWITCH -> Service.Twitch
-}
 
 internal fun Service.prototype(): PrototypeService? = when (this) {
     Service.Abema -> PrototypeService.ABEMA
@@ -228,38 +220,14 @@ internal fun ConfiguredFeedAssignments.model(previous: ViewerSelection?): Viewer
 
 // --- Provider text settings -------------------------------------------------
 
-private fun SourceLanguage.tag(): String? = when (this) {
-    SourceLanguage.Auto -> "auto"
-    SourceLanguage.Ja -> "ja"
-    SourceLanguage.En -> "en"
-    SourceLanguage.Ko -> "ko"
-    SourceLanguage.Zh -> "zh"
-    SourceLanguage.Es -> "es"
-    SourceLanguage.Pt -> "pt"
-    SourceLanguage.Fr -> "fr"
-    SourceLanguage.De -> "de"
-    SourceLanguage.It -> "it"
-    SourceLanguage.Ru -> "ru"
-    SourceLanguage.Th -> "th"
-    SourceLanguage.Vi -> "vi"
-    SourceLanguage.Id -> "id"
-    is SourceLanguage.Unsupported -> null
-}
-
-// A language from a newer version is left out of Android's view and kept in the document.
-internal fun ProviderTextSettings.android() = ProviderTextTranslationSettings(
-    languages.mapNotNull { choice -> choice.language.tag()?.let { choice.instance to ProviderSourceLanguage(it) } }.toMap(),
-    frameText.toSet(), providerText.toSet(),
-)
-
+// A language from a newer version is left out of Android's view
+// (ProviderTextSettings.android()) and kept in the document.
 internal fun ProviderTextTranslationSettings.model(previous: ProviderTextSettings?): ProviderTextSettings {
-    val chosen = sourceLanguages.map { (instance, language) ->
-        LanguageChoice(instance, checkNotNull(sourceLanguageFromTag(language.tag)))
-    }
+    val chosen = document()
     // An unsupported choice stays until its instance gets a choice Android can show.
     val unsupported = previous?.languages.orEmpty().filter { choice ->
         choice.language is SourceLanguage.Unsupported && choice.instance !in sourceLanguages
     }
-    return ProviderTextSettings((chosen + unsupported).sortedBy { it.instance }, frameTextInstances.sorted(),
-        providerTextInstances.sorted(), previous?.schemaMinor ?: 0u, previous?.extra.orEmpty())
+    return chosen.copy(languages = (chosen.languages + unsupported).sortedBy { it.instance },
+        schemaMinor = previous?.schemaMinor ?: 0u, extra = previous?.extra.orEmpty())
 }

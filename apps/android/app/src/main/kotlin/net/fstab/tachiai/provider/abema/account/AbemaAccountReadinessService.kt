@@ -36,7 +36,7 @@ internal object AbemaReadinessIpc {
     const val CHECK = 1
     const val RESULT = 2
     const val CANCEL = 3
-    const val LIMIT_MS = 90_000L
+    val LIMIT_MS = ABEMA_ACCOUNT_LIMITS.renewalMs
     class Request(val nonce: String, val instance: String, val ownerProof: String, val sequence: Long, val deadline: Long) {
         override fun toString() = "AbemaReadinessRequest(redacted)"
     }

@@ -74,7 +74,7 @@ internal class BoundedMediaRequests(
         val status = if (event == NativeMediaEvent.HTTP_REJECTED) http.takeIf { it in 100..599 } ?: 0 else 0
         if (reported.add(ReportedEvent(event, status))) onEvent(event, http)
     }
-    fun create(type: Int, mediaResponseLimitBytes: Long = 32 * 1024 * 1024L,
+    fun create(type: Int, mediaResponseLimitBytes: Long = MEDIA_REQUEST_LIMITS.responseBytes.toLong(),
         allowIcyMetadata: Boolean = false, recorder: Boolean = false): Source =
         Source(type, mediaResponseLimitBytes, allowIcyMetadata, recorder)
     override fun close() {

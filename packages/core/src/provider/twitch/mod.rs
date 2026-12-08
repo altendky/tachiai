@@ -26,3 +26,13 @@ pub fn twitch_login_valid(value: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
+
+/// Whether `value` is a Twitch numeric ID (a user, broadcaster or video):
+/// 1 to 32 digits without a leading zero. The one rule for every Twitch ID
+/// the core and the model read.
+pub fn twitch_id_valid(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    (1..=32).contains(&bytes.len())
+        && (b'1'..=b'9').contains(&bytes[0])
+        && bytes.iter().all(u8::is_ascii_digit)
+}

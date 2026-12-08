@@ -35,7 +35,7 @@ internal class AbemaRenewalJobRun<N : Any>(
     // scope (#635 step 4), or null. It carries no Network, ticket or control.
     private val join: (AbemaRenewalJobPreflight) -> (() -> AbemaRenewalReadinessCoordinator.Evidence)? = { null },
     private val delay: (Long, () -> Unit) -> Boolean = { _, _ -> false },
-    private val joinPollMs: Long = 500,
+    private val joinPollMs: Long = ABEMA_ACCOUNT_LIMITS.renewalPollMs,
 ) {
     private val active = AtomicBoolean(true)
     private val ended = AtomicBoolean()

@@ -1,30 +1,35 @@
-// The shared core's time limits for one media request (manifest or
-// segment), for a browser (#1263). Android's player limits connecting and
-// each wait for bytes; a browser sees neither connecting nor single reads,
-// so it limits the wait for the response's headers and any stall in its body.
-// A request through a configured route also has the core's routed limits, as
+// The shared core's limits for one media request (manifest or segment),
+// for a browser (#1263). Android's player limits connecting and each wait
+// for bytes; a browser sees neither connecting nor single reads, so it
+// limits the wait for the response's headers and any stall in its body.
+// responseBytes is the most a segment's response may carry. A request
+// through a configured route also has the core's routed limits, as
 // Android's routed connection does: callMs for a whole request that is not a
 // media segment, and setupMs for a media segment until its headers.
-export type MediaRequestTiming = Readonly<{ headersMs: number; stallMs: number; callMs?: number; setupMs?: number }>;
+export type MediaRequestTiming = Readonly<{ headersMs: number; stallMs: number; responseBytes: number; callMs?: number; setupMs?: number }>;
+type TimingLimits = { headersMs: number; stallMs: number; responseBytes: number; callMs?: number; setupMs?: number };
 
 const bounded = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= 120000;
+const boundedBytes = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= 2 ** 30;
 
 // Validated limits: the routed ones come both or neither.
-export function mediaRequestTiming(limits: { headersMs: number; stallMs: number; callMs?: number; setupMs?: number }): MediaRequestTiming {
+export function mediaRequestTiming(limits: TimingLimits): MediaRequestTiming {
   const routed = limits.callMs !== undefined || limits.setupMs !== undefined;
-  if (!bounded(limits.headersMs) || !bounded(limits.stallMs) || routed && (!bounded(limits.callMs) || !bounded(limits.setupMs)))
+  if (!bounded(limits.headersMs) || !bounded(limits.stallMs) || !boundedBytes(limits.responseBytes) ||
+      routed && (!bounded(limits.callMs) || !bounded(limits.setupMs)))
     throw new Error('Media request limits refused');
-  return Object.freeze({ headersMs: limits.headersMs, stallMs: limits.stallMs,
+  return Object.freeze({ headersMs: limits.headersMs, stallMs: limits.stallMs, responseBytes: limits.responseBytes,
     ...(routed ? { callMs: limits.callMs, setupMs: limits.setupMs } : {}) });
 }
 
-type TimingCore = { mediaRequestLimits(): { headersMs: number; stallMs: number }; routedRequestLimits(): { callMs: number; mediaSetupMs: number } };
+type TimingCore = { mediaRequestLimits(): { headersMs: number; stallMs: number; responseBytes: number };
+  routedRequestLimits(): { callMs: number; mediaSetupMs: number } };
 
 // A feed's media limits from the core: with the routed limits when its
 // provider's requests go through a configured route.
 export function coreMediaTiming(core: TimingCore, routed: boolean): MediaRequestTiming {
-  const { headersMs, stallMs } = core.mediaRequestLimits(), route = routed ? core.routedRequestLimits() : undefined;
-  return mediaRequestTiming({ headersMs, stallMs, ...(route ? { callMs: route.callMs, setupMs: route.mediaSetupMs } : {}) });
+  const { headersMs, stallMs, responseBytes } = core.mediaRequestLimits(), route = routed ? core.routedRequestLimits() : undefined;
+  return mediaRequestTiming({ headersMs, stallMs, responseBytes, ...(route ? { callMs: route.callMs, setupMs: route.mediaSetupMs } : {}) });
 }
 
 // One request's timer: it waits for the headers, then for each next part of
@@ -63,7 +68,7 @@ export class MediaRequestTimer {
 // request plugins retry as the shared core's rule says (#1279).
 export const SHAKA_MEDIA_RETRY = Object.freeze({ maxAttempts: 1, connectionTimeout: 0, stallTimeout: 0, timeout: 0 });
 
-type LimitsCore = { default(): Promise<unknown>; mediaRequestLimits(): { headersMs: number; stallMs: number } };
+type LimitsCore = { default(): Promise<unknown>; mediaRequestLimits(): { headersMs: number; stallMs: number; responseBytes: number } };
 
 // For a page without the core already loaded.
 export async function loadMediaRequestTiming(): Promise<MediaRequestTiming> {

@@ -378,10 +378,12 @@ test('the policy refuses a request limit that is not a bounded whole number of m
 test('the policy refuses missing or unbounded media request limits', async ({ page }) => {
   const refused = await page.evaluate(async () => {
     const { make } = (window as any).protectedPolicyTest;
-    return [undefined, {}, { headersMs: 0, stallMs: 10000 }, { headersMs: 15000, stallMs: 120001 }, { headersMs: 1.5, stallMs: 10 }]
+    const responseBytes = 32 * 1024 * 1024;
+    return [undefined, {}, { headersMs: 0, stallMs: 10000, responseBytes }, { headersMs: 15000, stallMs: 120001, responseBytes },
+      { headersMs: 1.5, stallMs: 10, responseBytes }, { headersMs: 15000, stallMs: 10000 }, { headersMs: 15000, stallMs: 10000, responseBytes: 0 }]
       .map(media => { try { make({ media }); return false; } catch { return true; } });
   });
-  expect(refused).toEqual([true, true, true, true, true]);
+  expect(refused).toEqual([true, true, true, true, true, true, true]);
 });
 
 // The shared core's media limits (#1263): no headers in time, or a stalled
@@ -413,7 +415,8 @@ test('a media request without headers in time or with a stalled body ends withou
         return new Response(body, { status: 206, headers: { 'Content-Range': 'bytes 0-' + (size - 1) + '/' + size, 'Content-Length': String(size) } });
       };
       const f = make({ scope, segmentBytes: size, binding: { scope, deadlineMs: performance.now() + 60000, expiresAtMs: Date.now() + 60000 },
-        media: routed ? { headersMs: 400, stallMs: 300, callMs: 500, setupMs: 400 } : { headersMs: 400, stallMs: 300 }, fetch });
+        media: routed ? { headersMs: 400, stallMs: 300, responseBytes: 32 * 1024 * 1024, callMs: 500, setupMs: 400 } :
+          { headersMs: 400, stallMs: 300, responseBytes: 32 * 1024 * 1024 }, fetch });
       f.audit(); await f.policy.publish(f.model); const plugin = f.plugin();
       const request = { uris: [f.media(init ? 'init' : 'one')], method: 'GET', body: null, headers: { Range: 'bytes=0-' + (init ? '' : size - 1) } };
       await f.policy.admitPlayback(shaka.net.NetworkingEngine.RequestType.SEGMENT, request,

@@ -152,6 +152,114 @@ pub fn media_retry_gave_up_reason(outcome: MediaAttemptOutcome) -> Option<FeedFa
     }
 }
 
+/// A failed attempt's outcome other than an HTTP answer, as a retry table
+/// lists it.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MediaAttemptKind {
+    NoAnswer,
+    PartialBody,
+    Stale,
+    Refused,
+    Cancelled,
+}
+
+impl MediaAttemptKind {
+    const ALL: [MediaAttemptKind; 5] = [
+        MediaAttemptKind::NoAnswer,
+        MediaAttemptKind::PartialBody,
+        MediaAttemptKind::Stale,
+        MediaAttemptKind::Refused,
+        MediaAttemptKind::Cancelled,
+    ];
+
+    fn outcome(self) -> MediaAttemptOutcome {
+        match self {
+            MediaAttemptKind::NoAnswer => MediaAttemptOutcome::NoAnswer,
+            MediaAttemptKind::PartialBody => MediaAttemptOutcome::PartialBody,
+            MediaAttemptKind::Stale => MediaAttemptOutcome::Stale,
+            MediaAttemptKind::Refused => MediaAttemptOutcome::Refused,
+            MediaAttemptKind::Cancelled => MediaAttemptOutcome::Cancelled,
+        }
+    }
+}
+
+/// HTTP statuses from `from` to `to`, both included.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct HttpStatusRange {
+    pub from: i32,
+    pub to: i32,
+}
+
+/// The retry rule for one kind of request, written out.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct MediaRetryRule {
+    /// The outcomes other than an HTTP answer that are tried again.
+    pub outcomes: Vec<MediaAttemptKind>,
+    /// The HTTP statuses (100 to 599) that are tried again, in ascending
+    /// ranges.
+    pub statuses: Vec<HttpStatusRange>,
+    /// The wait before each retry in turn: after the first failure in a
+    /// row, the second, and so on. After the last, the request is given up.
+    pub delays_ms: Vec<i32>,
+}
+
+/// [`media_retry_delay_ms`] written out for each kind of request, for a
+/// host that applies the rule where the core is not loaded (the browser's
+/// ABEMA provider frame).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct MediaRetryTable {
+    pub manifest: MediaRetryRule,
+    pub media: MediaRetryRule,
+    pub license: MediaRetryRule,
+}
+
+fn media_retry_rule(request: MediaRetryRequest) -> MediaRetryRule {
+    // Which outcomes are retried is the same after every failure in a row,
+    // so the first failure decides it.
+    let retried = |outcome| media_retry_delay_ms(request, outcome, 1).is_some();
+    let delays_ms = (1..=RETRIES + 1)
+        .map_while(|failed| media_retry_delay_ms(request, MediaAttemptOutcome::NoAnswer, failed))
+        .collect();
+    let outcomes = MediaAttemptKind::ALL
+        .into_iter()
+        .filter(|kind| retried(kind.outcome()))
+        .collect();
+    let mut statuses: Vec<HttpStatusRange> = Vec::new();
+    for status in 100..=599 {
+        if !retried(MediaAttemptOutcome::Answered {
+            http_status: status,
+        }) {
+            continue;
+        }
+        match statuses.last_mut() {
+            Some(range) if range.to == status - 1 => range.to = status,
+            _ => statuses.push(HttpStatusRange {
+                from: status,
+                to: status,
+            }),
+        }
+    }
+    MediaRetryRule {
+        outcomes,
+        statuses,
+        delays_ms,
+    }
+}
+
+/// The retry rule written out for each kind of request.
+#[export]
+pub fn media_retry_table() -> MediaRetryTable {
+    MediaRetryTable {
+        manifest: media_retry_rule(MediaRetryRequest::Manifest),
+        media: media_retry_rule(MediaRetryRequest::Media),
+        license: media_retry_rule(MediaRetryRequest::License),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,6 +355,41 @@ mod tests {
                 Some(FeedFailureReason::HttpRejected)
             );
         }
+    }
+
+    #[test]
+    fn the_table_writes_out_the_rule() {
+        let table = media_retry_table();
+        let delays = vec![0, 1_000, 2_000, 3_000, 4_000, 5_000];
+        let transient = vec![
+            HttpStatusRange { from: 408, to: 408 },
+            HttpStatusRange { from: 429, to: 429 },
+            HttpStatusRange { from: 500, to: 599 },
+        ];
+        assert_eq!(
+            table.manifest,
+            MediaRetryRule {
+                outcomes: vec![MediaAttemptKind::NoAnswer, MediaAttemptKind::Stale],
+                statuses: transient.clone(),
+                delays_ms: delays.clone(),
+            }
+        );
+        assert_eq!(
+            table.media,
+            MediaRetryRule {
+                outcomes: vec![MediaAttemptKind::NoAnswer],
+                statuses: transient,
+                delays_ms: delays,
+            }
+        );
+        assert_eq!(
+            table.license,
+            MediaRetryRule {
+                outcomes: Vec::new(),
+                statuses: Vec::new(),
+                delays_ms: Vec::new(),
+            }
+        );
     }
 
     #[test]

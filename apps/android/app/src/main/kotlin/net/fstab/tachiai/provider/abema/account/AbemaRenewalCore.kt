@@ -8,6 +8,7 @@ import net.fstab.tachiai.core.AbemaRenewalPlan
 import net.fstab.tachiai.core.AbemaRenewalResult
 import net.fstab.tachiai.core.AbemaRenewalRetryReason
 import net.fstab.tachiai.core.AbemaRenewalTimerResult
+import net.fstab.tachiai.core.abemaAccountLimits
 import net.fstab.tachiai.core.abemaRenewalPolicy
 
 // ABEMA's renewal schedule and the rules that decide when to renew, how
@@ -15,6 +16,9 @@ import net.fstab.tachiai.core.abemaRenewalPolicy
 // shared core (#991). These adapters map Android's records onto its values;
 // the ledger, timer, retry loop and jobs keep their storage, keys and effects.
 internal val ABEMA_RENEWAL_POLICY = abemaRenewalPolicy()
+// The account's time limits: a sign-in, a renewal, a check, one account
+// request and one My List read, and how often a waiting renewal looks again.
+internal val ABEMA_ACCOUNT_LIMITS = abemaAccountLimits()
 
 internal fun AbemaRenewalGeneration.core() = AbemaGrantGeneration(generation, acceptedWallMs, expiresWallMs)
 internal fun AbemaGrantGeneration.android() = AbemaRenewalGeneration(generation, acceptedWallMs, expiresWallMs)

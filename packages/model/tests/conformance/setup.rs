@@ -51,6 +51,8 @@ crate::functions! {
     text_settings_set_provider_text(plain settings, plain instance, plain on, plain existing) -> plain or error;
     text_settings_without_instance(plain settings, plain instance) -> plain;
     source_language_from_tag(plain tag) -> plain;
+    source_language_tag(plain language) -> plain;
+    source_language_default(plain service) -> plain;
     setup_bundle_from_json(bytes json) -> plain or error;
     setup_bundle_to_json(plain bundle) -> bytes or error;
     setup_bundle_problem(plain bundle) -> plain;

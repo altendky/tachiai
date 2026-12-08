@@ -1,0 +1,110 @@
+{
+  "function": "abema_timeline_sprite_allowed",
+  "description": "Which ABEMA timeline sheets are fetched (Android allowedAbemaTimelineSprite).",
+  "cases": [
+    {
+      "name": "the first sheet",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/0.png?width=1280&quality=50"
+      },
+      "expected": true
+    },
+    {
+      "name": "a later sheet",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/12000.png?width=1280&quality=50"
+      },
+      "expected": true
+    },
+    {
+      "name": "nine digits",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/999999600.png?width=1280&quality=50"
+      },
+      "expected": true
+    },
+    {
+      "name": "without the resizer",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/600.png"
+      },
+      "expected": false
+    },
+    {
+      "name": "not a multiple of 600",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/601.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "a leading zero",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/0600.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "another extension",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/600.jpg?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "another resize",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/600.png?width=1920"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/../600.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "another directory",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/other/600.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative offset",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/-600.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "ten digits",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/1000000200.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "no offset",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/.png?width=1280&quality=50"
+      },
+      "expected": false
+    }
+  ]
+}

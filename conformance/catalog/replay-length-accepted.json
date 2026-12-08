@@ -1,0 +1,159 @@
+{
+  "function": "replay_length_accepted",
+  "description": "Which answered replay lengths are kept (Android ReplayLengthCache.record): asked broadcasts, 1 second to 7 days.",
+  "cases": [
+    {
+      "name": "asked lengths within a week",
+      "input": {
+        "asked": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "a",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "b",
+            "intent": "BROADCAST"
+          },
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "c",
+            "intent": "BROADCAST"
+          }
+        ],
+        "found": [
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "a",
+              "intent": "BROADCAST"
+            },
+            "seconds": 9000
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "x",
+              "intent": "BROADCAST"
+            },
+            "seconds": 9000
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "b",
+              "intent": "BROADCAST"
+            },
+            "seconds": 604800
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "c",
+              "intent": "BROADCAST"
+            },
+            "seconds": 604801
+          }
+        ]
+      },
+      "expected": [
+        0,
+        2
+      ]
+    },
+    {
+      "name": "no length",
+      "input": {
+        "asked": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "a",
+            "intent": "BROADCAST"
+          }
+        ],
+        "found": [
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "a",
+              "intent": "BROADCAST"
+            },
+            "seconds": 0
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "a",
+              "intent": "BROADCAST"
+            },
+            "seconds": -1
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "one second",
+      "input": {
+        "asked": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "a",
+            "intent": "BROADCAST"
+          }
+        ],
+        "found": [
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "a",
+              "intent": "BROADCAST"
+            },
+            "seconds": 1
+          }
+        ]
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "another intent is another resource",
+      "input": {
+        "asked": [
+          {
+            "provider": "abema",
+            "kind": "slot",
+            "identity": "a",
+            "intent": "BROADCAST"
+          }
+        ],
+        "found": [
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "a",
+              "intent": "VIDEO"
+            },
+            "seconds": 60
+          }
+        ]
+      },
+      "expected": []
+    }
+  ]
+}

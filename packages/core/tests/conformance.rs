@@ -120,6 +120,9 @@ functions! {
     catalog_notice_text(notice);
     catalog_page_apply(state, events);
     catalog_page_tail(state);
+    replay_length_accepted(asked, found);
+    replay_length_finish(outcome, current);
+    replay_length_next(candidates);
     diagnostic_line(tag, fields);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
@@ -375,6 +378,10 @@ functions! {
     abema_account_content_type(value);
     abema_approval_navigation_allowed(url);
     abema_cdn_host(host);
+    abema_timeline_geometry();
+    abema_timeline_prefix(raw, kind, id);
+    abema_timeline_sheet_url(prefix, index);
+    abema_timeline_sprite_allowed(prefix, url);
     abema_declared_media_verdict(url, manifest);
     abema_license_allowed(url, method, binding, media_token);
     abema_media_source_verdict(url, source, media_token);
@@ -422,6 +429,13 @@ functions! {
     twitch_following_order(channels);
     twitch_following_start(user_id);
     twitch_following_step(state, answer);
+    twitch_continue_watching(body, expected_user_id, now_epoch_ms) -> Result;
+    twitch_continue_watching_limits();
+    twitch_continue_watching_request();
+    twitch_seek_previews_request(video_id);
+    twitch_seek_previews_url(status, body, video_id);
+    twitch_storyboard(info_url, body, video_id);
+    twitch_storyboard_sprite_allowed(info_url, video_id, url);
     twitch_helix_following(status, body) -> Result;
     twitch_helix_limits();
     twitch_helix_retry_at_ms(reset_header, now_wall_ms);
@@ -450,6 +464,9 @@ functions! {
     twitch_live_batches(ids);
     abema_channel_lookup_id(input, imported_channel_id);
     abema_channel_page(offset, total);
+    abema_schedule_page(offset, total);
+    abema_search_request(position);
+    abema_search_step(position, groups);
     abema_channel_search(channels, search);
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
     abema_metadata_read_failure(read, http_status);

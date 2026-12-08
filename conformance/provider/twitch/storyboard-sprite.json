@@ -1,0 +1,87 @@
+{
+  "function": "twitch_storyboard_sprite_allowed",
+  "description": "Which sheets a storyboard's seek previews fetch (Android allowedTwitchStoryboardSprite).",
+  "cases": [
+    {
+      "name": "a high sheet",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "videoId": "1000000001",
+        "url": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-1.jpg"
+      },
+      "expected": true
+    },
+    {
+      "name": "a low sheet",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "videoId": "1000000001",
+        "url": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-low-0.jpg"
+      },
+      "expected": true
+    },
+    {
+      "name": "another video's sheet",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "videoId": "1000000001",
+        "url": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1-high-1.jpg"
+      },
+      "expected": false
+    },
+    {
+      "name": "another name",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "videoId": "1000000001",
+        "url": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/other-high-1.jpg"
+      },
+      "expected": false
+    },
+    {
+      "name": "another host",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "videoId": "1000000001",
+        "url": "https://example.com/1000000001-high-1.jpg"
+      },
+      "expected": false
+    },
+    {
+      "name": "a sheet with a query",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "videoId": "1000000001",
+        "url": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-1.jpg?x=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a nested sheet",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "videoId": "1000000001",
+        "url": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/x/1000000001-high-1.jpg"
+      },
+      "expected": false
+    },
+    {
+      "name": "the storyboard itself",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "videoId": "1000000001",
+        "url": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json"
+      },
+      "expected": false
+    },
+    {
+      "name": "an address that is not the video's storyboard",
+      "input": {
+        "infoUrl": "https://example.com/1000000001-info.json",
+        "videoId": "1000000001",
+        "url": "https://example.com/1000000001-high-1.jpg"
+      },
+      "expected": false
+    }
+  ]
+}

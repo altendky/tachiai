@@ -746,6 +746,7 @@ turned into vectors under `conformance/catalog`:
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 | A collection's Episodes | `collection_episodes_apply`, `collection_episodes_footer`, `collection_episodes_footer_text` | `PickerCollectionEpisodes` (`CollectionEpisodes.kt`), `CollectionEpisodesPage` |
 | Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
+| Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`) |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -797,6 +798,14 @@ turned into vectors under `conformance/catalog`:
   tab keeps its own listing: the first Back step under a child list,
   otherwise the shown listing unless it is still loading with nothing shown.
   The 17 most recently kept tab listings remain.
+- **Replay lengths** (#672). A listing owner asks for up to 20 listed
+  broadcasts at a time whose length is neither known nor tried since the
+  listing loaded, each once. It keeps the answered lengths of broadcasts it
+  asked for that are 1 second to 7 days. An answer to a current request moves
+  on to the listing's next broadcasts; a cancelled one tries again those
+  still unknown; a request that never reached the provider, or failed as
+  temporary or for lost access, tries all of them again; any other failure
+  leaves them tried. Hosts keep the lengths and the tried broadcasts.
 
 Hosts keep the entries, frames and requests. Each call passes the keys of the
 shown listing (Android builds the state from its snapshot each time); a
@@ -1241,8 +1250,11 @@ with their tests turned into vectors under `conformance/provider`:
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
 | Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
+| Twitch Continue watching | `twitch_continue_watching`, `twitch_continue_watching_request`, `twitch_continue_watching_limits` | `TwitchContinueWatchingProjection.kt`, `TwitchContinueWatchingTransport.kt` | not read yet |
+| Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry` | `TwitchSeekPreviews.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
+| ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | not read yet |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
@@ -1269,6 +1281,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `metadata-runtime.js` (series operation) | `abema-app-series.ts` |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `native-bootstrap.js` (`prepareChannelSource`, `requireSlotRegion`, `prepareSlotSource`, replay eligibility) | `abema-app-live.ts`, `abema-app-replay.ts` |
 | ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt` | `abema-app-live.ts`, `abema-app-replay.ts`; the provider frame's tested copy in `abema-protected-binding.ts` |
+| ABEMA timeline thumbnails (#673) | `abema_timeline_prefix`, `abema_timeline_geometry`, `abema_timeline_sheet_url`, `abema_timeline_sprite_allowed` | `AbemaTimelineThumbnails.kt` | not read yet |
 
 - **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
   object whose `data` is an array of at most 100 objects. Only the listed
@@ -1385,6 +1398,41 @@ with their tests turned into vectors under `conformance/provider`:
   without a next page. Both hosts keep each continuation once, for the
   listing that received it, at most 32 per account, forgotten when access
   is lost.
+- **Twitch Continue watching.** The request is a fixed GQL body (the
+  first-party shelf query for 20 videos, identity and progress fields only);
+  the host adds the token header. The answer is at most 64 KiB of strict JSON
+  (no repeated key or unpaired surrogate escape) nested at most 16 deep, with
+  at most 2048 values, strings of at most 4096 UTF-16 units and numbers of
+  at most 64 characters within a double; over a limit is `ResponseLimit`. It
+  has no non-`null` `error` or `message`, `errors` is absent or empty, and
+  `data.currentUser.id` must be the account (`UserMismatch`). At most 20
+  edges, each a unique video ID (digits), the owner's ID and login, a title
+  of 1 to 160 units that is plain once trimmed as Kotlin trims, a position
+  and `lengthSeconds` of 0 to a year, and `updatedAt` as integer epoch
+  milliseconds or an instant as Java 17's `Instant.parse` reads it. The shelf
+  keeps, in Twitch's order, the videos started, watched within 14 days
+  (inclusive) and at most 95% through; a length rounding to 1 second to 7
+  days is its display duration.
+- **Seek previews.** Twitch's request is a fixed anonymous GQL body naming
+  the video. Its answer (200, `errors` absent, `null` or empty) names the
+  storyboard: `https://` on a storyboard host (`d` and 8 to 32 lowercase
+  letters or digits, then `.cloudfront.net`, the route table's pattern), no
+  user information, port, query or fragment (an empty port, which Java's URI
+  reads as none, as Android did), and the path
+  `/{1 to 160 of [A-Za-z0-9_-]}/storyboards/{video}-info.json`. The
+  storyboard is an array of 1 to 8 qualities; one missing `images` or an
+  integer field refuses it, and the first usable `high` quality is
+  preferred, else the first usable `low` one: 1 to 1000 of the video's sheet
+  names (`{video}-{quality}-{0 to 9999}.jpg`) in the storyboard's directory,
+  1 to 100,000 tiles, an interval of 1 second to a day, 1 to 64 columns and
+  rows, tiles 16 to 1024 by 9 to 1024. Numbers are read as Java's `int`
+  reads them (fractions truncate, integers wrap); Android's decoder also
+  read numeric strings, which now refuse the storyboard. ABEMA's prefix is
+  `https://image.p-c2-x.abema-tv.com/media/{slots|programs}/{id}/{1 to 64 of
+  [A-Za-z0-9_-]}/timeline` for the selected slot or program; its sheets are
+  10 × 6 tiles of 192 × 108, one per 10 seconds, at `{prefix}/{600·k}.png`
+  through the host's resizer (`?width=1280&quality=50`), at most nine digits
+  of seconds. Hosts fetch only the sheets the allowlists admit.
 - **Catalog search and rate limits.** A search is 1 to 160 units without a
   control or BMP format unit, trimmed of white space as Kotlin trims it. A
   rate limit's retry time is kept within the next day and not before now,
@@ -1395,6 +1443,15 @@ with their tests turned into vectors under `conformance/provider`:
   (each UTF-16 unit's simple case mapping). Listings are shown 20 channels a
   page. A lookup takes a public link's channel or the input without
   surrounding spaces, and must be a channel ID.
+- **ABEMA Schedule and Search paging.** A schedule snapshot of at most 501
+  slots is shown 100 a page. A search first reads the summary of every result
+  group, then continues through the groups with more rows than the summary
+  answered, in its order: each from offset 0, 20 rows on while its stated
+  total goes beyond them, then the next group, until none remain. A row is
+  listed once, at its first place, unless an earlier page listed it; over 600
+  rows in all, a 65th group request or an offset past 9,980 fails the page as
+  temporary. Hosts keep each continuation's position (its groups, offset,
+  listed rows and request count) and send the requests.
 - **JSON.** A leading byte-order mark is skipped, as both platforms' decoders
   do. A repeated key keeps its last value, as Android's `org.json` and
   `JSON.parse` do. Other malformed JSON, including trailing text, is refused.

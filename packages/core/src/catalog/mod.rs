@@ -13,12 +13,14 @@ mod episodes;
 mod failure;
 mod navigation;
 mod page;
+mod replay_length;
 
 pub use duration::*;
 pub use episodes::*;
 pub use failure::*;
 pub use navigation::*;
 pub use page::*;
+pub use replay_length::*;
 
 use crate::export;
 

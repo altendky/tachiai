@@ -262,6 +262,8 @@ fn parsed(body: &str) -> Option<Strict> {
             values: usize::MAX,
             items: usize::MAX,
             finite: false,
+            string_units: usize::MAX,
+            number_chars: usize::MAX,
         },
     )
     .ok()

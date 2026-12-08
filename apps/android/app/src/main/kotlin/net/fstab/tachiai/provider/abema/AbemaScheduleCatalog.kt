@@ -2,6 +2,7 @@ package net.fstab.tachiai.provider.abema
 
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.abemaSchedulePage
 import net.fstab.tachiai.provider.catalog.*
 
 // A single routed guest snapshot, locally paged. Account collections, exact
@@ -60,9 +61,12 @@ internal class AbemaScheduleCatalog(
             }) ?: return@synchronized CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
             if (!current(local)) { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED) }
             if (pageSnapshot.request != request) { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.INVALID_INPUT) }
-            val entries = pageSnapshot.entries.drop(offset).take(ABEMA_SCHEDULE_PAGE_LIMIT)
-            val nextOffset = offset + entries.size
-            val token = if (nextOffset < pageSnapshot.entries.size) UUID.randomUUID().toString() else null
+            // The shared core's page of the snapshot (#991).
+            val slice = abemaSchedulePage(offset, pageSnapshot.entries.size)
+                ?: run { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.INVALID_INPUT) }
+            val entries = pageSnapshot.entries.subList(offset, slice.end).toList()
+            val nextOffset = slice.end
+            val token = if (slice.more) UUID.randomUUID().toString() else null
             val published = synchronized(lock) {
                 if (!admitted(local)) false else {
                     snapshot = pageSnapshot.takeIf { token != null }

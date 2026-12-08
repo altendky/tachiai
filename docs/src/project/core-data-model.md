@@ -997,9 +997,8 @@ decoding. Every decoder requires end of input.
 
 Not migrated:
 
-- `stream-quality` has no production callers
-  (`A/feature/connections/StreamQualityStore.kt`); it is left for a later
-  cleanup.
+- `stream-quality` is no longer read or written: its store was removed
+  (#1303). Leftover data is left in place, not deleted.
 - The historical Twitch token slots (`twitch-provider-*-authorization`,
   `A/provider/twitch/TwitchSavedAuthorization.kt`) belong to diagnostics.
 - `abema-renewal-jobs-v1.bin` is Phase 3.

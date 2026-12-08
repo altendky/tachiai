@@ -187,6 +187,15 @@ export class AbemaProviderFrame implements PlayerSession {
     })]); } finally { if (abort) this.lifetime.signal.removeEventListener('abort', abort); }
   }
   admitting(): boolean { return this.state === 'loading' && this.phase !== 'media'; }
+  // Its owner's grant and route are current, its viewing deadline has not
+  // passed and its frame still answers, as Android's ABEMA session
+  // canContinue. Unlike active(), this never fails the feed.
+  admitted(): boolean {
+    if (this.state === 'failed' || this.state === 'disposed') return false;
+    try { if (this.ownerSignal?.aborted || !this.ownerCurrent()) return false; } catch { return false; }
+    const clock = performance.now(), wall = Date.now();
+    return clock >= this.lastClock && wall >= this.lastWall && clock < this.deadline && wall < this.expiry && (!this.port || this.connected());
+  }
   load(): Promise<CommandResult> {
     if (this.loading) return this.loading;
     if (!this.active()) return Promise.resolve(this.state === 'disposed' ? 'cancelled' : 'failed');

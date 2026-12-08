@@ -92,6 +92,11 @@ export interface PlayerSession extends Omit<PlayerAdapter, 'video'> {
   // the provider's source, the route), before any media request. Owned
   // media has no such step.
   admitting?(): boolean;
+  // Whether its provider still admits its playback: the provider session's
+  // grant and the route carrying it are current, as Android's feed session
+  // canContinue. The pair's held transactions report it to the core.
+  // Without it (owned media) the feed is admitted. A pure check.
+  admitted?(): boolean;
 }
 
 export type PlayerFactory = (source: Source, core: TimingCore, changed: () => void) => PlayerSession;

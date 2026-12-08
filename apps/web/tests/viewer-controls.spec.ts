@@ -163,6 +163,65 @@ test('status changes, timing results and refusals show as brief notices that fad
   await page.waitForTimeout(500); await expect(notice).toHaveText('');
 });
 
+// #1328: a Timing step that resumes the pair leaves the core's resume
+// status, as Android's; a refused resume names why; and Play on a live feed
+// that fell past its oldest recorded point resumes it there with Android's
+// notice.
+test('Timing\'s resume and an oldest-point Play leave Android\'s statuses and notices (#1328)', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  const status = () => page.evaluate(() => document.getElementById('observations')!.textContent!.split('\n')[0]);
+  const notice = page.locator('#viewer-notice');
+  const advance = page.getByRole('button', { name: 'Advance A · Fixture A · DASH by 0.5 s relative to B · Fixture B · HLS', exact: true });
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  await advance.click();
+  await expect.poll(status).toBe('Timing playback requested; no synchronization lock.');
+  await expect(notice).toHaveText('Timing playback requested; no synchronization lock.');
+  await playing(page);
+  // B refuses to play as the pair resumes.
+  await page.evaluate(() => { (window.pair.slots.B.current as any).play = async () => 'unavailable'; });
+  await shownControls(page);
+  await advance.click();
+  await expect.poll(status).toBe('Timing playback request was refused; both paused.');
+  await page.evaluate(() => { delete (window.pair.slots.B.current as any).play; });
+  await shownControls(page);
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+
+  // A reports a live window it fell behind while paused: Play moves it to
+  // the core's oldest point before it plays.
+  const seeks = await page.evaluate(() => {
+    const a = window.pair.slots.A.current!, observe = a.observe.bind(a), calls: number[] = [];
+    let behindMs = 7_000;
+    a.observe = () => {
+      const value = observe();
+      return { ...value, live: true, windowStartMs: 1_000_000, durationMs: 60_000, seekable: true, positionMs: -behindMs };
+    };
+    a.relativePlan = delta => ({ outcome: 'requested', targetMs: BigInt(-behindMs) + delta });
+    a.seekRelative = async (delta, _full, dispatched) => { calls.push(Number(delta)); behindMs -= Number(delta); dispatched?.(); return 'completed'; };
+    (window as any).oldestSeeks = calls;
+    return calls;
+  });
+  expect(seeks).toEqual([]);
+  await shownControls(page);
+  // (The stubbed live window relays the bar out as a press begins, so the
+  // click is dispatched to the button itself.)
+  await page.locator('#transport').dispatchEvent('click');
+  await expect.poll(status).toMatch(/^A passed the oldest recorded point while paused, so playback resumed there(; the offset was not kept)?\.$/);
+  // Behind by 7 s, A moves forward 12 s to 5 s inside its window.
+  expect(await page.evaluate(() => (window as any).oldestSeeks)).toEqual([12_000]);
+  expect(await page.evaluate(() => window.pair.lastPlayStatus)).toMatchObject({ kind: 'oldestResumed', notice: { subject: { kind: 'side', side: 'a' } } });
+  // A refused seek refuses Play and pauses both, as Android's.
+  await shownControls(page);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.evaluate(() => {
+    const a = window.pair.slots.A.current!, observe = a.observe;
+    a.observe = () => ({ ...observe(), positionMs: -7_000 });
+    a.seekRelative = async () => 'failed';
+  });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(status).toBe('Resuming from the oldest recorded point was refused; pause requested for both.');
+  expect(await page.evaluate(() => window.pair.observe().desiredPlaying)).toBe(false);
+});
+
 // UX-027 (user decision 2026-12-05, "match android"): while only one of a
 // pair's feeds is ready, the viewer runs Android's single-feed controller over
 // it, with its words and without Timing or Mark, and the pair's once both are
@@ -313,6 +372,13 @@ test('status text and notices follow Android\'s words and rules', () => {
   expect(text(timingStatus(core, 'completed', 100))).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
   expect(text(timingStatus(core, 'completed', -100))).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
   expect(text(timingStatus(core, 'ad-blocked', 100))).toBe('Relative shift: AD_BLOCKED; no full step selected.');
+  // The status a held step left stands (#1328).
+  const held = { deltaMs: 100, planned: 'requested', delayLimited: false, availableMs: null, held: true } as const;
+  expect(text(timingStatus(core, 'failed', 100, { ...held, kind: 'nudge', status: { kind: 'seekCheckFailed' } })))
+    .toBe('Seek check timed out or authorization lost; pause requested for both.');
+  expect(text(markStatus(core, 'failed', { ...held, kind: 'align', status: { kind: 'markAuthorizationLost' } })))
+    .toBe('Marked alignment authorization lost; both paused.');
+  expect(timingStatus(core, 'cancelled', 100, { ...held, kind: 'nudge', status: { kind: 'paused' } })).toBeUndefined();
   expect(text(markStatus(core, 'unavailable', { kind: 'align', deltaMs: -90_000, planned: 'outsideWindow', delayLimited: false,
     availableMs: 42_500, held: false }))).toBe('Marked alignment unavailable: requested 90.0 s; combined current windows allow 42.5 s.');
   expect(statusDetails('Paused.', 'Requested A relative to B: 0.0 s (not measured).', [['A', 'Tokyo 2'], ['B', undefined]], []))

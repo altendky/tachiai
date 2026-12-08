@@ -943,11 +943,19 @@ Android's `NativeMixedPair` and `PrototypePlaybackController`, and the web's
 `pair.ts`, which reports the target each browser player plans for the
 difference from its position (it has no absolute seek).
 
-`transaction_resume_next` is the resume after a held transaction: Android's
-after Timing, Mark, a skip or a pair's Back to live, and the web's after a
-skip or a pair's Back to live. It checks admission and the settle limit,
-requests audio focus, reads each feed again, then plays each targeted or
-continuing feed in turn, A before B, naming the first failure (#1299).
+`transaction_resume_next` is the resume after a held transaction, Timing,
+Mark, a skip or a pair's Back to live, on Android and the web (#1328). It
+checks admission and the settle limit, requests audio focus, reads each feed
+again, then plays each targeted or continuing feed in turn, A before B,
+naming the first failure (#1299).
+Each host reports admission from its providers (Android's feed sessions'
+`canContinue`, the web players' `admitted`), so a transaction a provider no
+longer admits ends with the same authorization status. A Timing step or Mark
+settles by the core's `target_settled` and `settle_expired` and checks a
+marked target with `timing_target_problem` before resuming, as
+`NativeMixedPair` does. Play on a live feed paused past its oldest recorded
+point resumes it at `oldest_resume_plan`'s targets and shows
+`oldest_resume_notice` on both.
 
 Back to live for one feed is `live_catch_up_next` (#1299), Android's
 catch-up: it holds every participant (both feeds of a pair, or the one feed),

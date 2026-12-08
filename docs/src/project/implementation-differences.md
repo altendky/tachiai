@@ -957,7 +957,14 @@ so their lines carry the key session's state, not the license request's HTTP
 status. A failed ABEMA feed's line also names the step ABEMA's
 network-denied provider worker refused in (`worker`, such as `SOURCE`,
 [#1221](https://github.com/altendky/tachiai/issues/1221)), where Android's
-line names its last module; Android has no such worker. Android's lines are not yet formatted by the core. There is no
+line names its last module; Android has no such worker. Android formats some
+of its lines with the core too (#1316): its WebView page lines
+(`TachiaiPage`), native release and transport lines (`TachiaiNativeRelease`,
+`TachiaiNativeTransport`), startup cleanup lines (`TachiaiStartupCleanup`),
+failure journal markers (`TachiaiFailure`), ABEMA approval browser lines
+(`TachiaiAbemaApproval`) and the viewer's failed-feed line. Its other lines,
+including its counter lines and route refusals, are still built by hand
+([shared core](shared-rust-core.md#diagnostic-lines)). There is no
 user-visible difference.
 
 ### Desktop application

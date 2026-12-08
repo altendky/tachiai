@@ -8,6 +8,11 @@ import androidx.media3.exoplayer.drm.DrmSession
 import androidx.media3.exoplayer.drm.MediaDrmCallbackException
 import java.util.Collections
 import java.util.IdentityHashMap
+import net.fstab.tachiai.core.DiagnosticField
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 
 // #722: where a fatal player error came from. DRM is any license or session
 // failure, whichever Media3 exception type carried it.
@@ -27,8 +32,11 @@ internal data class NativePlayerFailure(
     val manifestStale: Boolean,
 ) {
     init { require(causeClasses.size <= MAX_CAUSES && codeName.matches(Regex("[A-Z0-9_]{1,64}"))) }
-    fun closedSummary() = "playerFailure code=$code name=$codeName source=${source.name} " +
-        "manifestStale=$manifestStale causes=${causeClasses.joinToString(">").ifEmpty { "NONE" }}"
+    // The fields the core writes (#1316). The cause chain's class names are
+    // not closed values, so no line carries them.
+    fun closedFields(): List<DiagnosticField> = diagnosticFields(DiagnosticKey.CODE to code,
+        DiagnosticKey.NAME to codeName, DiagnosticKey.SOURCE to source, DiagnosticKey.MANIFEST_STALE to manifestStale)
+    fun closedSummary() = "playerFailure " + diagnosticMessage(DiagnosticTag.ABEMA_PLAYBACK, closedFields())
 
     companion object { const val MAX_CAUSES = 8 }
 }

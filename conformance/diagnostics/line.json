@@ -83,6 +83,91 @@
       "expected": "TachiaiPrototype state=HTTP_404 media=H264_DECODER"
     },
     {
+      "name": "an Android page event with a WebView network error",
+      "input": {"tag":"page","fields":[{"key":"browser","value":{"kind":"number","value":3}},{"key":"event","value":{"kind":"name","value":"NETWORK_ERROR"}},{"key":"code","value":{"kind":"number","value":-2}}]},
+      "expected": "TachiaiPage browser=3 event=NETWORK_ERROR code=-2"
+    },
+    {
+      "name": "an Android page's host policy",
+      "input": {"tag":"page","fields":[{"key":"browser","value":{"kind":"number","value":1}},{"key":"event","value":{"kind":"name","value":"HOST_POLICY"}},{"key":"role","value":{"kind":"name","value":"WEB"}},{"key":"dialogs","value":{"kind":"name","value":"CANCELLED"}}]},
+      "expected": "TachiaiPage browser=1 event=HOST_POLICY role=WEB dialogs=CANCELLED"
+    },
+    {
+      "name": "an Android page's geometry",
+      "input": {"tag":"page","fields":[{"key":"browser","value":{"kind":"number","value":1}},{"key":"event","value":{"kind":"name","value":"GEOMETRY"}},{"key":"widthPx","value":{"kind":"number","value":2146}},{"key":"heightPx","value":{"kind":"number","value":754}}]},
+      "expected": "TachiaiPage browser=1 event=GEOMETRY widthPx=2146 heightPx=754"
+    },
+    {
+      "name": "a native player release timeout",
+      "input": {"tag":"nativeRelease","fields":[{"key":"event","value":{"kind":"name","value":"PLAYER_RELEASE_TIMEOUT"}},{"key":"code","value":{"kind":"number","value":1003}},{"key":"elapsedMs","value":{"kind":"number","value":512}}]},
+      "expected": "TachiaiNativeRelease event=PLAYER_RELEASE_TIMEOUT code=1003 elapsedMs=512"
+    },
+    {
+      "name": "a late native player release",
+      "input": {"tag":"nativeRelease","fields":[{"key":"event","value":{"kind":"name","value":"PLAYER_RELEASE_LATE"}},{"key":"completed","value":{"kind":"flag","value":false}},{"key":"waitedMs","value":{"kind":"number","value":1500}}]},
+      "expected": "TachiaiNativeRelease event=PLAYER_RELEASE_LATE completed=false waitedMs=1500"
+    },
+    {
+      "name": "a native media transport failure",
+      "input": {"tag":"nativeTransport","fields":[{"key":"slot","value":{"kind":"name","value":"A"}},{"key":"type","value":{"kind":"name","value":"MEDIA"}},{"key":"category","value":{"kind":"name","value":"SOCKET_TIMEOUT"}},{"key":"phase","value":{"kind":"name","value":"RESPONSE_HEADERS"}},{"key":"phaseAvailable","value":{"kind":"flag","value":true}},{"key":"proxyPresent","value":{"kind":"flag","value":true}},{"key":"localCancellationRequested","value":{"kind":"flag","value":false}},{"key":"routeInactiveObserved","value":{"kind":"flag","value":false}}]},
+      "expected": "TachiaiNativeTransport slot=A type=MEDIA category=SOCKET_TIMEOUT phase=RESPONSE_HEADERS phaseAvailable=true proxyPresent=true localCancellationRequested=false routeInactiveObserved=false"
+    },
+    {
+      "name": "a poisoned startup scope",
+      "input": {"tag":"startupCleanup","fields":[{"key":"startupCleanup","value":{"kind":"name","value":"POISONED"}},{"key":"cause","value":{"kind":"name","value":"SCOPE_UNCONFIRMED"}},{"key":"scope","value":{"kind":"name","value":"LEASE_CLEANUP"}},{"key":"retired","value":{"kind":"number","value":1}},{"key":"poisoned","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiStartupCleanup startupCleanup=POISONED cause=SCOPE_UNCONFIRMED scope=LEASE_CLEANUP retired=1 poisoned=1"
+    },
+    {
+      "name": "a screen's startup cleanup gate",
+      "input": {"tag":"startupCleanup","fields":[{"key":"screen","value":{"kind":"name","value":"MANAGE_STREAMS"}},{"key":"service","value":{"kind":"name","value":"ABEMA"}},{"key":"admission","value":{"kind":"name","value":"CLEANUP_UNCONFIRMED"}},{"key":"waitedMs","value":{"kind":"number","value":45000}}]},
+      "expected": "TachiaiStartupCleanup screen=MANAGE_STREAMS service=ABEMA admission=CLEANUP_UNCONFIRMED waitedMs=45000"
+    },
+    {
+      "name": "an ABEMA approval's end and its diagnostic",
+      "input": {"tag":"abemaApproval","fields":[{"key":"event","value":{"kind":"name","value":"APPROVAL_END"}},{"key":"automatic","value":{"kind":"flag","value":true}},{"key":"success","value":{"kind":"flag","value":false}},{"key":"phase","value":{"kind":"name","value":"PAGE"}},{"key":"reason","value":{"kind":"name","value":"DEADLINE"}},{"key":"progress","value":{"kind":"name","value":"PAGE_STARTED"}},{"key":"region","value":{"kind":"name","value":"NONE"}},{"key":"account","value":{"kind":"name","value":"NONE"}},{"key":"transport","value":{"kind":"name","value":"NONE"}},{"key":"transportPhase","value":{"kind":"name","value":"NONE"}},{"key":"transportCancelled","value":{"kind":"flag","value":false}},{"key":"startup","value":{"kind":"name","value":"NONE"}},{"key":"cleanup","value":{"kind":"name","value":"CONFIRMED"}}]},
+      "expected": "TachiaiAbemaApproval event=APPROVAL_END automatic=true success=false phase=PAGE reason=DEADLINE progress=PAGE_STARTED region=NONE account=NONE transport=NONE transportPhase=NONE transportCancelled=false startup=NONE cleanup=CONFIRMED"
+    },
+    {
+      "name": "an ABEMA approval's unconfirmed cleanup",
+      "input": {"tag":"abemaApproval","fields":[{"key":"event","value":{"kind":"name","value":"CLEANUP_UNCONFIRMED"}},{"key":"check","value":{"kind":"name","value":"ROUTE_CLOSE"}},{"key":"detail","value":{"kind":"name","value":"BACKEND"}}]},
+      "expected": "TachiaiAbemaApproval event=CLEANUP_UNCONFIRMED check=ROUTE_CLOSE detail=BACKEND"
+    },
+    {
+      "name": "an ABEMA approval's main frame network error and a renderer loss",
+      "input": {"tag":"abemaApproval","fields":[{"key":"event","value":{"kind":"name","value":"MAIN_FRAME_NETWORK_ERROR"}},{"key":"code","value":{"kind":"number","value":-6}},{"key":"crashed","value":{"kind":"flag","value":false}}]},
+      "expected": "TachiaiAbemaApproval event=MAIN_FRAME_NETWORK_ERROR code=-6 crashed=false"
+    },
+    {
+      "name": "a failure journal marker",
+      "input": {"tag":"failureJournal","fields":[{"key":"event","value":{"kind":"name","value":"JOURNAL_DROPPED"}}]},
+      "expected": "TachiaiFailure event=JOURNAL_DROPPED"
+    },
+    {
+      "name": "a failed feed with its player failure",
+      "input": {"tag":"viewer","fields":[{"key":"slot","value":{"kind":"name","value":"A"}},{"key":"failure","value":{"kind":"name","value":"PLAYER_FAILED"}},{"key":"http","value":{"kind":"number","value":0}},{"key":"code","value":{"kind":"number","value":2000}},{"key":"name","value":{"kind":"name","value":"ERROR_CODE_IO_UNSPECIFIED"}},{"key":"source","value":{"kind":"name","value":"SOURCE"}},{"key":"manifestStale","value":{"kind":"flag","value":true}},{"key":"periodBoundaryAgeMs","value":{"kind":"number","value":41000}},{"key":"autoRecovery","value":{"kind":"name","value":"SCHEDULED"}}]},
+      "expected": "TachiaiPrototype slot=A failure=PLAYER_FAILED http=0 code=2000 name=ERROR_CODE_IO_UNSPECIFIED source=SOURCE manifestStale=true periodBoundaryAgeMs=41000 autoRecovery=SCHEDULED"
+    },
+    {
+      "name": "a code, size or browser number out of range is redacted",
+      "input": {"tag":"page","fields":[{"key":"code","value":{"kind":"number","value":-1000}},{"key":"code","value":{"kind":"number","value":10000000}},{"key":"widthPx","value":{"kind":"number","value":100001}},{"key":"browser","value":{"kind":"number","value":-1}}]},
+      "expected": "TachiaiPage code=REDACTED code=REDACTED widthPx=REDACTED browser=REDACTED"
+    },
+    {
+      "name": "an exception class chain is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"name","value":{"kind":"name","value":"androidx.media3.exoplayer.ExoPlaybackException>java.io.IOException"}},{"key":"source","value":{"kind":"name","value":"CANARY.example.net"}}]},
+      "expected": "TachiaiPrototype name=REDACTED source=REDACTED"
+    },
+    {
+      "name": "a host in a cleanup detail is redacted",
+      "input": {"tag":"abemaApproval","fields":[{"key":"event","value":{"kind":"name","value":"CLEANUP_UNCONFIRMED"}},{"key":"check","value":{"kind":"name","value":"ROUTE_CLOSE"}},{"key":"detail","value":{"kind":"name","value":"CANARY-proxy.example.com:443"}}]},
+      "expected": "TachiaiAbemaApproval event=CLEANUP_UNCONFIRMED check=ROUTE_CLOSE detail=REDACTED"
+    },
+    {
+      "name": "a Media3 constant name over 40 characters is redacted",
+      "input": {"tag":"viewer","fields":[{"key":"code","value":{"kind":"number","value":6002}},{"key":"name","value":{"kind":"name","value":"ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED"}}]},
+      "expected": "TachiaiPrototype code=6002 name=REDACTED"
+    },
+    {
       "name": "a URL with a query string is redacted",
       "input": {"tag":"abemaPlayback","fields":[{"key":"manifest","value":{"kind":"name","value":"https://media.example.test/live/playlist.m3u8?token=CANARY"}},{"key":"http","value":{"kind":"number","value":200}}]},
       "expected": "TachiaiCachedAbema manifest=REDACTED http=200"

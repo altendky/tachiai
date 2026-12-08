@@ -108,6 +108,10 @@ import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthIntent
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthReason
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthSlot
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthPlayer
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthTransport
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthRecord
@@ -2321,9 +2325,12 @@ open class PrototypeActivity : ComponentActivity() {
         playback?.pair?.let { pairOffsetSession?.invalidate(it) }
         feedRetries[index].invalidate()
         // #722: the player's text-free failure record, when it failed.
-        Log.d("TachiaiPrototype", "slot=${NativeMixedSide.entries[index].name} failure=${failure.reason.name} http=${failure.httpStatus ?: 0}" +
-            (snapshot?.playerFailure?.let { " ${it.closedSummary()} periodBoundaryAgeMs=${snapshot.periodBoundaryAgeMs ?: "NONE"}" } ?: "") +
-            " autoRecovery=${autoDecision.name}")
+        val player = snapshot?.playerFailure
+        logDiagnostic(Log.DEBUG, DiagnosticTag.VIEWER, diagnosticFields(DiagnosticKey.SLOT to NativeMixedSide.entries[index],
+            DiagnosticKey.FAILURE to failure.reason, DiagnosticKey.HTTP to (failure.httpStatus ?: 0)) +
+            (player?.closedFields().orEmpty()) +
+            diagnosticFields(DiagnosticKey.PERIOD_BOUNDARY_AGE_MS to snapshot?.periodBoundaryAgeMs?.takeIf { player != null },
+                DiagnosticKey.AUTO_RECOVERY to autoDecision))
         invalidatePlay()
         playback?.setMember(NativeMixedSide.entries[index], null)
         prepared[index] = false

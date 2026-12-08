@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.accountActionsPendingText
 import net.fstab.tachiai.core.render
 import androidx.compose.foundation.layout.*
@@ -257,9 +258,10 @@ class ManageStreamsActivity : ComponentActivity() {
                 val notice = providerCleanupNotice(cleanup)
                 if (cleanup != ProviderStartupCleanupAdmission.READY) {
                     // Closed gate result (#764): no instance, route or provider value.
-                    ProviderStartupScopeCleanup.event("screen=${if (providerDetails) "PROVIDER_DETAILS" else "MANAGE_STREAMS"} " +
-                        "service=${routeScope.configuredInstance.service.name} admission=${cleanup.name} " +
-                        "waitedMs=${(android.os.SystemClock.elapsedRealtime() - waitBegan).coerceIn(0, 60_000)}")
+                    ProviderStartupScopeCleanup.event(
+                        DiagnosticKey.SCREEN to (if (providerDetails) "PROVIDER_DETAILS" else "MANAGE_STREAMS"),
+                        DiagnosticKey.SERVICE to routeScope.configuredInstance.service, DiagnosticKey.ADMISSION to cleanup,
+                        DiagnosticKey.WAITED_MS to (android.os.SystemClock.elapsedRealtime() - waitBegan).coerceIn(0, 60_000))
                     reading = false
                     if (notice != null) {
                         message = notice.message; startupStatus = notice.status

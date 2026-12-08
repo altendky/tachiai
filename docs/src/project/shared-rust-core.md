@@ -385,8 +385,36 @@ flag. Anything else is written `REDACTED`, so a URL, host, token, key,
 cookie, account identifier, password, license payload or frame-derived text
 cannot reach a line. The vectors (`conformance/diagnostics/line.json`) feed
 secret-shaped values holding `CANARY`. Desktop and the web app use it
-([implementation differences](implementation-differences.md#diagnostic-lines));
-Android does not call it yet.
+([implementation differences](implementation-differences.md#diagnostic-lines)).
+
+Android (#1316) calls it through `DiagnosticLines.kt`
+(`platform/diagnostics`): `diagnosticFields` turns an enum, a name, a number
+or a flag into a field, leaves out `null` and sends any other value as a name
+the core redacts; logcat takes the tag (`DiagnosticTag.logTag`) apart from the
+message, the core's line after its tag. Its tags `Page`, `NativeRelease`,
+`NativeTransport`, `StartupCleanup`, `AbemaApproval` and `FailureJournal` are
+Android's alone. Converting kept each line's tag, keys and values, except:
+
+- ABEMA approval browser events are written `event=PAGE_STARTED` rather than
+  bare, and its network errors `event=MAIN_FRAME_NETWORK_ERROR code=-2`
+  rather than `MAIN_FRAME_NETWORK_ERROR_-2`. A failed cleanup check is
+  `check=ROUTE_CLOSE detail=BACKEND`, as before, now as two fields.
+  `PAGE_COMMIT_STALL` keeps its hand-built fields: its per-kind counts
+  (`admitted=main:1,…`) are not closed values, and it shares them with
+  `TachiaiAbemaRenewal`'s `BROWSER_STALL`.
+- A player failure no longer lists its exception class chain (`causes=`),
+  which is not a closed value. A Media3 code name over 40 characters, such as
+  `ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED`, is written `REDACTED`; its
+  `code` stays. The viewer's failed-feed line drops the bare `playerFailure`
+  marker, and leaves out `periodBoundaryAgeMs` when it is unknown instead of
+  writing `NONE`.
+- A native release time from an unavailable clock is left out instead of
+  written `-1`.
+
+Android's other `key=value` lines are still built by hand. `OperationStats`
+(`windowMs=… check=… checkMs=… checkMaxMs=…`) names its counters with
+open-ended keys; turning each into a `DiagnosticKey` would add about a
+hundred keys, so its lines wait for a decision on their form.
 
 ## Feed failures
 

@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.DiagnosticKey
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -183,8 +184,8 @@ internal class AndroidAbemaRenewalBrowser(context: Context, private val network:
             if (result == null) {
                 // How late this deadline ran: a large value means this process
                 // was frozen or otherwise not running (#682). Closed scalar only.
-                android.util.Log.i("TachiaiAbemaRenewal", "BROWSER_DEADLINE lateMs=" +
-                    abemaRenewalLateMs(request.deadlineElapsedMs, SystemClock.elapsedRealtime()))
+                logAbemaRenewal(abemaRenewalLine("BROWSER_DEADLINE", DiagnosticKey.LATE_MS to
+                    abemaRenewalLateMs(request.deadlineElapsedMs, SystemClock.elapsedRealtime())))
                 diagnostics.refuse(AbemaRenewalDiagnostic.Phase.LIFETIME, AbemaRenewalDiagnostic.Reason.DEADLINE)
                 expired = true; cancel()
             }

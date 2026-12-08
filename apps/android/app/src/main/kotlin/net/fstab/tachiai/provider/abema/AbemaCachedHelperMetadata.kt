@@ -1,5 +1,8 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticField
 import net.fstab.tachiai.core.AbemaSetupRequest
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 
@@ -24,6 +27,10 @@ internal data class AbemaCachedHelperMetadata(val phase: String, val modules: In
     // of the closed summary: it is schedule data, not a diagnostic category.
     val startAtEpochSeconds: Long? = null) {
     fun closedSummary() = "phase=$phase modules=$modules lastModule=$lastModule http=$http failure=${failure.name}"
+    // The same closed fields for the core's diagnostic line (#1320).
+    fun closedFields(): List<DiagnosticField> = diagnosticFields(DiagnosticKey.PHASE to phase,
+        DiagnosticKey.MODULES to modules, DiagnosticKey.LAST_MODULE to lastModule, DiagnosticKey.HTTP to http,
+        DiagnosticKey.FAILURE to failure)
 
     // How the helper's last request ended, for the core's rule: rejected
     // before any HTTP answer, or answered with `http` (0 when no request has

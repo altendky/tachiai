@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.DiagnosticKey
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -67,7 +68,7 @@ internal class AbemaRenewalJobRun<N : Any>(
         lease.get()?.let { runCatching(it::cancel) }
         try { worker.execute {
             val early = attempt?.early == true
-            log("JOB_STOPPED early=$early")
+            log(abemaRenewalLine("JOB_STOPPED", DiagnosticKey.EARLY to early))
             // A joined renewal belongs to its foreground owner and has no lease
             // to report back: the job settles its own attempt as a stop.
             if (joined != null) completed(ABEMA_JOIN_LEFT)
@@ -130,7 +131,7 @@ internal class AbemaRenewalJobRun<N : Any>(
                     }
                     val token = ledger.consume(key, before.generation, wall()) ?: run { finish(); return }
                     attempt = token; joined = probe
-                    log("JOB_JOINED early=${token.early}")
+                    log(abemaRenewalLine("JOB_JOINED", DiagnosticKey.EARLY to token.early))
                     poll()
                 }
                 AbemaRenewalReservation.Deferred -> defer(if (admitted())
@@ -172,8 +173,8 @@ internal class AbemaRenewalJobRun<N : Any>(
                             checkNotNull(evidence.transportPhase), evidence.transportCancelled).retryableAvailability } == true)
                     val settled = ledger.settle(token, verdict.disposition.android(), wall(), verdict.retrySafe)
                     followup = settled?.takeIf { it.pending }?.key
-                    log("JOB_SETTLED outcome=${outcome.result.name} early=${token.early} " +
-                        "disposition=${settled?.disposition?.name ?: "NONE"}")
+                    log(abemaRenewalLine("JOB_SETTLED", DiagnosticKey.OUTCOME to outcome.result, DiagnosticKey.EARLY to token.early,
+                        DiagnosticKey.DISPOSITION to (settled?.disposition?.name ?: "NONE")))
                 }
             } finally {
                 if (outcome.cleanupConfirmed) lease.set(null)

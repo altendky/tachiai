@@ -1,5 +1,8 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.platform.diagnostics.logTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticField
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
@@ -50,12 +53,8 @@ internal data class AbemaRenewalDiagnostic(
         "diagnosticTransportCancelled" to transportCancelled, "diagnosticStartup" to (startup?.name ?: "NONE"),
         "diagnosticCleanup" to cleanup.name)
 
-    // One logcat line of the same closed fields: enum names and a Boolean only.
-    fun logFields(): String = fields().entries.joinToString(" ") { (key, value) ->
-        key.removePrefix("diagnostic").replaceFirstChar(Char::lowercaseChar) + "=" + value
-    }
-
-    // The same fields for the core's diagnostic line (#1316), in the same order.
+    // The same closed fields for the core's diagnostic line (#1316), in the
+    // same order: enum names and a Boolean only.
     fun diagnosticFields(): List<DiagnosticField> = fields().let { fields ->
         diagnosticFields(DiagnosticKey.PHASE to fields["diagnosticPhase"], DiagnosticKey.REASON to fields["diagnosticReason"],
             DiagnosticKey.PROGRESS to fields["diagnosticProgress"], DiagnosticKey.REGION to fields["diagnosticRegion"],
@@ -116,6 +115,17 @@ internal class AbemaRenewalDiagnostics {
         if (incoming.cleanup != AbemaRenewalDiagnostic.Cleanup.UNOBSERVED)
             cleanup(incoming.cleanup == AbemaRenewalDiagnostic.Cleanup.CONFIRMED)
     }
+}
+
+// TachiaiAbemaRenewal's lines (#1320): a bare event, then closed fields.
+internal fun abemaRenewalLine(event: String, fields: List<DiagnosticField>): String =
+    diagnosticEventMessage(DiagnosticTag.ABEMA_RENEWAL, event, fields)
+
+internal fun abemaRenewalLine(event: String, vararg entries: Pair<DiagnosticKey, Any?>): String =
+    diagnosticEventMessage(DiagnosticTag.ABEMA_RENEWAL, event, *entries)
+
+internal fun logAbemaRenewal(message: String) {
+    runCatching { android.util.Log.i(DiagnosticTag.ABEMA_RENEWAL.logTag, message) }
 }
 
 // Why an owner re-check refuses work (#635 step 3): null while the owner still

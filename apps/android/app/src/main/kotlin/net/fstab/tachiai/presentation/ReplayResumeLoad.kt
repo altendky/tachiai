@@ -1,5 +1,8 @@
 package net.fstab.tachiai.presentation
 
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticField
 import net.fstab.tachiai.core.ReplayResumeObservation
 import net.fstab.tachiai.core.replayResumeLoadApply
 import net.fstab.tachiai.core.replayResumeLoadStart
@@ -39,4 +42,8 @@ internal class ReplayResumeLoad(val targetMs: Long, startedAtMs: Long) {
     // Closed fields only: durations and a count, never positions or identities.
     fun summary(nowMs: Long) =
         "elapsedMs=${nowMs - state.startedAtMs} progressAgeMs=${nowMs - state.progressAtMs} progress=${state.progressCount}"
+    // The same closed fields for the core's diagnostic line (#1320).
+    fun closedFields(nowMs: Long): List<DiagnosticField> = diagnosticFields(
+        DiagnosticKey.ELAPSED_MS to nowMs - state.startedAtMs, DiagnosticKey.PROGRESS_AGE_MS to nowMs - state.progressAtMs,
+        DiagnosticKey.PROGRESS_COUNT to state.progressCount)
 }

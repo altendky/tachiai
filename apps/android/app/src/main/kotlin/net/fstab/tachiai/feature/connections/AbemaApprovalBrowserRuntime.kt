@@ -11,6 +11,7 @@ import android.webkit.*
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticField
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
@@ -137,7 +138,7 @@ internal class AbemaApprovalBrowserRuntime(
     internal val diagnostic get() = diagnostics.snapshot()
     private val stall = AbemaRenewalStallRecord(SystemClock::elapsedRealtime)
     // Closed counts and states of what the page was waiting for (#682).
-    internal fun stallFields(deadlineElapsedMs: Long) = stall.logFields(deadlineElapsedMs)
+    internal fun stallLines(deadlineElapsedMs: Long) = stall.lines(deadlineElapsedMs)
     private val applicationContext get() = context.applicationContext
     private val packageName get() = context.packageName
     companion object {
@@ -153,6 +154,8 @@ internal class AbemaApprovalBrowserRuntime(
         // One closed line through the core (#1316): an event and closed fields only.
         private fun approvalEvent(event: String, vararg fields: Pair<DiagnosticKey, Any?>) =
             logDiagnostic(Log.INFO, DiagnosticTag.ABEMA_APPROVAL, DiagnosticKey.EVENT to event, *fields)
+        private fun approvalEvent(event: String, fields: List<DiagnosticField>) =
+            logDiagnostic(Log.INFO, DiagnosticTag.ABEMA_APPROVAL, diagnosticFields(DiagnosticKey.EVENT to event) + fields)
     }
     private class Owned {
         val preparation = RoutePreparation()
@@ -402,7 +405,7 @@ internal class AbemaApprovalBrowserRuntime(
             checkPending = true
             workers.execute {
                 val mismatch = ownerMismatch()
-                runCatching { ProviderRouteOwnerReads.drainStats().forEach { Log.d("TachiaiStoreReads", it) } }
+                logStoreReadStats()
                 main.post { checkPending = false; if (mismatch != null) refuse(Phase.OPERATION, mismatch) }
             }
         }
@@ -593,9 +596,8 @@ internal class AbemaApprovalBrowserRuntime(
         main.postDelayed({
             if (ending || committed) return@postDelayed
             approvalEvent("PAGE_COMMIT_TIMEOUT")
-            // The stall's per-kind counts are not closed values; this line stays
-            // as TachiaiAbemaRenewal's BROWSER_STALL writes the same fields (#1316).
-            Log.i(DiagnosticTag.ABEMA_APPROVAL.logTag, "PAGE_COMMIT_STALL ${stall.logFields(armed + delay)}")
+            // The page's state, then one line per request kind (#1320).
+            stall.lines(armed + delay).forEach { approvalEvent("PAGE_COMMIT_STALL", it) }
             refuse(Phase.PAGE, Reason.DEADLINE)
         }, delay)
     }

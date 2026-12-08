@@ -49,6 +49,28 @@ pub enum DiagnosticTag {
     AbemaApproval,
     /// Android's failure journal writer (`TachiaiFailure`).
     FailureJournal,
+    /// Android's store lock and route owner counters (`TachiaiStoreReads`).
+    StoreReads,
+    /// Android's ABEMA account renewal (`TachiaiAbemaRenewal`).
+    AbemaRenewal,
+    /// Android's pair offset drift samples (`TachiaiPairOffset`).
+    PairOffset,
+    /// Android's viewer main-thread step timings (`TachiaiViewerMain`).
+    ViewerMain,
+    /// Android's live rewind buffer (`TachiaiLiveRewind`).
+    LiveRewind,
+    /// Android's ABEMA guest metadata runtime (`TachiaiAbemaGuestRuntime`).
+    AbemaGuestRuntime,
+    /// Android's ABEMA series metadata runtime (`TachiaiAbemaSeriesRuntime`).
+    AbemaSeriesRuntime,
+    /// Android's ABEMA schedule metadata runtime (`TachiaiAbemaScheduleRuntime`).
+    AbemaScheduleRuntime,
+    /// Android's ABEMA search metadata runtime (`TachiaiAbemaSearchRuntime`).
+    AbemaSearchRuntime,
+    /// Android's ABEMA replay metadata runtime (`TachiaiAbemaReplayRuntime`).
+    AbemaReplayRuntime,
+    /// Android's ABEMA episode metadata runtime (`TachiaiAbemaEpisodeRuntime`).
+    AbemaEpisodeRuntime,
 }
 
 impl DiagnosticTag {
@@ -68,6 +90,17 @@ impl DiagnosticTag {
             Self::StartupCleanup => "TachiaiStartupCleanup",
             Self::AbemaApproval => "TachiaiAbemaApproval",
             Self::FailureJournal => "TachiaiFailure",
+            Self::StoreReads => "TachiaiStoreReads",
+            Self::AbemaRenewal => "TachiaiAbemaRenewal",
+            Self::PairOffset => "TachiaiPairOffset",
+            Self::ViewerMain => "TachiaiViewerMain",
+            Self::LiveRewind => "TachiaiLiveRewind",
+            Self::AbemaGuestRuntime => "TachiaiAbemaGuestRuntime",
+            Self::AbemaSeriesRuntime => "TachiaiAbemaSeriesRuntime",
+            Self::AbemaScheduleRuntime => "TachiaiAbemaScheduleRuntime",
+            Self::AbemaSearchRuntime => "TachiaiAbemaSearchRuntime",
+            Self::AbemaReplayRuntime => "TachiaiAbemaReplayRuntime",
+            Self::AbemaEpisodeRuntime => "TachiaiAbemaEpisodeRuntime",
         }
     }
 }
@@ -217,6 +250,347 @@ pub enum DiagnosticKey {
     Success,
     /// Whether a transport failure followed a local cancellation.
     TransportCancelled,
+    // Names, for Android's remaining lines (#1320).
+    /// The ABEMA account owner's event, or its counters (`CHECK_STATS`).
+    Owner,
+    /// The ABEMA account client's event, or its counters (`CHECK_STATS`).
+    Client,
+    /// A store whose lock counters a line holds (`PROVIDER_INSTANCES`, …).
+    Store,
+    /// The route owner's verdict counters (`VERDICT_STATS`).
+    RouteOwner,
+    /// The failure journal writer's counters (`FAILURE_WRITER`).
+    Journal,
+    /// A counter in a counters line (`CHECK`, `REFUSED`, …).
+    Stat,
+    /// A page's load state (`STARTED`, `COMMITTED`, …).
+    Page,
+    /// A result.
+    Result,
+    /// A renewal job's disposition.
+    Disposition,
+    /// A page resource's admission (`REFUSED`).
+    Resource,
+    /// Where a prepared ABEMA bundle came from.
+    Cache,
+    /// Where the ABEMA support bundle came from.
+    Support,
+    /// Where the ABEMA legacy bundle came from.
+    Legacy,
+    /// Where the ABEMA utilities bundle came from.
+    Utilities,
+    /// The ABEMA helper metadata's admission (`REFUSED`).
+    Metadata,
+    /// A native player's event.
+    Native,
+    /// A media CDN review state (`PENDING`, `UNAVAILABLE`).
+    CdnReview,
+    /// A refused replay source's policy category.
+    SourcePolicy,
+    /// A refused source's shape category.
+    Shape,
+    /// The cached ABEMA feed's cleanup verdict.
+    CachedCleanup,
+    /// The part of a cleanup that was not confirmed.
+    Part,
+    /// A DASH initialization parse's outcome.
+    Initialization,
+    /// A multi-period manifest's protection transition.
+    Transition,
+    /// The viewer's cleanup verdict.
+    ViewerCleanup,
+    /// The viewer's playback status, as its kind (`FEED_PREPARED`, …).
+    TimingStatus,
+    /// A feed side (`A`, `B`).
+    Side,
+    /// Feed sides (`A`, `B`, `A_B`).
+    Sides,
+    /// Viewer slots (`A`, `B`, `A_B`).
+    Slots,
+    /// A pair timing step.
+    Timing,
+    /// When a timing snapshot was taken (`BEFORE`, `CHECK`, …).
+    TimingSnapshot,
+    /// The timing evidence journal's state.
+    TimingEvidence,
+    /// The saved replay positions' state.
+    ReplayPositions,
+    /// A replay resume's state.
+    ReplayResume,
+    /// The feed side that held a transport step back.
+    BlockedBy,
+    /// Why a held transport step was refused.
+    Refusal,
+    /// The feed side a refusal names.
+    RefusalSide,
+    /// A pair timeline's consistency.
+    Timeline,
+    /// A pair timeline anchor's consistency.
+    Consistency,
+    /// Where a pair offset command came from.
+    Origin,
+    /// A feed's playback health.
+    Health,
+    /// Why the viewer's play intent last changed.
+    Intent,
+    /// A transport failure's operation.
+    Operation,
+    /// A transport failure's exception kind, never its class or message.
+    Exception,
+    /// The playback health sampler's state.
+    PlaybackHealth,
+    /// The playback health journal's state.
+    PlaybackHealthJournal,
+    /// A quality line: the track kind (`VIDEO`, `AUDIO`) or `BANDWIDTH`.
+    Quality,
+    /// A track's codec (`AVC`, `AAC`, …).
+    Codec,
+    /// The ABEMA helper isolate's state.
+    Isolate,
+    /// A missing platform feature.
+    Feature,
+    /// What was refused.
+    Refused,
+    /// The viewer part an event belongs to (`MAIN_STEP`).
+    Viewer,
+    /// A timed main-thread step.
+    Step,
+    /// How a start position was chosen.
+    By,
+    /// Why a live playlist rewrite stopped retaining segments.
+    Stop,
+    /// Why a live playlist rewrite started over.
+    Reset,
+    /// A Twitch manifest rejection's category.
+    Rejection,
+    /// A Twitch token endpoint.
+    Endpoint,
+    /// A Twitch token's lifetime category.
+    Lifetime,
+    /// A Twitch token's scope category.
+    Scopes,
+    /// A Twitch token's refresh category.
+    Refresh,
+    // Flags, for Android's remaining lines (#1320).
+    /// Whether cleanup was confirmed.
+    CleanupConfirmed,
+    /// Whether a renewal job ran early.
+    Early,
+    /// Whether the selection still stood.
+    Selection,
+    /// Whether the route was still current.
+    RouteCurrent,
+    /// Whether the media budget was still active.
+    Budget,
+    /// Whether something was still active.
+    Active,
+    /// Whether its deadline had not yet passed.
+    Deadline,
+    /// Whether a manifest is dynamic (live).
+    Dynamic,
+    /// Whether a period is an advertisement.
+    Ad,
+    /// Whether a period declares DRM.
+    Drm,
+    /// Whether a target uses the live clock.
+    LiveClock,
+    /// Whether a player is playing.
+    Playing,
+    /// Whether a player plays when ready.
+    PlayWhenReady,
+    /// Whether a player plays when ready, in a health line.
+    Pwr,
+    /// Whether a player is playing an advertisement.
+    PlayingAd,
+    /// Whether a player can seek.
+    Seekable,
+    /// Whether a transport step keeps the pair offset.
+    KeepsOffset,
+    /// Whether a resume kept the pair offset.
+    KeptOffset,
+    /// Whether a step was canceled.
+    Canceled,
+    /// Whether a held feed was restored.
+    Restored,
+    /// Whether the app wants a feed to play.
+    Desired,
+    /// Whether a feed is prepared.
+    Prepared,
+    /// Whether a feed is retrying.
+    Retrying,
+    /// Whether pair timing is busy.
+    TimingBusy,
+    /// Whether something is enabled.
+    Enabled,
+    /// Whether a value came from saved state.
+    Saved,
+    /// Whether something is available.
+    Available,
+    /// Whether a bandwidth estimate is from samples.
+    Sampled,
+    /// Whether a helper is callable.
+    Callable,
+    /// Whether a recorded rendition is pinned.
+    Pinned,
+    /// Whether the retained segments shrank.
+    Shrank,
+    // Counts, for Android's remaining lines (#1320).
+    /// A counter's largest sampled value in its window.
+    Peak,
+    /// Main-frame requests still pending.
+    PendingMain,
+    /// Region checks still pending.
+    PendingRegion,
+    /// Requests admitted.
+    Admitted,
+    /// Requests refused by policy.
+    PolicyRefused,
+    /// Requests refused while inactive.
+    InactiveRefused,
+    /// Request errors.
+    Errors,
+    /// The ABEMA helper's loaded modules.
+    Modules,
+    /// The ABEMA helper's last module number.
+    LastModule,
+    /// A manifest's periods.
+    Periods,
+    /// A manifest's periods that declare DRM.
+    DrmPeriods,
+    /// A manifest's adaptation sets.
+    Adaptations,
+    /// A manifest's content protections.
+    Protections,
+    /// A manifest's default key ID declarations.
+    DefaultIdDeclarations,
+    /// A manifest's `cenc` protections.
+    Cenc,
+    /// A manifest's `cbcs` protections.
+    Cbcs,
+    /// A manifest's other protections.
+    Other,
+    /// The viewer's play intent revision.
+    IntentRevision,
+    /// Media3's playback suppression reason.
+    Suppression,
+    /// Rendered video frames.
+    Rendered,
+    /// The viewer's local run number, not a provider value.
+    Run,
+    /// A drift observation segment number.
+    Segment,
+    /// An audio track's channels.
+    Channels,
+    /// An audio track's sample rate.
+    SampleRateHz,
+    /// Progress observations.
+    ProgressCount,
+    /// A live rendition number.
+    Rendition,
+    /// A provider playlist's segments.
+    ProviderSegments,
+    /// A provider playlist's segments already cached.
+    ProviderCached,
+    /// Segments retained.
+    Retained,
+    /// Cached segment bodies.
+    CacheBodies,
+    /// Segments recorded.
+    Recorded,
+    /// Segments not recorded.
+    RecordSkipped,
+    /// Segment recordings whose fetch failed.
+    RecordFetchFailed,
+    /// Segment recordings not stored.
+    RecordNotStored,
+    /// Segments evicted past the rewind horizon.
+    EvictedHorizon,
+    /// Segment fetches in flight.
+    InFlight,
+    // Elapsed times, for Android's remaining lines (#1320).
+    /// The time a counters line covers.
+    WindowMs,
+    /// A step's time in milliseconds.
+    Ms,
+    /// A timed counter's longest time in its window.
+    MaxMs,
+    /// How late a deadline callback ran.
+    LateMs,
+    /// The time since the last progress.
+    SinceProgressMs,
+    /// The time remaining.
+    RemainingMs,
+    /// A value's age.
+    AgeMs,
+    /// The time since a player's clock last advanced.
+    ClockAgeMs,
+    /// The time since a player last rendered a frame.
+    RenderAgeMs,
+    /// The time since the last progress observation.
+    ProgressAgeMs,
+    // Totals, for Android's remaining lines (#1320).
+    /// A timed counter's total time, or a delay's total.
+    TotalMs,
+    // Signed times, for Android's remaining lines (#1320).
+    /// A requested change in milliseconds.
+    DeltaMs,
+    /// A movement in milliseconds.
+    MovementMs,
+    /// Feed A's movement in milliseconds.
+    MovementAMs,
+    /// Feed B's movement in milliseconds.
+    MovementBMs,
+    /// A position's change across a discontinuity.
+    JumpMs,
+    /// A target's error in milliseconds.
+    ErrorMs,
+    /// A drift in milliseconds.
+    DriftMs,
+    /// A target offset in milliseconds.
+    TargetMs,
+    /// An applied offset in milliseconds.
+    AppliedMs,
+    /// A timeline anchor's error in milliseconds.
+    AnchorErrorMs,
+    // Media times, for Android's remaining lines (#1320).
+    /// A player's position.
+    PositionMs,
+    /// A player's duration.
+    DurationMs,
+    /// A player's buffered position.
+    BufferedMs,
+    /// A player's default position.
+    DefaultMs,
+    /// A chosen start position.
+    StartMs,
+    /// The time the retained segments span.
+    RetainedMs,
+    /// The live rewind buffer's span.
+    SpanMs,
+    /// How far behind the live edge playback is.
+    BehindMs,
+    // Rates, for Android's remaining lines (#1320).
+    /// A track's bitrate.
+    BitrateBps,
+    /// A bandwidth estimate.
+    EstimateBps,
+    /// Feed A's playback speed in parts per million.
+    ASpeedPpm,
+    /// Feed B's playback speed in parts per million.
+    BSpeedPpm,
+    /// A rendition's declared bandwidth.
+    Bandwidth,
+    /// A playlist's first media sequence number.
+    FirstSeq,
+    /// A playlist's discontinuity sequence number.
+    DiscSeq,
+    /// Cached segment bytes.
+    CacheBytes,
+    /// Bytes of segments evicted to stay within the byte limit.
+    EvictedBytes,
+    // Codes, for Android's remaining lines (#1320).
+    /// A player's error code.
+    ErrorCode,
 }
 
 /// How a key's value is checked.
@@ -298,6 +672,172 @@ impl DiagnosticKey {
             Self::Automatic => "automatic",
             Self::Success => "success",
             Self::TransportCancelled => "transportCancelled",
+            Self::Owner => "owner",
+            Self::Client => "client",
+            Self::Store => "store",
+            Self::RouteOwner => "routeOwner",
+            Self::Journal => "journal",
+            Self::Stat => "stat",
+            Self::Page => "page",
+            Self::Result => "result",
+            Self::Disposition => "disposition",
+            Self::Resource => "resource",
+            Self::Cache => "cache",
+            Self::Support => "support",
+            Self::Legacy => "legacy",
+            Self::Utilities => "utilities",
+            Self::Metadata => "metadata",
+            Self::Native => "native",
+            Self::CdnReview => "cdnReview",
+            Self::SourcePolicy => "sourcePolicy",
+            Self::Shape => "shape",
+            Self::CachedCleanup => "cachedCleanup",
+            Self::Part => "part",
+            Self::Initialization => "initialization",
+            Self::Transition => "transition",
+            Self::ViewerCleanup => "viewerCleanup",
+            Self::TimingStatus => "timingStatus",
+            Self::Side => "side",
+            Self::Sides => "sides",
+            Self::Slots => "slots",
+            Self::Timing => "timing",
+            Self::TimingSnapshot => "timingSnapshot",
+            Self::TimingEvidence => "timingEvidence",
+            Self::ReplayPositions => "replayPositions",
+            Self::ReplayResume => "replayResume",
+            Self::BlockedBy => "blockedBy",
+            Self::Refusal => "refusal",
+            Self::RefusalSide => "refusalSide",
+            Self::Timeline => "timeline",
+            Self::Consistency => "consistency",
+            Self::Origin => "origin",
+            Self::Health => "health",
+            Self::Intent => "intent",
+            Self::Operation => "operation",
+            Self::Exception => "exception",
+            Self::PlaybackHealth => "playbackHealth",
+            Self::PlaybackHealthJournal => "playbackHealthJournal",
+            Self::Quality => "quality",
+            Self::Codec => "codec",
+            Self::Isolate => "isolate",
+            Self::Feature => "feature",
+            Self::Refused => "refused",
+            Self::CleanupConfirmed => "cleanupConfirmed",
+            Self::Early => "early",
+            Self::Selection => "selection",
+            Self::RouteCurrent => "routeCurrent",
+            Self::Budget => "budget",
+            Self::Active => "active",
+            Self::Deadline => "deadline",
+            Self::Dynamic => "dynamic",
+            Self::Ad => "ad",
+            Self::Drm => "drm",
+            Self::LiveClock => "liveClock",
+            Self::Playing => "playing",
+            Self::PlayWhenReady => "playWhenReady",
+            Self::Pwr => "pwr",
+            Self::PlayingAd => "playingAd",
+            Self::Seekable => "seekable",
+            Self::KeepsOffset => "keepsOffset",
+            Self::KeptOffset => "keptOffset",
+            Self::Canceled => "canceled",
+            Self::Restored => "restored",
+            Self::Desired => "desired",
+            Self::Prepared => "prepared",
+            Self::Retrying => "retrying",
+            Self::TimingBusy => "timingBusy",
+            Self::Enabled => "enabled",
+            Self::Saved => "saved",
+            Self::Available => "available",
+            Self::Sampled => "sampled",
+            Self::Callable => "callable",
+            Self::Peak => "peak",
+            Self::PendingMain => "pendingMain",
+            Self::PendingRegion => "pendingRegion",
+            Self::Admitted => "admitted",
+            Self::PolicyRefused => "policyRefused",
+            Self::InactiveRefused => "inactiveRefused",
+            Self::Errors => "errors",
+            Self::Modules => "modules",
+            Self::LastModule => "lastModule",
+            Self::Periods => "periods",
+            Self::DrmPeriods => "drmPeriods",
+            Self::Adaptations => "adaptations",
+            Self::Protections => "protections",
+            Self::DefaultIdDeclarations => "defaultIdDeclarations",
+            Self::Cenc => "cenc",
+            Self::Cbcs => "cbcs",
+            Self::Other => "other",
+            Self::IntentRevision => "intentRevision",
+            Self::Suppression => "suppression",
+            Self::Rendered => "rendered",
+            Self::Run => "run",
+            Self::Segment => "segment",
+            Self::Channels => "channels",
+            Self::SampleRateHz => "sampleRateHz",
+            Self::ProgressCount => "progressCount",
+            Self::WindowMs => "windowMs",
+            Self::Ms => "ms",
+            Self::MaxMs => "maxMs",
+            Self::LateMs => "lateMs",
+            Self::SinceProgressMs => "sinceProgressMs",
+            Self::RemainingMs => "remainingMs",
+            Self::AgeMs => "ageMs",
+            Self::ClockAgeMs => "clockAgeMs",
+            Self::RenderAgeMs => "renderAgeMs",
+            Self::ProgressAgeMs => "progressAgeMs",
+            Self::TotalMs => "totalMs",
+            Self::DeltaMs => "deltaMs",
+            Self::MovementMs => "movementMs",
+            Self::MovementAMs => "movementAMs",
+            Self::MovementBMs => "movementBMs",
+            Self::JumpMs => "jumpMs",
+            Self::ErrorMs => "errorMs",
+            Self::DriftMs => "driftMs",
+            Self::TargetMs => "targetMs",
+            Self::AppliedMs => "appliedMs",
+            Self::AnchorErrorMs => "anchorErrorMs",
+            Self::PositionMs => "positionMs",
+            Self::DurationMs => "durationMs",
+            Self::BufferedMs => "bufferedMs",
+            Self::BitrateBps => "bitrateBps",
+            Self::EstimateBps => "estimateBps",
+            Self::ASpeedPpm => "aSpeedPpm",
+            Self::BSpeedPpm => "bSpeedPpm",
+            Self::ErrorCode => "errorCode",
+            Self::Viewer => "viewer",
+            Self::Step => "step",
+            Self::By => "by",
+            Self::Stop => "stop",
+            Self::Reset => "reset",
+            Self::Rejection => "rejection",
+            Self::Endpoint => "endpoint",
+            Self::Lifetime => "lifetime",
+            Self::Scopes => "scopes",
+            Self::Refresh => "refresh",
+            Self::Pinned => "pinned",
+            Self::Shrank => "shrank",
+            Self::Rendition => "rendition",
+            Self::ProviderSegments => "providerSegments",
+            Self::ProviderCached => "providerCached",
+            Self::Retained => "retained",
+            Self::CacheBodies => "cacheBodies",
+            Self::Recorded => "recorded",
+            Self::RecordSkipped => "recordSkipped",
+            Self::RecordFetchFailed => "recordFetchFailed",
+            Self::RecordNotStored => "recordNotStored",
+            Self::EvictedHorizon => "evictedHorizon",
+            Self::InFlight => "inFlight",
+            Self::DefaultMs => "defaultMs",
+            Self::StartMs => "startMs",
+            Self::RetainedMs => "retainedMs",
+            Self::SpanMs => "spanMs",
+            Self::BehindMs => "behindMs",
+            Self::Bandwidth => "bandwidth",
+            Self::FirstSeq => "firstSeq",
+            Self::DiscSeq => "discSeq",
+            Self::CacheBytes => "cacheBytes",
+            Self::EvictedBytes => "evictedBytes",
         }
     }
 
@@ -325,6 +865,112 @@ impl DiagnosticKey {
             | Self::Automatic
             | Self::Success
             | Self::TransportCancelled => ValueKind::Flag,
+            Self::Peak
+            | Self::PendingMain
+            | Self::PendingRegion
+            | Self::Admitted
+            | Self::PolicyRefused
+            | Self::InactiveRefused
+            | Self::Errors
+            | Self::Modules
+            | Self::LastModule
+            | Self::Periods
+            | Self::DrmPeriods
+            | Self::Adaptations
+            | Self::Protections
+            | Self::DefaultIdDeclarations
+            | Self::Cenc
+            | Self::Cbcs
+            | Self::Other
+            | Self::IntentRevision
+            | Self::Suppression
+            | Self::Rendered
+            | Self::Run
+            | Self::Segment
+            | Self::Channels
+            | Self::SampleRateHz
+            | Self::ProgressCount
+            | Self::Rendition
+            | Self::ProviderSegments
+            | Self::ProviderCached
+            | Self::Retained
+            | Self::CacheBodies
+            | Self::Recorded
+            | Self::RecordSkipped
+            | Self::RecordFetchFailed
+            | Self::RecordNotStored
+            | Self::EvictedHorizon
+            | Self::InFlight => ValueKind::Number(0, MAX_COUNT),
+            Self::WindowMs
+            | Self::Ms
+            | Self::MaxMs
+            | Self::LateMs
+            | Self::SinceProgressMs
+            | Self::RemainingMs
+            | Self::AgeMs
+            | Self::ClockAgeMs
+            | Self::RenderAgeMs
+            | Self::ProgressAgeMs => ValueKind::Number(0, MAX_ELAPSED_MS),
+            Self::TotalMs => ValueKind::Number(0, MAX_TOTAL_MS),
+            Self::DeltaMs
+            | Self::MovementMs
+            | Self::MovementAMs
+            | Self::MovementBMs
+            | Self::JumpMs
+            | Self::ErrorMs
+            | Self::DriftMs
+            | Self::TargetMs
+            | Self::AppliedMs
+            | Self::AnchorErrorMs => ValueKind::Number(-MAX_ELAPSED_MS, MAX_ELAPSED_MS),
+            Self::PositionMs
+            | Self::DurationMs
+            | Self::BufferedMs
+            | Self::DefaultMs
+            | Self::StartMs
+            | Self::RetainedMs
+            | Self::SpanMs
+            | Self::BehindMs => ValueKind::Number(0, MAX_MEDIA_MS),
+            Self::BitrateBps
+            | Self::EstimateBps
+            | Self::ASpeedPpm
+            | Self::BSpeedPpm
+            | Self::Bandwidth
+            | Self::FirstSeq
+            | Self::DiscSeq
+            | Self::CacheBytes
+            | Self::EvictedBytes => ValueKind::Number(0, MAX_RATE),
+            Self::ErrorCode => ValueKind::Number(MIN_CODE, MAX_CODE),
+            Self::CleanupConfirmed
+            | Self::Early
+            | Self::Selection
+            | Self::RouteCurrent
+            | Self::Budget
+            | Self::Active
+            | Self::Deadline
+            | Self::Dynamic
+            | Self::Ad
+            | Self::Drm
+            | Self::LiveClock
+            | Self::Playing
+            | Self::PlayWhenReady
+            | Self::Pwr
+            | Self::PlayingAd
+            | Self::Seekable
+            | Self::KeepsOffset
+            | Self::KeptOffset
+            | Self::Canceled
+            | Self::Restored
+            | Self::Desired
+            | Self::Prepared
+            | Self::Retrying
+            | Self::TimingBusy
+            | Self::Enabled
+            | Self::Saved
+            | Self::Available
+            | Self::Sampled
+            | Self::Callable
+            | Self::Pinned
+            | Self::Shrank => ValueKind::Flag,
             _ => ValueKind::Name,
         }
     }
@@ -368,6 +1014,12 @@ const MAX_ELAPSED_MS: i64 = 86_400_000;
 const MIN_CODE: i64 = -999;
 const MAX_CODE: i64 = 9_999_999;
 const MAX_PIXELS: i64 = 100_000;
+/// A counter's total: as many one-day times as its count allows.
+const MAX_TOTAL_MS: i64 = MAX_COUNT * MAX_ELAPSED_MS;
+/// Thirty days: a player's position, duration or buffered position.
+const MAX_MEDIA_MS: i64 = 30 * MAX_ELAPSED_MS;
+/// A bitrate, byte count, sequence number or speed in parts per million.
+const MAX_RATE: i64 = 100_000_000_000;
 /// Fields after this many are left out.
 const MAX_FIELDS: usize = 16;
 const MAX_NAME_LENGTH: usize = 40;
@@ -380,13 +1032,35 @@ const MAX_NAME_DIGITS: usize = 4;
 #[export]
 pub fn diagnostic_line(tag: DiagnosticTag, fields: Vec<DiagnosticField>) -> String {
     let mut line = String::from(tag.name());
+    push_fields(&mut line, &fields);
+    line
+}
+
+/// The line for a named event (#1320): `tag EVENT key=value …`, as
+/// Android's renewal lines write `TachiaiAbemaRenewal BROWSER_STALL
+/// lateMs=…`. The event is checked as a name and written `REDACTED` when it
+/// is not closed; the fields are checked as in [`diagnostic_line`], at most
+/// 16 of them after the event.
+#[export]
+pub fn diagnostic_event_line(
+    tag: DiagnosticTag,
+    event: String,
+    fields: Vec<DiagnosticField>,
+) -> String {
+    let mut line = String::from(tag.name());
+    line.push(' ');
+    line.push_str(&name(&event).unwrap_or_else(|| REDACTED.to_owned()));
+    push_fields(&mut line, &fields);
+    line
+}
+
+fn push_fields(line: &mut String, fields: &[DiagnosticField]) {
     for field in fields.iter().take(MAX_FIELDS) {
         line.push(' ');
         line.push_str(field.key.name());
         line.push('=');
         line.push_str(&value_text(field.key, &field.value));
     }
-    line
 }
 
 fn value_text(key: DiagnosticKey, value: &DiagnosticValue) -> String {

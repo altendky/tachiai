@@ -1388,11 +1388,11 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   settings change.
 
 Closed diagnostics name routes only by configured position, never a name,
-host, key or URL: `routeSwitch from=1 to=2 slots=A,B reason=NETWORK_FAILED`,
-`routeSwitch exhausted from=2 slots=A reason=…`, or `routeSwitch stopped …
-startup=<failure>` under the `TachiaiPrototype` tag. A Retry after exhaustion
-logs `from=NONE … reason=RETRY`, and a settings change `from=NONE …
-reason=ROUTE_EDITED` or `reason=ROUTE_REMOVED`.
+host, key or URL: `routeSwitch=SWITCHED from=1 to=2 slots=A_B
+reason=NETWORK_FAILED`, `routeSwitch=EXHAUSTED from=2 slots=A reason=…`, or
+`routeSwitch=STOPPED … startup=<failure>` under the `TachiaiPrototype` tag
+(#1320). A Retry after exhaustion leaves out `from` and logs `reason=RETRY`,
+and a settings change `reason=ROUTE_EDITED` or `reason=ROUTE_REMOVED`.
 
 #### Debug route fault trigger
 
@@ -1409,8 +1409,8 @@ adb shell content call --uri content://net.fstab.tachiai.debug.route-fault --met
 ```
 
 `fail` queues a fault for the route feed A (or B) currently uses. The open
-viewer applies it on its next tick and logs `routeFault slot=A route=<position>
-result=APPLIED` (or `NO_ROUTE`). That viewer route then refuses new requests as
+viewer applies it on its next tick and logs `ROUTE_FAULT slot=A route=<position>
+result=APPLIED` (or `result=NO_ROUTE`), and `clear` logs `ROUTE_FAULT_CLEARED`. That viewer route then refuses new requests as
 a connection failure, and later viewer routes for the same configured route do
 too, until `clear` or the viewer process ends. Requests already in progress
 and startup validation in the main process are unaffected. Results are closed

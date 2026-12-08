@@ -725,8 +725,8 @@ nonce, grant or exception text):
 | --- | --- | --- |
 | `TachiaiAbemaRenewal` | `HOLD_SCHEDULED`, `HOLD_REFUSED`, `HOLD_STARTED`, `HOLD_STOPPED`, `HOLD_ENDED` | default |
 | `TachiaiAbemaRenewal` | `BROWSER_DEADLINE lateMs=…` | default |
-| `TachiaiAbemaRenewal` | `BROWSER_STALL lateMs=… sinceProgressMs=… page=… pendingMain=… pendingRegion=… admitted=… policyRefused=… inactiveRefused=… errors=…` at the browser's lifetime deadline | approval browser |
-| `TachiaiAbemaApproval` | `PAGE_COMMIT_STALL` with the same fields, after `PAGE_COMMIT_TIMEOUT` | approval browser |
+| `TachiaiAbemaRenewal` | `BROWSER_STALL lateMs=… sinceProgressMs=… page=… pendingMain=… pendingRegion=…`, then one `BROWSER_STALL kind=… admitted=… policyRefused=… inactiveRefused=… errors=…` per request kind, at the browser's lifetime deadline | approval browser |
+| `TachiaiAbemaApproval` | `event=PAGE_COMMIT_STALL` with the same fields and lines, after `PAGE_COMMIT_TIMEOUT` | approval browser |
 | `TachiaiAbemaRenewal` | `TIMER_RETRY_SCHEDULED attempt=…` | default |
 | `TachiaiAbemaRenewal` | `JOB_STOP_CAUSE cause=…` (`SYSTEM`, `NETWORK_CHANGED`, `SCOPE_CHANGED`, `DEADLINE`, `FORGOTTEN`, `DISABLED` or `DESTROYED`) before `JOB_STOPPED` | default (job path only) |
 
@@ -735,9 +735,10 @@ What the stall fields mean:
 - `lateMs` is how far past its due time the deadline callback ran. A large
   value means the process was frozen or otherwise not running.
 - `sinceProgressMs` is the time since the page's last state change or admitted
-  request.
+  request, left out when there was none or no clock.
 - `admitted`, `policyRefused`, `inactiveRefused` and `errors` are counts for
-  each request kind: `main`, `gateway`, `region` and `other`.
+  the line's request kind: `MAIN`, `GATEWAY`, `REGION` or `OTHER`. Until #1320
+  one line held every kind's counts (`admitted=main:1,gateway:0,…`).
 - WebView reports no completion for ordinary subresources. Only the main frame
   (until it commits or fails) and the region check this app performs itself
   report a pending count.

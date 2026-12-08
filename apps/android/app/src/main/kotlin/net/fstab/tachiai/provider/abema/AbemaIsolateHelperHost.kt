@@ -1,5 +1,8 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticField
 import android.content.Context
 import android.os.SystemClock
 import androidx.javascriptengine.JavaScriptIsolate
@@ -18,7 +21,7 @@ import org.json.JSONObject
 // objects reach provider code. Only closed categories and timings are logged.
 internal class AbemaIsolateHelperHost(
     private val context: Context,
-    private val record: (String) -> Unit,
+    private val record: (List<DiagnosticField>) -> Unit,
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { task ->
         Thread(task, "abema-isolate-helper").apply { isDaemon = true }
     },
@@ -35,21 +38,22 @@ internal class AbemaIsolateHelperHost(
             val began = SystemClock.elapsedRealtime()
             val outcome = runCatching { initialize(bundle, deadlineElapsed, began) }
             val category = outcome.exceptionOrNull()?.let(::failureCategory)
-            if (category != null) record("isolate=FAILED stage=START category=$category")
+            if (category != null) failed("START", category)
             ready.complete(outcome.getOrDefault(false))
         }
     }
 
     private fun initialize(bundle: ByteArray, deadlineElapsed: Long, began: Long): Boolean {
         if (closed.get()) return false
-        if (!JavaScriptSandbox.isSupported()) { record("isolate=UNSUPPORTED"); return false }
+        if (!JavaScriptSandbox.isSupported()) { record(diagnosticFields(DiagnosticKey.ISOLATE to "UNSUPPORTED")); return false }
         val connected = JavaScriptSandbox.createConnectedInstanceAsync(context)
             .get(remaining(deadlineElapsed), TimeUnit.MILLISECONDS)
         sandbox = connected
         if (closed.get()) return false
-        record("isolate=CONNECTED ms=${SystemClock.elapsedRealtime() - began}")
+        record(diagnosticFields(DiagnosticKey.ISOLATE to "CONNECTED", DiagnosticKey.MS to SystemClock.elapsedRealtime() - began))
         for (feature in REQUIRED_FEATURES) if (!connected.isFeatureSupported(feature)) {
-            record("isolate=UNSUPPORTED feature=${feature.substringAfterLast(':')}"); return false
+            record(diagnosticFields(DiagnosticKey.ISOLATE to "UNSUPPORTED", DiagnosticKey.FEATURE to feature.substringAfterLast(':')))
+            return false
         }
         val created = connected.createIsolate()
         isolate = created
@@ -60,11 +64,14 @@ internal class AbemaIsolateHelperHost(
         source.chunked(CHUNK).forEach { created.run("globalThis.__src += ${JSONObject.quote(it)}; 'OK'", deadlineElapsed) }
         val registered = created.run("(0, eval)(globalThis.__src); globalThis.__src = ''; " +
             "Array.isArray(globalThis.__LOADABLE_LOADED_CHUNKS__) ? 'REGISTERED' : 'MISSING'", deadlineElapsed)
-        if (registered != "REGISTERED") { record("isolate=FAILED stage=START category=CHUNK_MISSING"); return false }
+        if (registered != "REGISTERED") { failed("START", "CHUNK_MISSING"); return false }
         val state = JSONObject(created.run(asset("isolate-loader.js"), deadlineElapsed))
         val callable = state.optBoolean("callable")
-        record("isolate=READY ms=${SystemClock.elapsedRealtime() - began} modules=${state.optInt("modules")} " +
-            "callable=$callable refused=${state.optString("refused").takeIf { it.matches(Regex("[A-Z]{0,20}")) } ?: "OTHER"}")
+        // An empty refusal is left out.
+        record(diagnosticFields(DiagnosticKey.ISOLATE to "READY", DiagnosticKey.MS to SystemClock.elapsedRealtime() - began,
+            DiagnosticKey.MODULES to state.optInt("modules"), DiagnosticKey.CALLABLE to callable,
+            DiagnosticKey.REFUSED to (state.optString("refused").takeIf { it.matches(Regex("[A-Z]{0,20}")) } ?: "OTHER")
+                .takeIf { it.isNotEmpty() }))
         return callable && !closed.get()
     }
 
@@ -72,7 +79,7 @@ internal class AbemaIsolateHelperHost(
     // standard Clear Key JWK bytes for the same fresh CDM, or null.
     fun exchange(input: ByteArray, userId: String, kids: List<String>, deadlineElapsed: Long): ByteArray? {
         val started = try { ready.get(remaining(deadlineElapsed), TimeUnit.MILLISECONDS) }
-            catch (error: Throwable) { record("isolate=FAILED stage=WAIT category=${failureCategory(error)}"); false }
+            catch (error: Throwable) { failed("WAIT", failureCategory(error)); false }
         if (!started || closed.get()) return null
         val active = isolate ?: return null
         require(userId.matches(Regex("[A-Za-z0-9_-]{1,256}")))
@@ -85,15 +92,19 @@ internal class AbemaIsolateHelperHost(
         val result = try {
             executor.submit<String> { active.run(script, deadlineElapsed) }.get(remaining(deadlineElapsed), TimeUnit.MILLISECONDS)
         } catch (error: Throwable) {
-            record("isolate=FAILED stage=EXCHANGE category=${failureCategory(error)}"); return null
+            failed("EXCHANGE", failureCategory(error)); return null
         }
         if (!result.startsWith("{")) {
-            record("isolate=FAILED stage=EXCHANGE category=${result.takeIf { it.matches(Regex("[A-Z_]{1,40}")) } ?: "OTHER"}")
+            failed("EXCHANGE", result.takeIf { it.matches(Regex("[A-Z_]{1,40}")) } ?: "OTHER")
             return null
         }
-        record("isolate=EXCHANGED ms=${SystemClock.elapsedRealtime() - began}")
+        record(diagnosticFields(DiagnosticKey.ISOLATE to "EXCHANGED", DiagnosticKey.MS to SystemClock.elapsedRealtime() - began))
         return result.toByteArray(Charsets.UTF_8).takeIf { it.size in 1..65536 }
     }
+
+    // Closed lines through the core (#1320).
+    private fun failed(stage: String, category: String) = record(diagnosticFields(DiagnosticKey.ISOLATE to "FAILED",
+        DiagnosticKey.STAGE to stage, DiagnosticKey.CATEGORY to category))
 
     fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -111,11 +122,12 @@ internal class AbemaIsolateHelperHost(
 
     private fun remaining(deadlineElapsed: Long) = maxOf(1L, deadlineElapsed - SystemClock.elapsedRealtime())
 
+    // A closed category (#1320): an exception's class name is not a closed
+    // value, so no line carries it.
     private fun failureCategory(error: Throwable): String = when (error) {
         is java.util.concurrent.TimeoutException -> "TIMEOUT"
-        is java.util.concurrent.ExecutionException -> error.cause?.javaClass?.simpleName
-            ?.takeIf { it.matches(Regex("[A-Za-z]{1,60}")) } ?: "EXECUTION"
-        else -> error.javaClass.simpleName.takeIf { it.matches(Regex("[A-Za-z]{1,60}")) } ?: "OTHER"
+        is java.util.concurrent.ExecutionException -> "EXECUTION"
+        else -> "OTHER"
     }
 
     private companion object {

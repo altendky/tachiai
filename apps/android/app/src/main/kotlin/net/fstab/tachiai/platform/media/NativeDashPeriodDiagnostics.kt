@@ -1,5 +1,8 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticField
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.dash.manifest.DashManifest
@@ -13,8 +16,10 @@ import androidx.media3.exoplayer.dash.manifest.DashManifest
 internal data class NativeDashManifestShape(val periods: Int, val drmPeriods: Int, val dynamic: Boolean,
     val transition: String?) {
     init { require(periods >= 0 && drmPeriods in 0..periods) }
-    fun closedSummary() = "manifestShape periods=$periods drmPeriods=$drmPeriods dynamic=$dynamic " +
-        "transition=${transition ?: "NONE"}"
+    // Closed fields for the core's diagnostic line (#1320).
+    fun closedFields(): List<DiagnosticField> = diagnosticFields(DiagnosticKey.EVENT to "MANIFEST_SHAPE",
+        DiagnosticKey.PERIODS to periods, DiagnosticKey.DRM_PERIODS to drmPeriods, DiagnosticKey.DYNAMIC to dynamic,
+        DiagnosticKey.TRANSITION to (transition ?: "NONE"))
 }
 
 // The player moved between playback positions without a user seek. jumpMs is
@@ -22,8 +27,11 @@ internal data class NativeDashManifestShape(val periods: Int, val drmPeriods: In
 // boundary). drm is null when the new period is no longer in the manifest.
 internal data class NativeDashPeriodChange(val reason: String, val fromPeriod: Int, val toPeriod: Int,
     val periods: Int, val jumpMs: Long?, val ad: Boolean, val drm: Boolean?) {
-    fun closedSummary() = "periodChange reason=$reason from=$fromPeriod to=$toPeriod of=$periods " +
-        "jumpMs=${jumpMs ?: "UNKNOWN"} ad=$ad drm=${drm ?: "UNKNOWN"}"
+    // Closed fields for the core's diagnostic line (#1320); an unknown jump
+    // or protection is left out.
+    fun closedFields(): List<DiagnosticField> = diagnosticFields(DiagnosticKey.EVENT to "PERIOD_CHANGE",
+        DiagnosticKey.REASON to reason, DiagnosticKey.FROM to fromPeriod, DiagnosticKey.TO to toPeriod,
+        DiagnosticKey.PERIODS to periods, DiagnosticKey.JUMP_MS to jumpMs, DiagnosticKey.AD to ad, DiagnosticKey.DRM to drm)
 }
 
 // Media3 discontinuity reasons as closed names.

@@ -42,7 +42,7 @@ internal class AbemaRenewalExecutionHold<J : Any>(
     private fun request() {
         if (holders == 0 || pending || running != null) return
         pending = runCatching(schedule).getOrDefault(false)
-        log(if (pending) "HOLD_SCHEDULED" else "HOLD_REFUSED")
+        log(abemaRenewalLine(if (pending) "HOLD_SCHEDULED" else "HOLD_REFUSED"))
     }
 
     // Returns this holder's idempotent release.
@@ -56,7 +56,7 @@ internal class AbemaRenewalExecutionHold<J : Any>(
         if (--holders > 0) return
         val job = running
         running = null
-        if (job != null) { runCatching { finish(job) }; log("HOLD_ENDED") }
+        if (job != null) { runCatching { finish(job) }; log(abemaRenewalLine("HOLD_ENDED")) }
         else if (pending) runCatching(cancel)
         pending = false
     }
@@ -66,7 +66,7 @@ internal class AbemaRenewalExecutionHold<J : Any>(
         pending = false
         if (holders == 0 || running != null) return false
         running = job
-        log("HOLD_STARTED")
+        log(abemaRenewalLine("HOLD_STARTED"))
         return true
     }
 
@@ -77,7 +77,7 @@ internal class AbemaRenewalExecutionHold<J : Any>(
         val job = running ?: return false
         if (!runCatching { matches(job) }.getOrDefault(false)) return false
         running = null
-        log("HOLD_STOPPED")
+        log(abemaRenewalLine("HOLD_STOPPED"))
         request()
         return false
     }
@@ -96,7 +96,7 @@ internal object AndroidAbemaRenewalHold {
     private class Platform(val scheduler: JobScheduler, val component: ComponentName)
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var platform: Platform? = null
-    private val log = { message: String -> android.util.Log.i("TachiaiAbemaRenewal", message); Unit }
+    private val log = ::logAbemaRenewal
     private val hold = AbemaRenewalExecutionHold<Running>(::schedule,
         cancel = { platform?.scheduler?.cancel(JOB_ID) },
         finish = { it.service.jobFinished(it.params, false) }, log = log)

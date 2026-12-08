@@ -6,6 +6,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.presentation.PrototypeFailureReason
 import org.junit.Assert.*
 import org.junit.Rule
@@ -156,7 +157,7 @@ class FailureJournalWriterTest {
         val lines = Collections.synchronizedList(mutableListOf<String>())
         var fallback = 0
         val writer = FailureJournalWriter({ entered.countDown(); release.await() }, lost = { losses += it },
-            log = { lines += it }, capacity = 4, maxBatch = 4)
+            log = { lines += diagnosticMessage(DiagnosticTag.FAILURE_JOURNAL, it) }, capacity = 4, maxBatch = 4)
         val reporter = FailureReporter(writer::submit, fallback = { fallback++ })
         try {
             reporter.report(FailureStage.ROUTE_CREATE)
@@ -166,11 +167,12 @@ class FailureJournalWriterTest {
             assertEquals(0, fallback)
         } finally { release.countDown() }
         assertTrue(writer.flush(5_000))
-        val line = lines.last()
-        assertTrue(line, line.startsWith("journal=FAILURE_WRITER windowMs="))
-        listOf(" queued=5 ", " dropped=1 ", " queueDepth=4 ", " batches=", " written=5 ", " write=", " writeMaxMs=",
-            " pending=5 ", " pendingMaxMs=", " flush=1 ", " flushMaxMs=").forEach { assertTrue("$it in $line", "$line ".contains(it)) }
-        assertTrue(line, line.matches(Regex("[A-Za-z_=0-9 ]+")))
+        // One line per counter, each led by the group and its window (#1320).
+        val line = lines.joinToString("\n")
+        lines.forEach { assertTrue(it, it.matches(Regex("journal=FAILURE_WRITER windowMs=[0-9]+ stat=[A-Z_]+( [a-zA-Z]+=[0-9]+)+"))) }
+        listOf("stat=QUEUED count=5", "stat=DROPPED count=1", "stat=QUEUE_DEPTH peak=4", "stat=BATCHES count=",
+            "stat=WRITTEN count=5", "stat=WRITE count=", " maxMs=", "stat=PENDING count=5", "stat=FLUSH count=1")
+            .forEach { assertTrue("$it in $line", line.contains(it)) }
     }
 
     @Test fun `storage failure loses only the failing records and preserves corrupt evidence`() {
@@ -183,13 +185,13 @@ class FailureJournalWriterTest {
             release.await()
             if (values.any { it.stage == FailureStage.ROUTE_CLOSE }) throw IOException("synthetic-private")
             journal.recordAll(values)
-        }, lost = { losses += it }, log = { lines += it })
+        }, lost = { losses += it }, log = { lines += diagnosticMessage(DiagnosticTag.FAILURE_JOURNAL, it) })
         listOf(FailureStage.ROUTE_CREATE, FailureStage.ROUTE_CLOSE, FailureStage.ROUTE_DISCONNECT).forEach { writer.submit(observation(it)) }
         release.countDown()
         assertTrue(writer.flush(5_000))
         assertEquals(listOf(FailureJournalLoss.STORAGE), losses.toList())
         assertTrue(FailureJournal(file).read().map { it.stage }.containsAll(listOf(FailureStage.ROUTE_CREATE, FailureStage.ROUTE_DISCONNECT)))
-        assertTrue(lines.last().contains(" lost=1 "))
+        assertTrue(lines.joinToString("\n"), lines.any { it.contains(" stat=LOST count=1") })
         assertFalse(lines.joinToString().contains("synthetic"))
 
         val corrupt = journalFile().apply { writeText("corrupt-preserved-evidence") }

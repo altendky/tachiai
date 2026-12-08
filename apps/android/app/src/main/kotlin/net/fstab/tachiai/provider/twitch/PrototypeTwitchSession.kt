@@ -1,5 +1,8 @@
 package net.fstab.tachiai.provider.twitch
 
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.diagnostics.nativeObserver
@@ -121,7 +124,8 @@ internal class PrototypeTwitchSession(
     override val member: NativePairMember? get() = host
     override val player: Player? get() = host?.player
     private val mediaEvents = TwitchNativeEventDispatcher(
-        log = { event, code -> Log.d("TachiaiPrototypeTwitch", "event=${event.name} code=$code") },
+        log = { event, code -> logDiagnostic(Log.DEBUG, DiagnosticTag.TWITCH_PLAYBACK, DiagnosticKey.EVENT to event,
+            DiagnosticKey.CODE to code) },
         remember = ::remember, post = { action -> handler.post(action) },
         current = { !closed.get() && active() }, deliver = { event, _ ->
             when (event) {
@@ -157,7 +161,7 @@ internal class PrototypeTwitchSession(
                 if (closed.get() || !active() || !budget.active) { releaseIdentityResolver(); return@execute }
                 var accessReached = false
                 val source = preparation.resolve(replay, nativeResource) { phase, code ->
-                    Log.d("TachiaiPrototypeTwitch", "phase=$phase http=$code")
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.TWITCH_PLAYBACK, DiagnosticKey.PHASE to phase, DiagnosticKey.HTTP to code)
                     if (phase == "ACCESS") accessReached = true
                     // The preparation's phase as the core's step; the reason is the core's (#991).
                     val step = when (phase) {
@@ -212,7 +216,8 @@ internal class PrototypeTwitchSession(
                             onFailure = diagnostics.nativeObserver(),
                             transportObserver = diagnostics.nativeTransportObserver(),
                             onManifestRejection = { code, body ->
-                                Log.d("TachiaiPrototypeTwitch", "rejection=${parseTwitchManifestRejection(code, body).name} http=$code")
+                                logDiagnostic(Log.DEBUG, DiagnosticTag.TWITCH_PLAYBACK,
+                                    DiagnosticKey.REJECTION to parseTwitchManifestRejection(code, body), DiagnosticKey.HTTP to code)
                             }, onEvent = mediaEvents::dispatch,
                             // Twitch live low latency (user approval, 2026-11-22).
                             playlistRewrite = if (replay) { text -> text } else ::twitchLowLatencyPlaylist,

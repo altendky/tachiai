@@ -1,0 +1,51 @@
+{
+  "function": "diagnostic_event_line",
+  "description": "A diagnostic line led by a bare event name (#1320): Android's logcat tag, the event as a closed name and key=value fields, with an event or value that is not closed written REDACTED. Secret-shaped values hold CANARY and must never appear.",
+  "cases": [
+    {
+      "name": "a renewal's operation result",
+      "input": {"tag":"abemaRenewal","event":"OPERATION_RESULT","fields":[{"key":"result","value":{"kind":"name","value":"SUCCESS"}},{"key":"cleanupConfirmed","value":{"kind":"flag","value":true}},{"key":"phase","value":{"kind":"name","value":"NONE"}},{"key":"reason","value":{"kind":"name","value":"NONE"}}]},
+      "expected": "TachiaiAbemaRenewal OPERATION_RESULT result=SUCCESS cleanupConfirmed=true phase=NONE reason=NONE"
+    },
+    {
+      "name": "a stalled renewal browser's page state",
+      "input": {"tag":"abemaRenewal","event":"BROWSER_STALL","fields":[{"key":"lateMs","value":{"kind":"number","value":2500}},{"key":"sinceProgressMs","value":{"kind":"number","value":91500}},{"key":"page","value":{"kind":"name","value":"COMMITTED"}},{"key":"pendingMain","value":{"kind":"number","value":0}},{"key":"pendingRegion","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiAbemaRenewal BROWSER_STALL lateMs=2500 sinceProgressMs=91500 page=COMMITTED pendingMain=0 pendingRegion=1"
+    },
+    {
+      "name": "an event with no fields is the tag and the event",
+      "input": {"tag":"abemaRenewal","event":"TIMER_SCHEDULED","fields":[]},
+      "expected": "TachiaiAbemaRenewal TIMER_SCHEDULED"
+    },
+    {
+      "name": "a camelCase event is written as an enum name",
+      "input": {"tag":"viewer","event":"playbackHealth","fields":[{"key":"slot","value":{"kind":"name","value":"A"}},{"key":"health","value":{"kind":"name","value":"PLAYING"}}]},
+      "expected": "TachiaiPrototype PLAYBACK_HEALTH slot=A health=PLAYING"
+    },
+    {
+      "name": "an event that is a URL is redacted",
+      "input": {"tag":"abemaRenewal","event":"https://abema.example.test/?token=CANARY","fields":[{"key":"attempt","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiAbemaRenewal REDACTED attempt=1"
+    },
+    {
+      "name": "an event that is a token is redacted",
+      "input": {"tag":"viewer","event":"CANARYa8f3k2j9x7q1w5e4r6t","fields":[]},
+      "expected": "TachiaiPrototype REDACTED"
+    },
+    {
+      "name": "an empty event is redacted",
+      "input": {"tag":"abemaAccount","event":"","fields":[{"key":"cause","value":{"kind":"name","value":"CLOSED"}}]},
+      "expected": "TachiaiAbemaAccount REDACTED cause=CLOSED"
+    },
+    {
+      "name": "an event's fields are checked against their keys",
+      "input": {"tag":"abemaRenewal","event":"JOB_SETTLED","fields":[{"key":"outcome","value":{"kind":"name","value":"CANARY-session=abc123def"}},{"key":"early","value":{"kind":"flag","value":false}},{"key":"disposition","value":{"kind":"number","value":2}}]},
+      "expected": "TachiaiAbemaRenewal JOB_SETTLED outcome=REDACTED early=false disposition=REDACTED"
+    },
+    {
+      "name": "fields after the sixteenth are left out after the event",
+      "input": {"tag":"viewer","event":"TIMING_TARGET","fields":[{"key":"count","value":{"kind":"number","value":0}},{"key":"count","value":{"kind":"number","value":1}},{"key":"count","value":{"kind":"number","value":2}},{"key":"count","value":{"kind":"number","value":3}},{"key":"count","value":{"kind":"number","value":4}},{"key":"count","value":{"kind":"number","value":5}},{"key":"count","value":{"kind":"number","value":6}},{"key":"count","value":{"kind":"number","value":7}},{"key":"count","value":{"kind":"number","value":8}},{"key":"count","value":{"kind":"number","value":9}},{"key":"count","value":{"kind":"number","value":10}},{"key":"count","value":{"kind":"number","value":11}},{"key":"count","value":{"kind":"number","value":12}},{"key":"count","value":{"kind":"number","value":13}},{"key":"count","value":{"kind":"number","value":14}},{"key":"count","value":{"kind":"number","value":15}},{"key":"count","value":{"kind":"number","value":16}}]},
+      "expected": "TachiaiPrototype TIMING_TARGET count=0 count=1 count=2 count=3 count=4 count=5 count=6 count=7 count=8 count=9 count=10 count=11 count=12 count=13 count=14 count=15"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 package net.fstab.tachiai.presentation
 
+import net.fstab.tachiai.core.ScrubSheetGeometry
+
 // Scrub previews (#673): a provider's timeline images are sprite sheets, each a
 // grid of equal tiles, one tile per interval, filled row by row. The provider
 // adapter supplies the layout and each sheet's address; the viewer shows the
@@ -43,6 +45,10 @@ internal class ScrubSpriteSheets(
         return ScrubTile(url, sheetIndex, within % columns, within / columns)
     }
 }
+
+// The shared core's sheet layout (#991) with the adapter's sheet addresses.
+internal fun ScrubSheetGeometry.sheets(sheet: (Int) -> String?) =
+    ScrubSpriteSheets(intervalMs, columns, rows, tileWidth, tileHeight, tileCount, sheet)
 
 private fun Long.toIntOrNullBounded(): Int? = if (this in 0..Int.MAX_VALUE.toLong()) toInt() else null
 

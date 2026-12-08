@@ -1,0 +1,267 @@
+{
+  "function": "twitch_seek_previews_url",
+  "description": "The storyboard address in a seek-preview GQL answer (Android parseTwitchSeekPreviewsUrl): bound to the video, on a storyboard host. Synthetic directory names.",
+  "cases": [
+    {
+      "name": "the video's storyboard",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json"
+    },
+    {
+      "name": "empty errors",
+      "input": {
+        "status": 200,
+        "body": "{\"errors\":[],\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json"
+    },
+    {
+      "name": "null errors",
+      "input": {
+        "status": 200,
+        "body": "{\"errors\":null,\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json"
+    },
+    {
+      "name": "an empty port is no port, as Java's URI reads it",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net:/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": "https://d0123456789abcd.cloudfront.net:/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json"
+    },
+    {
+      "name": "no address",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":null}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty address",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "another video's storyboard",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "http",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"http://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "HTTPS in upper case",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"HTTPS://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "another host",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://example.com/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a host in upper case",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://D0123456789ABCD.CLOUDFRONT.NET/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a short distribution",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d1234567.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a host with a trailing dot",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net./0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a query",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json?x=1\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json#x\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a port",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net:8443/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "user information",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://user@d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "another directory",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/other/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/a/../storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "an escaped directory",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/%41_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a directory over 160 characters",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a directory of 160 characters",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": "https://d0123456789abcd.cloudfront.net/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/storyboards/1000000001-info.json"
+    },
+    {
+      "name": "another status",
+      "input": {
+        "status": 400,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "no video",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":null}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a GQL error",
+      "input": {
+        "status": 200,
+        "body": "{\"errors\":[{\"message\":\"redacted\"}],\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "errors that are not an array",
+      "input": {
+        "status": 200,
+        "body": "{\"errors\":{},\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json\"}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "status": 200,
+        "body": "not json",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "an address that is not a string",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":1}}}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "an invalid video ID",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"video\":{\"seekPreviewsURL\":\"https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/01-info.json\"}}}",
+        "videoId": "01"
+      },
+      "expected": null
+    }
+  ]
+}

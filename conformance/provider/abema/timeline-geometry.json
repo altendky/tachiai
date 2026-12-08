@@ -1,0 +1,18 @@
+{
+  "function": "abema_timeline_geometry",
+  "description": "ABEMA's timeline sheets (Android abemaTimelineSheets): 10 x 6 tiles of 192 x 108, one per 10 s, to the item's end.",
+  "cases": [
+    {
+      "name": "the sheets' layout",
+      "input": {},
+      "expected": {
+        "intervalMs": 10000,
+        "columns": 10,
+        "rows": 6,
+        "tileWidth": 192,
+        "tileHeight": 108,
+        "tileCount": null
+      }
+    }
+  ]
+}

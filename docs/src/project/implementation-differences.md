@@ -803,8 +803,6 @@ channel list, region page and slot with the core
 Android's `native-bootstrap.js`; desktop main's CORS rules for those requests
 match the core's request grammar. The guest passes its capabilities to the
 slot plan (continuous broadcast playback, no Premium and no Chase authority).
-Android's viewer shows `unsupported-media` for a replay its eligibility
-refuses (`REPLAY_*`); the web keeps its generic preparation failure.
 
 ### Route engine on web and desktop
 

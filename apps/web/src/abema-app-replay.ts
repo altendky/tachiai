@@ -1,4 +1,5 @@
 import { abemaAppExact } from './abema-app-json';
+import { AbemaAppLiveRefusal } from './abema-app-live';
 import { abemaAppEpisode } from './abema-app-scope';
 import type { AbemaMediaCore, AbemaProviderCore } from './abema-media-core';
 
@@ -21,11 +22,16 @@ const systems = { CUSTOM: '81376844-f976-481e-a84e-cc25d39b0b33', WIDEVINE: 'ede
 // the shared core reads the program's body as Android's replay eligibility
 // does (#1300). A configured episode needs its advertising terms; the fixed
 // diagnostic sample (not configured) needs its own end instead. The parsed
-// program goes on to the provider's runtime unchanged.
+// program goes on to the provider's runtime unchanged. A program the rules
+// refuse is Android's REPLAY_* refusal, which its viewer shows as
+// unsupported media.
 export function eligibleAbemaAppReplay(core: AbemaProviderCore, body: string, metadata: Record<string, unknown>, now = Date.now(),
   episodeId = ABEMA_APP_REPLAY, configured = true): AbemaAppEligibility {
   let eligibility: ReturnType<AbemaProviderCore['abemaReplayEligibility']>;
-  try { eligibility = core.abemaReplayEligibility(body, episodeId, configured, now); } catch { return refused(); }
+  try { eligibility = core.abemaReplayEligibility(body, episodeId, configured, now); } catch (error) {
+    if ((error as { detail?: { kind?: unknown } } | null)?.detail?.kind === 'ineligible') throw new AbemaAppLiveRefusal('unsupported-media');
+    return refused();
+  }
   if (!abemaAppEpisode(episodeId) || metadata.id !== episodeId || !object(metadata.playback) || metadata.playback.arin !== eligibility.arin) return refused();
   return { metadata, arin: eligibility.arin, expiresAtMs: eligibility.expiresAtMs };
 }

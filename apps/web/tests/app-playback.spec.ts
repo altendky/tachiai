@@ -126,6 +126,81 @@ test('normal app prepares only the one selected Twitch feed and plays it alone',
     .toEqual({ retained: 1, released: 1, requests: ['/helix/users', '/helix/streams', '/gql', '/helix/users'].sort() });
 });
 
+// #1315: an automatic attempt whose new player still checks provider access
+// (Twitch's playback access) ends when Pause ends the bursts, as Android
+// invalidates a requested automatic retry before its account check ends: its
+// player is retired, no media request follows, and the feed stays as it
+// failed.
+test('Pause ends an automatic attempt still checking provider access; no media starts and the failure stands (#1315)', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  let failMedia = true, mediaRequests = 0;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    mediaRequests++;
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (failMedia || !/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    import { PairFixture } from '/harness/src/pair.ts';
+    // hold: the playback access request waits until release().
+    const calls = window.heldAccess = { hold: false, held: 0, release: () => {} };
+    const pairWatch = PairFixture.prototype.watch;
+    PairFixture.prototype.watch = function (...args) { calls.pair = this; return pairWatch.apply(this, args); };
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw);
+        if (url.pathname === '/gql') {
+          if (calls.hold) { calls.held++; await new Promise(resolve => { calls.release = resolve; }); }
+          return Response.json({ data: { streamPlaybackAccessToken: {
+            signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        }
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    await new AppConfigStore().changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1];
+      config.assignments.A = null; config.assignments.B = { instanceId: provider.id, itemId: provider.streams[2].id }; return config; });
+    const playback = calls.playback = new BrowserAppPlayback(accounts);
+    void bootApp(playback);
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  await expect(page.locator('#retry-B')).toBeVisible({ timeout: 45000 }); await expect(page.locator('#retry-B')).toHaveText('Retry');
+  const observe = () => page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation()!);
+  const message = await page.locator('#message-B span').textContent(), before = await observe();
+  expect(before.feedFailures.B).toBeDefined();
+  // The automatic attempt reaches its playback access request, held there.
+  failMedia = false;
+  await page.evaluate(() => { (window as any).heldAccess.hold = true; (window as any).heldAccess.playback.viewer.retry('B', 'automatic'); });
+  await expect.poll(() => page.evaluate(() => (window as any).heldAccess.held)).toBe(1);
+  expect((await observe()).retrying.B).toBe(true);
+  const requested = mediaRequests;
+  expect(await page.evaluate(() => (window as any).heldAccess.pair.pause())).toBe(true);
+  await expect.poll(async () => (await observe()).retrying.B).toBe(false);
+  await page.evaluate(() => { (window as any).heldAccess.hold = false; (window as any).heldAccess.release(); });
+  await page.waitForTimeout(1500);
+  expect(mediaRequests).toBe(requested);
+  await expect(page.locator('#pane-B video')).toHaveCount(0);
+  const after = await observe();
+  expect(after.feeds.B).toBeUndefined();
+  expect(after.feedFailures.B).toEqual(before.feedFailures.B);
+  expect(after.failures.B).toEqual(before.failures.B);
+  expect(after.retryAvailable.B).toBe(true);
+  await expect(page.locator('#message-B span')).toHaveText(message!);
+  await expect(page.locator('#retry-B')).toBeVisible(); await expect(page.locator('#retry-B')).toHaveText('Retry');
+  await expect(page.locator('#retry-B')).toBeEnabled();
+  // The user's Retry then prepares the feed again, held by the Pause.
+  await page.locator('#retry-B').dispatchEvent('click');
+  await expect.poll(async () => (await observe()).feeds.B?.state, { timeout: 15000 }).toBe('ready');
+  expect(mediaRequests).toBeGreaterThan(requested);
+  await expect(page.locator('#pane-B video')).toHaveCount(1);
+});
+
 // Android's onPause (#1249): desktop's window hidden or minimized, which main
 // reports, ends playing feeds as Stop does and the picker says why; showing
 // the window again starts nothing.
@@ -397,6 +472,13 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   // Each attempt waits for main to carry its provider's route before media.
   expect(started.indexOf('ready twitch')).toBeLessThan(started.indexOf('media'));
   await expect.poll(async () => (await events()).filter(event => /^event 5 feedReady/.test(event)).sort()).toEqual(['event 5 feedReady 0', 'event 5 feedReady 1']);
+  // Pause and Play each end the run's automatic retry bursts in main (#1315).
+  expect((await events()).filter(event => event.startsWith('event 5 burstsCancelled'))).toEqual([]);
+  if (!await page.locator('#transport').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#transport').click();
+  await expect.poll(async () => (await events()).filter(event => event.startsWith('event 5 burstsCancelled'))).toEqual(['event 5 burstsCancelled']);
+  await page.locator('#transport').click();
+  await expect.poll(async () => (await events()).filter(event => event.startsWith('event 5 burstsCancelled')).length).toBe(2);
   // Status names each feed's route (#732), as the route engine reports it.
   const routeLines = async () => (await page.locator('#observations').textContent() ?? '').split('\n').filter(line => / route: /.test(line));
   const openStatus = async () => {
@@ -544,12 +626,17 @@ async function failedStatus(page: Page, baseURL: string, mode: string, pane: { t
   await expect(page.locator('#status-panel')).toBeVisible();
   // Status is Android's plain text; the closed failure record is read from
   // the viewer's test hook, which no control shows.
+  // With neither feed ready, Android's controller has no playable feed and
+  // no pair (UX-027). Every feed failed with no action, so once the route
+  // engine has their failures it releases the run's routes and Status names
+  // no route (#1308); it is polled for that settled content, not read before
+  // the engine has both failures.
+  await expect.poll(async () => {
+    const lines = ((await page.locator('#observations').textContent()) ?? '').split('\n');
+    return { first: lines.slice(0, 2), routes: lines.filter(line => / route: /.test(line)) };
+  }).toEqual({ first: ['No playable feeds.', 'Relative timing requires two playable feeds.'], routes: [] });
   const text = (await page.locator('#observations').textContent())!;
   for (const secret of SECRETS) expect(text).not.toContain(secret);
-  // One route line per feed (#732), before any quality lines. With neither
-  // feed ready, Android's controller has no playable feed and no pair (UX-027).
-  expect(text.split('\n').slice(0, 4)).toEqual(['No playable feeds.', 'Relative timing requires two playable feeds.',
-    'A route: System network', 'B route: System network']);
   const state = (await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation()))!;
   for (const secret of SECRETS) expect(JSON.stringify(state.failures)).not.toContain(secret);
   expect(state.failures.B).toEqual(state.failures.A);

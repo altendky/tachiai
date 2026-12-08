@@ -193,6 +193,7 @@ import net.fstab.tachiai.core.viewerStopNotice as coreViewerStopNotice
 import net.fstab.tachiai.core.FeedAutoRecoveryDecision as CoreRecoveryDecision
 import net.fstab.tachiai.core.FeedFailurePlanInput
 import net.fstab.tachiai.core.FeedRetryAvailability
+import net.fstab.tachiai.core.FeedRetryBurstAction
 import net.fstab.tachiai.core.FeedRetryOrigin
 import net.fstab.tachiai.core.FeedRetryPlan
 import net.fstab.tachiai.core.FeedRetryRequest
@@ -202,6 +203,7 @@ import net.fstab.tachiai.core.PairOffsetRestoreInput
 import net.fstab.tachiai.core.PairOffsetRestoreStart
 import net.fstab.tachiai.core.feedFailurePlan
 import net.fstab.tachiai.core.feedRetryAvailable
+import net.fstab.tachiai.core.feedRetryBurstCancelled
 import net.fstab.tachiai.core.feedRetryPlan
 import net.fstab.tachiai.core.feedViewerPlan
 import net.fstab.tachiai.core.pairOffsetRestoreStep
@@ -1323,7 +1325,7 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun createViewer() {
         val group = NativePlaybackAudioGroup(this) {
-            cancelPairOffsetPending()
+            cancelPairOffsetPending(FeedRetryBurstAction.FocusLost)
             setPlaybackIntent(false, PlaybackHealthIntent.FOCUS_LOSS); invalidatePlay(); playback?.focusLost()
             sessions.forEachIndexed { index, host ->
                 if (host?.member?.timingSnapshot()?.playWhenReady == true)
@@ -1456,8 +1458,8 @@ open class PrototypeActivity : ComponentActivity() {
         syncDelayBuild()
         val moved = result.outcome == NativeSeekOutcome.REQUESTED || result.outcome == NativeSeekOutcome.CLAMPED
         if (moved) invalidatePlay()
+        cancelRetryPlaybackIntent(FeedRetryBurstAction.Live(moved && pair != null && current.pair === pair, result.keepsOffset))
         if (moved && !result.keepsOffset && pair != null && current.pair === pair) {
-            cancelRetryPlaybackIntent()
             pairOffsetSkipStartup = true
             pairOffsetSession?.skipStartup()
             pairOffsetRetryEstimate.clear()
@@ -1496,8 +1498,8 @@ open class PrototypeActivity : ComponentActivity() {
         syncDelayBuild()
         val moved = result.outcome == NativeSeekOutcome.REQUESTED || result.outcome == NativeSeekOutcome.CLAMPED
         if (moved) invalidatePlay()
+        cancelRetryPlaybackIntent(FeedRetryBurstAction.ReplayStartOver(moved && pair != null && current.pair === pair, result.keepsOffset))
         if (moved && !result.keepsOffset && pair != null && current.pair === pair) {
-            cancelRetryPlaybackIntent()
             pairOffsetSkipStartup = true
             pairOffsetSession?.skipStartup()
             pairOffsetRetryEstimate.clear()
@@ -1574,7 +1576,7 @@ open class PrototypeActivity : ComponentActivity() {
     private fun requestMarkedAlignment(delta: Long) = requestTimingAdjustment(delta, marked = true)
 
     private fun requestBackToLive(side: NativeMixedSide) {
-        cancelRetryPlaybackIntent()
+        cancelRetryPlaybackIntent(FeedRetryBurstAction.BackToLive)
         pairOffsetSkipStartup = true
         pairOffsetSession?.skipStartup()
         val pair = playback?.pair
@@ -1600,7 +1602,7 @@ open class PrototypeActivity : ComponentActivity() {
         if (pairOffsetLoading || pairOffsetSession?.state?.busy == true)
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         processPairOffset(allowStartup = false)
-        cancelRetryPlaybackIntent()
+        cancelRetryPlaybackIntent(if (marked) FeedRetryBurstAction.MarkAlignment else FeedRetryBurstAction.TimingAdjustment)
         pairOffsetSkipStartup = true
         val pair = playback?.pair
         val command = pair?.let { pairOffsetSession?.planManual(it, delta, it.lastTimingSettlement?.revision ?: 0L, correspondence) }
@@ -1743,8 +1745,8 @@ open class PrototypeActivity : ComponentActivity() {
     private fun pairOffsetBlocksPlay() = playback?.pair != null &&
         (pairOffsetLoading || pairOffsetSession?.state?.busy == true)
 
-    private fun cancelPairOffsetPending() {
-        cancelRetryPlaybackIntent()
+    private fun cancelPairOffsetPending(action: FeedRetryBurstAction) {
+        cancelRetryPlaybackIntent(action)
         timingEvidenceRequest = null
         pairOffsetSkipStartup = true
         pairOffsetSession?.skipStartup()
@@ -1834,7 +1836,7 @@ open class PrototypeActivity : ComponentActivity() {
         processPairOffset(allowStartup = false)
         val pair = playback?.pair ?: return
         val state = pairOffsetSession ?: return
-        cancelRetryPlaybackIntent()
+        cancelRetryPlaybackIntent(FeedRetryBurstAction.OffsetToggle)
         pairOffsetSkipStartup = true
         state.planToggle(pair, enabled, pair.lastTimingSettlement?.revision ?: 0L,
             if (enabled) currentPairTimelineCheck().correctionMs else null)?.let {
@@ -2200,14 +2202,14 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun invalidatePlay() { playBarrier?.cancel(); playBarrier = null; playMessage = null }
     private fun pausePair() {
-        cancelPairOffsetPending()
+        cancelPairOffsetPending(FeedRetryBurstAction.Pause)
         setPlaybackIntent(false, PlaybackHealthIntent.USER_PAUSE); invalidatePlay(); playback?.pause(); syncDelayBuild()
         viewer?.refresh(); publishPairTransport()
         saveReplayPositions(force = true)
     }
 
     private fun playPair() {
-        cancelPairOffsetPending()
+        cancelPairOffsetPending(FeedRetryBurstAction.Play)
         setPlaybackIntent(true, PlaybackHealthIntent.USER_PLAY)
         playReadyFeeds()
         publishPairTransport()
@@ -3024,6 +3026,12 @@ open class PrototypeActivity : ComponentActivity() {
                     DiagnosticKey.RESULT to "APPLIED")
             }
         }
+    }
+
+    // A viewer action ends the automatic retry bursts and the retry
+    // playback intent where the shared core says so (#1315).
+    private fun cancelRetryPlaybackIntent(action: FeedRetryBurstAction) {
+        if (feedRetryBurstCancelled(action)) cancelRetryPlaybackIntent()
     }
 
     private fun cancelRetryPlaybackIntent() {

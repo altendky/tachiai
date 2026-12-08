@@ -88,6 +88,10 @@ export interface PlayerSession extends Omit<PlayerAdapter, 'video'> {
   // Every failure this session observed, in order, for the core's failure
   // latch. Without it, failure() is the one observation.
   failureObservations?(): readonly FeedObservation<PlaybackFailure>[];
+  // Whether its load still checks provider access and admission (accounts,
+  // the provider's source, the route), before any media request. Owned
+  // media has no such step.
+  admitting?(): boolean;
 }
 
 export type PlayerFactory = (source: Source, core: TimingCore, changed: () => void) => PlayerSession;
@@ -290,11 +294,15 @@ export class Harness {
   private teardown: Promise<void> = Promise.resolve();
   private failedCleanup = false;
   private failedOpen?: PlaybackFailure;
+  // What the replaced player observed, kept by an open cancelled before it
+  // created another player.
+  private keptObservations?: readonly FeedObservation<PlaybackFailure>[];
   get cleanupFailed(): boolean { return this.failedCleanup; }
   get failure(): PlaybackFailure | undefined { return this.current ? this.current.failure?.() : this.failedOpen; }
   get failureObservations(): readonly FeedObservation<PlaybackFailure>[] {
     const observed = this.current?.failureObservations?.();
     if (observed) return observed;
+    if (!this.current && this.keptObservations) return this.keptObservations;
     const failure = playbackFailureView(this.failure);
     return failure ? [failureObservation(failure)] : [];
   }
@@ -309,21 +317,39 @@ export class Harness {
   // A retry gives a cleanup deadline: an old player whose disposal is not
   // confirmed by then leaves cleanup unconfirmed, and a late finish is no
   // receipt (Android's retry deadline, the core's feed_retry_plan).
-  async open(source: Source, cleanupDeadlineMs?: number): Promise<CommandResult> {
+  // `cancel` ends the open while it waits for that cleanup, or while the new
+  // player still checks provider access before any media (its admission),
+  // which retires that player: the slot then keeps the replaced player's
+  // failure, as Android's invalidated feed retry leaves the feed as it
+  // failed.
+  async open(source: Source, cleanupDeadlineMs?: number, cancel?: AbortSignal): Promise<CommandResult> {
     const generation = ++this.generation;
     const old = this.current;
-    this.current = undefined; this.failedOpen = undefined;
+    const kept = { failure: this.failure, observations: [...this.failureObservations] };
+    this.current = undefined; this.failedOpen = undefined; this.keptObservations = undefined;
     if (old) this.teardown = this.teardown.then(() => old.dispose());
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined, abandon: (() => void) | undefined;
     const deadline = cleanupDeadlineMs === undefined ? undefined : new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error('Player cleanup unconfirmed.')), cleanupDeadlineMs);
     });
-    try { await (deadline ? Promise.race([this.teardown, deadline]) : this.teardown); } catch {
+    const cancelled = cancel && new Promise<void>(resolve => {
+      abandon = resolve;
+      if (cancel.aborted) resolve(); else cancel.addEventListener('abort', abandon, { once: true });
+    });
+    const cleanup = deadline ? Promise.race([this.teardown, deadline]) : this.teardown;
+    try { await (cancelled ? Promise.race([cleanup, cancelled]) : cleanup); } catch {
       this.failedCleanup = true;
       if (generation === this.generation) this.failedOpen = { stage: 'cleanup', phase: 'setup' };
       return 'failed';
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); if (abandon) cancel?.removeEventListener('abort', abandon); }
     if (generation !== this.generation) return 'cancelled';
+    const keep = (): CommandResult => {
+      // A cleanup that later fails is found by the next open or stop.
+      this.teardown.catch(() => undefined);
+      this.failedOpen = kept.failure; this.keptObservations = kept.observations;
+      return 'cancelled';
+    };
+    if (cancel?.aborted) return keep();
     let session: PlayerSession | undefined;
     try {
       session = this.factory(source, this.core, () => {
@@ -337,14 +363,37 @@ export class Harness {
     this.current = session;
     this.mount.replaceChildren(session.surface);
     this.changed();
-    try { return await session.load(); }
-    catch { return generation === this.generation ? 'failed' : 'cancelled'; }
+    const loading = session.load();
+    if (!cancel || !session.admitting) {
+      try { return await loading; }
+      catch { return generation === this.generation ? 'failed' : 'cancelled'; }
+    }
+    let admissionCancelled: (() => void) | undefined;
+    const retired = new Promise<'retired'>(resolve => {
+      admissionCancelled = () => {
+        if (cancel.aborted && this.current === session && generation === this.generation && session.admitting?.()) resolve('retired');
+      };
+      cancel.addEventListener('abort', admissionCancelled, { once: true });
+      admissionCancelled();
+    });
+    let outcome: CommandResult | 'retired';
+    try { outcome = await Promise.race([loading, retired]); }
+    catch { outcome = generation === this.generation ? 'failed' : 'cancelled'; }
+    finally { cancel.removeEventListener('abort', admissionCancelled!); }
+    if (outcome !== 'retired') return outcome;
+    // Its load stops at once: no media request follows.
+    this.current = undefined;
+    this.mount.replaceChildren();
+    this.teardown = this.teardown.then(() => session.dispose());
+    loading.catch(() => undefined);
+    this.changed();
+    return keep();
   }
 
   async stop(): Promise<void> {
     const generation = ++this.generation;
     const old = this.current;
-    this.current = undefined; this.failedOpen = undefined;
+    this.current = undefined; this.failedOpen = undefined; this.keptObservations = undefined;
     if (old) this.teardown = this.teardown.then(() => old.dispose());
     // Cleanup already left unconfirmed is not waited for again.
     if (this.failedCleanup) { this.teardown.catch(() => undefined); throw new Error('Player cleanup failed.'); }

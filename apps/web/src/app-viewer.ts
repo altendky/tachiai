@@ -110,6 +110,7 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
           setQuality: id => owner.setQuality(id), setQualityPreferences: value => owner.setQualityPreferences(value),
           failure: () => owner.failure?.(),
           ...(owner.failureObservations ? { failureObservations: () => owner.failureObservations!() } : {}),
+          ...(owner.admitting ? { admitting: () => owner.admitting!() } : {}),
           dispose: () => closing ??= Promise.resolve().then(() => owner.dispose()).then(() => { lease.owners.delete(owner); }),
         };
       };

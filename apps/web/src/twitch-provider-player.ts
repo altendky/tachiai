@@ -110,6 +110,8 @@ export class TwitchProviderPlayer implements PlayerSession {
     });
   }
 
+  admitting(): boolean { return this.state === 'loading' && this.phase !== 'media'; }
+
   load(): Promise<CommandResult> {
     if (this.loading) return this.loading;
     if (!this.current()) { this.fail(this.retired()); return Promise.resolve('unavailable'); }

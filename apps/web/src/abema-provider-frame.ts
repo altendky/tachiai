@@ -186,6 +186,7 @@ export class AbemaProviderFrame implements PlayerSession {
       abort = () => reject(refused()); this.lifetime.signal.addEventListener('abort', abort, { once: true });
     })]); } finally { if (abort) this.lifetime.signal.removeEventListener('abort', abort); }
   }
+  admitting(): boolean { return this.state === 'loading' && this.phase !== 'media'; }
   load(): Promise<CommandResult> {
     if (this.loading) return this.loading;
     if (!this.active()) return Promise.resolve(this.state === 'disposed' ? 'cancelled' : 'failed');

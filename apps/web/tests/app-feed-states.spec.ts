@@ -16,6 +16,7 @@ import { abemaAppRequestReason } from '../src/abema-feed-failure';
 import type { TimingCore } from '../src/player';
 import { playbackFailureEntries } from '../src/diagnostics';
 import { diagnosticFields, type DiagnosticField, type DiagnosticTag } from '../src/diagnostic-fields';
+import { PER_INSTANCE, RouteEngineHost, RouteRuns, type RunEffect, type RunFeedView } from '../src/route-engine-host';
 
 // Feed failure messages and waiting for live shows (#971, #587). The shared
 // core decides them and writes their English (#991); the web maps its
@@ -31,6 +32,34 @@ test('the web\'s reasons name exactly the core\'s reasons', () => {
   }
   expect(coreFeedReason('abema-account-unavailable')).toBe('abemaAccountUnavailable');
   expect(new Set(FEED_FAILURE_REASONS.map(coreFeedReason)).size).toBe(35);
+});
+
+// Play, Pause or a timing action ends every feed's automatic retry burst
+// (#1315): the route engine host drops each pending attempt and starts the
+// count again, as Android's cancelRetryPlaybackIntent.
+test('ending the automatic retry bursts drops a pending attempt; the next failure starts a new burst', async () => {
+  const effects: RunEffect[] = [], views = new Map<number, RunFeedView>();
+  let runs: RouteRuns | undefined;
+  const host = new RouteEngineHost(core, PER_INSTANCE, effect => { runs?.handle(effect); }, () => runs?.settled());
+  runs = new RouteRuns(() => host, core);
+  runs.start(1, [{ feed: 0, instanceId: '00000000-0000-4000-8000-00000000000a', service: 'twitch' }], [],
+    { effects: value => { effects.push(...value); }, feeds: value => { for (const view of value) views.set(view.feed, view); } });
+  // A live feed that played just before an HTTP 503 schedules its first attempt 1 s later.
+  const fail = () => runs!.event(1, { kind: 'feedFailed', feed: 0, failure: feedFailure('httpRejected', { httpStatus: 503 }),
+    waiting: false, retryable: true, live: true, playedAgoMs: 100 });
+  const automatic = () => effects.filter(effect => effect.kind === 'retryFeeds' && effect.retry === 'automatic').length;
+  fail();
+  expect(views.get(0)?.recovery).toEqual({ attempt: null, pending: true, exhausted: false });
+  runs.event(1, { kind: 'burstsCancelled' });
+  expect(views.get(0)?.recovery).toEqual({ attempt: null, pending: false, exhausted: false });
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  expect(automatic()).toBe(0);
+  // The next failure starts again from the first attempt.
+  fail();
+  expect(views.get(0)?.recovery).toEqual({ attempt: null, pending: true, exhausted: false });
+  await expect.poll(automatic, { timeout: 2500 }).toBe(1);
+  expect(views.get(0)?.recovery).toEqual({ attempt: 1, pending: false, exhausted: false });
+  runs.stopAll(); host.close();
 });
 
 test('the web\'s closed failure classification falls back to Android\'s reason for its step', () => {

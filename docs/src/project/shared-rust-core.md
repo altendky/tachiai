@@ -482,7 +482,7 @@ from Android's presentation rules with their tests turned into vectors under
 | Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |
 | Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |
 | Retry intent | `viewer_retry_intent_apply` | `ViewerRetryIntentPolicy` |
-| A viewer's recovery decisions (#1308) | `FeedRetryAvailability`, `feed_retry_available`, `FeedRetryOrigin`, `FeedRetryRequest`, `FeedRetryPlan`, `feed_retry_plan`, `FeedFailurePlanInput`, `FeedFailurePlan`, `feed_failure_plan`, `FeedViewerFeed`, `FeedViewerInput`, `FeedViewerPlan`, `feed_viewer_plan` | `PrototypeActivity`: `canRetryFeed`, `requestFeedRetry` (with `onRecoverFeed` and `processWaitingChecks`), `failFeed` |
+| A viewer's recovery decisions (#1308) | `FeedRetryAvailability`, `feed_retry_available`, `FeedRetryOrigin`, `FeedRetryRequest`, `FeedRetryPlan`, `feed_retry_plan`, `FeedRetryBurstAction`, `feed_retry_burst_cancelled`, `FeedFailurePlanInput`, `FeedFailurePlan`, `feed_failure_plan`, `FeedViewerFeed`, `FeedViewerInput`, `FeedViewerPlan`, `feed_viewer_plan` | `PrototypeActivity`: `canRetryFeed`, `requestFeedRetry` (with `onRecoverFeed` and `processWaitingChecks`), `cancelRetryPlaybackIntent`, `failFeed` |
 | Configuration change (#993) | `feed_configuration_change` | Not called yet |
 
 Stateful rules are records applied to a list of events
@@ -523,6 +523,17 @@ with Android's rules:
   is an automatic attempt, and gives the deadline for the old session's
   cleanup: `cleanup_recovery_policy().timeout_ms`, past which playback stops
   as `PlaybackCleanupUnconfirmed`.
+- **What ends the automatic retry bursts.** `feed_retry_burst_cancelled`
+  (#1315): Play, Pause, losing audio focus, Back to live, a Timing
+  adjustment, a marked alignment and the Offset toggle end every feed's
+  burst, dropping its pending attempt and starting its count again. A skip
+  keeps the pair's relationship and does not; Live and Start over do only
+  when they moved the pair and dropped its offset. An automatic attempt
+  that has not started its media ends too, while it waits for its previous
+  session's cleanup or still checks provider access (Android's account
+  check; the web's provider access in its new player's load, whose player
+  is retired): the feed stays as it failed, with its failure and Retry.
+  Leaving the viewer, also for the background, ends the bursts with its run.
 - **What a failure does.** `feed_failure_plan`: the waiting state takes the
   failure only while the feed can be retried and the viewer is open and in
   the foreground; automatic recovery also needs playback not held by a
@@ -544,7 +555,9 @@ The web viewer (and the desktop app, which reuses it) calls the same engine
 through the browser module: `feed-failure.ts` maps the web's kebab-case
 reasons and its observed failures onto the core's records and latch,
 `pair.ts` keeps each feed's waiting state and carries out the retry and
-failure plans, including the reopen's cleanup deadline, and `feed-pane.ts`
+failure plans, including the reopen's cleanup deadline, asks
+`feed_retry_burst_cancelled` at the same actions as Android and sends the
+route engine host `burstsCancelled` when it says so, and `feed-pane.ts`
 shows the core's text. It does not call `feed_viewer_plan`: the route engine
 releases the run's routes itself, and the viewer stops when it finds a
 cleanup unconfirmed

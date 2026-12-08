@@ -121,6 +121,7 @@ functions! {
     catalog_notice_text(notice);
     catalog_page_apply(state, events);
     catalog_page_tail(state);
+    diagnostic_event_line(tag, event, fields);
     diagnostic_line(tag, fields);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);

@@ -357,3 +357,13 @@ test('ABEMA channels offer Browse programs, which lists their Schedule with Andr
   await expect(find.getByRole('tab', { name: 'Schedule', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
 });
+
+// Android's typed failures for ABEMA's channels (#946), in place of a generic message.
+test('a rate-limited channel list waits for ABEMA\'s Retry-After before Retry catalog, as on Android', async ({ page }) => {
+  await open(page, false, idle, false, page => page.route('https://api.abema.io/v1/channels', route => route.fulfill({ status: 429,
+    headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'retry-after', 'Retry-After': '3600' },
+    body: '{}' })));
+  const find = findStreams(page);
+  await expect(find.getByText(/^The provider asked us to wait\. Retry after .+\.$/)).toBeVisible();
+  await expect(find.getByRole('button', { name: 'Retry catalog', exact: true })).toBeDisabled();
+});

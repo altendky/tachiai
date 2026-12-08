@@ -76,6 +76,12 @@ interface AbemaEntry {
 const closeAbema = (entry: AbemaEntry) => {
   entry.catalog.close(); entry.series.close(); entry.schedule.close(); entry.search.close(); entry.children.close(); entry.admission?.close();
 };
+// The failure an ABEMA channel read shows, as Android's AbemaChannelCatalog
+// reports it: a rate limit waits until its time, refused input and a missing
+// channel say so, anything else is temporary. A cancelled read shows nothing.
+const abemaChannelFailure = (error: unknown) => error instanceof AbemaAppChannelError && error.category !== 'CANCELLED' ?
+  error.category === 'RATE_LIMITED' ? new AppCatalogError('RATE_LIMITED', error.retryAtEpochMs) :
+  new AppCatalogError(error.category === 'INVALID_INPUT' || error.category === 'NOT_FOUND' ? error.category : 'TEMPORARY') : error;
 function abemaStartupRead(error: unknown, evidence: RouteTransportEvidence | undefined): FailedRead {
   const category = error instanceof AbemaAppChannelError ? error.category : undefined;
   return { transport: evidence ?? null,
@@ -428,15 +434,15 @@ export class BrowserAppAccounts implements AppAccounts {
   }
   private async publicAbema<T>(provider: AppProvider, run: (catalog: AbemaAppCatalog) => Promise<T>): Promise<T> {
     const entry = this.abema.get(provider.id);
-    if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw Error('Provider connection unavailable.');
+    if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw new AppCatalogError('ACCESS_REQUIRED');
     // Bound to the instance's current route (R4).
-    if (entry.admission && !await entry.admission.admit()) throw Error('Provider connection unavailable.');
-    if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
+    if (entry.admission && !await entry.admission.admit()) throw new AppCatalogError('ACCESS_REQUIRED');
+    if (this.abema.get(provider.id) !== entry) throw new AppCatalogError('ACCESS_REQUIRED');
     if (entry.state !== 'verified') { entry.state = 'trying'; this.changed(); }
     const since = Date.now();
     try {
       const result = await run(entry.catalog);
-      if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
+      if (this.abema.get(provider.id) !== entry) throw new AppCatalogError('ACCESS_REQUIRED');
       entry.state = 'verified'; entry.failure = undefined; this.changed(); return result;
     } catch (error) {
       // A refused input, a missing item or a cancelled request answers
@@ -463,12 +469,13 @@ export class BrowserAppAccounts implements AppAccounts {
     if (provider.service === 'abema') {
       const local = await localPublicLink('abema', input);
       if (local && local.resource.intent !== 'CHANNEL') return local;
-      return this.publicAbema(provider, catalog => catalog.lookup(input, signal));
+      return this.publicAbema(provider, catalog => catalog.lookup(input, signal)).catch(error => { throw abemaChannelFailure(error); });
     }
     return new TwitchAppCatalog(this.owned(provider)).lookup(input, signal);
   }
   refresh(provider: AppProvider, resource: AppResource, signal: AbortSignal) {
-    return provider.service === 'abema' ? this.publicAbema(provider, catalog => catalog.refresh(resource, signal)) : new TwitchAppCatalog(this.owned(provider)).refresh(resource, signal);
+    return provider.service === 'abema' ? this.publicAbema(provider, catalog => catalog.refresh(resource, signal)).catch(error => { throw abemaChannelFailure(error); }) :
+      new TwitchAppCatalog(this.owned(provider)).refresh(resource, signal);
   }
   // The picker's live status (#1223), with the instance's Twitch account as
   // its other Helix reads; without one the check fails.
@@ -514,7 +521,7 @@ export class BrowserAppAccounts implements AppAccounts {
     if (provider.service === 'abema') {
       const abema = this.dependencies.abema;
       if ('collection' in query && query.collection === 'my_list' && abema) {
-        if (!this.current(provider)) throw Error('Provider connection unavailable.');
+        if (!this.current(provider)) throw new AppCatalogError('ACCESS_REQUIRED');
         return Promise.race([abema.myList(provider.id, cursor), new Promise<never>((_, reject) => {
           if (signal.aborted) reject(Error('Cancelled')); else signal.addEventListener('abort', () => reject(Error('Cancelled')), { once: true });
         })]);
@@ -536,7 +543,7 @@ export class BrowserAppAccounts implements AppAccounts {
         });
       }
       if (query.collection !== 'channels') return Promise.reject(new AppCatalogError('INVALID_INPUT'));
-      return this.publicAbema(provider, catalog => catalog.browse(query as AbemaAppChannelQuery, cursor, signal));
+      return this.publicAbema(provider, catalog => catalog.browse(query as AbemaAppChannelQuery, cursor, signal)).catch(error => { throw abemaChannelFailure(error); });
     }
     if ('collection' in query && !['live', 'following'].includes(query.collection)) throw Error('Catalogue unavailable.');
     const account = this.owned(provider); return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);

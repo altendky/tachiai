@@ -529,6 +529,22 @@ test('a media request without an answer after every retry fails the feed as Andr
   expect(viewerText(failure)).toBe('Playback connection interrupted.');
 });
 
+// A segment too (#1346, user decision 2026-12-08): the core's reason for the
+// request the rule gave up on, as on Android, not the player's failure.
+test('a segment without an answer after every retry fails the feed as Android\'s network failure', async ({ page }) => {
+  test.setTimeout(90000);
+  let sent = 0;
+  await page.route('**/harness/media/encrypted/chunk-stream0-00002.m4s', route => { sent++; return route.abort('connectionreset'); });
+  await create(page, { app: configured('394-72_s10_p8530'), lifetimeMs: 60000, expiryMs: 600000 });
+  // The segment may be requested after preparation completes, while the feed plays.
+  expect(await ready(page)).toMatch(/^(failed|completed)$/);
+  await expect.poll(() => page.evaluate(() => (window as any).providerFrame.observe().state), { timeout: 40000 }).toBe('failed');
+  const failure = await page.evaluate(() => (window as any).providerFrame.failure());
+  expect(sent).toBe(1 + nodeCore.mediaRetryLimits().retries);
+  expect(failure).toEqual({ stage: 'media', phase: 'media', reason: 'network-failed' });
+  expect(viewerText(failure)).toBe('Playback connection interrupted.');
+});
+
 // A provider's redirect fails its request as one without an answer (#1237),
 // on Android as here, so the core's retry rule tries it again the same way
 // and the feed fails with the same reason, never the redirect's status.

@@ -48,9 +48,11 @@ internal fun mediaAttemptOutcome(error: IOException, bytesLoaded: Long): MediaAt
 // attempt. Media3 would otherwise report such a failure only once a renderer
 // ran out of data, so onGiveUp ends the feed at once, as the browser's player
 // does. A license is never retried and its failure keeps the DRM path's own
-// handling. No load falls back to another track or location.
+// handling. No load falls back to another track or location. onGiveUp also
+// gets how the last attempt failed, for the core's reason for the request
+// (#1346).
 @UnstableApi
-internal class CoreMediaRetryPolicy(private val onGiveUp: (IOException) -> Unit = {}) : LoadErrorHandlingPolicy {
+internal class CoreMediaRetryPolicy(private val onGiveUp: (IOException, MediaAttemptOutcome) -> Unit = { _, _ -> }) : LoadErrorHandlingPolicy {
     override fun getFallbackSelectionFor(options: LoadErrorHandlingPolicy.FallbackOptions,
         info: LoadErrorHandlingPolicy.LoadErrorInfo): LoadErrorHandlingPolicy.FallbackSelection? = null
 
@@ -64,7 +66,7 @@ internal class CoreMediaRetryPolicy(private val onGiveUp: (IOException) -> Unit 
         val outcome = mediaAttemptOutcome(error, bytesLoaded)
         val delay = mediaRetryDelayMs(request, outcome, errorCount)
         if (delay != null) return delay.toLong()
-        if (request != MediaRetryRequest.LICENSE && outcome != MediaAttemptOutcome.Cancelled) onGiveUp(error)
+        if (request != MediaRetryRequest.LICENSE && outcome != MediaAttemptOutcome.Cancelled) onGiveUp(error, outcome)
         return C.TIME_UNSET
     }
 

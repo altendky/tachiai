@@ -3,6 +3,7 @@ package net.fstab.tachiai.platform.media
 import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.MediaAttemptOutcome
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -62,6 +63,9 @@ internal class BoundedNativePlayer(
     // #618: a live feed's in-memory rewind buffer. Its HLS recorder keeps
     // segments the provider dropped in the playlist while they are cached.
     private val liveCache: NativeLiveSegmentCache? = null,
+    // #1346: how the last attempt failed at a request the core's retry rule
+    // gave up on, just before the PLAYER_FAILED it causes.
+    private val onMediaGaveUp: (MediaAttemptOutcome) -> Unit = {},
 ) : NativePairMember {
     private val handler = Handler(Looper.getMainLooper())
     private val acceptedPlaylist = AtomicBoolean(false)
@@ -221,7 +225,7 @@ internal class BoundedNativePlayer(
         else HlsMediaSource.Factory(HlsDataSourceFactory { requests.create(it) })
             .setPlaylistParserFactory(UnencryptedPlaylistParserFactory())
             // #1279: the core's retry rule; a load it gives up on ends the feed now.
-            .setLoadErrorHandlingPolicy(CoreMediaRetryPolicy { error -> handler.post { if (!released) failed(mediaRetryGaveUp(error)) } })
+            .setLoadErrorHandlingPolicy(CoreMediaRetryPolicy { error, outcome -> handler.post { if (!released) failed(mediaRetryGaveUp(error), outcome) } })
             .createMediaSource(MediaItem.Builder().setUri(uri.toString())
                 .setMimeType(MimeTypes.APPLICATION_M3U8)
                 .apply { liveTargetOffsetMs?.let { target ->
@@ -315,10 +319,12 @@ internal class BoundedNativePlayer(
     override fun setQualityPreferences(preferences: NativeQualityPreferences): Boolean =
         Looper.myLooper() == player.applicationLooper && timingActive() && quality.request(player, preferences)
 
-    // A player error, or a load the core's retry rule gave up on (#1279).
-    private fun failed(error: PlaybackException) {
+    // A player error, or a load the core's retry rule gave up on (#1279)
+    // after an attempt that failed this way.
+    private fun failed(error: PlaybackException, gaveUp: MediaAttemptOutcome? = null) {
         diagnostics.recordPlayerError(error.errorCode)
         if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, observedFailure, error)
+        if (!released && gaveUp != null) onMediaGaveUp(gaveUp)
         // Never report error.message, cause, MediaItem or signed source.
         if (!released) { onEvent(NativeMediaEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(observedFailure, ::close) }
     }

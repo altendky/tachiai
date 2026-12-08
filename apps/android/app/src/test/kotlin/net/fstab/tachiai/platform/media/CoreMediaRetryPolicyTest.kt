@@ -25,7 +25,7 @@ class CoreMediaRetryPolicyTest {
 
     @Test fun aFailedManifestOrSegmentIsRetriedSixTimesWithGrowingWaits() {
         val gaveUp = mutableListOf<IOException>()
-        val policy = CoreMediaRetryPolicy { gaveUp += it }
+        val policy = CoreMediaRetryPolicy { error, _ -> gaveUp += error }
         for (type in listOf(C.DATA_TYPE_MANIFEST, C.DATA_TYPE_MEDIA, C.DATA_TYPE_MEDIA_INITIALIZATION)) {
             assertEquals("type=$type", listOf(0L, 1_000L, 2_000L, 3_000L, 4_000L, 5_000L),
                 (1..6).map { policy.delay(type, noAnswer, it) })
@@ -38,7 +38,7 @@ class CoreMediaRetryPolicyTest {
 
     @Test fun refusalsPartialBodiesAndPermanentStatusesEndTheFeedAtOnce() {
         val gaveUp = mutableListOf<IOException>()
-        val policy = CoreMediaRetryPolicy { gaveUp += it }
+        val policy = CoreMediaRetryPolicy { error, _ -> gaveUp += error }
         val refused = listOf(
             NativeMediaLoadException("Native media request failed", NativeMediaRequestFailure.HTTP_REJECTED, 403),
             NativeMediaLoadException("Native media request failed", NativeMediaRequestFailure.HTTP_REJECTED, 404),
@@ -52,7 +52,7 @@ class CoreMediaRetryPolicyTest {
     }
 
     @Test fun transientStatusesAndAStaleLiveManifestAreRetried() {
-        val policy = CoreMediaRetryPolicy { fail("Retried load must not end the feed") }
+        val policy = CoreMediaRetryPolicy { _, _ -> fail("Retried load must not end the feed") }
         for (status in listOf(408, 429, 500, 503)) assertEquals(1_000L, policy.delay(C.DATA_TYPE_MEDIA,
             NativeMediaLoadException("Native media request failed", NativeMediaRequestFailure.HTTP_REJECTED, status), 2))
         assertEquals(2_000L, policy.delay(C.DATA_TYPE_MANIFEST, NativeDashManifestOutOfSyncException(), 3))
@@ -62,7 +62,7 @@ class CoreMediaRetryPolicyTest {
     }
 
     @Test fun licensesAndCancellationsNeverRetryNorEndTheFeedHere() {
-        val policy = CoreMediaRetryPolicy { fail("Only the DRM path or the canceller ends these") }
+        val policy = CoreMediaRetryPolicy { _, _ -> fail("Only the DRM path or the canceller ends these") }
         assertEquals(0, policy.getMinimumLoadableRetryCount(C.DATA_TYPE_DRM))
         assertEquals(C.TIME_UNSET, policy.delay(C.DATA_TYPE_DRM, noAnswer, 1))
         assertEquals(C.TIME_UNSET, policy.delay(C.DATA_TYPE_MEDIA,
@@ -87,7 +87,7 @@ class CoreMediaRetryPolicyTest {
         assertEquals(NativeMediaRequestFailure.IO, classified.failure)
         val redirect = NativeMediaLoadException("Native media open failed", classified.failure)
         assertEquals(MediaAttemptOutcome.NoAnswer, mediaAttemptOutcome(redirect, 0))
-        assertEquals(0L, CoreMediaRetryPolicy { fail("A redirect is retried") }.delay(C.DATA_TYPE_MANIFEST, redirect, 1))
+        assertEquals(0L, CoreMediaRetryPolicy { _, _ -> fail("A redirect is retried") }.delay(C.DATA_TYPE_MANIFEST, redirect, 1))
     }
 
     @Test fun aGivenUpLoadIsReportedAsMedia3WouldWithoutItsText() {

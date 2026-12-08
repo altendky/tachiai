@@ -66,15 +66,15 @@ const transportRead = (evidence: RouteTransportEvidence): FailedRead =>
 // A failed ABEMA read, as Android's channel catalog reports it: a refused
 // input as its INVALID_INPUT, a rate limit, and every other failure as
 // temporary, with whether the provider answered with a status.
-// An ABEMA instance's catalogs. Find streams' Schedule and search (#946)
-// have their own, as Android's decorators do.
+// An ABEMA instance's catalogs. Find streams' Schedule, search and episode
+// listings (#946) have their own, as Android's decorators do.
 interface AbemaEntry {
   catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string;
-  schedule: AbemaAppScheduleCatalog; search: AbemaAppSearchCatalog;
+  schedule: AbemaAppScheduleCatalog; search: AbemaAppSearchCatalog; children: AbemaAppSeriesCatalog;
   state: 'idle' | 'trying' | 'verified' | 'failed'; failure?: FailedRead; admission?: AppRouteAdmission;
 }
 const closeAbema = (entry: AbemaEntry) => {
-  entry.catalog.close(); entry.series.close(); entry.schedule.close(); entry.search.close(); entry.admission?.close();
+  entry.catalog.close(); entry.series.close(); entry.schedule.close(); entry.search.close(); entry.children.close(); entry.admission?.close();
 };
 function abemaStartupRead(error: unknown, evidence: RouteTransportEvidence | undefined): FailedRead {
   const category = error instanceof AbemaAppChannelError ? error.category : undefined;
@@ -186,7 +186,7 @@ export class BrowserAppAccounts implements AppAccounts {
     }
     for (const provider of this.providers.values()) if (provider.service === 'abema' && this.configured(provider) && !this.abema.has(provider.id))
       this.abema.set(provider.id, { catalog: new AbemaAppCatalog(), series: new AbemaAppSeriesCatalog(), routes: JSON.stringify(provider.routes), state: 'idle',
-        schedule: new AbemaAppScheduleCatalog(), search: new AbemaAppSearchCatalog(),
+        schedule: new AbemaAppScheduleCatalog(), search: new AbemaAppSearchCatalog(), children: new AbemaAppSeriesCatalog(),
         admission: this.dependencies.routes?.admission(provider.id, 'abema') });
     const prior = new Map<string, Promise<void>>();
     for (const [id, entry] of this.entries) {
@@ -497,7 +497,8 @@ export class BrowserAppAccounts implements AppAccounts {
     return provider.service === 'abema' ? { browse: { id: 'channels', title: 'Channels' },
       collections: [{ id: 'schedule', title: 'Schedule' },
         ...this.dependencies.abema ? [{ id: 'my_list', title: 'My List', access: this.myListAccess(provider) }] : []],
-      initial: 'channels', search: true, lookup: true, children: [{ kind: 'channel', intent: 'CHANNEL' as const, label: 'Browse programs', heading: 'Programs from' }] } :
+      initial: 'channels', search: true, lookup: true, children: [{ kind: 'channel', intent: 'CHANNEL' as const, label: 'Browse programs', heading: 'Programs from' },
+        ...['series', 'season'].map(kind => ({ kind, intent: 'COLLECTION' as const, label: 'Browse episodes', heading: 'Episodes from' }))] } :
       { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }, { id: 'history', title: 'History', access: 'NOT_VERIFIED' as const }],
         initial: 'following', search: true, lookup: true, children: [{ kind: 'broadcaster', intent: 'CHANNEL' as const, label: 'Browse videos', heading: 'Videos from' }] };
   }
@@ -521,11 +522,18 @@ export class BrowserAppAccounts implements AppAccounts {
       if ('search' in query) return this.routedAbema(provider, signal, entry => entry.search.browse(query.search, cursor, signal));
       if ('collection' in query && query.collection === 'schedule') return this.routedAbema(provider, signal, entry => entry.schedule.browse(undefined, cursor, signal));
       if ('parent' in query) {
-        const { parent } = query;
-        // A channel's programs.
-        if (parent.kind === 'channel' && parent.intent === 'CHANNEL')
+        const { parent, group } = query;
+        // A channel's programs, or a series or season's episodes in a group.
+        if (parent.kind === 'channel' && parent.intent === 'CHANNEL' && group === undefined)
           return this.routedAbema(provider, signal, entry => entry.schedule.browse(parent.identity, cursor, signal));
-        return Promise.reject(new AppCatalogError('INVALID_INPUT'));
+        if (!abemaAppSeriesParent(parent)) return Promise.reject(new AppCatalogError('INVALID_INPUT'));
+        return this.routedAbema(provider, signal, async entry => {
+          try {
+            const page = await entry.children.browse(parent, group, cursor, signal);
+            return { entries: page.entries.map(item => ({ ...item, availability: 'UNKNOWN' as const })), ...(page.cursor ? { cursor: page.cursor } : {}),
+              groups: page.groups, ...(page.group !== undefined ? { group: page.group } : {}) };
+          } catch (error) { throw error instanceof AppEpisodesError ? new AppCatalogError(error.failure) : error; }
+        });
       }
       if (query.collection !== 'channels') return Promise.reject(new AppCatalogError('INVALID_INPUT'));
       return this.publicAbema(provider, catalog => catalog.browse(query as AbemaAppChannelQuery, cursor, signal));

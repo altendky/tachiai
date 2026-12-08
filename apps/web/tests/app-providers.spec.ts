@@ -303,6 +303,33 @@ test('child lists have Android\'s Back header; Back and Escape return through ev
   await expect(page.getByRole('heading', { level: 1, name: 'Providers', exact: true })).toBeVisible();
 });
 
+test('a parent\'s provider groups show as tabs; choosing one replaces its listing without a Back step (#622)', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams');
+  await expect(find.locator('.catalog-row strong')).toHaveText(['Followed sample']);
+  await t(page, `t.pages = query => {
+    const video = (id, title) => ({ resource: { kind: 'video', identity: id, intent: 'VIDEO' }, title, availability: 'AVAILABLE' });
+    const groups = [{ id: 'g1', title: 'Main' }, { id: 'g2', title: 'Extras' }];
+    if (!('parent' in query)) return { entries: [{ resource: { kind: 'broadcaster', identity: '1', intent: 'CHANNEL' }, title: 'Followed sample', availability: 'LIVE' }] };
+    return query.group === 'g2' ? { entries: [video('22', 'Extra video')], groups, group: 'g2' } : { entries: [video('21', 'Main video')], groups, group: 'g1' };
+  }`);
+  await find.getByRole('button', { name: 'Browse Followed sample', exact: true }).click();
+  await expect(find.getByRole('heading', { name: 'Videos from Followed sample', exact: true })).toBeVisible();
+  const groups = find.locator('.child-groups [role="tab"]');
+  await expect(groups).toHaveText(['Main', 'Extras']);
+  await expect(groups.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(find.locator('.catalog-row strong')).toHaveText(['Main video']);
+  await groups.last().click();
+  await expect(find.locator('.catalog-row strong')).toHaveText(['Extra video']);
+  await expect(groups.last()).toHaveAttribute('aria-selected', 'true');
+  expect((await calls(page)).at(-1)).toEqual({ query: { parent: { kind: 'broadcaster', identity: '1', intent: 'CHANNEL' }, group: 'g2' } });
+  // The group's listing keeps the parent's heading and its one Back step.
+  await expect(find.getByRole('heading', { name: 'Videos from Followed sample', exact: true })).toBeVisible();
+  await find.getByRole('button', { name: 'Back to Following', exact: true }).click();
+  await expect(find.locator('.catalog-row strong')).toHaveText(['Followed sample']);
+  await expect(find.locator('.child-groups')).toHaveCount(0);
+});
+
 // Catalog paging and navigation follow the shared core (#991), as Android's Find streams.
 const rows =(page: Page) => section(page, 'Find streams').locator('.catalog-row strong');
 const callsSince = async (page: Page, from: number) => (await calls(page)).slice(from).map(call => [call.query, call.cursor ?? null]);

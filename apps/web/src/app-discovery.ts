@@ -15,8 +15,10 @@ type Entry = Omit<AppStream, 'id'>;
 // browsed parent's children, with the header that returns from it.
 // `requested` is the next page being read as the user nears the end (#1179)
 // and `pageFailure` why the last one failed: the shared core's paging.
+// `groups`: a browsed parent's provider groups (#622) and the one listed.
 interface Frame { query: AppCatalogQuery; heading?: string; backLabel?: string; entries: Entry[]; cursor?: string; truncated: boolean;
-  failure?: { failure: AppCatalogFailure; retryAtMs?: number }; requested?: string; pageFailure?: CatalogPageFailure }
+  failure?: { failure: AppCatalogFailure; retryAtMs?: number }; requested?: string; pageFailure?: CatalogPageFailure;
+  groups?: { id: string; title: string }[]; group?: string }
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
   const value = document.createElement(tag); if (text !== undefined) value.textContent = text; if (className) value.className = className; return value;
 };
@@ -193,6 +195,7 @@ export class AppStreamDiscovery {
       const [paging, outcome] = catalogPage(core, null, catalogPageEvent(provider, undefined, page.entries, page.cursor));
       if (outcome.kind !== 'listed') throw Error('Unexpected first page');
       frame.entries = resolveEntries(outcome.entries, [], page.entries); applyPaging(frame, paging); this.stale.delete(frame);
+      if ('parent' in query) { frame.groups = page.groups ?? []; frame.group = page.group; }
     } catch (error) {
       if (request.signal.aborted || serial !== this.serial) return;
       const { failure, retryAtMs } = failureOf(error);
@@ -335,6 +338,15 @@ export class AppStreamDiscovery {
       { kind: 'parent' in frame.query ? 'backToItems' : 'backToResults' });
     this.parents.push(frame); this.lastRefresh = undefined;
     void this.load({ parent: resource }, emptyFrame({ parent: resource }, `${children.heading} ${title}`, label));
+  }
+  // Lists another of the browsed parent's provider groups (#622). Like a
+  // Find streams tab it replaces this listing without adding a Back step;
+  // the parent's groups stay with the requested one selected.
+  private childGroup(id: string) {
+    const frame = this.frame;
+    if (!frame || !('parent' in frame.query) || this.saving || id === frame.group || !frame.groups?.some(group => group.id === id)) return;
+    const query = { parent: frame.query.parent, group: id };
+    void this.load(query, { ...emptyFrame(query, frame.heading, frame.backLabel), groups: frame.groups, group: id });
   }
   // Back from a child list, as Android's Back does first. False when none is shown.
   back(): boolean {
@@ -501,6 +513,15 @@ export class AppStreamDiscovery {
       back.className = 'icon-button'; back.setAttribute('aria-label', frame.backLabel);
       header.append(back, node('h3', frame.heading ?? say(core, { kind: 'findStreams' }))); container.append(header);
     } else if (frame?.heading) container.append(node('h3', frame.heading));
+    // A parent's provider groups (#622) use the Find streams tab style.
+    if (frame && 'parent' in frame.query && frame.groups?.length) {
+      const box = node('div', undefined, 'discovery-controls child-groups'), list = node('div'); list.setAttribute('role', 'tablist');
+      for (const group of frame.groups) {
+        const tab = button(group.title, () => this.childGroup(group.id)); tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-selected', String(group.id === frame.group)); tab.disabled = this.saving; list.append(tab);
+      }
+      box.append(list); container.append(box);
+    }
     if (frame && !frame.entries.length && !this.loading && !this.failure) container.append(node('p', renderText(this.core.catalogNoticeText('noItems'))));
     for (const entry of frame?.entries ?? []) {
       // Android's catalog row: the title and details browse its children, with

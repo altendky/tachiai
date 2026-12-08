@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.dash.manifest.UtcTimingElement
 import androidx.media3.exoplayer.upstream.ParsingLoadable
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.URI
 import java.time.Instant
@@ -30,6 +31,27 @@ internal enum class DashManifestPolicyEvent { DECLARED_PATHS, REFUSED }
 internal const val RETAINED_WINDOW_SLACK_MS = 30_000L
 internal enum class DashManifestPolicyStage {
     INPUT, PREFLIGHT, SDK_PARSE, MODEL_COUNTS, REPRESENTATIONS, SEGMENT_INDEX, SEGMENT_RANGE, RANGED_URI, MODEL_POLICY, PUBLISH,
+}
+
+// #1344: a manifest request that failed or was refused while its body was
+// read. It is the request's failure, which its data source already reported
+// and the retry rule judges, as when the request fails to open; not a refusal
+// of the manifest.
+internal class DashManifestReadFailure(val error: IOException) : Exception(null, null, false, false)
+
+// A manifest's whole body within the core's byte bound. Android-free seam:
+// a failed read throws DashManifestReadFailure, anything else here refuses.
+internal fun readDashManifestInput(input: InputStream, canRun: () -> Boolean): ByteArray {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(4096)
+    while (true) {
+        require(canRun())
+        val size = try { input.read(buffer) } catch (error: IOException) { throw DashManifestReadFailure(error) }
+        if (size < 0) break
+        require(output.size() + size <= DASH_MANIFEST.bytes)
+        output.write(buffer, 0, size)
+    }
+    return output.toByteArray()
 }
 
 // Delegate DASH inheritance/template semantics to the same SDK as playback.
@@ -58,16 +80,7 @@ internal class BoundedDashManifestParser(
         var stage = DashManifestPolicyStage.INPUT
         try {
             require(canRun() && URI(uri.toString()) == manifestUri)
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(4096)
-            while (true) {
-                require(canRun())
-                val size = input.read(buffer)
-                if (size < 0) break
-                require(output.size() + size <= DASH_MANIFEST.bytes)
-                output.write(buffer, 0, size)
-            }
-            val bytes = output.toByteArray()
+            val bytes = readDashManifestInput(input, canRun)
             // #618: one live value sizes both this manifest's window and the
             // cache's eviction horizon, read once per refresh.
             var extensionMs: Long? = null
@@ -238,6 +251,8 @@ internal class BoundedDashManifestParser(
         } catch (error: NativeDashManifestOutOfSyncException) {
             onOutOfSync()
             throw error
+        } catch (failure: DashManifestReadFailure) {
+            throw failure.error
         } catch (_: Exception) {
             onRefusal(stage)
             onEvent(DashManifestPolicyEvent.REFUSED, 0)

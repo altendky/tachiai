@@ -59,6 +59,10 @@ internal class BoundedMediaRequests(
     transportObserver: NativeMediaTransportObserver? = null,
     // #568: a live feed's in-memory rewind buffer, or null.
     private val cache: NativeLiveSegmentCache? = null,
+    // Asked once as each request opens, unlike canRequest, which is asked at
+    // every check and read: a count of requests, such as a manifest's loads
+    // (#1344). A refusal fails the open as canRequest's does.
+    private val admitOpen: () -> Boolean = { true },
 ) : AutoCloseable {
     private val active = Collections.newSetFromMap(ConcurrentHashMap<HttpsURLConnection, Boolean>())
     private data class ReportedEvent(val event: NativeMediaEvent, val status: Int = 0)
@@ -202,6 +206,7 @@ internal class BoundedMediaRequests(
                     report(NativeMediaEvent.ENCRYPTION_UNSUPPORTED); throw IOException()
                 }
                 if (!allowedUri(uri)) { report(NativeMediaEvent.SOURCE_NOT_ALLOWLISTED); throw IOException() }
+                if (!admitOpen()) throw NativeMediaRequestException(NativeMediaRequestFailure.REQUEST_ADMISSION_REFUSED)
                 require(position >= 0 && (length == C.LENGTH_UNSET.toLong() || length > 0))
                 if (type == C.DATA_TYPE_MEDIA && cache != null) {
                     val leased = cache.lease(uri, player = !recorder)

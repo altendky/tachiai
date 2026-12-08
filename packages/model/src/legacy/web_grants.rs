@@ -4,11 +4,13 @@
 
 use std::sync::Arc;
 
+use tachiai_core::twitch_login_valid;
+
 use crate::error::{MigrationError, ModelError, Reason};
 use crate::export;
 use crate::grant::twitch::{
     LegacyTwitchReady, TWITCH_CLIENT_ID, TWITCH_SCOPE, TwitchGrantRecord, TwitchGrantState,
-    valid_access_token, valid_login, valid_refresh_token, valid_user_id,
+    valid_access_token, valid_refresh_token, valid_user_id,
 };
 use crate::id::is_uuid;
 use crate::json::{self, Json, ObjectReader};
@@ -72,7 +74,7 @@ pub fn web_twitch_grant(
     }
     let login = match present(&mut grant, "login")? {
         Json::Null => None,
-        Json::String(login) if valid_login(&login) => Some(login),
+        Json::String(login) if twitch_login_valid(&login) => Some(login),
         _ => return Err(grant.error("login", Reason::Pattern).into()),
     };
     let scopes = grant.array("scopes")?;

@@ -25,6 +25,8 @@
 use std::fmt;
 use std::sync::Arc;
 
+use tachiai_core::twitch_login_valid;
+
 use crate::document::DocumentType;
 use crate::error::{DocumentError, ModelError, Reason, RecordError};
 use crate::export;
@@ -71,14 +73,6 @@ pub fn valid_user_id(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-}
-
-/// `[a-z0-9_]{1,64}`.
-pub fn valid_login(value: &str) -> bool {
-    (1..=64).contains(&value.len())
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 /// `[A-Za-z0-9]{10,64}`.
@@ -150,7 +144,7 @@ impl TwitchValidation {
         if self
             .login
             .as_deref()
-            .is_some_and(|login| !valid_login(login))
+            .is_some_and(|login| !twitch_login_valid(login))
         {
             return Err(ModelError::new(at("login"), Reason::Pattern));
         }
@@ -289,7 +283,7 @@ pub fn validate_response(
     scopes(get(&fields, "scopes"))?;
     let login = match get(&fields, "login") {
         None | Some(Json::Null) => None,
-        Some(Json::String(login)) if valid_login(login) => Some(login.clone()),
+        Some(Json::String(login)) if twitch_login_valid(login) => Some(login.clone()),
         Some(_) => return Err(TwitchResponseError::Invalid),
     };
     Ok(TwitchValidation {
@@ -535,7 +529,7 @@ fn check_ready(ready: &Ready, path: &str) -> Result<(), ModelError> {
     if ready
         .login
         .as_deref()
-        .is_some_and(|login| !valid_login(login))
+        .is_some_and(|login| !twitch_login_valid(login))
     {
         return Err(ModelError::new(at("login"), Reason::Pattern));
     }

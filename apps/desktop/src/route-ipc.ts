@@ -3,7 +3,7 @@ import type { RunEvent } from '#shared/route-engine-host';
 import type { RouteManager } from './route-manager.js';
 import type { RouteStore } from './route-store.js';
 import {
-  appFrameSender, validRouteId, validRouteInstances, validRouteName, validRouteNumber, validRouteProvider, validRouteText, validRunEvent,
+  appFrameSender, validRouteId, validRouteInstances, validRouteNumber, validRouteProvider, validRouteText, validRunEvent,
   validRunFeeds, validStartupInstances,
 } from './policy.js';
 
@@ -76,7 +76,7 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
     });
   handle(ROUTE_CHANNELS.list, args => args.length === 0, () => store.list());
   handle(ROUTE_CHANNELS.kinds, args => args.length === 0, async () => [...routes.kinds]);
-  handle(ROUTE_CHANNELS.add, args => args.length === 2 && validRouteName(args[0]) && validRouteText(args[1]),
+  handle(ROUTE_CHANNELS.add, args => args.length === 2 && store.validName(args[0]) && validRouteText(args[1]),
     (_sender, [name, text]) => store.add(name, text));
   handle(ROUTE_CHANNELS.remove, args => args.length === 1 && validRouteId(args[0]), (_sender, [id]) => store.remove(id));
   handle(ROUTE_CHANNELS.settings, args => args.length === 1 && validRouteInstances(args[0]),

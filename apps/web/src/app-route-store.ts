@@ -1,6 +1,6 @@
 import { admitAppRoute, appKind, appRouteFromParsed, failAppRoute, privateAppRouteConfiguration, validAppRouteName,
   type AppRouteImport, type AppRouteKind } from './app-route-profile';
-import { modelError, wellFormed, withHandle, type TachiaiModel } from './app-model';
+import { modelError, withHandle, type TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
 
 // publicKey: a non-secret key to match against the provider's list (WireGuard), or null.
@@ -239,8 +239,8 @@ export class AppRouteStore {
     });
   }
   async add(name: string, imported: AppRouteImport): Promise<AppRouteSummary[]> {
-    if (!wellFormed(name) || !validAppRouteName(name)) failAppRoute('NAME');
     return this.withInventory((model, previous) => {
+      if (!validAppRouteName(model, name)) failAppRoute('NAME');
       const updated = withHandle(admitAppRoute(model, privateAppRouteConfiguration(imported)), route => {
         const info = model.parsedRouteInfo(route);
         if (appKind(info.kind) !== imported.kind || info.endpoint !== imported.endpoint) failAppRoute('VALUE');

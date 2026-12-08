@@ -10,6 +10,7 @@
 //! No token enters this module; request URLs hold only public IDs, logins,
 //! a search and Twitch's own cursors.
 
+use super::twitch_login_valid;
 use crate::catalog::CatalogPageFailure;
 use crate::export;
 use crate::provider::{catalog_retry_at_ms, text, time, url};
@@ -110,13 +111,6 @@ pub enum TwitchHelixQuery {
 fn valid_id(value: &str) -> bool {
     let bytes = value.as_bytes();
     (1..=32).contains(&bytes.len()) && bytes[0] != b'0' && bytes.iter().all(u8::is_ascii_digit)
-}
-
-fn valid_login(value: &str) -> bool {
-    (1..=64).contains(&value.len())
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 fn valid_cursor(value: &str) -> bool {
@@ -246,7 +240,7 @@ fn fields(query: &TwitchHelixQuery) -> Option<Vec<(&'static str, String)>> {
             .map(|value| ("id", value.to_owned()))
             .collect(),
         TwitchHelixQuery::UserByLogin { login } => {
-            if !valid_login(login) {
+            if !twitch_login_valid(login) {
                 return None;
             }
             vec![("login", login.clone())]

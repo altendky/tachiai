@@ -1,0 +1,722 @@
+{
+  "function": "feed_retry_plan",
+  "description": "What the pane's action, the user's Retry, a waiting check or an automatic attempt does with a failed feed (Android's onRecoverFeed, requestFeedRetry and processWaitingChecks).",
+  "cases": [
+    {
+      "name": "the pane of a waiting feed checks now",
+      "input": {
+        "request": {
+          "origin": "pane",
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": true,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "checkNow"
+      }
+    },
+    {
+      "name": "the pane of a waiting feed checks now even while a route switch moves it",
+      "input": {
+        "request": {
+          "origin": "pane",
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": true,
+          "retryAvailable": true,
+          "routeMoving": true,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "checkNow"
+      }
+    },
+    {
+      "name": "the pane's Retry reopens the feed and ends its automatic retries",
+      "input": {
+        "request": {
+          "origin": "pane",
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": true,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "the user's Retry reopens the feed",
+      "input": {
+        "request": {
+          "origin": "user",
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": true,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "the user's Retry of a waiting feed is a Retry",
+      "input": {
+        "request": {
+          "origin": "user",
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": true,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": true,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "Go live reopens the live feed without forgetting replay positions",
+      "input": {
+        "request": {
+          "origin": "pane",
+          "failure": {
+            "reason": "liveWindowExpired",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": true,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "Play again forgets the replay's remembered position",
+      "input": {
+        "request": {
+          "origin": "pane",
+          "failure": {
+            "reason": "replayEnded",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": true,
+        "endsAutomaticRecovery": true,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "Check connection reopens the feed",
+      "input": {
+        "request": {
+          "origin": "pane",
+          "failure": {
+            "reason": "abemaAccountUnavailable",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": true,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "a failure without an action offers no Retry",
+      "input": {
+        "request": {
+          "origin": "pane",
+          "failure": {
+            "reason": "loginExpired",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a feed without a failure is not retried",
+      "input": {
+        "request": {
+          "origin": "user",
+          "failure": null,
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a waiting check without a failure is not run",
+      "input": {
+        "request": {
+          "origin": "waitingCheck",
+          "failure": null,
+          "waiting": true,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a route switch moving the feed refuses a Retry",
+      "input": {
+        "request": {
+          "origin": "user",
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": true,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a route switch moving the feed defers a waiting check",
+      "input": {
+        "request": {
+          "origin": "waitingCheck",
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": true,
+          "retryAvailable": true,
+          "routeMoving": true,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "an unavailable retry is refused",
+      "input": {
+        "request": {
+          "origin": "user",
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": false,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a requested or running retry is not repeated",
+      "input": {
+        "request": {
+          "origin": "user",
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": true
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "the user's Retry after every route failed goes to the route engine",
+      "input": {
+        "request": {
+          "origin": "pane",
+          "failure": {
+            "reason": "routesExhausted",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "routeRetry"
+      }
+    },
+    {
+      "name": "the route engine's manual retry after exhaustion goes back to it",
+      "input": {
+        "request": {
+          "origin": "user",
+          "failure": {
+            "reason": "routesExhausted",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "routeRetry"
+      }
+    },
+    {
+      "name": "the user's Retry after exhaustion needs the retry to be available",
+      "input": {
+        "request": {
+          "origin": "user",
+          "failure": {
+            "reason": "routesExhausted",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": false,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "the user's Retry after exhaustion goes to the route engine even while a retry runs",
+      "input": {
+        "request": {
+          "origin": "user",
+          "failure": {
+            "reason": "routesExhausted",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": true
+        }
+      },
+      "expected": {
+        "kind": "routeRetry"
+      }
+    },
+    {
+      "name": "a waiting check after exhaustion reopens the feed",
+      "input": {
+        "request": {
+          "origin": "waitingCheck",
+          "failure": {
+            "reason": "routesExhausted",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": true,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": true,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "an automatic attempt after exhaustion reopens the feed and keeps the burst",
+      "input": {
+        "request": {
+          "origin": "automatic",
+          "failure": {
+            "reason": "routesExhausted",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": false,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "a waiting check reopens the feed without an action of its own",
+      "input": {
+        "request": {
+          "origin": "waitingCheck",
+          "failure": {
+            "reason": "loginExpired",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": true,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": true,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "a waiting check of a not-live feed reopens it",
+      "input": {
+        "request": {
+          "origin": "waitingCheck",
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": true,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": true,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "a waiting check is deferred while a retry runs",
+      "input": {
+        "request": {
+          "origin": "waitingCheck",
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": true,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": true
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a waiting check is deferred while the retry is unavailable",
+      "input": {
+        "request": {
+          "origin": "waitingCheck",
+          "failure": {
+            "reason": "notLiveYet",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": true,
+          "retryAvailable": false,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "an automatic attempt keeps the retry burst",
+      "input": {
+        "request": {
+          "origin": "automatic",
+          "failure": {
+            "reason": "networkFailed",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": false,
+        "endsAutomaticRecovery": false,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "an automatic attempt needs the failure's action",
+      "input": {
+        "request": {
+          "origin": "automatic",
+          "failure": {
+            "reason": "loginExpired",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "an automatic attempt of an ended replay forgets its position",
+      "input": {
+        "request": {
+          "origin": "automatic",
+          "failure": {
+            "reason": "replayEnded",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": false,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "reopen",
+        "forgetSavedReplayPosition": true,
+        "endsAutomaticRecovery": false,
+        "cleanupDeadlineMs": 20000
+      }
+    },
+    {
+      "name": "an automatic attempt is refused while a route switch moves the feed",
+      "input": {
+        "request": {
+          "origin": "automatic",
+          "failure": {
+            "reason": "routeSwitching",
+            "httpStatus": null,
+            "player": null,
+            "transientPreparation": false,
+            "scheduledStartEpochMs": null,
+            "routes": [],
+            "startup": null
+          },
+          "waiting": false,
+          "retryAvailable": true,
+          "routeMoving": true,
+          "retrying": false
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    }
+  ]
+}

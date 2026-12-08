@@ -1302,6 +1302,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | not read yet |
+| ABEMA timetable and search (#946) | `abema_timetable`, `abema_search_modules` | `metadata-runtime.js` (`parseScheduleText`, `parseSearchText`) | not read yet |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
@@ -1365,14 +1366,19 @@ with their tests turned into vectors under `conformance/provider`:
 - **ABEMA requests.** The fixed URLs of the requests Android's runtimes and
   the web's guest make: guest login, program, playback resources, the
   channel list, a slot (`?include=payperview`), the three series content-list
-  requests, the public region page and its two CDN checks. IDs are
+  requests, the timetable, a search, the public region page and its two CDN
+  checks. IDs are
   `[A-Za-z0-9][A-Za-z0-9_-]` up to 128 (programs, series, seasons, groups)
   or 64 (slots); an ARIN is `[A-Za-z0-9_:.~-]` up to 256 and not `.` or
   `..`. Contents ask for 20 rows, newest or oldest first, at an offset that
   is a multiple of 20 up to 9,980, for 1 to 4 distinct viewing types of 1 to
   99. A URL is read back by building the request it names and comparing the
   text exactly, so no other spelling (an explicit port, a changed query
-  order, an escape) is admitted. The profile URL (the guest's private user
+  order, an escape) is admitted. A search (#946) is a summary of 8 rows a
+  result group, or 20 rows of one of the six content groups at an offset
+  that is a multiple of 20 up to 9,980; its query is 1 to 160 units without
+  surrounding space or control or format characters, written as Java's
+  `URLEncoder` writes it. The profile URL (the guest's private user
   ID) and the media-token query are not in the grammar and stay with the
   hosts.
 - **ABEMA series.** As Android's metadata runtime reads them, with its
@@ -1386,6 +1392,18 @@ with their tests turned into vectors under `conformance/provider`:
   distinct. Contents (512 KiB, depth
   24, 50,000 values) give at most 20 episodes and broadcast slots, without
   live events, with their titles and lengths, and whether 20 rows came.
+- **ABEMA timetable and search.** As Android's metadata runtime reads them
+  (#946). The timetable (8 MiB, depth 24, 300,000 values, 20,000 slots)
+  checks its channels, dates and slots and keeps the first 501 slots, of
+  one channel when one is asked for, with a length from their times (1
+  second to a week) and, for a channel, the times; a repeated slot refuses.
+  A search answer (512 KiB) is a summary's content groups, spot groups
+  skipped, at most 8 rows each, or one group's page of at most 20 rows, with
+  each group's total (at most 1,000,000). Rows are episodes, seasons
+  (`seriesId/seasonId`), series, slots (`channelId/slotId`) and live
+  events; a result listed twice must keep its title. The projection the
+  runtime would hand Android stays within its limit (256 KiB for a
+  timetable, 64 KiB for a search).
 - **ABEMA guest sources.** The channel list (at most 500 channels) gives the
   one configured channel's advertised playlists; a closed channel refuses as
   `channelClosed` and a DRM channel (or a mistyped `drm`) as `channelDrm`.

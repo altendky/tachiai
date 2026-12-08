@@ -1,0 +1,578 @@
+{
+  "function": "abema_search_modules",
+  "description": "An ABEMA search answer (Android's metadata-runtime.js parseSearchText): a summary's content groups or one group's page.",
+  "cases": [
+    {
+      "name": "a summary lists content groups in order and skips spots",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"spot-1\",\"moduleType\":2,\"items\":{\"spot\":{\"results\":[{\"anything\":true}]}}},{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"エピソード\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"189-85_s1_p1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\" Day one \"}}},{\"contentId\":\"189-85_s1\",\"contentType\":2,\"contentData\":{\"videoSeason\":{\"title\":\"Season one\",\"seriesId\":\"189-85\"}}}]}},\"totalItemCount\":12},{\"id\":\"scheduled\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"Upcoming\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"S12\",\"contentType\":4,\"contentData\":{\"slot\":{\"title\":\"Day twelve\",\"channelId\":\"sumo\"}}},{\"contentId\":\"ev-1\",\"contentType\":\"CONTENT_TYPE_LIVE_EVENT\",\"contentData\":{\"liveEvent\":{\"title\":\"Event\"}}}]}},\"totalItemCount\":2},{\"id\":\"package\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"Series\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"189-85\",\"contentType\":3,\"contentData\":{\"videoSeries\":{\"title\":\"ABEMA大相撲\"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "episode",
+            "title": "エピソード",
+            "total": 12,
+            "entries": [
+              {
+                "kind": "episode",
+                "id": "189-85_s1_p1",
+                "title": "Day one"
+              },
+              {
+                "kind": "season",
+                "id": "189-85/189-85_s1",
+                "title": "Season one"
+              }
+            ]
+          },
+          {
+            "id": "scheduled",
+            "title": "Upcoming",
+            "total": 2,
+            "entries": [
+              {
+                "kind": "slot",
+                "id": "sumo/S12",
+                "title": "Day twelve"
+              },
+              {
+                "kind": "live_event",
+                "id": "ev-1",
+                "title": "Event"
+              }
+            ]
+          },
+          {
+            "id": "package",
+            "title": "Series",
+            "total": 1,
+            "entries": [
+              {
+                "kind": "series",
+                "id": "189-85",
+                "title": "ABEMA大相撲"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "an empty summary",
+      "input": {
+        "bodyText": "{}",
+        "moduleId": null
+      },
+      "expected": {
+        "ok": []
+      }
+    },
+    {
+      "name": "a group without results or a count",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"ppv\",\"moduleType\":1,\"displayName\":\"PPV\",\"items\":{\"content\":{}}}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "ppv",
+            "title": "PPV",
+            "total": 0,
+            "entries": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "one group's page",
+      "input": {
+        "bodyText": "{\"module\":{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"Episodes\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e0\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E0\"}}},{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E1\"}}},{\"contentId\":\"e2\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E2\"}}},{\"contentId\":\"e3\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E3\"}}},{\"contentId\":\"e4\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E4\"}}},{\"contentId\":\"e5\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E5\"}}},{\"contentId\":\"e6\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E6\"}}},{\"contentId\":\"e7\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E7\"}}},{\"contentId\":\"e8\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E8\"}}},{\"contentId\":\"e9\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E9\"}}},{\"contentId\":\"e10\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E10\"}}},{\"contentId\":\"e11\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E11\"}}},{\"contentId\":\"e12\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E12\"}}},{\"contentId\":\"e13\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E13\"}}},{\"contentId\":\"e14\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E14\"}}},{\"contentId\":\"e15\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E15\"}}},{\"contentId\":\"e16\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E16\"}}},{\"contentId\":\"e17\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E17\"}}},{\"contentId\":\"e18\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E18\"}}},{\"contentId\":\"e19\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"E19\"}}}]}},\"totalItemCount\":45}}",
+        "moduleId": "episode"
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "episode",
+            "title": "Episodes",
+            "total": 45,
+            "entries": [
+              {
+                "kind": "episode",
+                "id": "e0",
+                "title": "E0"
+              },
+              {
+                "kind": "episode",
+                "id": "e1",
+                "title": "E1"
+              },
+              {
+                "kind": "episode",
+                "id": "e2",
+                "title": "E2"
+              },
+              {
+                "kind": "episode",
+                "id": "e3",
+                "title": "E3"
+              },
+              {
+                "kind": "episode",
+                "id": "e4",
+                "title": "E4"
+              },
+              {
+                "kind": "episode",
+                "id": "e5",
+                "title": "E5"
+              },
+              {
+                "kind": "episode",
+                "id": "e6",
+                "title": "E6"
+              },
+              {
+                "kind": "episode",
+                "id": "e7",
+                "title": "E7"
+              },
+              {
+                "kind": "episode",
+                "id": "e8",
+                "title": "E8"
+              },
+              {
+                "kind": "episode",
+                "id": "e9",
+                "title": "E9"
+              },
+              {
+                "kind": "episode",
+                "id": "e10",
+                "title": "E10"
+              },
+              {
+                "kind": "episode",
+                "id": "e11",
+                "title": "E11"
+              },
+              {
+                "kind": "episode",
+                "id": "e12",
+                "title": "E12"
+              },
+              {
+                "kind": "episode",
+                "id": "e13",
+                "title": "E13"
+              },
+              {
+                "kind": "episode",
+                "id": "e14",
+                "title": "E14"
+              },
+              {
+                "kind": "episode",
+                "id": "e15",
+                "title": "E15"
+              },
+              {
+                "kind": "episode",
+                "id": "e16",
+                "title": "E16"
+              },
+              {
+                "kind": "episode",
+                "id": "e17",
+                "title": "E17"
+              },
+              {
+                "kind": "episode",
+                "id": "e18",
+                "title": "E18"
+              },
+              {
+                "kind": "episode",
+                "id": "e19",
+                "title": "E19"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "the same result in two groups with one title",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"One\"}}}]}},\"totalItemCount\":1},{\"id\":\"timeshift\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"B\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"One\"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "episode",
+            "title": "A",
+            "total": 1,
+            "entries": [
+              {
+                "kind": "episode",
+                "id": "e1",
+                "title": "One"
+              }
+            ]
+          },
+          {
+            "id": "timeshift",
+            "title": "B",
+            "total": 1,
+            "entries": [
+              {
+                "kind": "episode",
+                "id": "e1",
+                "title": "One"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "the same result in two groups with different titles",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"One\"}}}]}},\"totalItemCount\":1},{\"id\":\"timeshift\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"B\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"Two\"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a result repeated in one group",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"One\"}}},{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"One\"}}}]}},\"totalItemCount\":2}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "nine results in a summary group",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e0\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e2\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e3\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e4\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e5\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e6\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e7\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e8\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}}]}},\"totalItemCount\":9}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "21 results in a page",
+      "input": {
+        "bodyText": "{\"module\":{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e0\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e2\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e3\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e4\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e5\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e6\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e7\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e8\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e9\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e10\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e11\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e12\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e13\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e14\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e15\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e16\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e17\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e18\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e19\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}},{\"contentId\":\"e20\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}}]}},\"totalItemCount\":21}}",
+        "moduleId": "episode"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a count below the results",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}}]}},\"totalItemCount\":0}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a count over 1,000,000",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":1000001}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a page of another group",
+      "input": {
+        "bodyText": "{\"module\":{\"id\":\"ppv\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0}}",
+        "moduleId": "episode"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a page answered as a summary",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0}]}",
+        "moduleId": "episode"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a spot group in a page",
+      "input": {
+        "bodyText": "{\"module\":{\"id\":\"episode\",\"moduleType\":2,\"items\":{\"spot\":{}}}}",
+        "moduleId": "episode"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an unknown content group",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"spot\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a repeated group",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0},{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a group ID of the wrong shape",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"Episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a content group with a spot",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{},\"spot\":{}},\"totalItemCount\":0}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a spot group with content",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"s\",\"moduleType\":2,\"items\":{\"spot\":{},\"content\":{}}}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "spot results that are not an array",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"s\",\"moduleType\":2,\"items\":{\"spot\":{\"results\":null}}}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a group of an unknown type",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":0,\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "seven content groups",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"ppv\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0},{\"id\":\"nowonair\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0},{\"id\":\"package\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0},{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0},{\"id\":\"timeshift\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0},{\"id\":\"scheduled\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0},{\"id\":\"more\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a result with two kinds of data",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"},\"slot\":{\"title\":\"x\"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a result whose data is another kind",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":3,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a result with null data beside its own",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\"x\"},\"slot\":null}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "episode",
+            "title": "A",
+            "total": 1,
+            "entries": [
+              {
+                "kind": "episode",
+                "id": "e1",
+                "title": "x"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a result of an unspecified kind",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":\"CONTENT_TYPE_UNSPECIFIED\",\"contentData\":{\"videoEpisode\":{\"title\":\"x\"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a season without its series",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"s1\",\"contentType\":2,\"contentData\":{\"videoSeason\":{\"title\":\"x\"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a slot without its channel",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"s1\",\"contentType\":4,\"contentData\":{\"slot\":{\"title\":\"x\"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a slot ID of 65 characters",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\",\"contentType\":4,\"contentData\":{\"slot\":{\"title\":\"x\",\"channelId\":\"sumo\"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an empty title",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"A\",\"items\":{\"content\":{\"results\":[{\"contentId\":\"e1\",\"contentType\":1,\"contentData\":{\"videoEpisode\":{\"title\":\" \"}}}]}},\"totalItemCount\":1}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a group name of 65 units",
+      "input": {
+        "bodyText": "{\"modules\":[{\"id\":\"episode\",\"moduleType\":\"MODULE_TYPE_CONTENT\",\"displayName\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"items\":{\"content\":{\"results\":[]}},\"totalItemCount\":0}]}",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a body that is not an object",
+      "input": {
+        "bodyText": "[]",
+        "moduleId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    }
+  ]
+}

@@ -425,6 +425,8 @@ functions! {
     abema_request_url(request);
     abema_request_operation(url);
     abema_request_url_valid(url);
+    abema_timetable(body_text, channel_id) -> Result;
+    abema_search_modules(body_text, module_id) -> Result;
     abema_series_structure(body_text, series_id, season_id, group_id) -> Result;
     abema_series_sections(body_text) -> Result;
     abema_series_contents(body_text) -> Result;

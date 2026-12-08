@@ -15,20 +15,24 @@ pub(super) struct Reach {
     pub(super) depth: usize,
     /// Values, keys excluded.
     pub(super) values: usize,
+    /// Elements in one array.
+    pub(super) items: usize,
 }
 
-/// The reader's default reach: 16 levels and 4,096 values.
+/// The reader's default reach: 16 levels, 4,096 values and 1,000 elements
+/// in one array.
 pub(super) const fn reach(bytes: usize) -> Reach {
     Reach {
         bytes,
         depth: 16,
         values: 4096,
+        items: 1000,
     }
 }
 
 /// The runtime's bounded JSON reader: RFC 8259 syntax with only space, tab,
-/// CR and LF between tokens, no repeated key or unpaired surrogate, every
-/// number within a double and at most 1,000 elements in one array.
+/// CR and LF between tokens, no repeated key or unpaired surrogate and every
+/// number within a double.
 pub(super) fn parse(body: &str, reach: Reach) -> Result<Strict, AbemaResponseError> {
     if body.len() > reach.bytes {
         return Err(AbemaResponseError::ResponseLimit);
@@ -38,7 +42,7 @@ pub(super) fn parse(body: &str, reach: Reach) -> Result<Strict, AbemaResponseErr
         Bounds {
             depth: reach.depth,
             values: reach.values,
-            items: 1000,
+            items: reach.items,
             finite: true,
             string_units: usize::MAX,
             number_chars: usize::MAX,

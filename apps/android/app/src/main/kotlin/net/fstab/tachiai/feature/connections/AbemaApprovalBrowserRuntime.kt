@@ -11,6 +11,11 @@ import android.webkit.*
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.core.abemaApprovalRegionRequestAllowed
 import net.fstab.tachiai.core.abemaEmailRequestOriginsAllowed
 import net.fstab.tachiai.platform.network.*
@@ -136,7 +141,6 @@ internal class AbemaApprovalBrowserRuntime(
     private val applicationContext get() = context.applicationContext
     private val packageName get() = context.packageName
     companion object {
-        private const val LOG_TAG = "TachiaiAbemaApproval"
         private val occupied = AtomicBoolean()
         private val poisoned = AtomicBoolean()
         private var profileConfigured = false
@@ -144,7 +148,11 @@ internal class AbemaApprovalBrowserRuntime(
         private val workers = Executors.newSingleThreadExecutor { Thread(it, "abema-approval").apply { isDaemon = true } }
         private val cleanup = Executors.newSingleThreadExecutor { Thread(it, "abema-approval-close").apply { isDaemon = true } }
         private val retained = mutableListOf<Any>()
-        private fun cleanupUnconfirmed(check: String) { runCatching { Log.i(LOG_TAG, "CLEANUP_UNCONFIRMED check=$check") } }
+        private fun cleanupUnconfirmed(check: String, detail: String? = null) =
+            approvalEvent("CLEANUP_UNCONFIRMED", DiagnosticKey.CHECK to check, DiagnosticKey.DETAIL to detail)
+        // One closed line through the core (#1316): an event and closed fields only.
+        private fun approvalEvent(event: String, vararg fields: Pair<DiagnosticKey, Any?>) =
+            logDiagnostic(Log.INFO, DiagnosticTag.ABEMA_APPROVAL, DiagnosticKey.EVENT to event, *fields)
     }
     private class Owned {
         val preparation = RoutePreparation()
@@ -157,19 +165,19 @@ internal class AbemaApprovalBrowserRuntime(
         // The first failed check is logged as a closed constant (#275 stage 5);
         // the renewal diagnostic keeps its earlier, decisive cause.
         fun closeConfirmed(): Boolean {
-            val failed = try {
+            val failed: Pair<String, String?>? = try {
                 when {
-                    !prepared.await(1, TimeUnit.SECONDS) -> "PREPARED"
-                    regionCheck?.closeConfirmed() == false -> "REGION_CHECK detail=${regionCheck?.cleanupFailure ?: "UNKNOWN"}"
-                    !(routeClose?.await() ?: (backend?.await() ?: true)) -> if (routeClose == null) "BACKEND_CLOSE"
-                        else "ROUTE_CLOSE detail=${route?.cleanupFailure ?: "UNREPORTED"}"
-                    !preparation.cleanupConfirmed -> "PREPARATION"
-                    !network.closeConfirmed() -> "NETWORK_SCOPE"
+                    !prepared.await(1, TimeUnit.SECONDS) -> "PREPARED" to null
+                    regionCheck?.closeConfirmed() == false -> "REGION_CHECK" to (regionCheck?.cleanupFailure ?: "UNKNOWN")
+                    !(routeClose?.await() ?: (backend?.await() ?: true)) -> if (routeClose == null) "BACKEND_CLOSE" to null
+                        else "ROUTE_CLOSE" to (route?.cleanupFailure ?: "UNREPORTED")
+                    !preparation.cleanupConfirmed -> "PREPARATION" to null
+                    !network.closeConfirmed() -> "NETWORK_SCOPE" to null
                     else -> null
                 }
-            } catch (_: Throwable) { "EXCEPTION" }
+            } catch (_: Throwable) { "EXCEPTION" to null }
             if (failed == null) return true
-            cleanupUnconfirmed(failed)
+            cleanupUnconfirmed(failed.first, failed.second)
             return network.refuseCleanup()
         }
     }
@@ -312,7 +320,7 @@ internal class AbemaApprovalBrowserRuntime(
                     main.post ownership@{
                         if (ending) return@ownership
                         if (!matches || !eligible() || sessionReset?.completionConfirmed != true) { close(false); return@ownership }
-                        Log.i(LOG_TAG, "BROWSER_SESSION_RESET_CONFIRMED")
+                        approvalEvent("BROWSER_SESSION_RESET_CONFIRMED")
                         prepareRoute()
                     }
                 }
@@ -374,7 +382,7 @@ internal class AbemaApprovalBrowserRuntime(
                         if (ending) return@install
                         if (!applied || !request.current(SystemClock.elapsedRealtime())) { refuse(Phase.PROXY, Reason.PROXY_REFUSED); return@install }
                         ready = true
-                        Log.i(LOG_TAG, "APPROVAL_ROUTE_PROXY_APPLIED"); observed(AbemaApprovalObservation.ROUTE_APPLIED)
+                        approvalEvent("APPROVAL_ROUTE_PROXY_APPLIED"); observed(AbemaApprovalObservation.ROUTE_APPLIED)
                         if (active) resumeBrowser()
                         status(if (request.automaticReturn)
                             approvalText(AbemaApprovalLine.INSTRUCTIONS_AUTOMATIC)
@@ -402,20 +410,20 @@ internal class AbemaApprovalBrowserRuntime(
     }
     private fun client() = object : WebViewClient() {
         override fun onPageStarted(browser: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-            Log.i(LOG_TAG, "PAGE_STARTED"); observed(AbemaApprovalObservation.PAGE_STARTED)
+            approvalEvent("PAGE_STARTED"); observed(AbemaApprovalObservation.PAGE_STARTED)
             stall.page(AbemaRenewalStallRecord.Page.STARTED)
             watchCommit()
             trustedEmailPage = request.emailNonce != null && url?.let(AbemaApprovalBrowserPolicy::trustedEmailPage) == true
             if (!current() || url == null || !AbemaApprovalBrowserPolicy.allowedNavigation(url)) refuse(Phase.PAGE, Reason.NAVIGATION_REFUSED)
         }
         override fun onPageCommitVisible(browser: WebView, url: String?) {
-            Log.i(LOG_TAG, "PAGE_COMMITTED"); observed(AbemaApprovalObservation.PAGE_COMMITTED)
+            approvalEvent("PAGE_COMMITTED"); observed(AbemaApprovalObservation.PAGE_COMMITTED)
             stall.page(AbemaRenewalStallRecord.Page.COMMITTED)
             committed = true
             if (!current() || url == null || !AbemaApprovalBrowserPolicy.allowedNavigation(url)) refuse(Phase.PAGE, Reason.NAVIGATION_REFUSED)
         }
         override fun onPageFinished(browser: WebView, url: String?) {
-            Log.i(LOG_TAG, "PAGE_FINISHED"); stall.page(AbemaRenewalStallRecord.Page.FINISHED)
+            approvalEvent("PAGE_FINISHED"); stall.page(AbemaRenewalStallRecord.Page.FINISHED)
         }
         override fun shouldOverrideUrlLoading(browser: WebView, resource: WebResourceRequest): Boolean {
             val refused = !current() || !AbemaApprovalBrowserPolicy.allowedNavigation(resource.url.toString())
@@ -424,15 +432,15 @@ internal class AbemaApprovalBrowserRuntime(
         }
         override fun shouldInterceptRequest(browser: WebView, resource: WebResourceRequest) = intercept(resource)
         override fun onReceivedSslError(browser: WebView, handler: SslErrorHandler, error: android.net.http.SslError) {
-            Log.i(LOG_TAG, "TLS_ERROR_REFUSED"); observed(AbemaApprovalObservation.TLS_REFUSED)
+            approvalEvent("TLS_ERROR_REFUSED"); observed(AbemaApprovalObservation.TLS_REFUSED)
             handler.cancel(); refuse(Phase.PAGE, Reason.TLS_REFUSED)
         }
         override fun onReceivedHttpAuthRequest(browser: WebView, handler: HttpAuthHandler, host: String, realm: String) {
             val route = owned?.route
             if (current() && route?.matchesProxyChallenge(host, realm) == true) {
-                Log.i(LOG_TAG, "APPROVAL_ROUTE_PROXY_AUTH_ACCEPTED")
+                approvalEvent("APPROVAL_ROUTE_PROXY_AUTH_ACCEPTED")
                 handler.proceed(route.proxyUsername, route.proxyPassword)
-            } else { Log.i(LOG_TAG, "HTTP_AUTH_REFUSED"); handler.cancel() }
+            } else { approvalEvent("HTTP_AUTH_REFUSED"); handler.cancel() }
         }
         override fun onReceivedError(browser: WebView, resource: WebResourceRequest, error: WebResourceError) {
             observed(AbemaApprovalObservation.NETWORK_ERROR)
@@ -440,9 +448,9 @@ internal class AbemaApprovalBrowserRuntime(
             inspectResource("NETWORK_ERROR", resource, error.errorCode.coerceIn(-16, 0))
             if (request.automaticReturn && !ending && fatalAutomaticResource(resource)) { refuse(Phase.PAGE, Reason.NETWORK_ERROR); return }
             if (resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST)
-                Log.i(LOG_TAG, "GATEWAY_NETWORK_ERROR_${error.errorCode.coerceIn(-16, 0)}")
+                approvalEvent("GATEWAY_NETWORK_ERROR", DiagnosticKey.CODE to error.errorCode.coerceIn(-16, 0))
             if (resource.isForMainFrame) {
-                Log.i(LOG_TAG, "MAIN_FRAME_NETWORK_ERROR_${error.errorCode.coerceIn(-16, 0)}")
+                approvalEvent("MAIN_FRAME_NETWORK_ERROR", DiagnosticKey.CODE to error.errorCode.coerceIn(-16, 0))
                 status(approvalText(AbemaApprovalLine.NETWORK))
             }
         }
@@ -452,15 +460,15 @@ internal class AbemaApprovalBrowserRuntime(
             inspectResource("HTTP_ERROR", resource, response.statusCode.coerceIn(100, 599))
             if (request.automaticReturn && !ending && fatalAutomaticResource(resource)) { refuse(Phase.PAGE, Reason.HTTP_ERROR); return }
             if (resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST)
-                Log.i(LOG_TAG, "GATEWAY_HTTP_ERROR_${response.statusCode.coerceIn(100, 599)}")
+                approvalEvent("GATEWAY_HTTP_ERROR_${response.statusCode.coerceIn(100, 599)}")
             if (resource.isForMainFrame) {
-                Log.i(LOG_TAG, "MAIN_FRAME_HTTP_${response.statusCode.coerceIn(100, 599)}")
+                approvalEvent("MAIN_FRAME_HTTP_${response.statusCode.coerceIn(100, 599)}")
                 status(approvalText(AbemaApprovalLine.HTTP))
             }
         }
         override fun onRenderProcessGone(browser: WebView, detail: RenderProcessGoneDetail): Boolean {
             // A false crash flag means the system killed the renderer, usually for memory.
-            Log.i(LOG_TAG, "RENDERER_GONE crashed=${detail.didCrash()}")
+            approvalEvent("RENDERER_GONE", DiagnosticKey.CRASHED to detail.didCrash())
             observed(AbemaApprovalObservation.RENDERER_GONE)
             refuse(Phase.PAGE, Reason.RENDERER_GONE); return true
         }
@@ -482,7 +490,7 @@ internal class AbemaApprovalBrowserRuntime(
         if (!allowed(resource)) {
             inspectResource("POLICY_REFUSED", resource)
             stall.admission(stallKind(resource), AbemaRenewalStallRecord.Admission.POLICY_REFUSED)
-            if (resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST) Log.i(LOG_TAG, "GATEWAY_RESOURCE_REFUSED")
+            if (resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST) approvalEvent("GATEWAY_RESOURCE_REFUSED")
             return blocked()
         }
         if (!currentOnWorker()) {
@@ -491,8 +499,8 @@ internal class AbemaApprovalBrowserRuntime(
         }
         stall.admission(stallKind(resource), AbemaRenewalStallRecord.Admission.ADMITTED)
         if (resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST)
-            Log.i(LOG_TAG, "GATEWAY_RESOURCE_ADMITTED")
-        if (resource.isForMainFrame) Log.i(LOG_TAG, "MAIN_FRAME_REQUEST_ADMITTED")
+            approvalEvent("GATEWAY_RESOURCE_ADMITTED")
+        if (resource.isForMainFrame) approvalEvent("MAIN_FRAME_REQUEST_ADMITTED")
         if (request.emailNonce != null && trustedEmailPage && abemaEmailRegistrationId(resource.url.toString()) != null) {
             val origins = resource.requestHeaders.filterKeys { it.equals("Origin", true) }.values.toList()
             if (coreUrl { abemaEmailRequestOriginsAllowed(origins) }) {
@@ -536,7 +544,7 @@ internal class AbemaApprovalBrowserRuntime(
             main.post { close(false) }
             return blocked()
         }
-        Log.i(LOG_TAG, if (resource.url.host == AbemaApprovalBrowserPolicy.REGION_HOST)
+        approvalEvent(if (resource.url.host == AbemaApprovalBrowserPolicy.REGION_HOST)
             "REGION_RESOURCE_GLOBAL" else "REGION_RESOURCE_LINEAR")
         stall.regionStarted()
         val result = try { owned?.regionCheck?.check(origins.singleOrNull(), resource.url.toString()) }
@@ -544,7 +552,7 @@ internal class AbemaApprovalBrowserRuntime(
         if (!currentOnWorker()) return blocked()
         return when (result) {
             is AbemaApprovalRegionResult.Reply -> {
-                Log.i(LOG_TAG, when (result.status) { 200 -> "REGION_HTTP_200"; 403 -> "REGION_HTTP_403"; else -> "REGION_HTTP_OTHER" })
+                approvalEvent(when (result.status) { 200 -> "REGION_HTTP_200"; 403 -> "REGION_HTTP_403"; else -> "REGION_HTTP_OTHER" })
                 if (result.status == 200) observed(AbemaApprovalObservation.REGION_ALLOWED)
                 if (result.status == 403) observed(AbemaApprovalObservation.REGION_REJECTED)
                 if (result.status == 403) main.post {
@@ -555,7 +563,7 @@ internal class AbemaApprovalBrowserRuntime(
                     result.headers, ByteArrayInputStream(ByteArray(0)))
             }
             is AbemaApprovalRegionResult.Failure -> {
-                Log.i(LOG_TAG, "REGION_FAILURE_${result.category.name}")
+                approvalEvent("REGION_FAILURE_${result.category.name}")
                 diagnostics.refuse(Phase.REGION, Reason.REGION_FAILURE, region = result.category)
                 main.post { close(false) }
                 blocked()
@@ -584,8 +592,10 @@ internal class AbemaApprovalBrowserRuntime(
         commitWatched = true
         main.postDelayed({
             if (ending || committed) return@postDelayed
-            Log.i(LOG_TAG, "PAGE_COMMIT_TIMEOUT")
-            Log.i(LOG_TAG, "PAGE_COMMIT_STALL ${stall.logFields(armed + delay)}")
+            approvalEvent("PAGE_COMMIT_TIMEOUT")
+            // The stall's per-kind counts are not closed values; this line stays
+            // as TachiaiAbemaRenewal's BROWSER_STALL writes the same fields (#1316).
+            Log.i(DiagnosticTag.ABEMA_APPROVAL.logTag, "PAGE_COMMIT_STALL ${stall.logFields(armed + delay)}")
             refuse(Phase.PAGE, Reason.DEADLINE)
         }, delay)
     }
@@ -696,7 +706,8 @@ internal class AbemaApprovalBrowserRuntime(
         if (diagnostics.snapshot().cleanup == AbemaRenewalDiagnostic.Cleanup.UNOBSERVED) diagnostics.cleanup(true)
         val diagnostic = diagnostics.freeze()
         // Closed constants only; no URL, identity, nonce or grant reaches this line.
-        Log.i(LOG_TAG, "APPROVAL_END automatic=${request.automaticReturn} success=$successful ${diagnostic.logFields()}")
+        logDiagnostic(Log.INFO, DiagnosticTag.ABEMA_APPROVAL, diagnosticFields(DiagnosticKey.EVENT to "APPROVAL_END",
+            DiagnosticKey.AUTOMATIC to request.automaticReturn, DiagnosticKey.SUCCESS to successful) + diagnostic.diagnosticFields())
         automaticReturn.cancel(); automaticCandidate = null; emailCandidate = null
         trustedEmailPage = false; finishedAfterCleanup = true
         completed(successful)

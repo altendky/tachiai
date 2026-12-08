@@ -15,7 +15,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 
 private val nativeCleanupWorker = Executors.newFixedThreadPool(2) { task ->
     Thread(task, "native-player-cleanup").apply { isDaemon = true }
@@ -99,10 +102,11 @@ private fun NativeCleanupReceipt.awaitLatePlayerRelease(completion: NativePlayer
             val began = runCatching(clockMs).getOrNull()
             val completed = runCatching { completion.await(NATIVE_PLAYER_LATE_RELEASE_DEADLINE_MS) }.getOrDefault(false)
             val waited = began?.let { start -> runCatching(clockMs).getOrNull()?.takeIf { it >= start }?.minus(start) } ?: -1L
-            if (BuildConfig.DEBUG) runCatching {
-                // Closed values only; release diagnostics never print a Throwable.
-                Log.i("TachiaiNativeRelease", "event=PLAYER_RELEASE_LATE completed=$completed waitedMs=$waited")
-            }
+            // Closed values only; release diagnostics never print a Throwable.
+            // An unavailable clock (-1) leaves waitedMs out.
+            if (BuildConfig.DEBUG) logDiagnostic(Log.INFO, DiagnosticTag.NATIVE_RELEASE,
+                DiagnosticKey.EVENT to "PLAYER_RELEASE_LATE", DiagnosticKey.COMPLETED to completed,
+                DiagnosticKey.WAITED_MS to waited.takeIf { it >= 0 })
             resolve(completed)
         }
     } catch (_: Throwable) { resolve(false) }

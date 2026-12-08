@@ -5,8 +5,10 @@ import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import net.fstab.tachiai.BuildConfig
-
-internal const val SETTINGS_LOG_TAG = "TachiaiSettings"
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.logTag
 
 internal enum class BrowserSettingsRole { MAIN, POPUP }
 
@@ -25,20 +27,21 @@ internal data class BrowserSettingsSnapshot(
     val automaticWindows: Boolean,
     val mixedContentBlocked: Boolean,
 ) {
-    fun fixedMessage(): String = "role=${role.name} defaultIdentity=$defaultIdentity" +
-        (identityMatchesParent?.let { " identityMatchesParent=$it" } ?: "") +
-        " javaScript=$javaScript domStorage=$domStorage" +
-        " firstPartyCookies=$firstPartyCookies thirdPartyCookies=$thirdPartyCookies" +
-        " wideViewport=$wideViewport overviewMode=$overviewMode" +
-        " multipleWindows=$multipleWindows automaticWindows=$automaticWindows" +
-        " mixedContentBlocked=$mixedContentBlocked"
+    // The shared core's closed line (#1330).
+    fun fixedMessage(): String = diagnosticMessage(DiagnosticTag.BROWSER_SETTINGS, DiagnosticKey.ROLE to role,
+        DiagnosticKey.DEFAULT_IDENTITY to defaultIdentity, DiagnosticKey.IDENTITY_MATCHES_PARENT to identityMatchesParent,
+        DiagnosticKey.JAVA_SCRIPT to javaScript, DiagnosticKey.DOM_STORAGE to domStorage,
+        DiagnosticKey.FIRST_PARTY_COOKIES to firstPartyCookies, DiagnosticKey.THIRD_PARTY_COOKIES to thirdPartyCookies,
+        DiagnosticKey.WIDE_VIEWPORT to wideViewport, DiagnosticKey.OVERVIEW_MODE to overviewMode,
+        DiagnosticKey.MULTIPLE_WINDOWS to multipleWindows, DiagnosticKey.AUTOMATIC_WINDOWS to automaticWindows,
+        DiagnosticKey.MIXED_CONTENT_BLOCKED to mixedContentBlocked)
 }
 
 internal fun logBrowserSettings(
     snapshot: BrowserSettingsSnapshot,
     enabled: Boolean,
     debug: Boolean = BuildConfig.DEBUG,
-    sink: (String) -> Unit = { Log.d(SETTINGS_LOG_TAG, it) },
+    sink: (String) -> Unit = { Log.d(DiagnosticTag.BROWSER_SETTINGS.logTag, it) },
 ) {
     if (enabled && debug) sink(snapshot.fixedMessage())
 }

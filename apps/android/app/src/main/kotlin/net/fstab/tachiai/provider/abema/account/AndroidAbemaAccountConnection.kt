@@ -9,9 +9,13 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Executors
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.feature.connections.*
 import net.fstab.tachiai.platform.diagnostics.FailureDiagnostics
 import net.fstab.tachiai.platform.diagnostics.FailureStage
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.storage.*
 import net.fstab.tachiai.provider.abema.*
@@ -328,9 +332,10 @@ internal class OwnedAbemaAccountTransport(private val profile: ConnectionProfile
     override fun toString() = "OwnedAbemaAccountTransport(redacted)"
 }
 // Which owned account cleanup poisoned its instance (#783), as one closed line.
-internal fun abemaTransportPoisonedLine(stage: String, part: String) = "owner=TRANSPORT_POISONED stage=$stage part=$part"
+internal fun abemaTransportPoisonedLine(stage: String, part: String) = diagnosticMessage(DiagnosticTag.ABEMA_ACCOUNT,
+    DiagnosticKey.OWNER to "TRANSPORT_POISONED", DiagnosticKey.STAGE to stage, DiagnosticKey.PART to part)
 private fun logAbemaTransportPoisoned(stage: String, part: String) {
-    runCatching { android.util.Log.d("TachiaiAbemaAccount", abemaTransportPoisonedLine(stage, part)) }
+    runCatching { android.util.Log.d(DiagnosticTag.ABEMA_ACCOUNT.logTag, abemaTransportPoisonedLine(stage, part)) }
 }
 // Used by the actual wrapper, with fake route owners in provider-free tests.
 // Unconfirmed HTTP cleanup cannot reach route/backend release at all.

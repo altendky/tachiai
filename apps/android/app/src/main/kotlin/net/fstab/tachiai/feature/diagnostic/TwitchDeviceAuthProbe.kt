@@ -36,6 +36,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import net.fstab.tachiai.provider.twitch.DeviceActivation
 import net.fstab.tachiai.provider.twitch.DeviceAuthPhase
 import net.fstab.tachiai.provider.twitch.DeviceHttpFailure
@@ -52,7 +56,13 @@ import net.fstab.tachiai.provider.twitch.DeviceRejection
 import net.fstab.tachiai.provider.twitch.DeviceAuthEndpoint
 import net.fstab.tachiai.provider.twitch.DeviceLifetimeShape
 
-internal const val DEVICE_AUTH_LOG_TAG = "TachiaiOAuth"
+// One closed line under TachiaiOAuth (#1330): names, numbers and flags only;
+// never an ID, code, URI, header, body or token.
+internal fun logDeviceAuth(vararg entries: Pair<DiagnosticKey, Any?>) =
+    logDiagnostic(Log.DEBUG, DiagnosticTag.DEVICE_AUTH_PROBE, *entries)
+
+internal fun logDeviceAuthEvent(event: String, vararg entries: Pair<DiagnosticKey, Any?>) =
+    logDiagnosticEvent(Log.DEBUG, DiagnosticTag.DEVICE_AUTH_PROBE, event, *entries)
 internal enum class DeviceActivationBrowser(val packageName: String) {
     BRAVE("com.brave.browser"), CHROME("com.android.chrome"),
 }
@@ -99,7 +109,6 @@ internal fun TwitchDeviceAuthProbeScreen(
         !retainValidatedToken))
     val localRetention = profile == TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL
     require(!localRetention || (retainValidatedToken && !inspectSmartTvLifetime))
-    val logProfile = "profile=${profile.name} "
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -125,7 +134,7 @@ internal fun TwitchDeviceAuthProbeScreen(
         phase = next
         if (next.terminal) { activation = null; codeCopied = null }
         // Closed native status only: no ID, code, URI, headers, bodies or tokens.
-        Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}attempt=$attemptNumber phase=${next.name}")
+        logDeviceAuth(DiagnosticKey.PROFILE to profile, DiagnosticKey.ATTEMPT to attemptNumber, DiagnosticKey.PHASE to next)
     }
     fun cancel(next: DeviceAuthPhase) {
         worker?.cancel()
@@ -144,7 +153,7 @@ internal fun TwitchDeviceAuthProbeScreen(
         val observer = LifecycleEventObserver { _, event ->
             foreground.setForeground(event == Lifecycle.Event.ON_RESUME ||
                 lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-            Log.d(DEVICE_AUTH_LOG_TAG, "lifecycle=${event.name}")
+            logDeviceAuth(DiagnosticKey.LIFECYCLE to event)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -188,13 +197,17 @@ internal fun TwitchDeviceAuthProbeScreen(
                 var observedValidationLifetime: DeviceLifetimeShape? = null
                 var observedRejection: DeviceRejection? = null
                 val attempt = TwitchDeviceHttpTransport(onHttpStatus = { endpoint, status ->
-                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}attempt=$attemptId endpoint=${endpoint.name} http=$status")
+                    logDeviceAuth(DiagnosticKey.PROFILE to profile, DiagnosticKey.ATTEMPT to attemptId,
+                        DiagnosticKey.ENDPOINT to endpoint, DiagnosticKey.HTTP to status)
                 }, onFailure = { failure ->
                     observedFailure = failure
-                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}attempt=$attemptId failure=${deviceFailureSummary(failure)}")
+                    logDeviceAuth(DiagnosticKey.PROFILE to profile, DiagnosticKey.ATTEMPT to attemptId,
+                        DiagnosticKey.ENDPOINT to failure.endpoint, DiagnosticKey.STAGE to failure.stage,
+                        DiagnosticKey.FAILURE to failure.category, DiagnosticKey.ELAPSED_MS to failure.elapsedMs)
                 }, canRequest = { foreground.isForeground }, onDeviceRejection = { category ->
                     observedRejection = category
-                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}attempt=$attemptId deviceRejection=${category.name}")
+                    logDeviceAuth(DiagnosticKey.PROFILE to profile, DiagnosticKey.ATTEMPT to attemptId,
+                        DiagnosticKey.DEVICE_REJECTION to category)
                 })
                 transport = attempt
                 worker = scope.launch {
@@ -205,7 +218,8 @@ internal fun TwitchDeviceAuthProbeScreen(
                                 val saved = savedAuthorization.saveValidated(token, deadline, saveRevision)
                                 withContext(Dispatchers.Main) {
                                     saveState = saved
-                                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}attempt=$attemptId storage=${saved.name}")
+                                    logDeviceAuth(DiagnosticKey.PROFILE to profile, DiagnosticKey.ATTEMPT to attemptId,
+                                        DiagnosticKey.STORAGE to saved)
                                 }
                             }
                             authorizeTwitchDevice(selectedId, attempt,
@@ -215,19 +229,23 @@ internal fun TwitchDeviceAuthProbeScreen(
                                 }, foreground = foreground,
                                 onResponseIssue = { issue ->
                                     observedIssue = issue
-                                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}attempt=$attemptId responseIssue=${issue.name}")
+                                    logDeviceAuth(DiagnosticKey.PROFILE to profile, DiagnosticKey.ATTEMPT to attemptId,
+                                        DiagnosticKey.RESPONSE_ISSUE to issue)
                                 }, onGrantScope = { shape ->
-                                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}attempt=$attemptId grantScope=${shape.name}")
+                                    logDeviceAuth(DiagnosticKey.PROFILE to profile, DiagnosticKey.ATTEMPT to attemptId,
+                                        DiagnosticKey.GRANT_SCOPE to shape)
                                 }, onValidationScopes = { shape ->
                                     observedScopes = shape
-                                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}attempt=$attemptId validationScopes=${shape.name}")
+                                    logDeviceAuth(DiagnosticKey.PROFILE to profile, DiagnosticKey.ATTEMPT to attemptId,
+                                        DiagnosticKey.VALIDATION_SCOPES to shape)
                                 }, onProviderClientValidated = onValidated,
                                 providerProfile = profile, inspectSmartTvLifetime = inspectSmartTvLifetime,
                                 retainSmartTvLocally = localRetention,
                                 onLifetimeShape = { endpoint, shape ->
                                     if (endpoint == DeviceAuthEndpoint.TOKEN) observedGrantLifetime = shape
                                     if (endpoint == DeviceAuthEndpoint.VALIDATE) observedValidationLifetime = shape
-                                    Log.d(DEVICE_AUTH_LOG_TAG, "${logProfile}attempt=$attemptId endpoint=${endpoint.name} lifetime=${shape.name}")
+                                    logDeviceAuth(DiagnosticKey.PROFILE to profile, DiagnosticKey.ATTEMPT to attemptId,
+                                        DiagnosticKey.ENDPOINT to endpoint, DiagnosticKey.LIFETIME to shape)
                                 })
                         }
                         failureDetails = observedFailure.takeIf { result == DeviceAuthPhase.NETWORK_ERROR }
@@ -279,14 +297,17 @@ internal fun TwitchDeviceAuthProbeScreen(
                         foreground.setForeground(false) // Close the gate before handing off.
                         context.startActivity(Intent(Intent.ACTION_VIEW, prompt.verificationUri.toString().toUri())
                             .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(browser.packageName))
-                        Log.d(DEVICE_AUTH_LOG_TAG, "attempt=$attemptNumber browser=${browser.name} handoff=STARTED")
+                        logDeviceAuth(DiagnosticKey.ATTEMPT to attemptNumber, DiagnosticKey.BROWSER_APP to browser,
+                            DiagnosticKey.HANDOFF to "STARTED")
                     } catch (_: ActivityNotFoundException) {
                         foreground.setForeground(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-                        Log.d(DEVICE_AUTH_LOG_TAG, "attempt=$attemptNumber browser=${browser.name} handoff=UNAVAILABLE")
+                        logDeviceAuth(DiagnosticKey.ATTEMPT to attemptNumber, DiagnosticKey.BROWSER_APP to browser,
+                            DiagnosticKey.HANDOFF to "UNAVAILABLE")
                         cancel(DeviceAuthPhase.BROWSER_UNAVAILABLE)
                     } catch (_: SecurityException) {
                         foreground.setForeground(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-                        Log.d(DEVICE_AUTH_LOG_TAG, "attempt=$attemptNumber browser=${browser.name} handoff=DENIED")
+                        logDeviceAuth(DiagnosticKey.ATTEMPT to attemptNumber, DiagnosticKey.BROWSER_APP to browser,
+                            DiagnosticKey.HANDOFF to "DENIED")
                         cancel(DeviceAuthPhase.BROWSER_UNAVAILABLE)
                     }
                 }) { Text(if (browser == DeviceActivationBrowser.BRAVE) "Open in Brave" else "Open in Chrome") }

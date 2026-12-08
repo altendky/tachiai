@@ -46,6 +46,56 @@
       "name": "fields after the sixteenth are left out after the event",
       "input": {"tag":"viewer","event":"TIMING_TARGET","fields":[{"key":"count","value":{"kind":"number","value":0}},{"key":"count","value":{"kind":"number","value":1}},{"key":"count","value":{"kind":"number","value":2}},{"key":"count","value":{"kind":"number","value":3}},{"key":"count","value":{"kind":"number","value":4}},{"key":"count","value":{"kind":"number","value":5}},{"key":"count","value":{"kind":"number","value":6}},{"key":"count","value":{"kind":"number","value":7}},{"key":"count","value":{"kind":"number","value":8}},{"key":"count","value":{"kind":"number","value":9}},{"key":"count","value":{"kind":"number","value":10}},{"key":"count","value":{"kind":"number","value":11}},{"key":"count","value":{"kind":"number","value":12}},{"key":"count","value":{"kind":"number","value":13}},{"key":"count","value":{"kind":"number","value":14}},{"key":"count","value":{"kind":"number","value":15}},{"key":"count","value":{"kind":"number","value":16}}]},
       "expected": "TachiaiPrototype TIMING_TARGET count=0 count=1 count=2 count=3 count=4 count=5 count=6 count=7 count=8 count=9 count=10 count=11 count=12 count=13 count=14 count=15"
+    },
+    {
+      "name": "a route engine line leads with its event and names its process",
+      "input": {"tag":"routeEngine","event":"JOB_LEASE_JOINED","fields":[{"key":"process","value":{"kind":"name","value":"MAIN"}},{"key":"engine","value":{"kind":"name","value":"SHARED"}}]},
+      "expected": "TachiaiRouteEngine JOB_LEASE_JOINED process=MAIN engine=SHARED"
+    },
+    {
+      "name": "a route engine's counts",
+      "input": {"tag":"routeEngine","event":"LEASE_CLOSED","fields":[{"key":"process","value":{"kind":"name","value":"PROTOTYPE_CACHED_PLAYER"}},{"key":"leases","value":{"kind":"number","value":0}},{"key":"engine","value":{"kind":"name","value":"RETIRED"}},{"key":"engines","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiRouteEngine LEASE_CLOSED process=PROTOTYPE_CACHED_PLAYER leases=0 engine=RETIRED engines=1"
+    },
+    {
+      "name": "frame text's sample timings and counts",
+      "input": {"tag":"frameText","event":"SAMPLE","fields":[{"key":"intervalMs","value":{"kind":"number","value":2000}},{"key":"captureMs","value":{"kind":"number","value":4}},{"key":"ocrMs","value":{"kind":"number","value":120}},{"key":"blocks","value":{"kind":"number","value":3}},{"key":"stable","value":{"kind":"number","value":1}},{"key":"shown","value":{"kind":"number","value":1}},{"key":"romanized","value":{"kind":"number","value":1}},{"key":"capture","value":{"kind":"name","value":"HIGH_RES"}}]},
+      "expected": "TachiaiFrameText SAMPLE intervalMs=2000 captureMs=4 ocrMs=120 blocks=3 stable=1 shown=1 romanized=1 capture=HIGH_RES"
+    },
+    {
+      "name": "frame text's pairing counts with fractions in thousandths",
+      "input": {"tag":"frameText","event":"PAIRING","fields":[{"key":"lines","value":{"kind":"number","value":6}},{"key":"kanaOnly","value":{"kind":"number","value":2}},{"key":"shortKanji","value":{"kind":"number","value":1}},{"key":"paired","value":{"kind":"number","value":1}},{"key":"remembered","value":{"kind":"number","value":0}},{"key":"unpaired","value":{"kind":"number","value":0}},{"key":"detailRegions","value":{"kind":"number","value":1}},{"key":"detailFound","value":{"kind":"number","value":1}},{"key":"detailMs","value":{"kind":"number","value":35}},{"key":"sameBlock","value":{"kind":"number","value":0}},{"key":"filteredSmall","value":{"kind":"number","value":2}},{"key":"bestOverlapPermille","value":{"kind":"number","value":875}},{"key":"bestGapLinesPermille","value":{"kind":"number","value":-120}},{"key":"readingHeightPx","value":{"kind":"number","value":14}},{"key":"nameHeightPx","value":{"kind":"number","value":28}}]},
+      "expected": "TachiaiFrameText PAIRING lines=6 kanaOnly=2 shortKanji=1 paired=1 remembered=0 unpaired=0 detailRegions=1 detailFound=1 detailMs=35 sameBlock=0 filteredSmall=2 bestOverlapPermille=875 bestGapLinesPermille=-120 readingHeightPx=14 nameHeightPx=28"
+    },
+    {
+      "name": "a frame text discontinuity on a stream's wall clock",
+      "input": {"tag":"frameText","event":"DISCONTINUITY","fields":[{"key":"reason","value":{"kind":"name","value":"AUTO_TRANSITION"}},{"key":"from","value":{"kind":"number","value":1}},{"key":"to","value":{"kind":"number","value":2}},{"key":"periods","value":{"kind":"number","value":3}},{"key":"sameItem","value":{"kind":"flag","value":true}},{"key":"windowStart","value":{"kind":"name","value":"KNOWN"}},{"key":"windowJumpMs","value":{"kind":"number","value":-59000}},{"key":"previousMs","value":{"kind":"number","value":1765000000000}},{"key":"streamMs","value":{"kind":"number","value":1765000002000}},{"key":"elapsedMs","value":{"kind":"number","value":2000}},{"key":"movedMs","value":{"kind":"number","value":2000}},{"key":"expectedMs","value":{"kind":"number","value":2000}},{"key":"deltaMs","value":{"kind":"number","value":0}},{"key":"action","value":{"kind":"name","value":"REBASE"}},{"key":"resets","value":{"kind":"flag","value":false}}]},
+      "expected": "TachiaiFrameText DISCONTINUITY reason=AUTO_TRANSITION from=1 to=2 periods=3 sameItem=true windowStart=KNOWN windowJumpMs=-59000 previousMs=1765000000000 streamMs=1765000002000 elapsedMs=2000 movedMs=2000 expectedMs=2000 deltaMs=0 action=REBASE resets=false"
+    },
+    {
+      "name": "a stream clock past 2100 and a gap beyond a million thousandths are redacted",
+      "input": {"tag":"frameText","event":"POSITION_JUMP","fields":[{"key":"streamMs","value":{"kind":"number","value":4102444800001}},{"key":"previousMs","value":{"kind":"number","value":-1}},{"key":"bestGapLinesPermille","value":{"kind":"number","value":-1000001}}]},
+      "expected": "TachiaiFrameText POSITION_JUMP streamMs=REDACTED previousMs=REDACTED bestGapLinesPermille=REDACTED"
+    },
+    {
+      "name": "an ABEMA preparation marker with its bundle slot",
+      "input": {"tag":"abemaPreparation","event":"BUNDLE_READY","fields":[{"key":"asset","value":{"kind":"name","value":"BOOTSTRAP_SUPPORT"}},{"key":"elapsedMs","value":{"kind":"number","value":812}}]},
+      "expected": "TachiaiAbemaPreparation BUNDLE_READY asset=BOOTSTRAP_SUPPORT elapsedMs=812"
+    },
+    {
+      "name": "a timing probe's player snapshot",
+      "input": {"tag":"timingProbe","event":"SAMPLE","fields":[{"key":"positionMs","value":{"kind":"number","value":65000}},{"key":"durationMs","value":{"kind":"number","value":7200000}},{"key":"bufferedMs","value":{"kind":"number","value":80000}},{"key":"liveOffsetMs","value":{"kind":"number","value":-1500}},{"key":"windowStartMs","value":{"kind":"number","value":1765000000000}},{"key":"contentTimeMs","value":{"kind":"number","value":1765000065000}},{"key":"defaultMs","value":{"kind":"number","value":0}}]},
+      "expected": "TachiaiTiming SAMPLE positionMs=65000 durationMs=7200000 bufferedMs=80000 liveOffsetMs=-1500 windowStartMs=1765000000000 contentTimeMs=1765000065000 defaultMs=0"
+    },
+    {
+      "name": "a timing probe's player state and speed",
+      "input": {"tag":"timingProbe","event":"SAMPLE_PLAYER","fields":[{"key":"live","value":{"kind":"flag","value":true}},{"key":"dynamic","value":{"kind":"flag","value":true}},{"key":"seekable","value":{"kind":"flag","value":true}},{"key":"ad","value":{"kind":"flag","value":false}},{"key":"playing","value":{"kind":"flag","value":true}},{"key":"playWhenReady","value":{"kind":"flag","value":true}},{"key":"state","value":{"kind":"name","value":"READY"}},{"key":"speedPpm","value":{"kind":"number","value":1000000}}]},
+      "expected": "TachiaiTiming SAMPLE_PLAYER live=true dynamic=true seekable=true ad=false playing=true playWhenReady=true state=READY speedPpm=1000000"
+    },
+    {
+      "name": "a timing probe's requested seek",
+      "input": {"tag":"timingProbe","event":"REQUEST","fields":[{"key":"revision","value":{"kind":"number","value":4}},{"key":"action","value":{"kind":"name","value":"BACKWARD_5S"}},{"key":"outcome","value":{"kind":"name","value":"CLAMPED"}},{"key":"targetMs","value":{"kind":"number","value":0}},{"key":"requested","value":{"kind":"flag","value":true}}]},
+      "expected": "TachiaiTiming REQUEST revision=4 action=BACKWARD_5S outcome=CLAMPED targetMs=0 requested=true"
     }
   ]
 }

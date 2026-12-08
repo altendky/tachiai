@@ -77,7 +77,7 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
         override fun toString() = "AbemaMetadataRuntimeOwner(redacted)"
     }
     private class Preparation(val preparing: RoutePreparation) : AbemaMetadataRuntimePreparation {
-        val timing = AbemaPreparationTiming(SystemClock::elapsedRealtime) { android.util.Log.i(AbemaPreparationTiming.TAG, it) }
+        val timing = AbemaPreparationTiming(SystemClock::elapsedRealtime) { android.util.Log.i(DiagnosticTag.ABEMA_PREPARATION.logTag, it) }
         private val routeReceipt = AbemaMetadataRouteReceipt()
         val route get() = routeReceipt.route
         val download = AtomicReference<AbemaPublicBundleHttp?>()

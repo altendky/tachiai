@@ -2,7 +2,10 @@ package net.fstab.tachiai.provider.twitch
 
 import java.net.URI
 import java.util.Locale
+import net.fstab.tachiai.core.DiagnosticField
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.platform.net.AccessProbeEndpoint
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.platform.net.AccessProbeHttp
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,6 +22,12 @@ internal data class TwitchAccessErrorResult(
     val http: Int, val shape: TwitchErrorShape, val categories: Set<TwitchErrorCategory>,
     val accessFields: TwitchAccessFields? = null,
 )
+// The result as closed fields (#1330), one `category` per category.
+internal fun TwitchAccessErrorResult.diagnosticFields(): List<DiagnosticField> =
+    diagnosticFields(DiagnosticKey.HTTP to http, DiagnosticKey.SHAPE to shape) +
+        categories.flatMap { diagnosticFields(DiagnosticKey.CATEGORY to it) } +
+        diagnosticFields(DiagnosticKey.ACCESS_FIELDS to accessFields)
+
 internal fun TwitchAccessErrorResult.safeSummary() =
     "http=$http shape=${shape.name} categories=${categories.joinToString(",") { it.name }}" +
         (accessFields?.let { " accessFields=${it.name}" } ?: "")

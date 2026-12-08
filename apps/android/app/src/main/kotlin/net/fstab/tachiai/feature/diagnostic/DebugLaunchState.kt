@@ -5,10 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.logTag
 
 internal enum class DebugLaunchSource { CREATE, NEW_INTENT }
 internal enum class DebugLaunchRoute { STREAM_PICKER, TWITCH_SESSION, TWITCH_DEVICE_AUTH, NATIVE_ACCESS, OTHER }
-internal const val LAUNCH_LOG_TAG = "TachiaiLaunch"
 
 // The current application requires API 28. Release entry always opens it;
 // only development builds accept the retained diagnostic launch routes.
@@ -40,7 +43,9 @@ internal fun logDebugLaunch(
     route: DebugLaunchRoute,
     revision: Int,
     debug: Boolean = BuildConfig.DEBUG,
-    sink: (String) -> Unit = { Log.d(LAUNCH_LOG_TAG, it) },
+    sink: (String) -> Unit = { Log.d(DiagnosticTag.LAUNCH.logTag, it) },
 ) {
-    if (debug) sink("source=${source.name} route=${route.name} revision=$revision")
+    // The route is written as `screen`, the core's name key (#1330).
+    if (debug) sink(diagnosticMessage(DiagnosticTag.LAUNCH, DiagnosticKey.SOURCE to source, DiagnosticKey.SCREEN to route,
+        DiagnosticKey.REVISION to revision))
 }

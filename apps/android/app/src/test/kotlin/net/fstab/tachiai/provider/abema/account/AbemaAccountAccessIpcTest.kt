@@ -1,6 +1,7 @@
 package net.fstab.tachiai.provider.abema.account
 
 import java.util.Base64
+import net.fstab.tachiai.core.DiagnosticKey
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -118,12 +119,13 @@ class AbemaAccountAccessIpcTest {
     // #729: lease-loss lines carry fixed tokens, flags and a bounded age only.
     @Test fun leaseLossLinesCarryOnlyClosedTokens() {
         assertEquals("client=LEASE_LOST cause=SERVICE_REVOKED playback=true continuous=true acquired=true ageMs=1234",
-            AbemaAccountAccessIpc.lossLine("client=LEASE_LOST", "SERVICE_REVOKED", true, true, true, 1234))
+            AbemaAccountAccessIpc.lossLine(DiagnosticKey.CLIENT, "LEASE_LOST", "SERVICE_REVOKED", true, true, true, 1234))
         assertEquals("service=CHECK_REFUSED cause=DURABLE_REFUSED playback=true continuous=false acquired=true",
-            AbemaAccountAccessIpc.lossLine("service=CHECK_REFUSED", "DURABLE_REFUSED", true, false, true))
-        assertEquals("UNKNOWN cause=UNKNOWN playback=false continuous=false acquired=false ageMs=86400000",
-            AbemaAccountAccessIpc.lossLine("bearer=secret-token", "https://example.test/?token=x", false, false, false, Long.MAX_VALUE))
-        assertFalse(AbemaAccountAccessIpc.lossLine("client=LEASE_LOST", "NONE", true, true, true, -1).contains("ageMs"))
+            AbemaAccountAccessIpc.lossLine(DiagnosticKey.SERVICE, "CHECK_REFUSED", "DURABLE_REFUSED", true, false, true))
+        assertEquals("client=REDACTED cause=REDACTED playback=false continuous=false acquired=false ageMs=86400000",
+            AbemaAccountAccessIpc.lossLine(DiagnosticKey.CLIENT, "bearer=secret-token", "https://example.test/?token=x",
+                false, false, false, Long.MAX_VALUE))
+        assertFalse(AbemaAccountAccessIpc.lossLine(DiagnosticKey.CLIENT, "LEASE_LOST", "NONE", true, true, true, -1).contains("ageMs"))
     }
     @Test fun clientLossCausePrefersTheEarliestBrokenCondition() {
         assertEquals("CLOSED", abemaAccessClientLossCause(true, true, true, false, false, false))

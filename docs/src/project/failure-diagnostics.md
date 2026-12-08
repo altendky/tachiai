@@ -659,16 +659,17 @@ overwritten within seconds during playback, so enlarge it first, for example
 `adb logcat -G 128M`.
 
 With in-video translation on, `TachiaiFrameText` logs each discontinuity of the
-translated feed as `discontinuity reason=… from=… to=… of=… sameItem=…
+translated feed as `DISCONTINUITY reason=… from=… to=… periods=… sameItem=…
 windowStart=… windowJumpMs=… previousMs=… streamMs=… elapsedMs=… movedMs=…
-expectedMs=… deltaMs=… action=… reset=…` (#723). `windowJumpMs` is Media3's
+expectedMs=… deltaMs=… action=… resets=…` (#723, #1330). The six check fields
+are left out when there was no previous measurement. `windowJumpMs` is Media3's
 window-relative jump. The stream positions are the jump check's clock: the
 window start time plus the position when `windowStart=KNOWN`. `deltaMs` is how
 far the movement since the previous measurement fell outside what playback
 explains; above 3,000 it is a jump. `action` is `RESET`, `CHECK_POSITION`,
 `REBASE` (playback moving on into the next period, which never resets) or
-`IGNORE`. A jump found between samples logs `positionJump` with the same
-numbers before `reset cause=POSITION_JUMP`.
+`IGNORE`. A jump found between samples logs `POSITION_JUMP` with the same
+numbers before `RESET cause=POSITION_JUMP`.
 
 ### Player failures at period boundaries — November 25, 2026
 
@@ -763,13 +764,14 @@ The first loss in each incident is still unexplained. Closed lines under
 - `owner=PROOF_REVOKED cause=… attachments=…`, logged when the shared account
   proof that every playing feed leases is dropped. `attachments` counts its
   consumers. Causes are `GRANT_EXPIRED`, `CLOCK_ROLLBACK`,
-  `STORE_CHANGED store=…`, `DURABLE_OWNER_MISMATCH route=…`,
+  `STORE_CHANGED store=…`, `DURABLE_OWNER_MISMATCH routeRefusal=…`,
   `DURABLE_READ_FAILED store=…`, `DURABLE_STORE_MISMATCH`,
-  `DURABLE_PROOF_LOST`, `DURABLE_OWNER_CHECK_FAILED`, `OWNER_RETIRED route=…`, `OWNER_CLOSED` and
-  `INVALIDATED`.
+  `DURABLE_PROOF_LOST`, `DURABLE_OWNER_CHECK_FAILED`, `OWNER_RETIRED routeRefusal=…`, `OWNER_CLOSED` and
+  `INVALIDATED`. Since #1330 the detail is its own field after the cause
+  (`routeRefusal` was `route`).
   - `store` names the latest account-store change: `REPLACED`, `ROLLED_BACK`,
     `FORGET`, `FORGET_PENDING` or `STORAGE_FAILED`.
-  - `route` names why the owner's route binding first refused:
+  - `routeRefusal` names why the owner's route binding first refused:
     `POOL_CHANGED`, `READ_FAILED`, `OWNER_CHANGED` or `INVALID_PROOF`. `NONE`
     means the binding itself was not refused, for example a poisoned instance.
   - Detaching the last consumer is ordinary teardown and logs nothing.
@@ -786,8 +788,8 @@ first loss, in order:
 
 1. A transient protected read in the main process (account store or route
    registry) during a durable check. This is treated as a revocation of the
-   shared proof (`DURABLE_READ_FAILED`, `DURABLE_OWNER_MISMATCH route=READ_FAILED`
-   or `OWNER_RETIRED route=READ_FAILED`). Renewal and a sibling feed's startup
+   shared proof (`DURABLE_READ_FAILED`, `DURABLE_OWNER_MISMATCH routeRefusal=READ_FAILED`
+   or `OWNER_RETIRED routeRefusal=READ_FAILED`). Renewal and a sibling feed's startup
    both add concurrent reads of these stores.
 2. A durable check that misses the 5 s reply deadline under that same load
    (`REPLY_TIMEOUT`, or `CHECK_REFUSED` with `TIME_LIMIT`).
@@ -1317,7 +1319,8 @@ account, route or instance values:
 - Main process:
   - `owner=SESSION_END result=… waitedMs=…`, once per lease session. `result`
     is `CONFIRMED`, `JOBS_RUNNING`, `ATTACHMENT_UNCONFIRMED`, `INTERRUPTED`,
-    `CLOCK`, `REJECTED` or `DEBUG_FAULT`.
+    `CLOCK`, `REJECTED` or `DEBUG_FAULT`. `waitedMs` is left out when no wait
+    was measured.
   - `owner=INSTANCE_POISONED cause=SESSION_END|TRANSPORT_CLEANUP|ATTACH_ROLLBACK`
     when the main process poisons the instance.
   - `owner=TRANSPORT_POISONED stage=OPEN_ROLLBACK|TEARDOWN|CLOSE part=…` for the

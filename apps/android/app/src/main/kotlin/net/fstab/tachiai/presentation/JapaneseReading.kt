@@ -2,6 +2,10 @@ package net.fstab.tachiai.presentation
 
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 
 // Readings of Japanese text in the video (#664, user decision 2026-11-25).
 // The offline translator mistranslates proper names (王鵬 → "Rang"), while
@@ -216,13 +220,18 @@ internal data class FrameTextPairingStats(
     val relevant get() = kanaOnly > 0 || shortKanji > 0
 }
 
-private fun decimal(value: Float?) = value?.let { String.format(java.util.Locale.ROOT, "%.2f", it) } ?: "NONE"
+// A fraction in thousandths, an integer for the shared core's line (#1330).
+private fun permille(value: Float?) = value?.takeIf { it.isFinite() }?.let { (it * 1000).roundToInt() }
 
+// Counts and geometry only; an unknown best pairing is left out.
 internal fun frameTextPairingLog(stats: FrameTextPairingStats): String = with(stats) {
-    "pairing lines=$lines kanaOnly=$kanaOnly shortKanji=$shortKanji paired=$paired remembered=$remembered " +
-        "unpaired=$unpaired detail=$detail detailFound=$detailFound detailMs=$detailMs sameBlock=$sameBlock " +
-        "filteredSmall=$filteredSmall bestOverlap=${decimal(bestOverlap)} bestGapLines=${decimal(bestGapLines)} " +
-        "readingHeightPx=${readingHeightPx ?: "NONE"} nameHeightPx=${nameHeightPx ?: "NONE"}"
+    diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "PAIRING", DiagnosticKey.LINES to lines,
+        DiagnosticKey.KANA_ONLY to kanaOnly, DiagnosticKey.SHORT_KANJI to shortKanji, DiagnosticKey.PAIRED to paired,
+        DiagnosticKey.REMEMBERED to remembered, DiagnosticKey.UNPAIRED to unpaired, DiagnosticKey.DETAIL_REGIONS to detail,
+        DiagnosticKey.DETAIL_FOUND to detailFound, DiagnosticKey.DETAIL_MS to detailMs, DiagnosticKey.SAME_BLOCK to sameBlock,
+        DiagnosticKey.FILTERED_SMALL to filteredSmall, DiagnosticKey.BEST_OVERLAP_PERMILLE to permille(bestOverlap),
+        DiagnosticKey.BEST_GAP_LINES_PERMILLE to permille(bestGapLines),
+        DiagnosticKey.READING_HEIGHT_PX to readingHeightPx, DiagnosticKey.NAME_HEIGHT_PX to nameHeightPx)
 }
 
 internal class FrameTextPairing(val blocks: List<FrameTextBlock>, val stats: FrameTextPairingStats)

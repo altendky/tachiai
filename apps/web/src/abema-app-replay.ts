@@ -1,6 +1,6 @@
 import { abemaAppExact } from './abema-app-json';
 import { abemaAppEpisode } from './abema-app-scope';
-import type { AbemaMediaCore } from './abema-media-core';
+import type { AbemaMediaCore, AbemaProviderCore } from './abema-media-core';
 
 export const ABEMA_APP_REPLAY = '394-72_s10_p8529';
 export interface AbemaAppEligibility { metadata: Record<string, any>; arin: string; expiresAtMs: number }
@@ -17,41 +17,17 @@ const modes = new Map<unknown, string>([[0, 'NONE'], [1, 'ABEMA_DEFAULT'], [4, '
   ['AD_INSERTION_MODE_NONE', 'NONE'], ['AD_INSERTION_MODE_ABEMA_DEFAULT', 'ABEMA_DEFAULT'], ['AD_INSERTION_MODE_CSAI', 'CSAI']]);
 const systems = { CUSTOM: '81376844-f976-481e-a84e-cc25d39b0b33', WIDEVINE: 'edef8ba9-79d6-4ace-a3c8-27dcd51d21ed' };
 
-// Conservative free-window checks are independent of the unchanged DTO helper.
-export function eligibleAbemaAppReplay(raw: unknown, now = Date.now(), episodeId = ABEMA_APP_REPLAY): AbemaAppEligibility {
-  if (!abemaAppEpisode(episodeId) || !object(raw) || raw.id !== episodeId || !object(raw.playback) || !arin(raw.playback.arin) ||
-    !object(raw.label) || raw.label.free !== true) return refused();
-  if (raw.mediaStatus != null && (!object(raw.mediaStatus) || 'drm' in raw.mediaStatus && typeof raw.mediaStatus.drm !== 'boolean' ||
-    'downloadOnlyDrm' in raw.mediaStatus && raw.mediaStatus.downloadOnlyDrm !== false)) return refused();
-  if (['rentalInfo', 'precedenceTerm', 'deviceRestriction'].some(key => raw[key] != null)) return refused();
-  if (raw.trialWatching != null && (!object(raw.trialWatching) || Object.keys(raw.trialWatching).some(key => key !== 'enabled') ||
-    'enabled' in raw.trialWatching && raw.trialWatching.enabled !== false)) return refused();
-  for (const [key, fields, extras] of [
-    ['partnerService', ['id', 'name', 'logoUrl'], []],
-    ['externalProvider', ['originalId', 'originalSeriesId', 'originalSeasonId', 'originalProgramId'], ['type']],
-  ] as const) {
-    const value = raw[key];
-    if (value != null && (!object(value) || Object.keys(value).some(name => ![...fields, ...extras].includes(name as never)) ||
-      fields.some(name => (Object.hasOwn(value, name) ? value[name] : '') !== '') || key === 'externalProvider' &&
-      ![undefined, 0, 'EXTERNAL_PROVIDER_TYPE_UNKNOWN'].includes(value.type))) return refused();
-  }
-  const external = raw.externalContent;
-  if (external != null) {
-    if (!object(external) || Object.keys(external).some(key => !['link', 'linkText', 'buttonText', 'marks'].includes(key))) return refused();
-    for (const [key, maximum] of [['link', 2048], ['linkText', 512], ['buttonText', 512]] as const)
-      if (key in external && (typeof external[key] !== 'string' || external[key].length > maximum)) return refused();
-    if (external.marks != null && (!object(external.marks) || Object.keys(external.marks).some(key => key !== 'gambling') ||
-      'gambling' in external.marks && external.marks.gambling !== false)) return refused();
-  }
-  if ('partnerContentViewingAuthorities' in raw && (!Array.isArray(raw.partnerContentViewingAuthorities) || raw.partnerContentViewingAuthorities.length)) return refused();
-  if (!Array.isArray(raw.terms) || raw.terms.length < 1 || raw.terms.length > 64) return refused();
-  const ends = [raw.freeEndAt];
-  for (const term of raw.terms) {
-    if (!abemaAppExact(term, ['onDemandType', 'endAt']) || ![3, 'VIDEO_ON_DEMAND_TYPE_ADVERTISING'].includes(term.onDemandType as string | number)) return refused();
-    ends.push(term.endAt);
-  }
-  if (ends.some(end => !Number.isSafeInteger(end) || end <= 0 || end >= 100000000000 || end * 1000 <= now)) return refused();
-  return { metadata: raw, arin: raw.playback.arin, expiresAtMs: Math.min(...ends) * 1000 };
+// Conservative free-window checks, independent of the unchanged DTO helper:
+// the shared core reads the program's body as Android's replay eligibility
+// does (#1300). A configured episode needs its advertising terms; the fixed
+// diagnostic sample (not configured) needs its own end instead. The parsed
+// program goes on to the provider's runtime unchanged.
+export function eligibleAbemaAppReplay(core: AbemaProviderCore, body: string, metadata: Record<string, unknown>, now = Date.now(),
+  episodeId = ABEMA_APP_REPLAY, configured = true): AbemaAppEligibility {
+  let eligibility: ReturnType<AbemaProviderCore['abemaReplayEligibility']>;
+  try { eligibility = core.abemaReplayEligibility(body, episodeId, configured, now); } catch { return refused(); }
+  if (!abemaAppEpisode(episodeId) || metadata.id !== episodeId || !object(metadata.playback) || metadata.playback.arin !== eligibility.arin) return refused();
+  return { metadata, arin: eligibility.arin, expiresAtMs: eligibility.expiresAtMs };
 }
 
 function query(text: string): Map<string, string> {

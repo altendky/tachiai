@@ -165,7 +165,21 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const provider = config?.providers.find(item => item.id === source.instanceId);
     if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
     return accounts.episodes!(provider, source.resource, group, cursor, signal);
-  }, () => render(), () => picker) : undefined;
+  }, () => render(), () => picker, accounts.replayLengths ? (source, resources, signal) => {
+    // Listed broadcasts' real lengths (#672), in the background while the page shows.
+    const provider = config?.providers.find(item => item.id === source.instanceId);
+    if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
+    return accounts.replayLengths!(provider, resources, signal);
+  } : undefined) : undefined;
+  // The collection whose Episodes page shows, as Android's page reports it shown.
+  let episodesShown: AppConfiguredSource | undefined, episodesRendered: AppConfiguredSource | undefined;
+  const showEpisodes = (source: AppConfiguredSource | undefined) => {
+    const key = (value?: AppConfiguredSource) => value && value.instanceId + '|' + value.id;
+    if (key(source) === key(episodesShown)) return;
+    const previous = episodesShown; episodesShown = source;
+    if (previous) episodes?.shown(previous, false);
+    if (source) episodes?.shown(source, true);
+  };
   // Each Twitch channel's live status (#1223), checked when the picker opens
   // through its instance's account; without one it is unknown.
   const liveProvider = (instanceId: string) => {
@@ -506,6 +520,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const renderEpisodes = (list: HTMLElement, setup: AppConfig, provider: AppProvider, stream: AppStream) => {
     const source = configuredSources(setup).find(item => item.instanceId === provider.id && item.id === stream.id)!;
     const state = episodes!.state(source), page = node('section', undefined, 'episodes-page');
+    episodesRendered = source;
     page.setAttribute('aria-label', 'Episodes');
     if (!state.loaded && !state.loading) queueMicrotask(() => {
       const current = episodes!.state(source);
@@ -958,7 +973,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     })); content.append(actions);
   };
   const render = () => {
-    if (viewing) { element('picker').hidden = true; element('app-settings').hidden = true; notice(); return; }
+    episodesRendered = undefined;
+    if (viewing) { element('picker').hidden = true; element('app-settings').hidden = true; notice(); showEpisodes(undefined); return; }
     const detail = screen.startsWith('provider/') ? config?.providers.find(provider => provider.id === screen.slice(9)) : undefined;
     element('picker').hidden = !picking(screen); element('app-settings').hidden = picking(screen);
     const license = screen.startsWith('licenses/') ? licensePath(screen.slice(9)) : undefined;
@@ -982,6 +998,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // Providers needs a readable setup, as on Android.
     element<HTMLButtonElement>('app-routes').disabled = busy(); element<HTMLButtonElement>('app-providers').disabled = busy() || !setupReady();
     renderSources();
+    showEpisodes(episodesRendered);
     // Account changes rebuild their actions; keep keyboard focus on the same one.
     const active = document.activeElement, accountFocus = active instanceof HTMLButtonElement && active.closest('#app-settings .account-actions') ?
       active.getAttribute('aria-label') : null;

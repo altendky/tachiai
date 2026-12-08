@@ -578,4 +578,16 @@ export class BrowserAppAccounts implements AppAccounts {
     if (this.abema.get(provider.id) !== entry) throw new AppEpisodesError('ACCESS_REQUIRED');
     return page;
   }
+  // The listed broadcasts' real lengths (#672), over the same route and
+  // catalog as the episodes they are listed in.
+  async replayLengths(provider: AppProvider, resources: AppResource[], signal: AbortSignal) {
+    const entry = this.abema.get(provider.id);
+    if (provider.service !== 'abema') throw new AppEpisodesError('UNSUPPORTED');
+    if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw new AppEpisodesError('NOT_VERIFIED');
+    if (entry.admission && !await entry.admission.admit(signal)) throw new AppEpisodesError('NOT_VERIFIED');
+    if (this.abema.get(provider.id) !== entry) throw new AppEpisodesError('ACCESS_REQUIRED');
+    const lengths = await entry.series.replayLengths(resources, signal);
+    if (this.abema.get(provider.id) !== entry) throw new AppEpisodesError('ACCESS_REQUIRED');
+    return lengths;
+  }
 }

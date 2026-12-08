@@ -319,3 +319,17 @@ test('ABEMA media is admitted only from ABEMA\'s frame origin and granted to it'
     'Access-Control-Request-Method': 'GET' } }), { rule: 'abema-media', preflight: true, method: 'GET', headers: [], origin: frame });
   assert.deepEqual(corsUrlPatterns([ABEMA_MEDIA_RULE]), ['https://*.akamaized.net/*']);
 });
+
+test('a listed broadcast\'s catch-up manifest is admitted for its replay length only in the core\'s slot shape (#672)', () => {
+  const manifest = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd', query = '?t=OWNED_TOKEN&enc=clear&dt=pc_unknown&ut=1&ccf=0';
+  assert.deepEqual(admitCors(request(manifest + query)), { rule: 'abema-replay-length-manifest', preflight: false, method: 'GET', headers: [] });
+  assert.equal(ruleOf(request(`${manifest}${query}&sw=0`)), 'abema-replay-length-manifest');
+  for (const value of [
+    request(manifest), request(manifest + query, 'POST'), request(`${manifest}${query}&x=1`), request(manifest + query.replace('enc=clear', 'enc=drm')),
+    request(manifest + query.replace('ccf=0', 'ccf=1')), request('https://vod-abematv.akamaized.net/slot/SLOT_1/1080/00001.m4s' + query),
+    request('https://example.akamaized.net/slot/SLOT_1/playlist.mpd' + query), request('http://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd' + query),
+  ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);
+  // A preflight asks for no headers; the frame's media rule is unchanged.
+  assert.equal(ruleOf(preflight(manifest + query, 'GET')), 'abema-replay-length-manifest');
+  assert.equal(ruleOf(preflight(manifest + query, 'GET', 'authorization')), undefined);
+});

@@ -32,6 +32,9 @@ export interface AppCatalogCapabilities {
 // whole seconds, display only (#608).
 export interface AppEpisodeEntry { resource: AppResource; title: string; durationSeconds?: number }
 export interface AppEpisodePage { entries: AppEpisodeEntry[]; cursor?: string; groups: { id: string; title: string }[]; group?: string }
+// A listed broadcast's real replay length in whole seconds (#672), display
+// metadata only.
+export interface AppReplayLength { resource: AppResource; seconds: number }
 // Android's CatalogFailure, as the picker's Episodes page explains it.
 export type AppEpisodesFailure = 'NOT_FOUND' | 'RATE_LIMITED' | 'UNSUPPORTED' | 'NOT_VERIFIED' | 'ACCESS_REQUIRED' | 'TEMPORARY' | 'INVALID_INPUT';
 export class AppEpisodesError extends Error {
@@ -71,6 +74,10 @@ export interface AppAccounts {
   // A collection's episodes, newest first: its first page (of a group, or the
   // first group), or the page a cursor continues.
   episodes?(provider: AppProvider, parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal): Promise<AppEpisodePage>;
+  // The real lengths of 1 to 20 listed broadcasts of a collection's episodes
+  // (#672), as Android's ProviderCatalog.replayLengths: those read, which
+  // may be none; it rejects with an AppEpisodesError when none were read.
+  replayLengths?(provider: AppProvider, resources: AppResource[], signal: AbortSignal): Promise<AppReplayLength[]>;
   // The picker's live status (#1223): which of a Twitch instance's
   // broadcasters (at most 100) are live now, and a saved login alias's
   // broadcaster ID (undefined when Twitch has no such user).

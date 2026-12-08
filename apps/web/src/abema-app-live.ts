@@ -27,7 +27,7 @@ const refusedBy = (error: unknown): never => {
 
 export interface AbemaAppLivePlaylists { dash: string; yospace?: { dash?: string } }
 type CorePlaylists = ReturnType<AbemaProviderCore['abemaLiveChannel']>;
-const playlistsOf = (value: CorePlaylists): AbemaAppLivePlaylists => ({ dash: value.dash,
+export const playlistsOf = (value: CorePlaylists): AbemaAppLivePlaylists => ({ dash: value.dash,
   ...(value.yospace ? { yospace: value.yospace.dash === null ? {} : { dash: value.yospace.dash } } : {}) });
 export const ABEMA_APP_CLEARKEY = 'https://license.p-c3-e.abema-tv.com/abematv-dash';
 

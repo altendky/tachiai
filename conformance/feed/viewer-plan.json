@@ -1,0 +1,322 @@
+{
+  "function": "feed_viewer_plan",
+  "description": "What a viewer does after a feed failed and was closed (Android's failFeed): an unconfirmed cleanup fails the running feeds and stops playback, and the routes are released once no feed can use them.",
+  "cases": [
+    {
+      "name": "one feed failed with an action while the other plays",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": true,
+              "waiting": false
+            },
+            {
+              "failed": false,
+              "recoveryOffered": false,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": false,
+          "routeSwitching": false
+        }
+      },
+      "expected": {
+        "failRunning": null,
+        "stop": null,
+        "releaseRoutes": false
+      }
+    },
+    {
+      "name": "one feed failed without an action while the other plays",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            },
+            {
+              "failed": false,
+              "recoveryOffered": false,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": false,
+          "routeSwitching": false
+        }
+      },
+      "expected": {
+        "failRunning": null,
+        "stop": null,
+        "releaseRoutes": false
+      }
+    },
+    {
+      "name": "both failed without an action release the routes",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            },
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": false,
+          "routeSwitching": false
+        }
+      },
+      "expected": {
+        "failRunning": null,
+        "stop": null,
+        "releaseRoutes": true
+      }
+    },
+    {
+      "name": "a single failed feed without an action releases the routes",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": false,
+          "routeSwitching": false
+        }
+      },
+      "expected": {
+        "failRunning": null,
+        "stop": null,
+        "releaseRoutes": true
+      }
+    },
+    {
+      "name": "a failure with an action keeps the routes",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            },
+            {
+              "failed": true,
+              "recoveryOffered": true,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": false,
+          "routeSwitching": false
+        }
+      },
+      "expected": {
+        "failRunning": null,
+        "stop": null,
+        "releaseRoutes": false
+      }
+    },
+    {
+      "name": "a waiting feed keeps the routes for its checks",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            },
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": true
+            }
+          ],
+          "cleanupUnconfirmed": false,
+          "routeSwitching": false
+        }
+      },
+      "expected": {
+        "failRunning": null,
+        "stop": null,
+        "releaseRoutes": false
+      }
+    },
+    {
+      "name": "a route switch keeps its run",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            },
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": false,
+          "routeSwitching": true
+        }
+      },
+      "expected": {
+        "failRunning": null,
+        "stop": null,
+        "releaseRoutes": false
+      }
+    },
+    {
+      "name": "an unconfirmed cleanup fails the running feed and stops playback",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": true,
+              "waiting": false
+            },
+            {
+              "failed": false,
+              "recoveryOffered": false,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": true,
+          "routeSwitching": false
+        }
+      },
+      "expected": {
+        "failRunning": {
+          "reason": "cleanupFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "stop": {
+          "kind": "stoppedCleanupUnconfirmed"
+        },
+        "releaseRoutes": false
+      }
+    },
+    {
+      "name": "an unconfirmed cleanup with no action left releases the routes",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            },
+            {
+              "failed": false,
+              "recoveryOffered": false,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": true,
+          "routeSwitching": false
+        }
+      },
+      "expected": {
+        "failRunning": {
+          "reason": "cleanupFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "stop": {
+          "kind": "stoppedCleanupUnconfirmed"
+        },
+        "releaseRoutes": true
+      }
+    },
+    {
+      "name": "an unconfirmed cleanup of a single feed",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": true,
+          "routeSwitching": false
+        }
+      },
+      "expected": {
+        "failRunning": {
+          "reason": "cleanupFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "stop": {
+          "kind": "stoppedCleanupUnconfirmed"
+        },
+        "releaseRoutes": true
+      }
+    },
+    {
+      "name": "an unconfirmed cleanup during a route switch keeps its run",
+      "input": {
+        "input": {
+          "feeds": [
+            {
+              "failed": true,
+              "recoveryOffered": false,
+              "waiting": false
+            },
+            {
+              "failed": false,
+              "recoveryOffered": false,
+              "waiting": false
+            }
+          ],
+          "cleanupUnconfirmed": true,
+          "routeSwitching": true
+        }
+      },
+      "expected": {
+        "failRunning": {
+          "reason": "cleanupFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "stop": {
+          "kind": "stoppedCleanupUnconfirmed"
+        },
+        "releaseRoutes": false
+      }
+    }
+  ]
+}

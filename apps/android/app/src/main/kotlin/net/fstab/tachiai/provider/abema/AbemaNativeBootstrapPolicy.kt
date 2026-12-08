@@ -7,8 +7,12 @@ import java.nio.charset.StandardCharsets
 import net.fstab.tachiai.core.AbemaLicenseBinding
 import net.fstab.tachiai.core.AbemaMediaSource
 import net.fstab.tachiai.core.AbemaMediaUrlVerdict
+import net.fstab.tachiai.core.AbemaRequest
+import net.fstab.tachiai.core.AbemaRequestOperation
 import net.fstab.tachiai.core.abemaLicenseAllowed
 import net.fstab.tachiai.core.abemaMediaSourceVerdict
+import net.fstab.tachiai.core.abemaRequestOperation
+import net.fstab.tachiai.core.abemaRequestUrl
 
 // Only reviewed anonymous bootstrap APIs and the one initial license endpoint.
 // Account/password routes and provider navigation remain refused. Exact-slot
@@ -23,9 +27,14 @@ internal object AbemaNativeBootstrapPolicy {
         "img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; " +
         "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
-    const val SLOT_REGION_PAGE = "$ORIGIN/now-on-air/abema-news"
-    const val SLOT_REGION_URI = "https://ds-glb-linear-abematv.akamaized.net/region"
-    val SLOT_REGION_URIS = setOf(SLOT_REGION_URI, "https://ds-linear-abematv.akamaized.net/region")
+    // The guest login, channel list, region page and region checks, a
+    // program, a slot and playback resources are the shared core's request
+    // URLs (#1300); the CSP above lists their sources.
+    private val GUEST = abemaUrl(AbemaRequest.Guest)
+    private val CHANNELS = abemaUrl(AbemaRequest.Channels)
+    val SLOT_REGION_PAGE = abemaUrl(AbemaRequest.RegionPage)
+    val SLOT_REGION_URI = abemaUrl(AbemaRequest.RegionCheck(true))
+    val SLOT_REGION_URIS = setOf(SLOT_REGION_URI, abemaUrl(AbemaRequest.RegionCheck(false)))
     fun contentSecurityPolicy(episodeId: String? = null, channelId: String? = null, slotIdentity: String? = null,
         modernChannelContext: Boolean = false, continuousSlotPlayback: Boolean = false): String {
         require(listOfNotNull(episodeId, channelId, slotIdentity).size <= 1)
@@ -57,8 +66,9 @@ internal object AbemaNativeBootstrapPolicy {
         return CONTENT_SECURITY_POLICY.replace("https://api.abema.io/v1/channels ", "")
             .replace("https://api.abema.io/v1/video/programs/394-72_s10_p8529", episodeUrl(episodeId))
     }
-    private fun episodeUrl(id: String) = "https://api.p-c3-e.abema-tv.com/v1/video/programs/$id"
-    private fun slotUrl(id: String) = "https://api.p-c3-e.abema-tv.com/v1/media/slots/$id"
+    private fun episodeUrl(id: String) = abemaUrl(AbemaRequest.Program(id))
+    // CSP ignores the query.
+    private fun slotUrl(id: String) = abemaUrl(AbemaRequest.Slot(id)).substringBefore('?')
 
     // Closed shape categories only: never return a host, path, query or ARIN.
     fun refusalCategory(uri: URI?, mainFrame: Boolean, method: String): String = when {
@@ -109,7 +119,7 @@ internal object AbemaNativeBootstrapPolicy {
                     "/_tachiai/native/initialize.js")
         }
         return when (uri.host) {
-            "abema.tv" -> !modernChannelContext && uri.toString() == "$ORIGIN/api/auth/login/guest" && method == "POST" ||
+            "abema.tv" -> !modernChannelContext && uri.toString() == GUEST && method == "POST" ||
                 (slotIdentity != null || modernChannelContext) && uri.toString() == SLOT_REGION_PAGE && method == "GET"
             "api.p-c3-e.abema-tv.com" -> if (uri.path == "/v1/media/token") method in setOf("GET", "OPTIONS") &&
                 queryNames(uri) == setOf("osName", "osVersion", "osLang", "osTimezone", "appVersion")
@@ -122,14 +132,15 @@ internal object AbemaNativeBootstrapPolicy {
                     modernQuery(uri)?.let { it.keys.all { name -> name in setOf("division", "dtid") } &&
                         (it["division"] == null || it["division"] == "1") &&
                         (it["dtid"] == null || validDeviceTypeId(it.getValue("dtid"))) } == true
-                else if (slotIdentity != null) uri.toString() == slotUrl(slotIdentity.substringAfter('/')) + "?include=payperview" && method in setOf("GET", "OPTIONS")
-                else episodeId != null && uri.toString() == episodeUrl(episodeId) && method in setOf("GET", "OPTIONS")
+                else if (slotIdentity != null) uri.toString() == abemaRequestUrl(AbemaRequest.Slot(slotIdentity.substringAfter('/'))) &&
+                    method in setOf("GET", "OPTIONS")
+                else episodeId != null && uri.toString() == abemaRequestUrl(AbemaRequest.Program(episodeId)) && method in setOf("GET", "OPTIONS")
             "api.abema.io" -> !modernChannelContext && episodeId == null &&
-                (slotIdentity == null && (uri.path == "/v1/channels" || channelId == null && uri.path == "/v1/video/programs/394-72_s10_p8529") ||
-                    continuousSlotPlayback && uri.path == "/v1/channels") && uri.rawQuery == null &&
+                (slotIdentity == null && (uri.toString() == CHANNELS || channelId == null && uri.path == "/v1/video/programs/394-72_s10_p8529") ||
+                    continuousSlotPlayback && uri.toString() == CHANNELS) && uri.rawQuery == null &&
                 method in setOf("GET", "OPTIONS")
-            "streaming-api-cf.p-c2-x.abema-tv.com" -> slotIdentity == null && channelId == null && method == "GET" && uri.rawQuery == null &&
-                Regex("/v1/playbackResources/[A-Za-z0-9_:.~-]{1,256}").matches(uri.path)
+            "streaming-api-cf.p-c2-x.abema-tv.com" -> slotIdentity == null && channelId == null && method == "GET" &&
+                abemaRequestOperation(uri.toString()) == AbemaRequestOperation.PLAYBACK_RESOURCES
             "ds-glb-linear-abematv.akamaized.net", "ds-linear-abematv.akamaized.net" ->
                 (slotIdentity != null || modernChannelContext) && method == "GET" && uri.toString() in SLOT_REGION_URIS
             // The shared core binds the ClearKey request to this content (#991).

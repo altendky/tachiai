@@ -1,6 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
 import java.net.URI
+import net.fstab.tachiai.core.AbemaRequest
 
 internal enum class AbemaMetadataRuntimeOperation { GUEST_ONLY, VERIFY_PROFILE, VERIFY_EPISODE, FETCH_EPISODE, VERIFY_DEVICE_AUTHORIZATION, OBSERVE_DEVICE_TOKEN, PREPARE_ACCOUNT_LINK, PREPARE_ACCOUNT_VALIDATION, FETCH_SERIES, FETCH_SLOT, FETCH_SCHEDULE, FETCH_SEARCH, FETCH_REPLAY_LENGTHS }
 
@@ -23,16 +24,17 @@ internal object AbemaMetadataRuntimePolicy {
         AbemaMetadataRuntimeOperation.FETCH_SLOT, AbemaMetadataRuntimeOperation.FETCH_SCHEDULE,
         AbemaMetadataRuntimeOperation.FETCH_SEARCH, AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS)
     const val PAGE = "https://abema.tv/_tachiai/guest/index.html"
-    const val GUEST = "https://abema.tv/api/auth/login/guest"
+    // The guest login, timetable and program URLs are the shared core's (#1300).
+    val GUEST = abemaUrl(AbemaRequest.Guest)
     const val CHALLENGE = "https://abema.tv/api/auth/oauth/device/authorization"
     const val DEVICE_TOKEN = "https://abema.tv/api/auth/oauth/device/token"
     const val PROFILE_ORIGIN = "https://api.p-c3-e.abema-tv.com"
-    const val SCHEDULE = "$PROFILE_ORIGIN/v1/timetable/dataSet"
+    val SCHEDULE = abemaUrl(AbemaRequest.Timetable)
     const val EPISODE_ID = "394-72_s10_p8529"
-    const val EPISODE = "$PROFILE_ORIGIN/v1/video/programs/$EPISODE_ID"
+    val EPISODE = abemaUrl(AbemaRequest.Program(EPISODE_ID))
     const val MEDIA_TOKEN = "$PROFILE_ORIGIN/v1/media/token"
-    const val CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; " +
-        "connect-src https://abema.tv/api/auth/login/guest; " +
+    val CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; " +
+        "connect-src $GUEST; " +
         "img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; " +
         "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
@@ -89,7 +91,7 @@ internal object AbemaMetadataRuntimePolicy {
 
     fun episodeUrl(id: String): String {
         require(validEpisodeId(id))
-        return "$PROFILE_ORIGIN/v1/video/programs/$id"
+        return abemaUrl(AbemaRequest.Program(id))
     }
 
     private fun validResource(operation: AbemaMetadataRuntimeOperation, episodeId: String?, series: AbemaSeriesPageRequest?, slot: AbemaSlotRequest?, search: AbemaSearchRequest?,

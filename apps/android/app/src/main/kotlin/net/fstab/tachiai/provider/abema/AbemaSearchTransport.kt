@@ -1,7 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
-import java.net.URLEncoder
 import java.util.Collections
+import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 
@@ -18,9 +18,8 @@ internal class AbemaSearchRequest(val query: String, val moduleId: String? = nul
         require(moduleId == null && offset == 0 || moduleId in ABEMA_SEARCH_MODULE_IDS &&
             offset in 0..ABEMA_SEARCH_MAX_OFFSET && offset % 20 == 0)
     }
-    fun url(): String = "https://api.p-c3-e.abema-tv.com/v1/search/modules" +
-        (moduleId?.let { "/$it" } ?: "") + "?query=" + URLEncoder.encode(query, "UTF-8") + "&device=WEB_MOBILE" +
-        (if (moduleId == null) "&itemLimit=8" else "&limit=20&offset=$offset")
+    // The shared core's search request (#1300).
+    fun url(): String = abemaUrl(AbemaRequest.Search(query, moduleId, offset))
     override fun toString() = "AbemaSearchRequest(redacted)"
 }
 

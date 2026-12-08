@@ -1435,7 +1435,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
-| ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` | `native-bootstrap.js`, `metadata-runtime.js` (via `AbemaHelperScripts.kt`) | `abema-app-guest.ts`, `abema-app-series.ts`; desktop main's CORS rules (`policy.ts`) |
+| ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` | the runtimes' admission policies (`AbemaMetadataRuntimePolicy.kt`, `AbemaNativeBootstrapPolicy.kt`) and request builders (`AbemaSeriesTransport.kt`, `AbemaSlotTransport.kt`, `AbemaSearchTransport.kt`, `AbemaChannelHttpTransport.kt`); `native-bootstrap.js` and `metadata-runtime.js` still write the URLs those policies admit | `abema-app-guest.ts`, `abema-app-series.ts`, `abema-app-catalog.ts`; desktop main's CORS rules (`policy.ts`) |
 | ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `metadata-runtime.js` (series operation) | `abema-app-series.ts` |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `native-bootstrap.js` (`prepareChannelSource`, `requireSlotRegion`, `prepareSlotSource`, replay eligibility) | `abema-app-live.ts`, `abema-app-replay.ts` |
 | ABEMA replay lengths (#672) | `abema_replay_length_slot`, `abema_replay_length_manifest`, `abema_manifest_seconds` | `metadata-runtime.js` (`replayLengths`, `replayManifest`, `parseManifestSeconds`) | `abema-app-guest.ts`; desktop main's CORS rules (`policy.ts`) |
@@ -1819,7 +1819,10 @@ On Android, the ABEMA requests, series and guest source answers are still
 read inside the embedded provider page (the metadata runtime's and
 `native-bootstrap.js`'s JavaScript), whose rules the core's follow; Android
 checks that runtime's app-owned projections with `abema_json_check` before
-decoding them. The web app reads them with the core.
+decoding them. The web app reads them with the core. Android's runtime
+policies build the URLs of those requests with `abema_request_url` and admit
+the runtime's requests only when they match exactly, so the JavaScript's
+requests follow the core's grammar.
 
 ## Behavior and platform boundary
 

@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.abemaJsonContentType
 import net.fstab.tachiai.core.abemaRetryAtMs
 import net.fstab.tachiai.platform.network.providerTransportEvidence
@@ -14,7 +15,8 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
-private const val ABEMA_CHANNEL_URL = "https://api.abema.io/v1/channels"
+// The shared core's channel list request (#1300).
+private val ABEMA_CHANNEL_URL = abemaUrl(AbemaRequest.Channels)
 
 internal fun validAbemaChannelUrl(url: URL): Boolean = url.toExternalForm() == ABEMA_CHANNEL_URL
 

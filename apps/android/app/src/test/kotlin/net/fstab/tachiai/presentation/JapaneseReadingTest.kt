@@ -188,8 +188,9 @@ class JapaneseReadingTest {
     @Test fun pairingDiagnosticsCarryOnlyCountsAndGeometry() {
         val stats = FrameTextNames().pair(listOf(card), true, 960, 540).stats.copy(filteredSmall = 2)
         val line = frameTextPairingLog(stats)
-        assertTrue(line, Regex("^pairing( [a-zA-Z]+=(-?[0-9]+(\\.[0-9]+)?|[A-Z_]+))+$").matches(line))
-        assertTrue(line.contains("bestOverlap=1.00") && line.contains("readingHeightPx=12") && line.contains("filteredSmall=2"))
+        assertTrue(line, Regex("^PAIRING( [a-zA-Z]+=(-?[0-9]+|[A-Z_]+))+$").matches(line))
+        assertTrue(line, line.contains("bestOverlapPermille=1000") && line.contains("readingHeightPx=12") &&
+            line.contains("filteredSmall=2"))
         listOf("たかやす", "髙安", "Takayasu", "前頭").forEach { assertFalse(line.contains(it)) }
     }
 
@@ -214,7 +215,7 @@ class JapaneseReadingTest {
         val asked = synchronized(requests) { requests.toSet() }
         assertFalse(asked.any { "髙安" in it || "たかやす" in it })
         val logged = synchronized(lines) { lines.toList() }
-        assertTrue(logged.any { it.startsWith("pairing ") })
+        assertTrue(logged.any { it.startsWith("PAIRING ") })
         logged.forEach { line -> listOf("たかやす", "髙安", "Takayasu").forEach { assertFalse(line.contains(it)) } }
     }
 }

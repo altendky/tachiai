@@ -6,6 +6,9 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.DiagnosticField
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.presentation.validProviderInstanceId
 
 internal sealed interface AbemaAccountAccessResult {
@@ -45,8 +48,9 @@ internal class AbemaAccountAccessOwner(
     private val ownerCurrent: () -> Boolean,
     private val transportFactory: (canRequest: () -> Boolean) -> AbemaAccountTransport,
     private val transportCleanupConfirmed: (AbemaAccountTransport) -> Boolean,
-    // Closed timing markers only; never account, route or response values.
-    private val mark: (String) -> Unit = {},
+    // Closed timing markers only (owner=…, as fields for the core's line);
+    // never account, route or response values.
+    private val mark: (List<DiagnosticField>) -> Unit = {},
     // Closed first cause of a lost route admission, named when a held proof is lost (#729).
     private val routeRefusal: () -> Any? = { null },
     // R12: whether the settings still configure this owner's route (same
@@ -157,11 +161,20 @@ internal class AbemaAccountAccessOwner(
     }
     // A held proof's loss as one closed marker (#729): computed under the
     // monitor, emitted outside it, and never able to affect admission.
-    private fun lossLocked(cause: String): String? =
-        if (proof == null) null else "PROOF_REVOKED cause=$cause attachments=$attachments"
-    private fun emit(marker: String?) { if (marker != null) runCatching { mark(marker) } }
+    private fun lossLocked(cause: Cause): List<DiagnosticField>? = if (proof == null) null
+        else marker("PROOF_REVOKED") + cause.fields() + diagnosticFields(DiagnosticKey.ATTACHMENTS to attachments)
+    private fun marker(event: String) = diagnosticFields(DiagnosticKey.OWNER to event)
+    private fun emit(marker: List<DiagnosticField>?) { if (marker != null) runCatching { mark(marker) } }
     private fun routeCause(): String = runCatching { routeRefusal()?.toString() }.getOrNull()
         ?.takeIf { it.matches(Regex("[A-Z_]{1,32}")) } ?: "NONE"
+    private fun storeChange(): String = store.lastChange()?.name ?: "NONE"
+    // A held proof's closed loss cause (#729), with the account-store change or
+    // route refusal it names.
+    private data class Cause(val name: String, val store: String? = null, val route: String? = null) {
+        fun durable() = copy(name = "DURABLE_$name")
+        fun fields() = diagnosticFields(DiagnosticKey.CAUSE to name, DiagnosticKey.STORE to store,
+            DiagnosticKey.ROUTE_REFUSAL to route)
+    }
     private fun revokeLocked(): AbemaAccountCleanupReceipt<AbemaAccountTransport>? {
         generation++; proof = null
         val pending = flight ?: return null
@@ -171,16 +184,16 @@ internal class AbemaAccountAccessOwner(
         }
     }
     fun invalidate() {
-        var lost: String? = null
-        val cancelled = synchronized(lock) { lost = lossLocked("INVALIDATED"); revokeLocked() }
+        var lost: List<DiagnosticField>? = null
+        val cancelled = synchronized(lock) { lost = lossLocked(Cause("INVALIDATED")); revokeLocked() }
         emit(lost)
         cancelled?.start()
     }
-    override fun close() = close("OWNER_CLOSED")
+    override fun close() = close(Cause("OWNER_CLOSED"))
     // The registry retires an owner whose route admission was lost.
-    internal fun retire() = close("OWNER_RETIRED route=${routeCause()}")
-    private fun close(cause: String) {
-        var lost: String? = null
+    internal fun retire() = close(Cause("OWNER_RETIRED", route = routeCause()))
+    private fun close(cause: Cause) {
+        var lost: List<DiagnosticField>? = null
         val cancelled = synchronized(lock) { lost = lossLocked(cause); closed = true; revokeLocked() }
         emit(lost)
         cancelled?.start()
@@ -190,7 +203,7 @@ internal class AbemaAccountAccessOwner(
     // The proof currently standing for value's lineage, adopting the store's
     // direct same-account renewal successor in place of an obsolete revision.
     private fun currentProof(value: Proof, attachment: Attachment? = null): Proof? {
-        var lost: String? = null
+        var lost: List<DiagnosticField>? = null
         return synchronized(lock) {
             val now = wallMs()
             val held = proof?.takeIf { it.lineage === value.lineage }
@@ -203,9 +216,9 @@ internal class AbemaAccountAccessOwner(
                 (checked.snapshot.record?.grant?.expiresAtMs?.let { now < it } != false)
             if (!stable && current != null && proof === current) {
                 lost = lossLocked(when {
-                    !store.usable(checked.snapshot.revision) -> "STORE_CHANGED store=${store.lastChange()?.name ?: "NONE"}"
-                    now < maxOf(checked.minimumWall, lastWall) -> "CLOCK_ROLLBACK"
-                    else -> "GRANT_EXPIRED"
+                    !store.usable(checked.snapshot.revision) -> Cause("STORE_CHANGED", store = storeChange())
+                    now < maxOf(checked.minimumWall, lastWall) -> Cause("CLOCK_ROLLBACK")
+                    else -> Cause("GRANT_EXPIRED")
                 })
                 generation++; proof = null
             }
@@ -226,19 +239,19 @@ internal class AbemaAccountAccessOwner(
     private fun durableProof(value: Proof, attachment: Attachment): Proof? {
         if (!cheap(value, attachment)) return null
         // Which durable step refused, as a closed cause (#729).
-        var cause = "OWNER_CHECK_FAILED"
+        var cause = Cause("OWNER_CHECK_FAILED")
         var checkedRead: AbemaAccountSnapshot? = null
         // A following attachment checks that its route is still configured;
         // any other checks the captured owner itself.
         fun owned() = if (attachment.follow) routeKept() else ownerCurrent()
-        fun mismatch() = if (attachment.follow) "ROUTE_NOT_KEPT" else "OWNER_MISMATCH route=${routeCause()}"
+        fun mismatch() = if (attachment.follow) Cause("ROUTE_NOT_KEPT") else Cause("OWNER_MISMATCH", route = routeCause())
         fun attempt(): Proof? = try {
             checkedRead = null
             val owned = owned()
             val first = if (owned) currentProof(value, attachment) else null
-            cause = if (!owned) mismatch() else if (first == null) "PROOF_LOST" else "READ_FAILED"
+            cause = if (!owned) mismatch() else if (first == null) Cause("PROOF_LOST") else Cause("READ_FAILED")
             val read = if (first == null) null else store.readSnapshot()
-            if (read != null) { cause = "STORE_MISMATCH"; checkedRead = read }
+            if (read != null) { cause = Cause("STORE_MISMATCH"); checkedRead = read }
             val current = if (read == null || read.revision == first?.snapshot?.revision) first
                 else currentProof(value, attachment)
             current?.takeIf { read != null &&
@@ -246,7 +259,7 @@ internal class AbemaAccountAccessOwner(
                 (owned() || run { cause = mismatch(); false }) &&
                 currentProof(value, attachment) === it }
         } catch (_: Throwable) {
-            if (cause == "READ_FAILED") cause = "READ_FAILED store=${store.lastChange()?.name ?: "NONE"}"
+            if (cause.name == "READ_FAILED") cause = Cause("READ_FAILED", store = storeChange())
             null
         }
         var checked = attempt()
@@ -255,29 +268,29 @@ internal class AbemaAccountAccessOwner(
         // revoking the shared proof; any other change, or a second renewal
         // during the repeat, still fails closed.
         val obsolete = checkedRead
-        if (checked == null && cause == "STORE_MISMATCH" && obsolete != null && attachment.active() &&
+        if (checked == null && cause.name == "STORE_MISMATCH" && obsolete != null && attachment.active() &&
             runCatching { store.successor(obsolete) != null }.getOrDefault(false)) {
-            emit("DURABLE_RENEWED")
+            emit(marker("DURABLE_RENEWED"))
             checked = attempt()
         }
         val okay = checked != null
         // R12: another attachment's owner changed while a playing feed's route
         // is still configured. That proof still serves the feed; only the
         // attachments that do not follow it are refused, for good.
-        if (!okay && attachment.active() && !attachment.follow && cause.startsWith("OWNER_MISMATCH") &&
+        if (!okay && attachment.active() && !attachment.follow && cause.name == "OWNER_MISMATCH" &&
             synchronized(lock) { following > 0 } && runCatching(routeKept).getOrDefault(false)) {
             val held = synchronized(lock) {
                 if (generation == value.generation && proof?.lineage === value.lineage && following > 0) {
                     followOnly = true; true
                 } else false
             }
-            if (held) { emit("PROOF_FOLLOWING cause=DURABLE_$cause"); return null }
+            if (held) { emit(marker("PROOF_FOLLOWING") + cause.durable().fields()); return null }
         }
         if (!okay && attachment.active()) {
-            var lost: String? = null
+            var lost: List<DiagnosticField>? = null
             val cancelled = synchronized(lock) {
                 if (generation == value.generation && proof?.lineage === value.lineage) {
-                    lost = lossLocked("DURABLE_$cause"); revokeLocked()
+                    lost = lossLocked(cause.durable()); revokeLocked()
                 } else null
             }
             emit(lost)
@@ -304,19 +317,19 @@ internal class AbemaAccountAccessOwner(
         // record once, within the same deadline, instead of failing the consumer.
         if (renewed && first is AbemaAccountAccessResult.Failed && first.category == AbemaAccountFailure.CANCELLED &&
             attachment.active()) {
-            emit("VALIDATION_RENEWED")
+            emit(marker("VALIDATION_RENEWED"))
             first = acquireOnce(attachment, began, deadline)
         }
         val refresh = attachment.refresh ?: return first
         if (first !is AbemaAccountAccessResult.Failed || first.category !in setOf(AbemaAccountFailure.EXPIRED,
                 AbemaAccountFailure.CANCELLED) || !attachment.active() || !savedGrantExpired()) return first
-        mark("REFRESH_WAIT")
+        emit(marker("REFRESH_WAIT"))
         val outcome = runCatching {
             refresh.await(deadline - ABEMA_ACCESS_REFRESH_VALIDATION_MS) {
                 attachment.active() && synchronized(lock) { !closed && !poisoned }
             }
         }.getOrDefault(AbemaAccountAccessRefresh.Outcome.UNCHANGED)
-        mark("REFRESH_${outcome.name}")
+        emit(marker("REFRESH_${outcome.name}"))
         return when (outcome) {
             AbemaAccountAccessRefresh.Outcome.RENEWED -> acquireOnce(attachment, began, deadline)
             AbemaAccountAccessRefresh.Outcome.PENDING -> AbemaAccountAccessResult.Failed(AbemaAccountFailure.TEMPORARY)
@@ -348,7 +361,7 @@ internal class AbemaAccountAccessOwner(
             cached = proof
             if (cached != null) null else flight ?: Flight(generation, began, deadline).also { flight = it; leader = true }
         }
-        cached?.let { mark("PROOF_REUSED"); return boundedResult(it) }
+        cached?.let { emit(marker("PROOF_REUSED")); return boundedResult(it) }
         val work = pending ?: return AbemaAccountAccessResult.Failed(AbemaAccountFailure.CANCELLED)
         if (leader) {
             try { workers.execute { validate(work) } }
@@ -439,9 +452,9 @@ internal class AbemaAccountAccessOwner(
                 }
                 cancel?.start()
                 check()
-                mark("PROFILE_BEGIN")
+                emit(marker("PROFILE_BEGIN"))
                 val profile = transport.profile(record.grant.userId, record.grant.bearer)
-                mark("PROFILE_DONE")
+                emit(marker("PROFILE_DONE"))
                 check()
                 when (profile) {
                     is AbemaAccountProfileResult.Identity -> if (profile.id != record.grant.userId) accountRefused()
@@ -450,7 +463,7 @@ internal class AbemaAccountAccessOwner(
                 }
                 check()
                 val email = transport.emailRegistration(record.grant.userId, record.grant.bearer)
-                mark("EMAIL_DONE")
+                emit(marker("EMAIL_DONE"))
                 check()
                 when (email) {
                     AbemaAccountEmailResult.REGISTERED -> Unit

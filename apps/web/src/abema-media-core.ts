@@ -7,7 +7,8 @@ export type AbemaMediaCore = Pick<Core, 'abemaMediaSourceVerdict' | 'abemaReplay
 // ABEMA's request URLs and the answers the guest and series pages read are
 // the shared core's too (#1300), as Android's runtime builds and reads them.
 export type AbemaProviderCore = Pick<Core, 'abemaRequestUrl' | 'abemaRequestOperation' | 'abemaSeriesStructure' |
-  'abemaSeriesSections' | 'abemaSeriesContents' | 'abemaLiveChannel' | 'abemaRegion' | 'abemaSlotPlan' | 'abemaReplayEligibility'>;
+  'abemaSeriesSections' | 'abemaSeriesContents' | 'abemaLiveChannel' | 'abemaRegion' | 'abemaSlotPlan' | 'abemaReplayEligibility' |
+  'abemaTimetable' | 'abemaSchedulePage' | 'abemaSearchModules' | 'abemaSearchRequest' | 'abemaSearchStep'>;
 let loadingCore: Promise<Core> | undefined;
 function loadCore(): Promise<Core> {
   const loading = loadingCore ??= (async () => {

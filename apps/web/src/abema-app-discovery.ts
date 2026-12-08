@@ -1,0 +1,128 @@
+import type { AppStream } from './app-config';
+import { AppCatalogError, type AppCatalogPage } from './app-services';
+import { AbemaAppGuest } from './abema-app-guest';
+import { loadAbemaChannelCore } from './abema-app-catalog';
+import { loadAbemaProviderCore, type AbemaProviderCore } from './abema-media-core';
+
+// ABEMA's Schedule and search on Find streams (#946), as Android's
+// AbemaScheduleCatalog and AbemaSearchCatalog: each first page (and each
+// search page) reads through one fresh anonymous metadata guest, closed
+// afterwards. The shared core builds the requests, reads the timetable and
+// search answers as Android's metadata runtime does, pages the schedule and
+// decides where a search continues. Only public identities, titles and
+// lengths leave.
+type Entry = Omit<AppStream, 'id'>;
+type Request = Parameters<AbemaProviderCore['abemaRequestUrl']>[0];
+type Position = NonNullable<Parameters<AbemaProviderCore['abemaSearchRequest']>[0]>;
+
+// One metadata GET through the guest: the body, or a closed failure.
+export type AbemaAppRead = (uri: string, maximum: number) => Promise<{ status?: number; body?: string }>;
+// Runs `work` with a fresh metadata guest's reads.
+export type AbemaAppGuestReads = <T>(signal: AbortSignal, work: (read: AbemaAppRead) => Promise<T>) => Promise<T>;
+export const abemaAppGuestReads: AbemaAppGuestReads = async (signal, work) => {
+  let guest: AbemaAppGuest;
+  try { guest = await AbemaAppGuest.prepare({ signal, metadata: true, requestMs: (await loadAbemaChannelCore()).abemaRequestLimits().requestMs }); }
+  catch { throw new AppCatalogError('TEMPORARY'); }
+  try { return await work((uri, maximum) => guest.read(uri, maximum)); }
+  catch (error) { throw error instanceof AppCatalogError ? error : new AppCatalogError('TEMPORARY'); }
+  finally { guest.close(); }
+};
+
+// One document: the core's URL, its answer read by `parse`. The shared core
+// decides what a refusal's status means (#1229); Android's metadata outcome
+// waits a minute after a rate limit.
+async function document<T>(read: AbemaAppRead, kind: 'schedule' | 'search', request: Request, maximum: number, parse: (body: string) => T): Promise<T> {
+  const uri = (await loadAbemaProviderCore()).abemaRequestUrl(request);
+  if (uri === null) throw new AppCatalogError('INVALID_INPUT');
+  const reply = await read(uri, maximum);
+  if (reply.status !== 200 || reply.body === undefined) {
+    const failure = (await loadAbemaChannelCore()).abemaMetadataReadFailure(kind, reply.status ?? null);
+    throw failure === 'rateLimited' ? new AppCatalogError('RATE_LIMITED', Date.now() + 60_000) :
+      new AppCatalogError(failure === 'notFound' ? 'NOT_FOUND' : 'TEMPORARY');
+  }
+  try { return parse(reply.body); } catch { throw new AppCatalogError('TEMPORARY'); }
+}
+
+const slotId = (value: string) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
+const key = (entry: Entry) => ({ provider: 'abema', kind: entry.resource.kind, identity: entry.resource.identity, intent: entry.resource.intent });
+
+// The timetable's broadcasts, as Android's AbemaScheduleCatalog: one snapshot
+// per first page, of every channel (the Schedule tab) or one channel (its
+// programs), 100 slots a page. A continuation is single use and bound to
+// its listing.
+export class AbemaAppScheduleCatalog {
+  private snapshot?: { channel?: string; entries: Entry[]; offset: number; cursor: string };
+  private closed = false;
+  private revision = 0;
+  private readonly life = new AbortController();
+  constructor(private readonly reads: AbemaAppGuestReads = abemaAppGuestReads) {}
+  async browse(channel: string | undefined, cursor: string | undefined, signal: AbortSignal): Promise<AppCatalogPage> {
+    if (channel !== undefined && !slotId(channel)) { this.clear(); throw new AppCatalogError('INVALID_INPUT'); }
+    if (this.closed || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
+    const core = await loadAbemaProviderCore();
+    let snapshot: { entries: Entry[]; offset: number };
+    if (cursor === undefined) {
+      this.clear(); const local = this.revision;
+      const projection = await this.reads(AbortSignal.any([signal, this.life.signal]), read =>
+        document(read, 'schedule', { kind: 'timetable' }, 8 * 1024 * 1024, body => core.abemaTimetable(body, channel ?? null)));
+      if (this.closed || this.revision !== local || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
+      snapshot = { offset: 0, entries: projection.slots.map(slot => ({ resource: { kind: 'slot', identity: `${slot.channelId}/${slot.slotId}`, intent: 'BROADCAST' },
+        title: slot.title, availability: 'UNKNOWN', ...(slot.durationSeconds !== null ? { durationSeconds: slot.durationSeconds } : {}) })) };
+    } else {
+      const saved = this.snapshot; this.snapshot = undefined;
+      if (!saved || saved.cursor !== cursor || saved.channel !== channel) { this.clear(); throw new AppCatalogError('INVALID_INPUT'); }
+      snapshot = saved;
+    }
+    // The shared core's page of the snapshot (#991).
+    const page = core.abemaSchedulePage(snapshot.offset, snapshot.entries.length);
+    if (!page) { this.clear(); throw new AppCatalogError('INVALID_INPUT'); }
+    const entries = structuredClone(snapshot.entries.slice(snapshot.offset, page.end)), next = page.more ? crypto.randomUUID() : undefined;
+    this.snapshot = next ? { channel, entries: snapshot.entries, offset: page.end, cursor: next } : undefined;
+    return { entries, ...(next ? { cursor: next } : {}) };
+  }
+  private clear() { this.revision++; this.snapshot = undefined; }
+  close(): void { this.closed = true; this.clear(); this.life.abort(); }
+}
+
+// ABEMA's search kinds and the intent each is listed with (Android's
+// abemaSearchResource).
+const SEARCH_INTENTS: Record<string, AppStream['resource']['intent']> = {
+  episode: 'VIDEO', series: 'COLLECTION', season: 'COLLECTION', slot: 'BROADCAST', live_event: 'BROADCAST' };
+
+// ABEMA's search, as Android's AbemaSearchCatalog: the summary of every
+// result group, then 20 rows at a time through the groups with more, where
+// the shared core decides. Provider offsets may overlap or omit changing
+// results; the pages do not claim a snapshot.
+export class AbemaAppSearchCatalog {
+  private continuation?: { token: string; query: string; position: Position };
+  private closed = false;
+  private revision = 0;
+  private readonly life = new AbortController();
+  constructor(private readonly reads: AbemaAppGuestReads = abemaAppGuestReads) {}
+  async browse(query: string, cursor: string | undefined, signal: AbortSignal): Promise<AppCatalogPage> {
+    if (this.closed || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
+    const core = await loadAbemaProviderCore();
+    if (cursor === undefined) this.clear();
+    const local = this.revision, saved = cursor === undefined ? undefined : this.continuation;
+    this.continuation = undefined;
+    if (cursor !== undefined && (!saved || saved.token !== cursor || saved.query !== query)) { this.clear(); throw new AppCatalogError('INVALID_INPUT'); }
+    const plan = core.abemaSearchRequest(saved?.position ?? null);
+    if (plan.kind === 'refused') { this.clear(); throw new AppCatalogError('TEMPORARY'); }
+    const moduleId = plan.kind === 'group' ? plan.groupId : null;
+    const modules = await this.reads(AbortSignal.any([signal, this.life.signal]), read =>
+      document(read, 'search', { kind: 'search', query, moduleId, offset: plan.kind === 'group' ? plan.offset : 0 }, 512 * 1024,
+        body => core.abemaSearchModules(body, moduleId).map(module => ({ id: module.id, total: module.total, entries: module.entries.map(row => {
+          const intent = SEARCH_INTENTS[row.kind]; if (!intent) throw Error('Unknown kind');
+          return { resource: { kind: row.kind, identity: row.id, intent }, title: row.title, availability: 'UNKNOWN' } satisfies Entry;
+        }) }))));
+    if (this.closed || this.revision !== local || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
+    const rows = modules.flatMap(module => module.entries);
+    const step = core.abemaSearchStep(saved?.position ?? null, modules.map(module => ({ id: module.id, total: module.total, rows: module.entries.map(key) })));
+    if (step.kind !== 'listed') { this.clear(); throw new AppCatalogError('TEMPORARY'); }
+    const next = step.next ? crypto.randomUUID() : undefined;
+    this.continuation = next && step.next ? { token: next, query, position: step.next } : undefined;
+    return { entries: step.rows.map(index => structuredClone(rows[index])), ...(next ? { cursor: next } : {}) };
+  }
+  private clear() { this.revision++; this.continuation = undefined; }
+  close(): void { this.closed = true; this.clear(); this.life.abort(); }
+}

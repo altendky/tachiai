@@ -54,7 +54,7 @@ class RouteEngineOwnerTest {
     @Test fun lifecycleLogNamesClosedEventsAndCountsOnly() {
         val timers = mutableListOf<() -> Unit>()
         val events = mutableListOf<String>()
-        val owner = RouteEngineOwner(idleMs = 30_000, log = { events.add(it) }) { _, action -> timers.add(action) }
+        val owner = RouteEngineOwner(idleMs = 30_000, log = { events.add(it.message) }) { _, action -> timers.add(action) }
         val a = owner.lease("config-a", "key-a", security) { FakeEngine() }
         val b = owner.lease("config-a", "key-a", security) { FakeEngine() }
         a.close(); b.close(); timers.toList().forEach { it() }
@@ -125,7 +125,7 @@ class RouteEngineOwnerTest {
     private class JobFixture {
         val timers = mutableListOf<() -> Unit>()
         val events = mutableListOf<String>()
-        val owner = RouteEngineOwner(idleMs = 30_000, log = { events.add(it) }) { _, action -> timers.add(action) }
+        val owner = RouteEngineOwner(idleMs = 30_000, log = { events.add(it.message) }) { _, action -> timers.add(action) }
         val shared = mutableListOf<FakeEngine>()
         val bound = mutableListOf<FakeEngine>()
         // Engines started and not yet closed, and the most ever alive at once.

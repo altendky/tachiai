@@ -2,8 +2,10 @@ package net.fstab.tachiai.platform.web
 
 import android.util.Log
 import net.fstab.tachiai.BuildConfig
-
-internal const val POPUP_LOG_TAG = "TachiaiPopup"
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.logTag
 
 internal enum class PopupDestinationClass {
     ALLOWED_HTTPS, ALTERNATE_PROVIDER_HTTPS, INITIAL_BLANK, OTHER,
@@ -34,15 +36,15 @@ internal data class PopupDiagnosticEvent(
             PopupEventKind.SUBRESOURCE_NETWORK_ERROR, PopupEventKind.SUBRESOURCE_HTTP_ERROR))
     }
 
-    fun fixedMessage(): String = "popup=$popupId event=${kind.name}" +
-        (destination?.let { " destination=${it.name}" } ?: "") +
-        (platformCode?.let { " code=$it" } ?: "")
+    // The shared core's closed line (#1330).
+    fun fixedMessage(): String = diagnosticMessage(DiagnosticTag.POPUP, DiagnosticKey.POPUP to popupId,
+        DiagnosticKey.EVENT to kind, DiagnosticKey.DESTINATION to destination, DiagnosticKey.CODE to platformCode)
 }
 
 internal fun logPopupEvent(
     event: PopupDiagnosticEvent,
     debug: Boolean = BuildConfig.DEBUG,
-    sink: (String) -> Unit = { Log.d(POPUP_LOG_TAG, it) },
+    sink: (String) -> Unit = { Log.d(DiagnosticTag.POPUP.logTag, it) },
 ) {
     if (debug) sink(event.fixedMessage())
 }

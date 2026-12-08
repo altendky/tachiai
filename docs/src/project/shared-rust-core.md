@@ -459,6 +459,48 @@ fields. A line over 16 fields is split. What changed:
   `REWRITE_CACHE`. Viewer main-thread steps are written in capitals
   (`step=PLAYER_RELEASE`).
 
+Issue #1330 moved the rest of Android's ordinary lines to the core: ABEMA
+account owner and client markers, frame text, route engine events, the
+developer probes (`TachiaiNative`, `TachiaiPair`, `TachiaiTiming`,
+`TachiaiAccess`, `TachiaiOAuth`, `TachiaiLaunch`), browser popup, settings
+and resource lines, scrub previews and ABEMA preparation markers. Times on a
+stream's own clock may be wall-clock milliseconds, so their keys accept
+values up to the year 2100. What changed:
+
+- `TachiaiAbemaAccount`: a loss cause with a detail is two fields,
+  `cause=STORE_CHANGED store=…` and `cause=OWNER_RETIRED routeRefusal=…`
+  (`route` is a numeric key). A session end whose wait is unknown leaves out
+  `waitedMs` instead of writing `-1`, and a loss token that is not a closed
+  name is `REDACTED` rather than `UNKNOWN`.
+- `TachiaiRouteEngine` events lead with the event and write the process role
+  in capitals: `ENGINE_STARTED process=MAIN engines=1` rather than
+  `process=main ENGINE_STARTED engines=1`.
+- `TachiaiFrameText` events are capitals (`SAMPLE`, `TRANSLATE`, `PAIRING`,
+  `DISCONTINUITY`, `POSITION_JUMP`, `RESET`). A pairing's overlap and gap
+  ratios are thousandths (`bestOverlapPermille`, `bestGapLinesPermille`)
+  instead of decimals, and `detail=` is `detailRegions=`. A discontinuity
+  counts `periods=` instead of `of=` and `resets=` instead of `reset=`. The
+  sample size is `widthPx` and `heightPx` instead of `sample=WxH`. An unknown
+  value is left out rather than written `NONE` or `UNKNOWN`.
+- Timing snapshots in `TachiaiTiming` and `TachiaiPair` are two event lines,
+  the times (`SAMPLE`, `READ`, `BEFORE`, `AFTER`, `DISCONTINUITY`) and then
+  the player (`SAMPLE_PLAYER` …), with the playback speed in millionths
+  (`speedPpm`). An action is `REQUEST revision=… action=…` with
+  `requested=…` or a seek plan's `outcome` and `targetMs`. A pair's
+  transaction status is its variant (`timingStatus=…`), and its alignment
+  plan is `outcome`, `aMs` and `bMs`.
+- `TachiaiNative` names a refused Twitch CDN's class, `deniedCdn=CLOUDFRONT`,
+  instead of its host.
+- `TachiaiAccess` writes each Twitch error category as its own `category`
+  field rather than a joined list. `TachiaiOAuth` writes a request failure
+  as `endpoint`, `stage`, `failure` and `elapsedMs` fields, the browser as
+  `browserApp`, and its local extension and saved checks as
+  `LOCAL_EXTENSION` and `SAVED` event lines.
+- `TachiaiLaunch` writes the route as `screen=…`. `TachiaiScrubPreview` and
+  `TachiaiPopup`, `TachiaiSettings` and `TachiaiResource` keep their fields.
+  `TachiaiAbemaPreparation` writes `BUNDLE_READY asset=… elapsedMs=…`
+  instead of `BUNDLE_READY ASSET N`.
+
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 
@@ -1362,10 +1404,12 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry` | `TwitchSeekPreviews.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
-| ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | not read yet |
+| ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | `abema-app-discovery.ts` |
+| ABEMA timetable and search (#946) | `abema_timetable`, `abema_search_modules` | `metadata-runtime.js` (`parseScheduleText`, `parseSearchText`) | `abema-app-discovery.ts` |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
-| ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
+| ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
+| ABEMA account collection requests (#946) | `abema_collection_url` | `AbemaCollectionTransport.kt` (`abemaCollectionRequest`) | `abema-my-list.ts` (desktop) |
 | ABEMA HTTP rules | `abema_json_content_type`, `abema_retry_at_ms`, `abema_response_limits`, `abema_collection_continuation_valid`, `abema_collection_title_valid` | `AbemaChannelHttpTransport`, `AbemaMyListHttpTransport`, `AbemaCollectionTransport.kt` | `abema-app-catalog.ts`, `abema-my-list.ts` |
 | Media request limits | `media_request_limits` (manifests and segments, ABEMA's and Twitch's, #1263) | `BoundedMediaDataSource.kt` (connect and read) | `media-request-timer.ts` (headers and stall), used by `abema-dash-policy.ts` and `twitch-shaka-transport.ts` |
 | DASH admission limits | `dash_admission_limits` (what one manifest may declare: segments of one representation, distinct files and their URLs' characters, #1276) | `DeclaredDashMediaPolicy.kt`, `BoundedDashManifestParser.kt` | `abema-dash-policy.ts` (sent by `abema-provider-frame.ts`; `abema-playback.ts` reads it) |
@@ -1426,14 +1470,19 @@ with their tests turned into vectors under `conformance/provider`:
 - **ABEMA requests.** The fixed URLs of the requests Android's runtimes and
   the web's guest make: guest login, program, playback resources, the
   channel list, a slot (`?include=payperview`), the three series content-list
-  requests, the public region page and its two CDN checks. IDs are
+  requests, the timetable, a search, the public region page and its two CDN
+  checks. IDs are
   `[A-Za-z0-9][A-Za-z0-9_-]` up to 128 (programs, series, seasons, groups)
   or 64 (slots); an ARIN is `[A-Za-z0-9_:.~-]` up to 256 and not `.` or
   `..`. Contents ask for 20 rows, newest or oldest first, at an offset that
   is a multiple of 20 up to 9,980, for 1 to 4 distinct viewing types of 1 to
   99. A URL is read back by building the request it names and comparing the
   text exactly, so no other spelling (an explicit port, a changed query
-  order, an escape) is admitted. The profile URL (the guest's private user
+  order, an escape) is admitted. A search (#946) is a summary of 8 rows a
+  result group, or 20 rows of one of the six content groups at an offset
+  that is a multiple of 20 up to 9,980; its query is 1 to 160 units without
+  surrounding space or control or format characters, written as Java's
+  `URLEncoder` writes it. The profile URL (the guest's private user
   ID) and the media-token query are not in the grammar and stay with the
   hosts.
 - **ABEMA series.** As Android's metadata runtime reads them, with its
@@ -1447,6 +1496,18 @@ with their tests turned into vectors under `conformance/provider`:
   distinct. Contents (512 KiB, depth
   24, 50,000 values) give at most 20 episodes and broadcast slots, without
   live events, with their titles and lengths, and whether 20 rows came.
+- **ABEMA timetable and search.** As Android's metadata runtime reads them
+  (#946). The timetable (8 MiB, depth 24, 300,000 values, 20,000 slots)
+  checks its channels, dates and slots and keeps the first 501 slots, of
+  one channel when one is asked for, with a length from their times (1
+  second to a week) and, for a channel, the times; a repeated slot refuses.
+  A search answer (512 KiB) is a summary's content groups, spot groups
+  skipped, at most 8 rows each, or one group's page of at most 20 rows, with
+  each group's total (at most 1,000,000). Rows are episodes, seasons
+  (`seriesId/seasonId`), series, slots (`channelId/slotId`) and live
+  events; a result listed twice must keep its title. The projection the
+  runtime would hand Android stays within its limit (256 KiB for a
+  timetable, 64 KiB for a search).
 - **ABEMA guest sources.** The channel list (at most 500 channels) gives the
   one configured channel's advertised playlists; a closed channel refuses as
   `channelClosed` and a DRM channel (or a mistyped `drm`) as `channelDrm`.
@@ -1588,7 +1649,9 @@ with their tests turned into vectors under `conformance/provider`:
   `VOD` or 2, `LIVE_EVENT` or 3); `histories` must be present and `null` is
   empty, as are `null` dataset arrays. `paging.next` is absent, `null` paging
   or empty for none, otherwise 1 to 2,048 BMP units without control or format
-  units.
+  units. A page's request (#946) asks for 20 entries with live events (My
+  List newest updated first, with its dataset), and a continuation follows
+  as `next`, written as Java's `URLEncoder` writes it.
 - **ABEMA Retry-After.** 1 to 19 digits of seconds (at most a day), or an RFC
   1123 date (weekday optional and checked, one- or two-digit day, four-digit
   year, `HH:mm` with optional `:ss`, `GMT` or a `±HHMM` offset) kept within

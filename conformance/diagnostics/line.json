@@ -321,6 +321,81 @@
       "name": "a signed time beyond a day, a media time beyond thirty days and a count used as a flag are redacted",
       "input": {"tag":"viewer","fields":[{"key":"deltaMs","value":{"kind":"number","value":-86400001}},{"key":"durationMs","value":{"kind":"number","value":2592000001}},{"key":"periods","value":{"kind":"flag","value":true}}]},
       "expected": "TachiaiPrototype deltaMs=REDACTED durationMs=REDACTED periods=REDACTED"
+    },
+    {
+      "name": "an ABEMA account owner's lost proof names its cause and the store change",
+      "input": {"tag":"abemaAccount","fields":[{"key":"owner","value":{"kind":"name","value":"PROOF_REVOKED"}},{"key":"cause","value":{"kind":"name","value":"STORE_CHANGED"}},{"key":"store","value":{"kind":"name","value":"FORGET"}},{"key":"attachments","value":{"kind":"number","value":2}}]},
+      "expected": "TachiaiAbemaAccount owner=PROOF_REVOKED cause=STORE_CHANGED store=FORGET attachments=2"
+    },
+    {
+      "name": "an ABEMA account lease's loss with its flags and age",
+      "input": {"tag":"abemaAccount","fields":[{"key":"client","value":{"kind":"name","value":"LEASE_LOST"}},{"key":"cause","value":{"kind":"name","value":"SERVICE_REVOKED"}},{"key":"playback","value":{"kind":"flag","value":true}},{"key":"continuous","value":{"kind":"flag","value":false}},{"key":"acquired","value":{"kind":"flag","value":true}},{"key":"ageMs","value":{"kind":"number","value":1234}}]},
+      "expected": "TachiaiAbemaAccount client=LEASE_LOST cause=SERVICE_REVOKED playback=true continuous=false acquired=true ageMs=1234"
+    },
+    {
+      "name": "an ABEMA account owner's route refusal and an account HTTP cleanup",
+      "input": {"tag":"abemaAccount","fields":[{"key":"owner","value":{"kind":"name","value":"PROOF_FOLLOWING"}},{"key":"cause","value":{"kind":"name","value":"DURABLE_OWNER_MISMATCH"}},{"key":"routeRefusal","value":{"kind":"name","value":"POOL_CHANGED"}},{"key":"accountHttp","value":{"kind":"name","value":"CLEANUP_UNCONFIRMED"}},{"key":"stream","value":{"kind":"name","value":"THREW"}},{"key":"disconnect","value":{"kind":"name","value":"OK"}}]},
+      "expected": "TachiaiAbemaAccount owner=PROOF_FOLLOWING cause=DURABLE_OWNER_MISMATCH routeRefusal=POOL_CHANGED accountHttp=CLEANUP_UNCONFIRMED stream=THREW disconnect=OK"
+    },
+    {
+      "name": "an account identifier as a route refusal and a count as an attachment flag are redacted",
+      "input": {"tag":"abemaAccount","fields":[{"key":"routeRefusal","value":{"kind":"name","value":"user-CANARY-9f8e7d6c5b4a"}},{"key":"attachments","value":{"kind":"flag","value":true}},{"key":"acquired","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiAbemaAccount routeRefusal=REDACTED attachments=REDACTED acquired=REDACTED"
+    },
+    {
+      "name": "frame text's state with its sample size",
+      "input": {"tag":"frameText","fields":[{"key":"state","value":{"kind":"name","value":"RUNNING"}},{"key":"widthPx","value":{"kind":"number","value":960}},{"key":"heightPx","value":{"kind":"number","value":540}}]},
+      "expected": "TachiaiFrameText state=RUNNING widthPx=960 heightPx=540"
+    },
+    {
+      "name": "recognized or translated text with spaces or non-ASCII letters is redacted",
+      "input": {"tag":"frameText","fields":[{"key":"action","value":{"kind":"name","value":"CANARY こんにちは"}},{"key":"ocr","value":{"kind":"name","value":"Hello CANARY world"}},{"key":"blocks","value":{"kind":"name","value":"3"}}]},
+      "expected": "TachiaiFrameText action=REDACTED ocr=REDACTED blocks=REDACTED"
+    },
+    {
+      "name": "a debug popup event with its destination class and code",
+      "input": {"tag":"popup","fields":[{"key":"popup","value":{"kind":"number","value":2}},{"key":"event","value":{"kind":"name","value":"NETWORK_ERROR"}},{"key":"destination","value":{"kind":"name","value":"ALLOWED_HTTPS"}},{"key":"code","value":{"kind":"number","value":-2}}]},
+      "expected": "TachiaiPopup popup=2 event=NETWORK_ERROR destination=ALLOWED_HTTPS code=-2"
+    },
+    {
+      "name": "a debug browser's native settings as flags",
+      "input": {"tag":"browserSettings","fields":[{"key":"role","value":{"kind":"name","value":"POPUP"}},{"key":"defaultIdentity","value":{"kind":"flag","value":true}},{"key":"identityMatchesParent","value":{"kind":"flag","value":true}},{"key":"javaScript","value":{"kind":"flag","value":true}},{"key":"domStorage","value":{"kind":"flag","value":true}},{"key":"firstPartyCookies","value":{"kind":"flag","value":true}},{"key":"thirdPartyCookies","value":{"kind":"flag","value":false}},{"key":"wideViewport","value":{"kind":"flag","value":true}},{"key":"overviewMode","value":{"kind":"flag","value":true}},{"key":"multipleWindows","value":{"kind":"flag","value":true}},{"key":"automaticWindows","value":{"kind":"flag","value":false}},{"key":"mixedContentBlocked","value":{"kind":"flag","value":true}}]},
+      "expected": "TachiaiSettings role=POPUP defaultIdentity=true identityMatchesParent=true javaScript=true domStorage=true firstPartyCookies=true thirdPartyCookies=false wideViewport=true overviewMode=true multipleWindows=true automaticWindows=false mixedContentBlocked=true"
+    },
+    {
+      "name": "a debug browser resource event",
+      "input": {"tag":"browserResource","fields":[{"key":"popup","value":{"kind":"number","value":1}},{"key":"event","value":{"kind":"name","value":"HTTP_ERROR"}},{"key":"elapsedMs","value":{"kind":"number","value":840}},{"key":"category","value":{"kind":"name","value":"CONFIG_SCRIPT"}},{"key":"code","value":{"kind":"number","value":403}}]},
+      "expected": "TachiaiResource popup=1 event=HTTP_ERROR elapsedMs=840 category=CONFIG_SCRIPT code=403"
+    },
+    {
+      "name": "a debug launch's source, route and revision",
+      "input": {"tag":"launch","fields":[{"key":"source","value":{"kind":"name","value":"NEW_INTENT"}},{"key":"screen","value":{"kind":"name","value":"TWITCH_SESSION"}},{"key":"revision","value":{"kind":"number","value":3}}]},
+      "expected": "TachiaiLaunch source=NEW_INTENT screen=TWITCH_SESSION revision=3"
+    },
+    {
+      "name": "a scrub preview sheet's outcome and time",
+      "input": {"tag":"scrubPreview","fields":[{"key":"sheet","value":{"kind":"name","value":"LOADED"}},{"key":"ms","value":{"kind":"number","value":42}}]},
+      "expected": "TachiaiScrubPreview sheet=LOADED ms=42"
+    },
+    {
+      "name": "a device authorization probe's attempt and handoff",
+      "input": {"tag":"deviceAuthProbe","fields":[{"key":"profile","value":{"kind":"name","value":"PROVIDER_SMART_TV_LOCAL"}},{"key":"attempt","value":{"kind":"number","value":1}},{"key":"handoff","value":{"kind":"name","value":"STARTED"}},{"key":"browserApp","value":{"kind":"name","value":"BRAVE"}},{"key":"validationHttp","value":{"kind":"number","value":200}}]},
+      "expected": "TachiaiOAuth profile=PROVIDER_SMART_TV_LOCAL attempt=1 handoff=STARTED browserApp=BRAVE validationHttp=200"
+    },
+    {
+      "name": "an access probe's case, shape and each category",
+      "input": {"tag":"accessProbe","fields":[{"key":"case","value":{"kind":"name","value":"TWITCH_SMART_TV_LOCAL_LIVE"}},{"key":"http","value":{"kind":"number","value":401}},{"key":"shape","value":{"kind":"name","value":"ERROR_FIELDS"}},{"key":"category","value":{"kind":"name","value":"TOKEN_REJECTION_REPORTED"}},{"key":"category","value":{"kind":"name","value":"CLIENT_REJECTION_REPORTED"}},{"key":"accessFields","value":{"kind":"name","value":"ABSENT"}}]},
+      "expected": "TachiaiAccess case=TWITCH_SMART_TV_LOCAL_LIVE http=401 shape=ERROR_FIELDS category=TOKEN_REJECTION_REPORTED category=CLIENT_REJECTION_REPORTED accessFields=ABSENT"
+    },
+    {
+      "name": "a native probe's refused CDN is a class, and a host in its place is redacted",
+      "input": {"tag":"nativeProbe","fields":[{"key":"kind","value":{"kind":"name","value":"REPLAY"}},{"key":"mode","value":{"kind":"name","value":"STRICT"}},{"key":"deniedCdn","value":{"kind":"name","value":"CLOUDFRONT"}},{"key":"deniedCdn","value":{"kind":"name","value":"dCANARY123abc.cloudfront.net"}}]},
+      "expected": "TachiaiNative kind=REPLAY mode=STRICT deniedCdn=CLOUDFRONT deniedCdn=REDACTED"
+    },
+    {
+      "name": "a pair probe's alignment plan",
+      "input": {"tag":"pairProbe","fields":[{"key":"deltaMs","value":{"kind":"number","value":-500}},{"key":"requestedOffsetMs","value":{"kind":"number","value":1500}},{"key":"anchorMs","value":{"kind":"number","value":4200000}},{"key":"outcome","value":{"kind":"name","value":"REQUESTED"}},{"key":"aMs","value":{"kind":"number","value":4201500}},{"key":"bMs","value":{"kind":"number","value":4200000}},{"key":"cleanupFailed","value":{"kind":"flag","value":false}}]},
+      "expected": "TachiaiPair deltaMs=-500 requestedOffsetMs=1500 anchorMs=4200000 outcome=REQUESTED aMs=4201500 bMs=4200000 cleanupFailed=false"
     }
   ]
 }

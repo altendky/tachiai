@@ -33,6 +33,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.discontinuityReasonName
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 import net.fstab.tachiai.platform.media.BoundedNativePlayer
 import net.fstab.tachiai.platform.media.NativeMediaEvent
 import net.fstab.tachiai.platform.media.NativePlaybackBudget
@@ -57,6 +62,8 @@ internal fun TwitchNativePlaybackProbeScreen(kind: TwitchAccessCase, modifier: M
     if (!BuildConfig.DEBUG) return
     require(!observedReplayCdn || kind == TwitchAccessCase.REPLAY)
     val mode = if (observedReplayCdn) "OBSERVED_REPLAY_CDN" else "STRICT"
+    fun logNative(vararg entries: Pair<DiagnosticKey, Any?>) = logDiagnostic(Log.DEBUG, DiagnosticTag.NATIVE_PROBE,
+        diagnosticFields(DiagnosticKey.KIND to kind, DiagnosticKey.MODE to mode) + diagnosticFields(*entries))
     val context = LocalContext.current
     val cache = remember(context) {
         AndroidTwitchAuthorization.get(context, TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL)
@@ -123,7 +130,7 @@ internal fun TwitchNativePlaybackProbeScreen(kind: TwitchAccessCase, modifier: M
                 val validator = TwitchDeviceHttpTransport(canRequest = {
                     foreground.isForeground && revision.get() == attempt
                 }, onHttpStatus = { endpoint, http ->
-                    Log.d("TachiaiNative", "kind=${kind.name} mode=$mode endpoint=${endpoint.name} http=$http")
+                    logNative(DiagnosticKey.ENDPOINT to endpoint, DiagnosticKey.HTTP to http)
                 })
                 validation = validator
                 worker = scope.launch {
@@ -138,7 +145,7 @@ internal fun TwitchNativePlaybackProbeScreen(kind: TwitchAccessCase, modifier: M
                                 val source = try {
                                     resolveTwitchPlayback(request, kind,
                                         selectedResource, token,
-                                        onHttpStatus = { http -> Log.d("TachiaiNative", "kind=${kind.name} mode=$mode endpoint=ACCESS http=$http") })
+                                        onHttpStatus = { http -> logNative(DiagnosticKey.ENDPOINT to "ACCESS", DiagnosticKey.HTTP to http) })
                                 } finally { request.close() }
                                 withContext(Dispatchers.Main) {
                                     access = null
@@ -150,22 +157,22 @@ internal fun TwitchNativePlaybackProbeScreen(kind: TwitchAccessCase, modifier: M
                                     })
                                     val created = BoundedNativePlayer(context, budget, deadline, allowedUri = { uri ->
                                         val allowed = allowedTwitchMediaUri(uri, observedReplayCdn)
-                                        if (!allowed) twitchPublicCdnDiagnosticHost(uri)?.let { publicHost ->
-                                            Log.d("TachiaiNative", "kind=${kind.name} mode=$mode deniedCdnHost=$publicHost")
-                                        }
+                                        // The CDN's class only, never its host (#1330).
+                                        if (!allowed && twitchPublicCdnDiagnosticHost(uri) != null)
+                                            logNative(DiagnosticKey.DENIED_CDN to "CLOUDFRONT")
                                         allowed
                                     }, onEvent = { event, code ->
                                         handler.post {
                                             if (revision.get() == attempt && foreground.isForeground) {
                                                 val summary = "${event.name} code=$code"
                                                 events = (events + summary).takeLast(6)
-                                                Log.d("TachiaiNative", "kind=${kind.name} mode=$mode event=${event.name} code=$code")
+                                                logNative(DiagnosticKey.EVENT to event, DiagnosticKey.CODE to code)
                                                 if (event == NativeMediaEvent.STOPPED) host = null
                                             }
                                         }
                                     }, onManifestRejection = { http, body ->
                                         val rejection = parseTwitchManifestRejection(http, body)
-                                        Log.d("TachiaiNative", "kind=${kind.name} mode=$mode manifestRejection=${rejection.name}")
+                                        logNative(DiagnosticKey.MANIFEST_REJECTION to rejection)
                                         handler.post {
                                             if (revision.get() == attempt && foreground.isForeground)
                                                 events = (events + "Manifest: ${rejection.name}").takeLast(6)
@@ -173,7 +180,8 @@ internal fun TwitchNativePlaybackProbeScreen(kind: TwitchAccessCase, modifier: M
                                     }, onTimingDiscontinuity = { snapshot, reason ->
                                         if (timingControls) handler.post {
                                             if (revision.get() == attempt && foreground.isForeground)
-                                                Log.d("TachiaiTiming", "discontinuity=$reason ${nativeTimingSummary(snapshot)}")
+                                                logNativeTiming(DiagnosticTag.TIMING_PROBE, "DISCONTINUITY", snapshot,
+                                                    DiagnosticKey.REASON to discontinuityReasonName(reason))
                                         }
                                     })
                                     try { host = created; created.start(source.uri) }
@@ -183,7 +191,7 @@ internal fun TwitchNativePlaybackProbeScreen(kind: TwitchAccessCase, modifier: M
                         }
                         if (revision.get() == attempt) {
                             status = "Authorization: ${result.outcome.name} / validation HTTP ${result.validationHttp}"
-                            Log.d("TachiaiNative", "kind=${kind.name} mode=$mode authorization=${result.outcome.name} http=${result.validationHttp}")
+                            logNative(DiagnosticKey.AUTHORIZATION to result.outcome, DiagnosticKey.HTTP to result.validationHttp)
                         }
                     } catch (_: CancellationException) { /* stop owns invalidation */ }
                     finally {

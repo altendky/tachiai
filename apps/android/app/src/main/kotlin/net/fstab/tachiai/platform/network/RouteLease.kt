@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.DiagnosticKey
 
 // Closed RAM-only lease protocol between the playback process and the route
 // owner in the ordinary process (#275). Configuration never crosses Binder:
@@ -116,7 +117,7 @@ internal class RouteLeaseGrant(
     private val closeMs: Long = RouteLeaseIpc.IPC_MS - 1000,
     private val closed: (Boolean) -> Unit = {},
     // Closed reason for an unconfirmed close; never a host or credential.
-    private val log: (String) -> Unit = {},
+    private val log: (RouteEngineEvent) -> Unit = {},
 ) {
     private enum class State { GRANTING, READY, ENDING }
     private val lock = Any()
@@ -154,7 +155,7 @@ internal class RouteLeaseGrant(
     private fun onWorker(action: () -> Unit) {
         try { execute(Runnable(action)) }
         catch (_: Throwable) {
-            log("LEASE_CLOSE_UNCONFIRMED reason=REJECTED")
+            log(closeUnconfirmed("REJECTED"))
             reply(RouteLeaseIpc.CLOSED, mapOf("confirmed" to false)); closed(false)
         }
     }
@@ -170,7 +171,7 @@ internal class RouteLeaseGrant(
         catch (error: Throwable) {
             if (error is InterruptedException) { Thread.currentThread().interrupt(); "INTERRUPTED" } else "REJECTED"
         }
-        failure?.let { log("LEASE_CLOSE_UNCONFIRMED reason=$it") }
+        failure?.let { log(closeUnconfirmed(it)) }
         reply(RouteLeaseIpc.CLOSED, mapOf("confirmed" to (failure == null)))
         closed(failure == null)
     }
@@ -205,7 +206,7 @@ internal class RemoteRouteLeaseBackend private constructor(
     private val now: () -> Long,
     private val waitMs: Long,
     // Closed reason for an unconfirmed close; never a host or credential.
-    private val log: (String) -> Unit,
+    private val log: (RouteEngineEvent) -> Unit,
 ) : RouteBackend, RouteLeaseChannel.Events {
     companion object {
         private val retained = ConcurrentLinkedQueue<Any>()
@@ -213,7 +214,7 @@ internal class RemoteRouteLeaseBackend private constructor(
 
         fun open(channel: RouteLeaseChannel, profile: ConnectionProfile, security: RouteProxySecurity,
             preparation: RoutePreparation, now: () -> Long, waitMs: Long = RouteLeaseIpc.IPC_MS,
-            job: RouteJobNetwork? = null, log: (String) -> Unit = {}): RouteBackend {
+            job: RouteJobNetwork? = null, log: (RouteEngineEvent) -> Unit = {}): RouteBackend {
             preparation.checkActive()
             val purpose = checkNotNull(security.purpose)
             check(profile.protocol === WireGuardRouteProtocol && purpose.allowedHosts == security.allowedHosts)
@@ -307,11 +308,11 @@ internal class RemoteRouteLeaseBackend private constructor(
         val (confirmed, reply) = synchronized(lock) { (!opened || ownerGone || closedConfirmed == true) to closedConfirmed }
         val released = runCatching { channel.release() }.isSuccess
         if (!confirmed || !released) {
-            log("LEASE_CLOSE_UNCONFIRMED reason=" + when {
+            log(closeUnconfirmed(when {
                 !confirmed && reply == false -> "OWNER_UNCONFIRMED"
                 !confirmed -> "NO_REPLY"
                 else -> "RELEASE_FAILED"
-            })
+            }))
             retained.add(this); throw IOException("Route lease cleanup unconfirmed")
         }
     }
@@ -326,3 +327,6 @@ internal class RemoteRouteLeaseBackend private constructor(
 internal fun routeLeasesFromOwner(processName: String?, packageName: String) =
     processName in setOf("$packageName:prototype_cached_player", "$packageName:abema_guest_bootstrap",
         "$packageName:abema_approval_browser")
+
+// A lease close whose cleanup was not confirmed, with its closed reason.
+private fun closeUnconfirmed(reason: String) = RouteEngineEvent("LEASE_CLOSE_UNCONFIRMED", DiagnosticKey.REASON to reason)

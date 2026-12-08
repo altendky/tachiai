@@ -1,6 +1,9 @@
 package net.fstab.tachiai.provider.abema.account
 
 import java.util.concurrent.Executors
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 
 // How a lease session's end in the ordinary process resolved (#783), for one
 // closed line. Anything but CONFIRMED poisons the instance until that process ends.
@@ -32,5 +35,7 @@ internal object AbemaSessionEndWorkers {
     val executor = Executors.newCachedThreadPool { task -> Thread(task, "abema-account-end").apply { isDaemon = true } }
 }
 
+// An unknown wait (negative) is left out.
 internal fun abemaSessionEndLine(result: AbemaSessionEnd, waitedMs: Long) =
-    "owner=SESSION_END result=${result.name} waitedMs=${waitedMs.coerceIn(-1L, 86_400_000L)}"
+    diagnosticMessage(DiagnosticTag.ABEMA_ACCOUNT, DiagnosticKey.OWNER to "SESSION_END", DiagnosticKey.RESULT to result,
+        DiagnosticKey.WAITED_MS to waitedMs.takeIf { it >= 0 }?.coerceAtMost(86_400_000L))

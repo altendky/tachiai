@@ -316,6 +316,160 @@
         "url": ""
       },
       "expected": null
+    },
+    {
+      "name": "built: the timetable",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet"
+      },
+      "expected": "timetable"
+    },
+    {
+      "name": "built: a search summary",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=sumo&device=WEB_MOBILE&itemLimit=8"
+      },
+      "expected": "search"
+    },
+    {
+      "name": "built: a search summary with spaces and Japanese",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=%E5%A4%A7%E7%9B%B8%E6%92%B2+%E4%B9%9D%E6%9C%88%E5%A0%B4%E6%89%80&device=WEB_MOBILE&itemLimit=8"
+      },
+      "expected": "search"
+    },
+    {
+      "name": "built: a search keeping .-*_ and encoding the rest",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=a.b-c*d_e%7Ef%2Bg%26h%3Di%2Fj%25k&device=WEB_MOBILE&itemLimit=8"
+      },
+      "expected": "search"
+    },
+    {
+      "name": "built: a search result group page",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules/episode?query=sumo&device=WEB_MOBILE&limit=20&offset=40"
+      },
+      "expected": "search"
+    },
+    {
+      "name": "built: a search result group at the last offset",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules/scheduled?query=sumo&device=WEB_MOBILE&limit=20&offset=9980"
+      },
+      "expected": "search"
+    },
+    {
+      "name": "built: a search query of 160 units",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules/ppv?query=qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq&device=WEB_MOBILE&limit=20&offset=0"
+      },
+      "expected": "search"
+    },
+    {
+      "name": "refused: a timetable with a query",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet?x=1"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a timetable on another host",
+      "input": {
+        "url": "https://api.abema.io/v1/timetable/dataSet"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search with lowercase escapes",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=%e5%a4%a7&device=WEB_MOBILE&itemLimit=8"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search with an encoded space",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=a%20b&device=WEB_MOBILE&itemLimit=8"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search with an unencoded character",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=a~b&device=WEB_MOBILE&itemLimit=8"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search with its fields reordered",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?device=WEB_MOBILE&query=sumo&itemLimit=8"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search with another device",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=sumo&device=WEB&itemLimit=8"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search summary with a page limit",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=sumo&device=WEB_MOBILE&limit=20&offset=0"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search group without its offset",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules/episode?query=sumo&device=WEB_MOBILE&limit=20"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search group with a padded offset",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules/episode?query=sumo&device=WEB_MOBILE&limit=20&offset=040"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search with an extra field",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=sumo&device=WEB_MOBILE&itemLimit=8&x=1"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search with a fragment",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=sumo&device=WEB_MOBILE&itemLimit=8#x"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search with invalid UTF-8",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=%FF&device=WEB_MOBILE&itemLimit=8"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search with a broken escape",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=%E5%A&device=WEB_MOBILE&itemLimit=8"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a search of an unknown group",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/search/modules/spot?query=sumo&device=WEB_MOBILE&limit=20&offset=0"
+      },
+      "expected": null
     }
   ]
 }

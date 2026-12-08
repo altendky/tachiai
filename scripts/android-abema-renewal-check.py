@@ -50,10 +50,11 @@ BROWSER = APPLICATION + ":abema_approval_browser"
 FREEZE_TARGETS = (APPLICATION, BROWSER)
 AUTHORITY = APPLICATION + ".debug.abema-renewal"
 TAGS = ("TachiaiAbemaRenewal", "TachiaiAbemaApproval")
-# Closed route-engine lifecycle events only (#275 stage 5). The same tag's
-# ROUTE_REFUSED and ROUTE_CHALLENGED lines name hosts and are not kept.
+# Closed route-engine lifecycle events only (#275 stage 5), as the shared
+# core writes them (#1330): `ENGINE_STARTED process=MAIN engines=1`. The same
+# tag's ROUTE_REFUSED and ROUTE_CHALLENGED lines name hosts and are not kept.
 ENGINE_TAG = "TachiaiRouteEngine"
-ENGINE_EVENT = re.compile(r"process=(\w+) ((?:JOB_)?(?:ENGINE|LEASE)_[A-Z_]+)((?: [a-z]+=[A-Z0-9_]+)*)")
+ENGINE_EVENT = re.compile(r"((?:JOB_)?(?:ENGINE|LEASE)_[A-Z_]+) process=([A-Z0-9_]+)((?: [a-z][A-Za-z]*=[A-Z0-9_]+)*)")
 TRIGGER_RESULTS = {"STARTED", "NO_ACCOUNT", "AMBIGUOUS", "RUNNING", "WINDOW_SPENT", "MANUAL_APPROVAL",
                    "UNAVAILABLE", "INVALID_REQUEST"}
 # `logcat -v epoch`: seconds, pid, tid, priority, tag, message.
@@ -169,11 +170,11 @@ def engine_summary(lines, triggered_at):
         event = ENGINE_EVENT.fullmatch(message) if tag == ENGINE_TAG and seconds >= triggered_at else None
         if event is None:
             continue
-        process, name, fields = event.group(1), event.group(2), dict(
+        name, process, fields = event.group(1), event.group(2), dict(
             field.split("=", 1) for field in event.group(3).split())
         if name in ("ENGINE_STARTED", "JOB_ENGINE_STARTED"):
             started.append(name)
-            if process != "main":
+            if process != "MAIN":
                 outside.append(process)
         if name == "JOB_LEASE_JOINED":
             joined.append(fields.get("engine", "?"))

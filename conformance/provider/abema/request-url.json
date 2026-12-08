@@ -400,6 +400,207 @@
         }
       },
       "expected": "https://ds-linear-abematv.akamaized.net/region"
+    },
+    {
+      "name": "the timetable",
+      "input": {
+        "request": {
+          "kind": "timetable"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet"
+    },
+    {
+      "name": "a search summary",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "sumo",
+          "moduleId": null,
+          "offset": 0
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=sumo&device=WEB_MOBILE&itemLimit=8"
+    },
+    {
+      "name": "a search summary with spaces and Japanese",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "大相撲 九月場所",
+          "moduleId": null,
+          "offset": 0
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=%E5%A4%A7%E7%9B%B8%E6%92%B2+%E4%B9%9D%E6%9C%88%E5%A0%B4%E6%89%80&device=WEB_MOBILE&itemLimit=8"
+    },
+    {
+      "name": "a search keeping .-*_ and encoding the rest",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "a.b-c*d_e~f+g&h=i/j%k",
+          "moduleId": null,
+          "offset": 0
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/search/modules?query=a.b-c*d_e%7Ef%2Bg%26h%3Di%2Fj%25k&device=WEB_MOBILE&itemLimit=8"
+    },
+    {
+      "name": "a search result group page",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "sumo",
+          "moduleId": "episode",
+          "offset": 40
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/search/modules/episode?query=sumo&device=WEB_MOBILE&limit=20&offset=40"
+    },
+    {
+      "name": "a search result group at the last offset",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "sumo",
+          "moduleId": "scheduled",
+          "offset": 9980
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/search/modules/scheduled?query=sumo&device=WEB_MOBILE&limit=20&offset=9980"
+    },
+    {
+      "name": "a search query of 160 units",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+          "moduleId": "ppv",
+          "offset": 0
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/search/modules/ppv?query=qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq&device=WEB_MOBILE&limit=20&offset=0"
+    },
+    {
+      "name": "a search summary from an offset",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "sumo",
+          "moduleId": null,
+          "offset": 20
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown search result group",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "sumo",
+          "moduleId": "spot",
+          "offset": 0
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a search offset that is not a multiple of 20",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "sumo",
+          "moduleId": "episode",
+          "offset": 30
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a search offset past 9,980",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "sumo",
+          "moduleId": "episode",
+          "offset": 10000
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative search offset",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "sumo",
+          "moduleId": "episode",
+          "offset": -20
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty search query",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "",
+          "moduleId": null,
+          "offset": 0
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a search query of 161 units",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+          "moduleId": null,
+          "offset": 0
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a search query with surrounding space",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": " sumo",
+          "moduleId": null,
+          "offset": 0
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a search query with a control character",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "su\nmo",
+          "moduleId": null,
+          "offset": 0
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a search query with a format character",
+      "input": {
+        "request": {
+          "kind": "search",
+          "query": "su​mo",
+          "moduleId": null,
+          "offset": 0
+        }
+      },
+      "expected": null
     }
   ]
 }

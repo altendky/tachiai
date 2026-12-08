@@ -41,6 +41,7 @@ class AbemaAccountSessionEndTest {
 
     @Test fun theEndLineCarriesOnlyAClosedResultAndMilliseconds() {
         assertEquals("owner=SESSION_END result=JOBS_RUNNING waitedMs=10000", abemaSessionEndLine(AbemaSessionEnd.JOBS_RUNNING, 10_000))
-        assertEquals("owner=SESSION_END result=REJECTED waitedMs=-1", abemaSessionEndLine(AbemaSessionEnd.REJECTED, -1))
+        // An unknown wait is left out.
+        assertEquals("owner=SESSION_END result=REJECTED", abemaSessionEndLine(AbemaSessionEnd.REJECTED, -1))
     }
 }

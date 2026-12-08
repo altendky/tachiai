@@ -6,6 +6,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.network.ConnectionProfileStore
@@ -69,7 +71,7 @@ class AbemaAccountAccessOwnerTest {
                     override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = error("NO TOKEN EXCHANGE")
                     override fun cancelActiveRequest() { cancels.incrementAndGet() }
                     override fun close() { closes.incrementAndGet(); closeAction(); if (closeThrows) error("PRIVATE CLOSE ERROR") }
-                } }, { cleanupAction(); cleanup }, mark = { marks += it }, routeRefusal = { routeRefusal },
+                } }, { cleanupAction(); cleanup }, mark = { marks += diagnosticMessage(DiagnosticTag.ABEMA_ACCOUNT, it) }, routeRefusal = { routeRefusal },
                 routeKept = { routeKept() })
         }
     }
@@ -490,7 +492,7 @@ class AbemaAccountAccessOwnerTest {
         assertEquals(renewed.bearer, lease.grant!!.bearer); assertEquals(3_000_000L, lease.expiresAtMs())
         assertEquals(2, f.profiles.get()); assertEquals(1, f.emails.get())
         assertTrue(lease.current()); assertTrue(lease.checkWorker())
-        assertTrue("VALIDATION_RENEWED" in f.marks)
+        assertTrue("owner=VALIDATION_RENEWED" in f.marks)
         attachment.close(); f.awaitCleanup()
     }
     @Test fun onlyADirectSameAccountRenewalDuringValidationIsRetriedAndOnlyOnce() {
@@ -509,14 +511,14 @@ class AbemaAccountAccessOwnerTest {
             val result = attachment.acquire() as AbemaAccountAccessResult.Failed
             assertEquals(AbemaAccountFailure.CANCELLED, result.category)
             assertEquals(if (change == 3) 2 else 1, f.profiles.get()); assertEquals(0, f.emails.get())
-            assertEquals(change == 3, "VALIDATION_RENEWED" in f.marks)
+            assertEquals(change == 3, "owner=VALIDATION_RENEWED" in f.marks)
             attachment.close(); f.awaitCleanup()
         }
     }
     @Test fun aLostSharedProofNamesItsClosedCause() {
         val expected = listOf("GRANT_EXPIRED", "CLOCK_ROLLBACK", "STORE_CHANGED store=FORGET", "STORE_CHANGED store=REPLACED",
-            "DURABLE_OWNER_MISMATCH route=NONE", "DURABLE_OWNER_MISMATCH route=READ_FAILED",
-            "DURABLE_READ_FAILED store=STORAGE_FAILED", "OWNER_RETIRED route=POOL_CHANGED", "OWNER_CLOSED")
+            "DURABLE_OWNER_MISMATCH routeRefusal=NONE", "DURABLE_OWNER_MISMATCH routeRefusal=READ_FAILED",
+            "DURABLE_READ_FAILED store=STORAGE_FAILED", "OWNER_RETIRED routeRefusal=POOL_CHANGED", "OWNER_CLOSED")
         for ((loss, cause) in expected.withIndex()) {
             val f = Fixture(); val attachment = f.owner.attach(); val peer = f.owner.attach()
             val lease = (attachment.acquire() as AbemaAccountAccessResult.Account).lease
@@ -532,10 +534,10 @@ class AbemaAccountAccessOwnerTest {
                 8 -> f.owner.close()
             }
             assertFalse(lease.checkWorker()); assertFalse(lease.current())
-            assertEquals(listOf("PROOF_REVOKED cause=$cause attachments=2"), f.marks.filter { it.startsWith("PROOF_REVOKED") })
+            assertEquals(listOf("owner=PROOF_REVOKED cause=$cause attachments=2"), f.marks.filter { it.startsWith("owner=PROOF_REVOKED") })
             peer.close(); attachment.close()
             // Detaching the last consumer is ordinary teardown, not a lost proof.
-            assertEquals(1, f.marks.count { it.startsWith("PROOF_REVOKED") })
+            assertEquals(1, f.marks.count { it.startsWith("owner=PROOF_REVOKED") })
             f.storage.readHook = {}
         }
     }
@@ -544,8 +546,8 @@ class AbemaAccountAccessOwnerTest {
         assertTrue(attachment.acquire() is AbemaAccountAccessResult.Account)
         f.routeRefusal = "not a closed token: https://example.test/?token=secret"
         f.owner.retire()
-        assertEquals(listOf("PROOF_REVOKED cause=OWNER_RETIRED route=NONE attachments=1"),
-            f.marks.filter { it.startsWith("PROOF_REVOKED") })
+        assertEquals(listOf("owner=PROOF_REVOKED cause=OWNER_RETIRED routeRefusal=NONE attachments=1"),
+            f.marks.filter { it.startsWith("owner=PROOF_REVOKED") })
         attachment.close()
     }
     // #729: a held lease's durable check that read the store just before an adoption.
@@ -576,16 +578,16 @@ class AbemaAccountAccessOwnerTest {
     @Test fun aHeldLeaseCheckThatReadBeforeAnAdoptionFollowsTheRenewedGrant() {
         val (f, checked) = durableCheckAcrossAdoption(0)
         assertTrue(checked)
-        assertTrue("DURABLE_RENEWED" in f.marks)
-        assertTrue(f.marks.none { it.startsWith("PROOF_REVOKED") })
+        assertTrue("owner=DURABLE_RENEWED" in f.marks)
+        assertTrue(f.marks.none { it.startsWith("owner=PROOF_REVOKED") })
         assertEquals(1, f.profiles.get())
     }
     @Test fun aHeldLeaseCheckStillFailsClosedForAnyOtherChangeOrASecondRenewal() {
         for (change in 1..4) {
             val (f, checked) = durableCheckAcrossAdoption(change)
             assertFalse("change $change", checked)
-            assertEquals("change $change", change == 4, "DURABLE_RENEWED" in f.marks)
-            assertEquals("change $change", 1, f.marks.count { it.startsWith("PROOF_REVOKED") })
+            assertEquals("change $change", change == 4, "owner=DURABLE_RENEWED" in f.marks)
+            assertEquals("change $change", 1, f.marks.count { it.startsWith("owner=PROOF_REVOKED") })
         }
     }
 
@@ -600,8 +602,8 @@ class AbemaAccountAccessOwnerTest {
         f.ownerCurrent = false
         assertTrue(lease.checkWorker()); assertTrue(lease.current())
         assertFalse(otherLease.checkWorker()); assertFalse(otherLease.current())
-        assertTrue(f.marks.none { it.startsWith("PROOF_REVOKED") })
-        assertTrue("PROOF_FOLLOWING cause=DURABLE_OWNER_MISMATCH route=NONE" in f.marks)
+        assertTrue(f.marks.none { it.startsWith("owner=PROOF_REVOKED") })
+        assertTrue("owner=PROOF_FOLLOWING cause=DURABLE_OWNER_MISMATCH routeRefusal=NONE" in f.marks)
         // Refused for good: a restored owner, a later acquisition or a new
         // attachment that does not follow cannot use the proof again.
         f.ownerCurrent = true
@@ -623,8 +625,8 @@ class AbemaAccountAccessOwnerTest {
             f.ownerCurrent = owner
             f.routeKept = { false }
             assertFalse(lease.checkWorker()); assertFalse(lease.current())
-            assertEquals(listOf("PROOF_REVOKED cause=DURABLE_ROUTE_NOT_KEPT attachments=2"),
-                f.marks.filter { it.startsWith("PROOF_REVOKED") })
+            assertEquals(listOf("owner=PROOF_REVOKED cause=DURABLE_ROUTE_NOT_KEPT attachments=2"),
+                f.marks.filter { it.startsWith("owner=PROOF_REVOKED") })
             peer.close(); playing.close(); f.awaitCleanup()
         }
     }
@@ -634,9 +636,9 @@ class AbemaAccountAccessOwnerTest {
         val b = (second.acquire() as AbemaAccountAccessResult.Account).lease
         f.ownerCurrent = false
         assertFalse(a.checkWorker()); assertFalse(a.current()); assertFalse(b.current())
-        assertEquals(listOf("PROOF_REVOKED cause=DURABLE_OWNER_MISMATCH route=NONE attachments=2"),
-            f.marks.filter { it.startsWith("PROOF_REVOKED") })
-        assertTrue(f.marks.none { it.startsWith("PROOF_FOLLOWING") })
+        assertEquals(listOf("owner=PROOF_REVOKED cause=DURABLE_OWNER_MISMATCH routeRefusal=NONE attachments=2"),
+            f.marks.filter { it.startsWith("owner=PROOF_REVOKED") })
+        assertTrue(f.marks.none { it.startsWith("owner=PROOF_FOLLOWING") })
         second.close(); first.close()
     }
     // The Android binding's checks over the real stores: adding and removing

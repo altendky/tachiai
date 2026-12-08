@@ -2,6 +2,8 @@ package net.fstab.tachiai.platform.diagnostics
 
 import android.util.Log
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.platform.media.NativeFailureObserver
 import net.fstab.tachiai.platform.media.NativePlayerReleaseTimeoutException
 import net.fstab.tachiai.platform.media.NativeMediaTransportObserver
@@ -13,9 +15,11 @@ internal fun FailureReporter.nativeObserver(): NativeFailureObserver = { stage, 
     val transport = (error as? NativeMediaRequestException)?.transportEvidence
         ?: (error as? ProviderTransportException)?.evidence
     if (transport != null) observeNativeEvidence(stage, transport)
-    if (BuildConfig.DEBUG && error is NativePlayerReleaseTimeoutException) runCatching {
+    if (BuildConfig.DEBUG && error is NativePlayerReleaseTimeoutException) {
         // Ephemeral, closed numeric evidence; never print the Throwable itself.
-        Log.i("TachiaiNativeRelease", "event=PLAYER_RELEASE_TIMEOUT code=${error.errorCode} elapsedMs=${error.elapsedMs}")
+        // An unavailable clock (-1) leaves elapsedMs out.
+        logDiagnostic(Log.INFO, DiagnosticTag.NATIVE_RELEASE, DiagnosticKey.EVENT to "PLAYER_RELEASE_TIMEOUT",
+            DiagnosticKey.CODE to error.errorCode, DiagnosticKey.ELAPSED_MS to error.elapsedMs.takeIf { it >= 0 })
     }
     report(FailureStage.valueOf(stage.name), error)
     (error as? NativeMediaRequestException)?.openPhase?.let { phase ->
@@ -33,8 +37,10 @@ internal fun FailureReporter.nativeObserver(): NativeFailureObserver = { stage, 
 internal fun FailureReporter.nativeTransportObserver(): NativeMediaTransportObserver? = if (!BuildConfig.DEBUG) null else {
     { value ->
         // Ephemeral closed evidence only; the persisted v1 journal is unchanged.
-        Log.i("TachiaiNativeTransport", "slot=${diagnosticSlot.name} type=${value.type.name} category=${value.category.name}" +
-            " phase=${value.phase.name} phaseAvailable=${value.phaseAvailable} proxyPresent=${value.proxyPresent}" +
-            " localCancellationRequested=${value.localCancellationRequested} routeInactiveObserved=${value.routeInactiveObserved}")
+        logDiagnostic(Log.INFO, DiagnosticTag.NATIVE_TRANSPORT, DiagnosticKey.SLOT to diagnosticSlot,
+            DiagnosticKey.TYPE to value.type, DiagnosticKey.CATEGORY to value.category, DiagnosticKey.PHASE to value.phase,
+            DiagnosticKey.PHASE_AVAILABLE to value.phaseAvailable, DiagnosticKey.PROXY_PRESENT to value.proxyPresent,
+            DiagnosticKey.LOCAL_CANCELLATION_REQUESTED to value.localCancellationRequested,
+            DiagnosticKey.ROUTE_INACTIVE_OBSERVED to value.routeInactiveObserved)
     }
 }

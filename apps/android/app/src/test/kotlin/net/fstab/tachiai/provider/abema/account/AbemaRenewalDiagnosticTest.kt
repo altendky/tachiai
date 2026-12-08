@@ -1,5 +1,8 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.network.ProviderStartupCleanupAdmission
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
 import net.fstab.tachiai.platform.network.ProviderTransportPhase
@@ -22,6 +25,17 @@ class AbemaRenewalDiagnosticTest {
             assertTrue(constant.matches(Regex("[A-Z_0-9]+|true|false")))
         }
         assertEquals(keys.size, line.split(" ").size)
+    }
+
+    @Test fun coreFieldsWriteTheSameClosedFields() {
+        val values = listOf(AbemaRenewalDiagnostic(),
+            AbemaRenewalDiagnostic(AbemaRenewalDiagnostic.Phase.REGION, AbemaRenewalDiagnostic.Reason.REGION_FAILURE,
+                AbemaRenewalDiagnostic.Progress.PAGE_COMMITTED, region = AbemaApprovalRegionFailure.OWNER_NOT_CURRENT,
+                account = AbemaAccountFailure.TIME_LIMIT_REACHED, transport = ProviderTransportFailure.TIMEOUT,
+                transportPhase = ProviderTransportPhase.RESPONSE, transportCancelled = true,
+                startup = ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED, cleanup = AbemaRenewalDiagnostic.Cleanup.UNCONFIRMED))
+        for (value in values)
+            assertEquals(value.logFields(), diagnosticMessage(DiagnosticTag.ABEMA_APPROVAL, value.diagnosticFields()))
     }
 
     @Test fun closeStartRetiresLateCallbackCausesAndProgressButStillAdmitsStickyCleanupEvidence() {

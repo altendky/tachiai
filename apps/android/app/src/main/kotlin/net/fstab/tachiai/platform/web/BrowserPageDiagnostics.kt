@@ -3,10 +3,12 @@ package net.fstab.tachiai.platform.web
 import android.util.Log
 import java.util.concurrent.atomic.AtomicInteger
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.provider.BrowserProbeRole
 import net.fstab.tachiai.provider.BrowserRequest
-
-internal const val PAGE_LOG_TAG = "TachiaiPage"
 
 internal enum class PageEventKind {
     STARTED, COMMIT_VISIBLE, FINISHED, NAVIGATION_BLOCKED,
@@ -40,14 +42,14 @@ internal data class PageDiagnosticEvent(
             PageEventKind.SUBRESOURCE_NETWORK_ERROR, PageEventKind.SUBRESOURCE_HTTP_ERROR))
     }
 
-    fun fixedMessage(): String = "browser=$browserId event=${kind.name}" +
-        (platformCode?.let { " code=$it" } ?: "")
+    fun fixedMessage(): String = diagnosticMessage(DiagnosticTag.PAGE, DiagnosticKey.BROWSER to browserId,
+        DiagnosticKey.EVENT to kind, DiagnosticKey.CODE to platformCode)
 }
 
 internal class BrowserPageDiagnostics(
     enabled: Boolean,
     debug: Boolean = BuildConfig.DEBUG,
-    private val sink: (String) -> Unit = { Log.d(PAGE_LOG_TAG, it) },
+    private val sink: (String) -> Unit = { Log.d(DiagnosticTag.PAGE.logTag, it) },
 ) {
     private val browserId = if (enabled && debug) nextBrowserId.incrementAndGet() else null
     private var lastGeometry: NativeBrowserGeometry? = null
@@ -56,8 +58,8 @@ internal class BrowserPageDiagnostics(
 
     fun recordHostPolicy(role: BrowserProbeRole, dialogsSuppressed: Boolean) {
         val id = browserId ?: return
-        sink("browser=$id event=HOST_POLICY role=${role.name} dialogs=" +
-            if (dialogsSuppressed) "CANCELLED" else "DEFAULT")
+        sink(diagnosticMessage(DiagnosticTag.PAGE, DiagnosticKey.BROWSER to id, DiagnosticKey.EVENT to "HOST_POLICY",
+            DiagnosticKey.ROLE to role, DiagnosticKey.DIALOGS to (if (dialogsSuppressed) "CANCELLED" else "DEFAULT")))
     }
 
     fun recordGeometry(widthPx: Int, heightPx: Int) {
@@ -73,7 +75,8 @@ internal class BrowserPageDiagnostics(
             return
         }
         geometryCount += 1
-        sink("browser=$id event=GEOMETRY widthPx=$widthPx heightPx=$heightPx")
+        sink(diagnosticMessage(DiagnosticTag.PAGE, DiagnosticKey.BROWSER to id, DiagnosticKey.EVENT to "GEOMETRY",
+            DiagnosticKey.WIDTH_PX to widthPx, DiagnosticKey.HEIGHT_PX to heightPx))
     }
 
     fun record(kind: PageEventKind, platformCode: Int? = null) {

@@ -112,7 +112,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   // of mode, as a feed becomes ready or unavailable, and Play the viewer ran
   // itself as a feed joined each set it, as on Android.
   let playbackStatus: ViewerStatus = { kind: 'noPlayableFeeds' };
-  let statusMode: ViewerTransportMode | undefined, statusAutoPlay = 0;
+  let statusMode: ViewerTransportMode | undefined, statusAutoPlay = 0, statusMove = 0;
   const notices = new ViewerStatusNotices(core);
   let noticeTimer: number | undefined, fadeTimer: number | undefined;
   // Keyboard focus (#617, #656): the last focused bar control to restore on a
@@ -261,7 +261,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (viewing && openedRevision !== pair.revision) {
       // A fresh Watch: its opening status is not announced (#656).
       openedRevision = pair.revision; notices.reset(); clearNotice();
-      statusMode = undefined; statusAutoPlay = 0;
+      statusMode = undefined; statusAutoPlay = 0; statusMove = 0;
       overlayFocus = pendingFocus = undefined; startFocusPending = true;
     } else if (!viewing && openedRevision !== undefined) {
       openedRevision = undefined; layoutOverride = undefined; confirming = false;
@@ -277,6 +277,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         statusAutoPlay = auto.count;
         playbackStatus = (auto.rejoin ? { kind: 'feedRejoined' } : playStatus(core, auto.result, mode)) ?? playbackStatus;
       }
+      // A skip, Live or Start over sets the status as Android's pair does.
+      const move = state.moveStatus;
+      if (move && move.count !== statusMove) { statusMove = move.count; playbackStatus = move.status; }
     }
     const offer = core.viewerTransportOffer(state.transportMode);
     if (renderedPlaying && !state.desiredPlaying) controls = true;

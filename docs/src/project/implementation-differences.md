@@ -137,10 +137,17 @@ remembered replay positions run on both Android and the web viewer
 core's plans, refusals, positions, steps, keys, taps and saver. The mechanisms
 differ:
 
-- **Seeks.** Android seeks each Media3 player to the planned window position.
-  The web seeks each feed by its planned movement (`seekRelative`) in the same
-  turn as the plan, and waits for the browser's `seeked` within the relative
-  step's tolerance; a refused seek rolls the moved feed back and pauses both.
+- **Seeks.** The move itself is the core's `pair_move_next` on both (#1299):
+  a pair holds both feeds, plans again on the held feeds, seeks each planned
+  window position in turn, accepts only the exact target and returns every
+  feed already asked to its start point if one refuses; a single feed is
+  sought at once. Android asks each Media3 player to seek to the position.
+  A browser player has no absolute seek, so the web reads the feed's position
+  and asks the player for the difference: the player plans that seek
+  (`relativePlan`), and the target it plans and its synchronous dispatch are
+  the reply the core verifies. Android then polls both held feeds until each
+  is at its target; the web waits for the browser's `seeked`, and a seek that
+  does not land pauses both with Android's skip check status.
 - **Live point.** Android's live point is the window's resolved target live
   offset (the default position when none is reported), with Media3's
   continuous live offset. A browser live window has neither, so the web's live

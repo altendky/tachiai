@@ -1,15 +1,15 @@
-import { Harness, type CommandResult, type Observation, type PlayerFactory, type PlayerSession, type Source, type TimingCore } from './player';
+import { Harness, type CommandResult, type Observation, type PlayerFactory, type PlayerSession, type RelativePlan, type Source, type TimingCore } from './player';
 import { copyRequest, validRequest, type QualityKind, type QualityRequest } from './quality';
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
 import type { FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, SkipHoldRefusal,
-  ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
+  ViewerStatus, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { renderText } from './core-text';
 import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
-import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, MarkAlignment, PairSkipPlan, PlaybackItem,
+import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, MarkAlignment, PairMoveEvent, PairMoveKind, PairSkipPlan, PlaybackItem,
   PairOffsetCommandOrigin, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
 
 export type Side = 'A' | 'B';
@@ -88,9 +88,13 @@ export interface PairObservation {
   // or a saved offset's restore), as Android's playReadyFeeds; `rejoin`: a
   // retried feed joined its still-playing partner (#737).
   autoPlay?: AutoPlay;
+  // The Status line the latest skip, Live or Start over left (the shared
+  // core's, as Android's NativeMixedPair sets it).
+  moveStatus?: MoveStatus;
 }
 
 export interface AutoPlay { count: number; result: CommandResult; rejoin: boolean }
+export interface MoveStatus { count: number; status: ViewerStatus }
 
 // The position row's feed: the primary feed of a pair, else the other. On a
 // live feed the bar spans its window up to its live point (durationMs) and
@@ -235,6 +239,7 @@ export class PairFixture {
   // started, and announcements for the viewer to show.
   private move?: object;
   private moveStartedAt = -Infinity;
+  private movedStatus?: MoveStatus;
   private announcements: string[] = [];
   // Remembered replay positions (#655 part 2): each slot's stored key, the
   // load of the saved positions, the saved position each slot may still
@@ -508,6 +513,7 @@ export class PairFixture {
       attached: { A: this.attached('A'), B: this.attached('B') },
       transportPlaying: SIDES.some(side => this.attached(side) && this.slots[side].current?.observe().paused === false),
       ...(this.autoPlay ? { autoPlay: { ...this.autoPlay } } : {}),
+      ...(this.movedStatus ? { moveStatus: { ...this.movedStatus } } : {}),
     };
   }
 
@@ -568,7 +574,7 @@ export class PairFixture {
     this.retrying = { A: false, B: false };
     this.stopWaiting();
     this.move = undefined; this.moveStartedAt = -Infinity; this.announcements = [];
-    this.autoPlay = undefined;
+    this.autoPlay = undefined; this.movedStatus = undefined;
     this.loadPositions(run);
     this.status = 'unavailable';
     this.publish();
@@ -1182,12 +1188,12 @@ export class PairFixture {
   // Skip and scrub (#655, #660): every feed moves by one amount, keeping a pair's offset.
   skip(deltaMs: number): PairMove {
     if (!Number.isSafeInteger(deltaMs)) return { plan: UNAVAILABLE_PLAN };
-    return this.moveTogether(feeds => this.core.pairSkipPlan(feeds, deltaMs));
+    return this.moveTogether({ kind: 'skip', deltaMs });
   }
   // Live: to the nearer feed's live point, keeping the offset; or each live
   // feed to its own when one outside its window can't come back that way.
   goLive(): PairMove {
-    const result = this.moveTogether(feeds => this.core.livePlan(feeds));
+    const result = this.moveTogether({ kind: 'live' });
     if (moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped('backToLiveDispatched', 'Returned to live; reopen this pair to reapply its saved offset.');
     return result;
   }
@@ -1196,7 +1202,7 @@ export class PairFixture {
   // offset is dropped (2026-12-02). It forgets the remembered positions.
   startOver(): PairMove {
     const onlyReplays = this.core.startOverMovesOnlyReplays(this.playbackKinds());
-    const result = onlyReplays ? this.moveTogether(feeds => this.core.replayStartPlan(feeds)) : this.skip(START_OVER_MS);
+    const result = onlyReplays ? this.moveTogether({ kind: 'replayStart' }) : this.skip(START_OVER_MS);
     if (moved(result.plan) || result.plan.outcome === 'noChange') this.forgetPositions(this.listed());
     if (onlyReplays && moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped('replayStartedOver');
     return result;
@@ -1217,42 +1223,134 @@ export class PairFixture {
     this.offsetRun?.baselineDropped(this.offsetToken, event, reason);
   }
 
-  // A pair plans while both play, holds both, plans again on the held feeds
-  // and moves only if the plans agree; a single feed moves at once and keeps
-  // playing (NativeMixedPair.moveTogether).
-  private moveTogether(planner: (feeds: FeedSample[]) => PairSkipPlan): PairMove {
+  // The move's steps are the shared core's (pairMoveNext, #1299), as
+  // Android's NativeMixedPair.moveTogether: a pair plans while both play,
+  // holds both, plans again on the held feeds and moves only if the plans
+  // agree, then seeks each target in turn and returns every feed already
+  // asked to its start point if one refuses. A single feed is sought at once
+  // and keeps playing. This holds, seeks and reports what the players did.
+  private moveTogether(movement: PairMoveKind): PairMove {
     if (!this.moveAvailable()) return { plan: UNAVAILABLE_PLAN };
     const sides = this.listed();
     if (!sides.length) return { plan: UNAVAILABLE_PLAN };
     this.offsetRun?.skipStartup(true);
-    const pre = this.samples(sides), initial = planner(feedSamples(pre));
-    if (!moved(initial)) return { plan: initial };
-    if (sides.length === 1) return this.dispatchMove(initial, false);
-    const resume = this.desiredPlaying && sides.every(side => pre[side]?.playRequested === true);
-    this.holdFeeds();
-    const held = this.samples(sides);
-    const unheld = sides.find(side => !this.core.heldReady(held[side]));
-    if (unheld) return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(unheld) },
-      { kind: 'notReady', side: coreSide(unheld) }, resume);
-    // A playing feed's position moves on between the two reads, so targets
-    // agree within the core's tolerance; the held plan is the one used.
-    const fresh = planner(feedSamples(held));
-    if (!moved(fresh)) return this.refuseUnmoved(fresh, this.core.skipHoldRefusal(fresh), resume);
-    const drift = this.core.skipPlanDrift(initial, fresh);
-    if (drift) {
-      // Name the feed whose own move changed; a shared move changes for both.
-      const named = sides.find(side => this.core.skipPlanDrift(planner(feedSamples({ [side]: pre[side] })),
-        planner(feedSamples({ [side]: held[side] }))) !== null) ?? webSide(drift);
-      return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(named) },
-        { kind: 'changed', side: coreSide(named) }, resume);
+    const hold = sides.length > 1, owner = {}, generation = this.generation;
+    const players = { A: this.slots.A.current, B: this.slots.B.current };
+    const current = () => this.mode === 'viewer' && this.generation === generation &&
+      sides.every(side => this.slots[side].current === players[side]);
+    const settles: Promise<CommandResult>[] = [];
+    let update = this.core.pairMoveNext(null, { kind: 'start', movement, feeds: feedSamples(this.samples(sides)), hold,
+      delayBuilding: false, adjustmentValid: this.adjustmentValid });
+    const adjustment = () => { if (update.adjustmentValid !== null) this.adjustmentValid = update.adjustmentValid; };
+    let dispatching = false;
+    for (;;) {
+      const action = update.action;
+      let event: PairMoveEvent;
+      switch (action.kind) {
+        case 'hold':
+          // Android's pause words a refused hold.
+          if (!this.holdFeeds()) {
+            this.moveStatus({ kind: 'pauseRefused', scope: this.core.viewerTransportOffer(this.observe().transportMode).scope });
+            event = { kind: 'holdRefused' };
+          } else event = current() ? { kind: 'held', feeds: feedSamples(this.samples(sides)) } : { kind: 'lost' };
+          break;
+        case 'seek': {
+          if (!action.rollback && !dispatching) {
+            dispatching = true; this.moveStartedAt = performance.now();
+            if (hold) this.move = owner;
+          }
+          if (!action.rollback && !current()) { event = { kind: 'lost' }; break; }
+          adjustment();
+          event = this.seekFeed(webSide(action.side), action.targetMs, action.rollback ? undefined : settles);
+          if (!action.rollback && !current()) event = { kind: 'lost' };
+          break;
+        }
+        case 'resumeUnmoved': {
+          const result: PairMove = { plan: action.plan, reason: action.reason };
+          if (!current()) return result;
+          const resumed = (value: boolean) => {
+            const next = this.core.pairMoveNext(update.state, { kind: 'resumed', resumed: value });
+            if (next.action.kind === 'finish' && next.action.outcome.status && generation === this.generation)
+              this.moveStatus(next.action.outcome.status);
+          };
+          if (action.resume) void this.play(true).then(outcome => resumed(outcome === 'completed'));
+          else resumed(false);
+          return result;
+        }
+        case 'settle':
+          adjustment();
+          if (!current()) { event = { kind: 'lost' }; break; }
+          this.settleMove(owner, generation, settles, action.resume);
+          return { plan: action.plan };
+        case 'finish': {
+          adjustment();
+          const outcome = action.outcome;
+          if (!outcome.pause) { if (outcome.status) this.moveStatus(outcome.status); }
+          else if (this.mode === 'viewer' && this.generation === generation) {
+            this.hold();
+            if (outcome.status) this.moveStatus(outcome.status);
+          }
+          if (this.move === owner) { this.move = undefined; ++this.settlements; }
+          this.publish();
+          return { plan: outcome.plan, ...(outcome.reason ? { reason: outcome.reason } : {}) };
+        }
+      }
+      update = this.core.pairMoveNext(update.state, event);
     }
-    return this.dispatchMove(fresh, resume);
   }
 
-  // Nothing was sought: name the reason and let playback go on.
-  private refuseUnmoved(plan: PairSkipPlan, reason: SkipHoldRefusal, resume: boolean): PairMove {
-    if (resume && this.desiredPlaying) void this.play(true);
-    return { plan, reason };
+  // Seeks a feed to a window position, as Android's seekToMs: the player
+  // plans the seek from where it is, and its reply is the target it accepted.
+  // An accepted seek's settlement joins `settles`.
+  private seekFeed(side: Side, targetMs: number, settles: Promise<CommandResult>[] | undefined): PairMoveEvent {
+    const refused: PairMoveEvent = { kind: 'sought', outcome: 'unavailable', targetMs: null };
+    const player = this.slots[side].current;
+    if (!player) return refused;
+    let position: number | undefined, deltaMs: bigint, plan: RelativePlan;
+    try {
+      position = player.observe().positionMs;
+      if (position === undefined || !Number.isSafeInteger(position)) return refused;
+      deltaMs = BigInt(targetMs) - BigInt(position);
+      plan = player.relativePlan(deltaMs);
+    } catch { return refused; }
+    if (plan.outcome === 'unchanged') return { kind: 'sought', outcome: 'noChange', targetMs: position };
+    if (plan.outcome !== 'requested' && plan.outcome !== 'clamped' || plan.targetMs === undefined) return refused;
+    let accepted = false, settled: Promise<CommandResult>;
+    try { settled = player.seekRelative(deltaMs, false, () => { accepted = true; }); }
+    catch { settled = Promise.resolve('failed'); }
+    const outcome = settled.catch((): CommandResult => 'failed');
+    if (!accepted) return refused;
+    settles?.push(outcome);
+    return { kind: 'sought', outcome: plan.outcome, targetMs: Number(plan.targetMs) };
+  }
+
+  // Waits for a pair's accepted seeks to settle, then resumes both if they
+  // were playing. A seek that does not settle pauses both, as Android's held
+  // skip check does. No timing settlement is recorded: the requested offset,
+  // the saved pair offset and Timing history are unchanged.
+  private settleMove(owner: object, generation: number, settles: Promise<CommandResult>[], resume: boolean): void {
+    this.publish();
+    void Promise.all(settles).then(outcomes => {
+      if (this.move !== owner || generation !== this.generation) return;
+      this.move = undefined; ++this.settlements;
+      if (outcomes.some(outcome => outcome !== 'completed')) {
+        this.hold();
+        this.moveStatus({ kind: 'skipCheckFailed' });
+      } else if (resume && this.desiredPlaying) {
+        void this.play(true).then(result => {
+          if (generation !== this.generation || result === 'completed' || result === 'cancelled') return;
+          const held = this.hold();
+          this.moveStatus({ kind: 'resumeFailed', transaction: 'skip', failure: { kind: 'playRefused' }, held });
+        });
+      }
+      this.publish();
+    });
+  }
+
+  // The Status line a move leaves (Android's NativeMixedPair statusMessage).
+  private moveStatus(status: ViewerStatus): void {
+    this.movedStatus = { count: (this.movedStatus?.count ?? 0) + 1, status };
+    this.publish();
   }
 
   // Seeks each target by its planned movement in the same turn as the plan,

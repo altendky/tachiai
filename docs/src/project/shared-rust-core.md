@@ -315,7 +315,7 @@ startup, Status and pane notices, the viewer's transport and timing notices
 and the Status panel's transport status,
 Mark, the pair offset session's status line, the picker's selection and
 status lines and its live status labels, a catalog item's listed length (`catalog_duration_text`), the
-catalog and episode listing failures, the [viewer](#viewer)'s feed panes and
+catalog and episode listing failures and the Episodes footer, the [viewer](#viewer)'s feed panes and
 pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), and the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
@@ -675,6 +675,7 @@ turned into vectors under `conformance/catalog`:
 | The listing's end | `catalog_page_tail`, `catalog_page_end_text` | `StreamManagementScreen` end of the listing |
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
+| A collection's Episodes | `collection_episodes_apply`, `collection_episodes_footer`, `collection_episodes_footer_text` | `PickerCollectionEpisodes` (`CollectionEpisodes.kt`), `CollectionEpisodesPage` |
 | Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
@@ -708,6 +709,20 @@ turned into vectors under `conformance/catalog`:
 - **Failures** keep the shown entries, except lost access and a refused
   continuation of the shown listing (`InvalidInput` with a cursor, outside a
   rebuild). Those clear every listing, Back step and kept tab listing.
+- **A collection's Episodes** (#550, #622) list newest first, one page at a
+  time. A read takes the listing's single-use continuation: More reads after
+  it, and the newest page or a failed read discards it. While a read runs,
+  another read of the listed group is ignored; choosing another group
+  clears the listed episodes and replaces the read, whose late answer is
+  ignored. A later page adds its new episodes after the listed ones, each
+  listed once where it was first read; the listed group is the provider's,
+  or else the one asked for while the collection still offers it. A
+  failure keeps the episodes and offers no next page. The footer shows
+  "Loading episodes…" or "Loading more episodes…" while a page is read,
+  Retry after a failure or when nothing is listed, and More while another
+  page follows. Hosts keep the entries and requests: Android also checks
+  the account before a first page, which the web, listing as a guest, does
+  not.
 - **Navigation.** At most 8 child lists stack. Choosing the shown tab again,
   outside a child list or lookup and when not loading, reloads it. Leaving a
   tab keeps its own listing: the first Back step under a child list,
@@ -719,6 +734,10 @@ shown listing (Android builds the state from its snapshot each time); a
 `listed` outcome names each entry by its source (`previous` or `page` with an
 index), and navigation outcomes name the tab listings to keep and forget. Tab
 ids are the host's own (`@all` is Android's All tab).
+
+The web's Episodes (`app-collection-episodes.ts`) call the same exports as
+Android's `PickerCollectionEpisodes`, with each episode's provider service as
+the key's provider.
 
 The web and desktop Find streams (`app-discovery.ts`) call the same exports
 through `app-catalog-paging.ts`, the web's counterpart of `CatalogPaging.kt`,

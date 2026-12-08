@@ -1149,7 +1149,9 @@ with the guest bearer, as it does its other ABEMA metadata, and desktop main
 grants CORS only to those three exact request shapes. Android runs each page in
 its metadata runtime, account-bound when an account is saved, and first runs
 the account readiness check (#581); the web lists as a guest, as its ABEMA
-playback prepares, so it has no account check. A chosen episode is saved in
+playback prepares, so it has no account check. Both page the listing by the
+shared core's rules (`collection_episodes_apply`) and show its footer
+(`collection_episodes_footer`). A chosen episode is saved in
 the public setup's A/B choice as an optional `episode` (collection and child
 identities and the title); a choice without one keeps its two-field form.
 

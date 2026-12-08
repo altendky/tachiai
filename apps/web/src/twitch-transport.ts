@@ -6,7 +6,11 @@ export function createClosedBrowserFetch(
     if (typeof input !== 'string' && !(input instanceof URL)) throw new Error('Request refused');
     const url = new URL(String(input));
     const method = options.method ?? 'GET';
-    if (url.username || url.password || url.hash || !await admit(url, method)) throw new Error('Request refused');
+    if (url.username || url.password || url.hash) throw new Error('Request refused');
+    // A synchronous admission starts the fetch at once, as before; only an
+    // asynchronous one (the account's Helix guard, which loads the core) waits.
+    const admitted = admit(url, method);
+    if (!(typeof admitted === 'boolean' ? admitted : await admitted)) throw new Error('Request refused');
     return globalThis.fetch(url.href, {
       ...options, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store',
     });

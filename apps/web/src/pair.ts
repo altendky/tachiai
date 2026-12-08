@@ -36,6 +36,12 @@ export interface PairLifecycle {
   routeRetry?(sourceId: string): void;
 }
 export const TIMING_STEPS = [100, 250, 500, 1000, 5000] as const;
+// An automatic attempt a burst cancel can still end, and its failed feed's
+// state to restore then.
+interface AutomaticAttempt {
+  readonly abort: AbortController; readonly feedRun: number; readonly result: CommandResult | undefined; readonly prepared: boolean;
+  readonly resumeTimedOut: boolean; readonly failedRun: number | undefined; readonly notAiring: { run: number; at: number } | undefined;
+}
 export interface Mix { overall: number; balance: number; muteA: boolean; muteB: boolean }
 export interface Position { x: number; y: number }
 export interface Rect { left: number; top: number; width: number; height: number }
@@ -196,6 +202,9 @@ export class PairFixture {
   private results: Record<Side, CommandResult | undefined> = { A: undefined, B: undefined };
   private positions: Record<Side, number | undefined> = { A: undefined, B: undefined };
   private retrying: Record<Side, boolean> = { A: false, B: false };
+  // Each feed's automatic attempt that has not created its player yet, and
+  // the failed feed it would replace (#1315).
+  private automaticAttempts: Record<Side, AutomaticAttempt | undefined> = { A: undefined, B: undefined };
   private feedRuns: Record<Side, number> = { A: 0, B: 0 };
   private generation = 0;
   private playGeneration = 0;
@@ -624,7 +633,8 @@ export class PairFixture {
     const source = this.sources.get(this.selected[side] ?? '');
     if (!source) return 'invalid';
     const current = () => this.mode === 'viewer' && run === this.generation && feedRun === this.feedRuns[side];
-    let outcome = await this.slots[side].open(source, cleanupDeadlineMs);
+    const automatic = retrying ? this.automaticAttempts[side] : undefined;
+    let outcome = await this.slots[side].open(source, cleanupDeadlineMs, automatic?.abort.signal);
     if (!current()) return 'cancelled';
     // Cleanup left unconfirmed, at once or past a retry's deadline, stops
     // playback, as Android's PlaybackCleanupUnconfirmed.
@@ -633,6 +643,7 @@ export class PairFixture {
       await this.stop();
       return 'failed';
     }
+    if (automatic?.abort.signal.aborted && !this.slots[side].current) return this.automaticAttemptCancelled(side, feedRun, automatic);
     const player = this.slots[side].current;
     // A waiting feed's show went live: it plays, even after a user pause (#587).
     let wake = false;
@@ -1672,9 +1683,22 @@ export class PairFixture {
   // burst as the core's rule says (feed_retry_burst_cancelled, #1315), as
   // Android's cancelRetryPlaybackIntent: the route engine drops each
   // pending attempt. A skip does not.
+  // An automatic attempt still waiting for its old player's cleanup ends
+  // too, as Android invalidates a requested automatic retry: no player opens.
   private cancelBursts(action: FeedRetryBurstAction): void {
     if (this.mode !== 'viewer' || !this.core.feedRetryBurstCancelled(action)) return;
+    for (const side of SIDES) this.automaticAttempts[side]?.abort.abort();
     try { this.lifecycle?.burstsCancelled?.(); } catch {}
+  }
+
+  // A cancelled automatic attempt leaves the feed as it failed: its failure
+  // stands with its action, already handled for waiting and the offset, and
+  // its retry is offered again.
+  private automaticAttemptCancelled(side: Side, feedRun: number, attempt: AutomaticAttempt): CommandResult {
+    this.results[side] = attempt.result; this.prepared[side] = attempt.prepared; this.resumeTimedOut[side] = attempt.resumeTimedOut;
+    this.failedRuns[side] = attempt.failedRun === attempt.feedRun ? feedRun : attempt.failedRun;
+    this.notAiring[side] = attempt.notAiring && (attempt.notAiring.run === attempt.feedRun ? { ...attempt.notAiring, run: feedRun } : attempt.notAiring);
+    return 'cancelled';
   }
 
   // What a retry request does (the core's feed_retry_plan, #1308). As
@@ -1721,6 +1745,10 @@ export class PairFixture {
     // Play again starts a replay from its beginning and forgets its position.
     if (plan?.forgetSavedReplayPosition) this.forgetPositions([side]);
     const siblingRequested = this.slots[side === 'A' ? 'B' : 'A'].current?.observe().paused === false;
+    const automatic: AutomaticAttempt | undefined = retry === 'automatic' ? { abort: new AbortController(), feedRun: this.feedRuns[side],
+      result: this.results[side], prepared: this.prepared[side], resumeTimedOut: this.resumeTimedOut[side], failedRun: this.failedRuns[side],
+      notAiring: this.notAiring[side] } : undefined;
+    this.automaticAttempts[side] = automatic;
     this.retrying[side] = true;
     this.adjustmentValid = false;
     // The replacement's baseline is unknown; the saved offset is reapplied as
@@ -1733,6 +1761,7 @@ export class PairFixture {
     const deadline = plan?.cleanupDeadlineMs ?? this.core.cleanupRecoveryPolicy().timeoutMs;
     try { return await this.prepare(side, generation, true, deadline); }
     finally {
+      if (this.automaticAttempts[side] === automatic) this.automaticAttempts[side] = undefined;
       if (generation === this.generation) this.retrying[side] = false;
       this.publish();
     }

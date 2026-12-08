@@ -492,8 +492,10 @@ with Android's rules:
   adjustment, a marked alignment and the Offset toggle end every feed's
   burst, dropping its pending attempt and starting its count again. A skip
   keeps the pair's relationship and does not; Live and Start over do only
-  when they moved the pair and dropped its offset. Leaving the viewer, also
-  for the background, ends the bursts with its run.
+  when they moved the pair and dropped its offset. An automatic attempt
+  still waiting for its previous session's cleanup ends too: no player
+  opens, and the feed stays as it failed, with its failure and Retry.
+  Leaving the viewer, also for the background, ends the bursts with its run.
 - **What a failure does.** `feed_failure_plan`: the waiting state takes the
   failure only while the feed can be retried and the viewer is open and in
   the foreground; automatic recovery also needs playback not held by a

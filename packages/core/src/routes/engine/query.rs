@@ -122,6 +122,14 @@ fn feed_answer(run: &RouteRunState, feed: i64) -> RouteAnswer {
     let Some(entry) = run.feeds.iter().find(|entry| entry.feed == feed) else {
         return RouteAnswer::Unknown;
     };
+    // A released run holds no route, so its feeds name none, as Android's
+    // viewer, which stops the run once no feed can recover (D8).
+    if run.released {
+        return RouteAnswer::Feed {
+            status: None,
+            pane: None,
+        };
+    }
     let owner = run
         .owners
         .iter()

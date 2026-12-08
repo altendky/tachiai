@@ -1,0 +1,456 @@
+{
+  "function": "pair_offset_restore_step",
+  "description": "One viewer poll's decisions for a bound pair's saved offset (Android's processPairOffset): whether the deviation guard runs, and whether the saved offset starts, restarts after a retry, or waits.",
+  "cases": [
+    {
+      "name": "ready feeds try the startup restore",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": false,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": false,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "startup"
+      }
+    },
+    {
+      "name": "an applied offset whose feeds play runs the guard",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": true,
+        "start": "startup"
+      }
+    },
+    {
+      "name": "the guard does not run without an applied offset",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": false,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "startup"
+      }
+    },
+    {
+      "name": "toggling the offset neither restores nor runs the guard",
+      "input": {
+        "input": {
+          "allowStartup": false,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "none"
+      }
+    },
+    {
+      "name": "a requested pause neither restores nor runs the guard",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": false,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "none"
+      }
+    },
+    {
+      "name": "inactive playback neither restores nor runs the guard",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": false,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "none"
+      }
+    },
+    {
+      "name": "an explicitly held playback stops the guard but may still restore",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": true,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "startup"
+      }
+    },
+    {
+      "name": "a busy pair waits",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": true,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "none"
+      }
+    },
+    {
+      "name": "a busy session waits",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": true,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "none"
+      }
+    },
+    {
+      "name": "an unprepared feed waits",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": false,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "none"
+      }
+    },
+    {
+      "name": "a failed feed waits",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": true,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "none"
+      }
+    },
+    {
+      "name": "a feed that isn't ready (or plays an advertisement) defers the restore but not the guard",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": false,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": true,
+        "start": "none"
+      }
+    },
+    {
+      "name": "a restore that builds delay waits for both feeds to play",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": false,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": false,
+          "restoreAwaitsPlay": true
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "none"
+      }
+    },
+    {
+      "name": "a restore that builds delay starts once both play",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": false,
+          "baselineLost": false,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": true
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "startup"
+      }
+    },
+    {
+      "name": "after a retry both playing feeds restart the saved offset",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": false,
+          "baselineLost": true,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "restart"
+      }
+    },
+    {
+      "name": "after a retry the restart waits for both feeds to play",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": false,
+          "baselineLost": true,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": false,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "startup"
+      }
+    },
+    {
+      "name": "a skipped restore after a retry plans only the startup",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": false,
+          "baselineLost": true,
+          "skipStartup": true,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "startup"
+      }
+    },
+    {
+      "name": "a lost baseline stops the guard",
+      "input": {
+        "input": {
+          "allowStartup": true,
+          "desiredPlaying": true,
+          "playbackActive": true,
+          "explicitPlaybackHeld": false,
+          "pairBusy": false,
+          "sessionBusy": false,
+          "enabledApplied": true,
+          "baselineLost": true,
+          "skipStartup": false,
+          "allPrepared": true,
+          "anyFailed": false,
+          "feedsReady": true,
+          "feedsPlaying": true,
+          "restoreAwaitsPlay": false
+        }
+      },
+      "expected": {
+        "recoveryRunning": false,
+        "start": "restart"
+      }
+    }
+  ]
+}

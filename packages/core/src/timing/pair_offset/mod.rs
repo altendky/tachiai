@@ -7,9 +7,11 @@ use super::{CatalogIdentity, PlaybackKind, PlaybackSpeed, TimingSample};
 use crate::export;
 
 mod observers;
+mod restore;
 mod session;
 
 pub use observers::*;
+pub use restore::*;
 pub use session::*;
 
 /// A bounded user preference, not a measured synchronization result: one day

@@ -12,14 +12,19 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.discontinuityReasonName
 
 // Translation of text that appears in the video picture (#664). The main pane's
 // frames are sampled on the device, text is recognized and translated on the
 // device, and a chip replaces stable source text. Frames, recognized text and
 // translations stay in memory: they are never persisted, logged or sent off
-// the device. Only timings, counts and cadence are logged.
-
-internal const val FRAME_TEXT_LOG_TAG = "TachiaiFrameText"
+// the device. Only timings, counts and cadence are logged, as the shared
+// core's closed lines (#1330) under TachiaiFrameText: no text reaches them.
 
 internal object FrameTextTuning {
     const val SAMPLE_INTERVAL_MS = 2_000L
@@ -357,14 +362,18 @@ internal data class FrameTextSampleTiming(
     val highRes: Boolean = false,
 )
 
-internal fun frameTextSampleLog(timing: FrameTextSampleTiming): String =
-    "sample intervalMs=${timing.intervalMs} captureMs=${timing.captureMs} " +
-        (timing.ocrMs?.let { "ocrMs=$it" } ?: "ocr=SKIPPED_UNCHANGED") +
-        " blocks=${timing.blocks} stable=${timing.stable} shown=${timing.shown} romanized=${timing.romanized}" +
-        if (timing.highRes) " capture=HIGH_RES" else ""
+internal fun frameTextSampleLog(timing: FrameTextSampleTiming): String = diagnosticEventMessage(DiagnosticTag.FRAME_TEXT,
+    "SAMPLE", DiagnosticKey.INTERVAL_MS to timing.intervalMs, DiagnosticKey.CAPTURE_MS to timing.captureMs,
+    DiagnosticKey.OCR_MS to timing.ocrMs, DiagnosticKey.OCR to if (timing.ocrMs == null) "SKIPPED_UNCHANGED" else null,
+    DiagnosticKey.BLOCKS to timing.blocks, DiagnosticKey.STABLE to timing.stable, DiagnosticKey.SHOWN to timing.shown,
+    DiagnosticKey.ROMANIZED to timing.romanized, DiagnosticKey.CAPTURE to if (timing.highRes) "HIGH_RES" else null)
 
-internal fun frameTextTranslateLog(ms: Long, translated: Boolean): String =
-    "translate ms=$ms result=${if (translated) "TRANSLATED" else "ORIGINAL"}"
+/** A sample that failed; no exception text, which could describe frame content. */
+internal fun frameTextSampleFailedLog(): String =
+    diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "SAMPLE", DiagnosticKey.RESULT to "FAILED")
+
+internal fun frameTextTranslateLog(ms: Long, translated: Boolean): String = diagnosticEventMessage(DiagnosticTag.FRAME_TEXT,
+    "TRANSLATE", DiagnosticKey.MS to ms, DiagnosticKey.RESULT to if (translated) "TRANSLATED" else "ORIGINAL")
 
 /**
  * The playing position on the stream's own clock: the window's start time
@@ -423,23 +432,13 @@ internal fun frameTextDiscontinuityResets(action: FrameTextDiscontinuityAction, 
         FrameTextDiscontinuityAction.REBASE, FrameTextDiscontinuityAction.IGNORE -> false
     }
 
-private fun frameTextDiscontinuityReasonName(reason: Int) = when (reason) {
-    Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> "AUTO_TRANSITION"
-    Player.DISCONTINUITY_REASON_SEEK -> "SEEK"
-    Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT -> "SEEK_ADJUSTMENT"
-    Player.DISCONTINUITY_REASON_SKIP -> "SKIP"
-    Player.DISCONTINUITY_REASON_REMOVE -> "REMOVE"
-    Player.DISCONTINUITY_REASON_INTERNAL -> "INTERNAL"
-    Player.DISCONTINUITY_REASON_SILENCE_SKIP -> "SILENCE_SKIP"
-    else -> "OTHER"
-}
-
 private fun windowStartName(known: Boolean) = if (known) "KNOWN" else "UNKNOWN"
 
-private fun FrameTextPositionCheck?.closedFields() = if (this == null)
-    "previousMs=UNKNOWN streamMs=UNKNOWN elapsedMs=UNKNOWN movedMs=UNKNOWN expectedMs=UNKNOWN deltaMs=UNKNOWN"
-    else "previousMs=$previousPositionMs streamMs=$positionMs elapsedMs=$elapsedMs movedMs=$movedMs " +
-        "expectedMs=$expectedMs deltaMs=$deltaMs"
+// The jump check's numbers; left out when there was no previous measurement.
+private fun FrameTextPositionCheck?.closedFields() = if (this == null) emptyList() else diagnosticFields(
+    DiagnosticKey.PREVIOUS_MS to previousPositionMs, DiagnosticKey.STREAM_MS to positionMs,
+    DiagnosticKey.ELAPSED_MS to elapsedMs, DiagnosticKey.MOVED_MS to movedMs, DiagnosticKey.EXPECTED_MS to expectedMs,
+    DiagnosticKey.DELTA_MS to deltaMs)
 
 /**
  * One discontinuity as closed names and numbers only: the Media3 reason,
@@ -457,20 +456,27 @@ internal fun frameTextDiscontinuityLog(
     check: FrameTextPositionCheck?,
     action: FrameTextDiscontinuityAction,
     reset: Boolean,
-): String = "discontinuity reason=${frameTextDiscontinuityReasonName(reason)} from=$fromPeriod to=$toPeriod " +
-    "of=$periods sameItem=$sameItem windowStart=${windowStartName(windowStartKnown)} windowJumpMs=$windowJumpMs " +
-    "${check.closedFields()} action=${action.name} reset=$reset"
+): String = diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "DISCONTINUITY", diagnosticFields(
+    DiagnosticKey.REASON to discontinuityReasonName(reason), DiagnosticKey.FROM to fromPeriod, DiagnosticKey.TO to toPeriod,
+    DiagnosticKey.PERIODS to periods, DiagnosticKey.SAME_ITEM to sameItem,
+    DiagnosticKey.WINDOW_START to windowStartName(windowStartKnown), DiagnosticKey.WINDOW_JUMP_MS to windowJumpMs) +
+    check.closedFields() + diagnosticFields(DiagnosticKey.ACTION to action, DiagnosticKey.RESETS to reset))
 
 /** A jump found between samples, with the same numbers as [frameTextDiscontinuityLog]. */
 internal fun frameTextPositionJumpLog(check: FrameTextPositionCheck, windowStartKnown: Boolean): String =
-    "positionJump windowStart=${windowStartName(windowStartKnown)} ${check.closedFields()}"
+    diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "POSITION_JUMP",
+        diagnosticFields(DiagnosticKey.WINDOW_START to windowStartName(windowStartKnown)) + check.closedFields())
 
 internal enum class FrameTextResetCause { DISCONTINUITY, POSITION_JUMP, PLAYER_CHANGED }
 
-internal fun frameTextResetLog(cause: FrameTextResetCause): String = "reset cause=${cause.name}"
+internal fun frameTextResetLog(cause: FrameTextResetCause): String =
+    diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "RESET", DiagnosticKey.CAUSE to cause)
 
-internal fun frameTextStateLog(run: FrameTextRun, sampleWidth: Int = 0, sampleHeight: Int = 0): String =
-    "state=${run.name}" + if (sampleWidth > 0 && sampleHeight > 0) " sample=${sampleWidth}x$sampleHeight" else ""
+internal fun frameTextStateLog(run: FrameTextRun, sampleWidth: Int = 0, sampleHeight: Int = 0): String {
+    val sized = sampleWidth > 0 && sampleHeight > 0
+    return diagnosticMessage(DiagnosticTag.FRAME_TEXT, DiagnosticKey.STATE to run,
+        DiagnosticKey.WIDTH_PX to sampleWidth.takeIf { sized }, DiagnosticKey.HEIGHT_PX to sampleHeight.takeIf { sized })
+}
 
 /**
  * One feed's processing: skip recognition for an unchanged frame, keep stable

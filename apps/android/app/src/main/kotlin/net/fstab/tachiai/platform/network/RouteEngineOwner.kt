@@ -1,9 +1,24 @@
 package net.fstab.tachiai.platform.network
 
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.DiagnosticField
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import routebridge.Engine
+
+// One closed route engine event and its closed fields (#1330), written by the
+// core under TachiaiRouteEngine. [message] is the line without its process.
+internal class RouteEngineEvent(val event: String, val fields: List<DiagnosticField>) {
+    constructor(event: String, vararg entries: Pair<DiagnosticKey, Any?>) : this(event, diagnosticFields(*entries))
+    val message: String get() = diagnosticEventMessage(DiagnosticTag.ROUTE_ENGINE, event, fields)
+    override fun toString() = "RouteEngineEvent($event)"
+}
 
 // One transport lending loopback leases. Each lease keeps its own port,
 // credentials, realm and allowed hosts; closing it leaves the transport up.
@@ -35,7 +50,7 @@ internal class NativeRouteEngine(private val engine: Engine) : RouteEngine {
 internal class RouteEngineOwner(
     private val idleMs: Long = IDLE_MS,
     // Closed events and counts only; never a configuration, key or host.
-    private val log: (String) -> Unit = {},
+    private val log: (RouteEngineEvent) -> Unit = {},
     private val schedule: (Long, () -> Unit) -> Unit = { delay, action ->
         retirements.schedule(action, delay, TimeUnit.MILLISECONDS)
     },
@@ -61,8 +76,10 @@ internal class RouteEngineOwner(
                 android.app.Application.getProcessName().substringAfter(':', "main") else "unknown" }.getOrDefault("unknown")
                 .takeIf { it.matches(Regex("[A-Za-z0-9_]{1,40}")) } ?: "unknown"
         }
-        // Closed lifecycle events only, under this process's role.
-        internal fun event(text: String) { runCatching { android.util.Log.i("TachiaiRouteEngine", "process=$role $text") } }
+        // Closed lifecycle events only, under this process's role:
+        // `ENGINE_STARTED process=MAIN engines=1`.
+        internal fun event(event: RouteEngineEvent) = logDiagnosticEvent(android.util.Log.INFO, DiagnosticTag.ROUTE_ENGINE,
+            event.event, diagnosticFields(DiagnosticKey.PROCESS to role.uppercase(Locale.ROOT)) + event.fields)
         val shared = RouteEngineOwner(log = ::event)
     }
     // Thrown by a job-bound engine factory whose failed start left native
@@ -101,7 +118,7 @@ internal class RouteEngineOwner(
         } else held
         val active = reusable ?: Entry(configuration, create()).also { created ->
             synchronized(lock) { entries[conflict] = created }
-            log("ENGINE_STARTED engines=${engineCount()}")
+            log(RouteEngineEvent("ENGINE_STARTED", DiagnosticKey.ENGINES to engineCount()))
         }
         open(conflict, active, security)
     }
@@ -111,25 +128,25 @@ internal class RouteEngineOwner(
         createBound: () -> RouteEngine): RouteBackend = synchronized(gate(conflict)) {
         val held = synchronized(lock) { entries[conflict] }
         if (synchronized(lock) { held?.poisoned == true }) {
-            log("JOB_LEASE_REFUSED reason=CLEANUP_UNCONFIRMED")
+            log(RouteEngineEvent("JOB_LEASE_REFUSED", DiagnosticKey.REASON to "CLEANUP_UNCONFIRMED"))
             throw IOException("Route cleanup unconfirmed")
         }
         val reusable = if (held != null && held.configuration != configuration) {
             if (synchronized(lock) { held.leases } > 0) {
-                log("JOB_LEASE_REFUSED reason=CONFLICT")
+                log(RouteEngineEvent("JOB_LEASE_REFUSED", DiagnosticKey.REASON to "CONFLICT"))
                 throw IOException("Conflicting route in use")
             }
             retire(conflict, held)
             null
         } else held
-        if (reusable != null) log("JOB_LEASE_JOINED engine=${if (reusable.job) "JOB" else "SHARED"}")
+        if (reusable != null) log(RouteEngineEvent("JOB_LEASE_JOINED", DiagnosticKey.ENGINE to if (reusable.job) "JOB" else "SHARED"))
         val active = reusable ?: Entry(configuration, try { createBound() } catch (error: CleanupUnconfirmed) {
             synchronized(lock) { entries[conflict] = Entry(configuration, Unconfirmed, job = true).apply { poisoned = true } }
-            log("ENGINE_CLEANUP_UNCONFIRMED")
+            log(RouteEngineEvent("ENGINE_CLEANUP_UNCONFIRMED"))
             throw error
         }, job = true).also { created ->
             synchronized(lock) { entries[conflict] = created }
-            log("JOB_ENGINE_STARTED engines=${engineCount()}")
+            log(RouteEngineEvent("JOB_ENGINE_STARTED", DiagnosticKey.ENGINES to engineCount()))
         }
         open(conflict, active, security)
     }
@@ -137,7 +154,7 @@ internal class RouteEngineOwner(
     // Caller holds the identity gate.
     private fun open(conflict: String, active: Entry, security: RouteProxySecurity): RouteBackend {
         val openLeases = synchronized(lock) { active.leases++; active.generation++; active.leases }
-        log("LEASE_OPENED leases=$openLeases")
+        log(RouteEngineEvent("LEASE_OPENED", DiagnosticKey.LEASES to openLeases))
         val backend = try { active.engine.lease(security) } catch (error: Throwable) {
             runCatching { release(conflict, active) }
             throw error
@@ -161,7 +178,7 @@ internal class RouteEngineOwner(
             entry.leases--; Triple(entry.generation, entry.leases, entries[conflict] === entry)
         }
         // A lease of an engine already retired for an ordinary lease says so.
-        log("LEASE_CLOSED leases=$left" + if (current) "" else " engine=RETIRED")
+        log(RouteEngineEvent("LEASE_CLOSED", DiagnosticKey.LEASES to left, DiagnosticKey.ENGINE to if (current) null else "RETIRED"))
         if (left > 0) return
         if (!entry.job) { schedule(idleMs) { retireIfIdle(conflict, entry, generation) }; return }
         // A job-bound engine's Network ends with the job: retire it now. An
@@ -187,9 +204,10 @@ internal class RouteEngineOwner(
         val closed = runCatching { entry.engine.close() }.isSuccess
         synchronized(lock) { if (closed) entries.remove(conflict) else entry.poisoned = true }
         log(when {
-            !closed -> "ENGINE_CLEANUP_UNCONFIRMED"
-            entry.job -> "JOB_ENGINE_RETIRED reason=$jobReason engines=${engineCount()}"
-            else -> "ENGINE_RETIRED engines=${engineCount()}"
+            !closed -> RouteEngineEvent("ENGINE_CLEANUP_UNCONFIRMED")
+            entry.job -> RouteEngineEvent("JOB_ENGINE_RETIRED", DiagnosticKey.REASON to jobReason,
+                DiagnosticKey.ENGINES to engineCount())
+            else -> RouteEngineEvent("ENGINE_RETIRED", DiagnosticKey.ENGINES to engineCount())
         })
         if (!closed) throw IOException("Route cleanup unconfirmed")
     }

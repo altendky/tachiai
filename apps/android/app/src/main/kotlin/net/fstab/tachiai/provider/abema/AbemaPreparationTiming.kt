@@ -1,11 +1,15 @@
 package net.fstab.tachiai.provider.abema
 
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 
 // Closed phase names for one isolated ABEMA runtime operation. Each marker is a
 // fixed phase, an optional closed public-bundle slot and elapsed milliseconds
-// since the operation's preparation began. No identifier, URL, account, route,
-// request or response detail is ever part of a marker.
+// since the operation's preparation began, as the shared core's line (#1330):
+// `BUNDLE_READY asset=APPLICATION elapsedMs=812`. No identifier, URL, account,
+// route, request or response detail is ever part of a marker.
 internal enum class AbemaPreparationPhase {
     OWNER_READ, ACCOUNT_ACQUIRED, ROUTE_LEASED,
     BUNDLE_CACHE_HIT, BUNDLE_CACHE_MISS, BUNDLE_DOWNLOADED, BUNDLE_VERIFIED, BUNDLE_READY, BUNDLES_READY,
@@ -18,7 +22,8 @@ internal class AbemaPreparationTiming(private val clockMs: () -> Long, private v
 
     fun mark(phase: AbemaPreparationPhase, asset: AbemaPublicBundleAsset? = null) {
         val elapsed = (clockMs() - startedMs).coerceAtLeast(0)
-        runCatching { sink(if (asset == null) "${phase.name} $elapsed" else "${phase.name} ${asset.name} $elapsed") }
+        runCatching { sink(diagnosticEventMessage(DiagnosticTag.ABEMA_PREPARATION, phase,
+            DiagnosticKey.ASSET to asset, DiagnosticKey.ELAPSED_MS to elapsed)) }
     }
 
     fun providerRequest() {
@@ -28,7 +33,6 @@ internal class AbemaPreparationTiming(private val clockMs: () -> Long, private v
     override fun toString() = "AbemaPreparationTiming(elapsed only)"
 
     companion object {
-        const val TAG = "TachiaiAbemaPreparation"
         val NONE = AbemaPreparationTiming({ 0L }) {}
     }
 }

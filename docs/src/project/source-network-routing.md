@@ -87,8 +87,9 @@ The renewal job's routes go through the same owner
   consumer until the owner process restarts. Nothing falls back to System or a
   direct connection, and TLS and entitlement checks are unchanged.
 
-Each process logs closed engine events under `TachiaiRouteEngine`: process
-role, `ENGINE_STARTED`/`ENGINE_RETIRED` with the engine count, `LEASE_OPENED`
+Each process logs closed engine events under `TachiaiRouteEngine`, each led by
+the event and then its process role, such as `ENGINE_STARTED process=MAIN
+engines=1` (#1330): `ENGINE_STARTED`/`ENGINE_RETIRED` with the engine count, `LEASE_OPENED`
 with the lease count, or `ENGINE_CLEANUP_UNCONFIRMED`. Job leases add
 `JOB_LEASE_JOINED engine=SHARED|JOB`, `JOB_ENGINE_STARTED engines=…`,
 `JOB_ENGINE_RETIRED reason=RELEASED|LEASE_REQUESTED engines=…` and
@@ -102,7 +103,7 @@ inside the leasing process's 5 s wait for its verdict, rather than 2 s.
 The approval browser logs the first failed step of an unconfirmed cleanup as
 `event=CLEANUP_UNCONFIRMED check=…` under `TachiaiAbemaApproval`, for example
 `check=ROUTE_CLOSE detail=BACKEND` or `check=REGION_CHECK detail=REQUEST_RUNNING`.
-No configuration, key, host or `Network` is logged. Only the ordinary process (`process=main`) starts
+No configuration, key, host or `Network` is logged. Only the ordinary process (`process=MAIN`) starts
 engines; an engine event from another process would be a second device.
 
 Every connection a route's loopback bridge refuses is also logged, as a warning

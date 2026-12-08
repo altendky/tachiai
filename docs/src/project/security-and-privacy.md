@@ -162,7 +162,7 @@ without a separate exception:
 - **Logs** under `TachiaiFrameText` hold only numbers and states: capture,
   recognition and translation milliseconds, block counts, the sampling interval,
   the running state, reset causes, name-pairing geometry (counts, overlap and
-  gap ratios, pixel heights) and, for each discontinuity or position jump, the
+  gap ratios in thousandths, pixel heights) and, for each discontinuity or position jump, the
   Media3 reason, period indexes and stream positions and deltas in
   milliseconds. Failures are logged without exception text. ML Kit's native
   translator writes recognized text and its translations to the device's

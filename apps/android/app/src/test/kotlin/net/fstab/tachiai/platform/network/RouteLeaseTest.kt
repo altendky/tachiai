@@ -81,7 +81,7 @@ class RouteLeaseTest {
         execute: (Runnable) -> Unit = { it.run() }, sent: MutableList<Sent> = mutableListOf(),
         closed: MutableList<Boolean> = mutableListOf(), logged: MutableList<String> = mutableListOf()) =
         RouteLeaseGrant(request, lease, { what, fields -> sent.add(Sent(what, fields)) }, execute, { now }, closeMs,
-            { closed.add(it) }) { logged.add(it) }
+            { closed.add(it) }) { logged.add(it.message) }
 
     @Test fun ownerSendsReadyThenOneConfirmedCloseWithIncreasingSequence() {
         val sent = mutableListOf<Sent>(); val closed = mutableListOf<Boolean>()
@@ -180,7 +180,7 @@ class RouteLeaseTest {
     private fun lease(channel: RouteLeaseChannel, preparation: RoutePreparation = RoutePreparation(), waitMs: Long = 5000,
         profile: ConnectionProfile = wireGuard, purpose: RoutePurpose? = RoutePurpose.PLAYBACK,
         logged: MutableList<String> = mutableListOf()) =
-        RemoteRouteLeaseBackend.open(channel, profile, security(purpose), preparation, { 1000 }, waitMs, log = { logged.add(it) })
+        RemoteRouteLeaseBackend.open(channel, profile, security(purpose), preparation, { 1000 }, waitMs, log = { logged.add(it.message) })
 
     @Test fun clientLeasesFromTheOwnerAndConfirmsClose() {
         val channel = Loopback()
@@ -397,7 +397,7 @@ class RouteLeaseTest {
     @Test fun approvalJobRouteOnAJoinedSharedEngineClosesConfirmed() {
         val previous = WireGuardRouteProtocol.jobLeases
         val events = mutableListOf<String>()
-        val owner = RouteEngineOwner(log = { events.add(it) }) { _, _ -> }
+        val owner = RouteEngineOwner(log = { events.add(it.message) }) { _, _ -> }
         var engineCloses = 0; var leaseCloses = 0; var port = 40_000
         val engine = object : RouteEngine {
             override fun lease(security: RouteProxySecurity): RouteBackend = object : RouteBackend {

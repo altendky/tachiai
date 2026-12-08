@@ -11,8 +11,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.core.AbemaProfileAnswer
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.abemaAccountContentType
 import net.fstab.tachiai.core.abemaProfileAnswer
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.network.providerTransportEvidence
 import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
@@ -87,7 +91,8 @@ internal class AbemaAccountCleanupReceipt<T : Any>(val resource: T, private val 
 
 // Which half of an account HTTP connection's cleanup was unconfirmed (#783).
 internal fun accountHttpCleanupLine(stream: String, disconnect: String) =
-    "accountHttp=CLEANUP_UNCONFIRMED stream=$stream disconnect=$disconnect"
+    diagnosticMessage(DiagnosticTag.ABEMA_ACCOUNT, DiagnosticKey.ACCOUNT_HTTP to "CLEANUP_UNCONFIRMED",
+        DiagnosticKey.STREAM to stream, DiagnosticKey.DISCONNECT to disconnect)
 
 // The supplied opener MUST be an owned credential-free route: no ambient
 // Authenticator, proxy credentials or cookie jar. Java's default opener is not
@@ -120,7 +125,7 @@ internal class AbemaAccountHttpTransport(
             val streamClosed = stream?.await() != false
             val disconnected = disconnect.await()
             if (!streamClosed || !disconnected) runCatching {
-                android.util.Log.d("TachiaiAbemaAccount", accountHttpCleanupLine(
+                android.util.Log.d(DiagnosticTag.ABEMA_ACCOUNT.logTag, accountHttpCleanupLine(
                     stream?.let { if (streamClosed) "OK" else it.failureReason ?: "UNCONFIRMED" } ?: "NONE",
                     if (disconnected) "OK" else disconnect.failureReason ?: "UNCONFIRMED"))
             }

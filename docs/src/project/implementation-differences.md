@@ -1023,10 +1023,13 @@ also formats its counter lines, stall lines, renewal lines
 (`TachiaiCachedAbema`), Twitch playback and account lines
 (`TachiaiPrototypeTwitch`, `TachiaiTwitchAuth`), live rewind lines
 (`TachiaiLiveRewind`) and ABEMA metadata runtime categories with the core.
-Its remaining lines are still built by hand: ABEMA account owner and client
-markers (`TachiaiAbemaAccount`), frame text timings (`TachiaiFrameText`),
-route engine lines (`TachiaiRouteEngine`), developer probes, browser
-diagnostics, route refusals and the inspection build's host lines
+Since #1330 its ABEMA account markers (`TachiaiAbemaAccount`), frame text
+lines (`TachiaiFrameText`), route engine events (`TachiaiRouteEngine`),
+developer probes, browser popup, settings and resource lines, scrub preview
+lines and ABEMA preparation markers use the core too. Only these are still
+built by hand: the route refusal lines under `TachiaiRouteEngine` and the
+inspection build's `TachiaiInspect` lines, which name a validated host, and
+the debug-only experiment lines in `apps/android/app/src/debug`
 ([shared core](shared-rust-core.md#diagnostic-lines)). There is no
 user-visible difference.
 

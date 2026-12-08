@@ -32,6 +32,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.discontinuityReasonName
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import net.fstab.tachiai.platform.media.BoundedNativePlayer
 import net.fstab.tachiai.platform.media.NativeMediaEvent
 import net.fstab.tachiai.platform.media.NativePlaybackAudioGroup
@@ -83,7 +88,8 @@ internal fun TwitchNativeReplayPairProbeScreen(modifier: Modifier = Modifier) {
         worker = null; validator = null; access = null; pair = null; a = null; b = null
         status = if (stoppedPair?.cleanupFailed == true) "Cleanup reported failure; saved authorization unchanged."
             else "Stopped; saved authorization unchanged."
-        Log.d("TachiaiPair", "stop cleanupFailed=${stoppedPair?.cleanupFailed == true}")
+        logDiagnosticEvent(Log.DEBUG, DiagnosticTag.PAIR_PROBE, "STOP",
+            DiagnosticKey.CLEANUP_FAILED to (stoppedPair?.cleanupFailed == true))
     }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, _ ->
@@ -104,7 +110,7 @@ internal fun TwitchNativeReplayPairProbeScreen(modifier: Modifier = Modifier) {
                 val validation = TwitchDeviceHttpTransport(canRequest = {
                     foreground.isForeground && revision.get() == attempt
                 }, onHttpStatus = { endpoint, http ->
-                    Log.d("TachiaiPair", "endpoint=${endpoint.name} http=$http")
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.PAIR_PROBE, DiagnosticKey.ENDPOINT to endpoint, DiagnosticKey.HTTP to http)
                 })
                 validator = validation
                 worker = scope.launch {
@@ -118,7 +124,8 @@ internal fun TwitchNativeReplayPairProbeScreen(modifier: Modifier = Modifier) {
                                 withContext(Dispatchers.Main) { access = request }
                                 val source = try {
                                     resolveTwitchPlayback(request, TwitchAccessCase.REPLAY, DEFAULT_ALIGNMENT_VIDEO, token,
-                                        onHttpStatus = { http -> Log.d("TachiaiPair", "endpoint=ACCESS http=$http") })
+                                        onHttpStatus = { http -> logDiagnostic(Log.DEBUG, DiagnosticTag.PAIR_PROBE,
+                                            DiagnosticKey.ENDPOINT to "ACCESS", DiagnosticKey.HTTP to http) })
                                 } finally { request.close() }
                                 withContext(Dispatchers.Main) {
                                     access = null
@@ -138,14 +145,16 @@ internal fun TwitchNativeReplayPairProbeScreen(modifier: Modifier = Modifier) {
                                                 handleAudioFocus = false, onEvent = { event, code ->
                                                     handler.post {
                                                         if (revision.get() == attempt && foreground.isForeground) {
-                                                            Log.d("TachiaiPair", "side=$side event=${event.name} code=$code")
+                                                            logDiagnostic(Log.DEBUG, DiagnosticTag.PAIR_PROBE, DiagnosticKey.SIDE to side,
+                                                                DiagnosticKey.EVENT to event, DiagnosticKey.CODE to code)
                                                             if (event == NativeMediaEvent.STOPPED) stop()
                                                         }
                                                     }
                                                 }, onTimingDiscontinuity = { snapshot, reason ->
                                                     handler.post {
                                                         if (revision.get() == attempt && foreground.isForeground)
-                                                            Log.d("TachiaiPair", "side=$side discontinuity=$reason ${nativeTimingSummary(snapshot)}")
+                                                            logNativeTiming(DiagnosticTag.PAIR_PROBE, "DISCONTINUITY", snapshot,
+                                                                DiagnosticKey.SIDE to side, DiagnosticKey.REASON to discontinuityReasonName(reason))
                                                     }
                                                 })
                                             created.add(host)
@@ -163,7 +172,8 @@ internal fun TwitchNativeReplayPairProbeScreen(modifier: Modifier = Modifier) {
                         }
                         if (revision.get() == attempt) {
                             status = "Authorization ${result.outcome.name} / validation HTTP ${result.validationHttp}"
-                            Log.d("TachiaiPair", "authorization=${result.outcome.name} http=${result.validationHttp}")
+                            logDiagnostic(Log.DEBUG, DiagnosticTag.PAIR_PROBE, DiagnosticKey.AUTHORIZATION to result.outcome,
+                                DiagnosticKey.HTTP to result.validationHttp)
                         }
                     } catch (_: CancellationException) { /* teardown invalidates all callbacks */ }
                     finally {

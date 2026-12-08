@@ -18,8 +18,9 @@ class AbemaPreparationTimingTest {
         now = 1_300L; timing.mark(AbemaPreparationPhase.BUNDLE_CACHE_HIT, AbemaPublicBundleAsset.LEGACY_SOURCE)
         now = 1_400L; timing.providerRequest()
         now = 1_500L; timing.providerRequest()
-        assertEquals(listOf("ROUTE_LEASED 250", "BUNDLE_CACHE_HIT LEGACY_SOURCE 300", "FIRST_PROVIDER_REQUEST 400"), lines)
-        val closed = Regex("[A-Z_]+( [A-Z_]+)? [0-9]+")
+        assertEquals(listOf("ROUTE_LEASED elapsedMs=250", "BUNDLE_CACHE_HIT asset=LEGACY_SOURCE elapsedMs=300",
+            "FIRST_PROVIDER_REQUEST elapsedMs=400"), lines)
+        val closed = Regex("[A-Z_]+( asset=[A-Z_]+)? elapsedMs=[0-9]+")
         assertTrue(lines.all(closed::matches))
     }
 
@@ -32,7 +33,7 @@ class AbemaPreparationTimingTest {
         now = 10L
         val backwards = AbemaPreparationTiming({ now }) { lines += it }
         now = 4L; backwards.mark(AbemaPreparationPhase.PAGE_STARTED)
-        assertEquals(listOf("PAGE_STARTED 0"), lines)
+        assertEquals(listOf("PAGE_STARTED elapsedMs=0"), lines)
     }
 
     @Test fun `bundle cache reports hit or miss, download and verification phases`() {

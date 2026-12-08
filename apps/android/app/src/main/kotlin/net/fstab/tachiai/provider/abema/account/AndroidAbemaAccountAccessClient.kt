@@ -3,15 +3,18 @@ package net.fstab.tachiai.provider.abema.account
 import android.content.*
 import android.os.*
 import android.os.Process
+import android.util.Log
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.platform.diagnostics.OperationStats
 import net.fstab.tachiai.platform.diagnostics.logDiagnostic
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.network.ProviderRouteOwnerReads
 
 // Worker acquisition/checks; main admission is RAM/clock only. The ordinary
@@ -62,7 +65,7 @@ internal class AndroidAbemaAccountAccessClient(context: Context, instanceId: Str
     private fun lose(cause: String) {
         if (!acquired.get() || !lossCause.compareAndSet(null, cause)) return
         runCatching {
-            android.util.Log.d("TachiaiAbemaAccount", AbemaAccountAccessIpc.lossLine("client=LEASE_LOST", cause,
+            android.util.Log.d(DiagnosticTag.ABEMA_ACCOUNT.logTag, AbemaAccountAccessIpc.lossLine(DiagnosticKey.CLIENT, "LEASE_LOST", cause,
                 request.playback, request.continuousPlayback, acquired = true,
                 ageMs = acquiredAtMs.takeIf { it >= 0 }?.let { SystemClock.elapsedRealtime() - it }))
         }
@@ -169,10 +172,10 @@ internal class AndroidAbemaAccountAccessClient(context: Context, instanceId: Str
             } catch (_: Throwable) { finishConnection(true) }
         }
         if (!await(ready, AbemaAccountAccessIpc.IPC_MS, true)) { close(); return failure(AbemaAccountFailure.TIME_LIMIT_REACHED) }
-        android.util.Log.d("TachiaiAbemaAccount", "client=BOUND")
+        logDiagnostic(Log.DEBUG, DiagnosticTag.ABEMA_ACCOUNT, DiagnosticKey.CLIENT to "BOUND")
         val fields = transact(AbemaAccountAccessIpc.ACQUIRE, AbemaAccountAccessIpc.RESULT, 30000)
             ?: return failure(AbemaAccountFailure.CANCELLED)
-        android.util.Log.d("TachiaiAbemaAccount", "client=RESULT")
+        logDiagnostic(Log.DEBUG, DiagnosticTag.ABEMA_ACCOUNT, DiagnosticKey.CLIENT to "RESULT")
         val seq = fields["sequence"] as? Long ?: return failure(AbemaAccountFailure.REFUSED)
         val value = AbemaAccountAccessIpc.result(fields, request, seq, System.currentTimeMillis())
             ?: run { close(); return failure(AbemaAccountFailure.REFUSED) }
@@ -266,10 +269,8 @@ internal class AndroidAbemaAccountAccessClient(context: Context, instanceId: Str
         // Longer than the service's own END_MS bound for CLOSED (#783).
         val closed = await(cleanup, AbemaAccountAccessIpc.CLOSE_REPLY_MS, false)
         val confirmed = closed && cleanupConfirmed && !poisoned.get()
-        if (!confirmed) runCatching {
-            android.util.Log.d("TachiaiAbemaAccount", "client=CLEANUP_UNCONFIRMED cause=" +
-                if (!closed) "CLOSED_TIMEOUT" else if (!cleanupConfirmed) "SERVICE_UNCONFIRMED" else "POISONED")
-        }
+        if (!confirmed) logDiagnostic(Log.DEBUG, DiagnosticTag.ABEMA_ACCOUNT, DiagnosticKey.CLIENT to "CLEANUP_UNCONFIRMED",
+            DiagnosticKey.CAUSE to if (!closed) "CLOSED_TIMEOUT" else if (!cleanupConfirmed) "SERVICE_UNCONFIRMED" else "POISONED")
         if (!confirmed) { poisoned.set(true); if (retainedOnce.compareAndSet(false, true)) retained.add(this) }
         return confirmed
     }

@@ -229,14 +229,14 @@ class FrameTextTranslationTest {
         // A held block is translated once; text kept as original is not retried while held.
         sample.signature = byteArrayOf(99)
         pipeline.process(sample, captureMs = 3, intervalMs = 2_000)
-        withTimeout(5_000) { while (synchronized(lines) { lines.count { it.startsWith("translate") } } < 2) kotlinx.coroutines.delay(5) }
+        withTimeout(5_000) { while (synchronized(lines) { lines.count { it.startsWith("TRANSLATE") } } < 2) kotlinx.coroutines.delay(5) }
         pipeline.process(sample, captureMs = 3, intervalMs = 2_000)
         assertEquals(listOf(other, secret), synchronized(translator.requests) { translator.requests.sorted() })
         // The changed frame was recognized; the unchanged one after it was not.
         assertEquals(2, sample.recognitions)
         val logged = synchronized(lines) { lines.toList() }
         assertTrue(logged.isNotEmpty())
-        val numeric = Regex("^(sample|translate|pairing)( [a-zA-Z]+=(-?[0-9]+(\\.[0-9]+)?|[A-Z_]+))+$")
+        val numeric = Regex("^(SAMPLE|TRANSLATE|PAIRING)( [a-zA-Z]+=(-?[0-9]+|[A-Z_]+))+$")
         logged.forEach { line ->
             assertTrue(line, numeric.matches(line))
             listOf(secret, other, translation).forEach { assertFalse(line.contains(it)) }
@@ -247,14 +247,15 @@ class FrameTextTranslationTest {
     }
 
     @Test fun logFormattersCarryOnlyTimingsCountsAndStates() {
-        assertEquals("sample intervalMs=2000 captureMs=4 ocrMs=120 blocks=3 stable=1 shown=1 romanized=1",
+        assertEquals("SAMPLE intervalMs=2000 captureMs=4 ocrMs=120 blocks=3 stable=1 shown=1 romanized=1",
             frameTextSampleLog(FrameTextSampleTiming(2_000, 4, 120, 3, 1, 1, 1)))
-        assertEquals("sample intervalMs=2001 captureMs=5 ocr=SKIPPED_UNCHANGED blocks=3 stable=2 shown=0 romanized=0",
-            frameTextSampleLog(FrameTextSampleTiming(2_001, 5, null, 3, 2, 0)))
-        assertEquals("translate ms=80 result=TRANSLATED", frameTextTranslateLog(80, true))
-        assertEquals("state=RUNNING sample=960x540", frameTextStateLog(FrameTextRun.RUNNING, 960, 540))
+        assertEquals("SAMPLE intervalMs=2001 captureMs=5 ocr=SKIPPED_UNCHANGED blocks=3 stable=2 shown=0 romanized=0 " +
+            "capture=HIGH_RES", frameTextSampleLog(FrameTextSampleTiming(2_001, 5, null, 3, 2, 0, highRes = true)))
+        assertEquals("SAMPLE result=FAILED", frameTextSampleFailedLog())
+        assertEquals("TRANSLATE ms=80 result=TRANSLATED", frameTextTranslateLog(80, true))
+        assertEquals("state=RUNNING widthPx=960 heightPx=540", frameTextStateLog(FrameTextRun.RUNNING, 960, 540))
         assertEquals("state=OFF", frameTextStateLog(FrameTextRun.OFF))
-        assertEquals("reset cause=DISCONTINUITY", frameTextResetLog(FrameTextResetCause.DISCONTINUITY))
+        assertEquals("RESET cause=DISCONTINUITY", frameTextResetLog(FrameTextResetCause.DISCONTINUITY))
     }
 
     // ---- Overlapping chips ----
@@ -392,18 +393,18 @@ class FrameTextTranslationTest {
 
     @Test fun discontinuityDiagnosticsAreNumbersAndClosedNames() {
         val check = frameTextPositionCheck(1_000_059_000, 1_000, 1_000_068_000, 2_000, wasPlaying = true, playing = true)
-        assertEquals("discontinuity reason=AUTO_TRANSITION from=1 to=2 of=3 sameItem=true windowStart=KNOWN " +
+        assertEquals("DISCONTINUITY reason=AUTO_TRANSITION from=1 to=2 periods=3 sameItem=true windowStart=KNOWN " +
             "windowJumpMs=9000 previousMs=1000059000 streamMs=1000068000 elapsedMs=1000 movedMs=9000 expectedMs=1000 " +
-            "deltaMs=8000 action=REBASE reset=false",
+            "deltaMs=8000 action=REBASE resets=false",
             frameTextDiscontinuityLog(Player.DISCONTINUITY_REASON_AUTO_TRANSITION, 1, 2, 3, sameItem = true,
                 windowStartKnown = true, windowJumpMs = 9_000, check = check, action = FrameTextDiscontinuityAction.REBASE,
                 reset = false))
-        assertEquals("discontinuity reason=SEEK from=0 to=0 of=1 sameItem=true windowStart=UNKNOWN windowJumpMs=-30000 " +
-            "previousMs=UNKNOWN streamMs=UNKNOWN elapsedMs=UNKNOWN movedMs=UNKNOWN expectedMs=UNKNOWN deltaMs=UNKNOWN " +
-            "action=RESET reset=true",
+        // Without a previous measurement the jump check's numbers are left out.
+        assertEquals("DISCONTINUITY reason=SEEK from=0 to=0 periods=1 sameItem=true windowStart=UNKNOWN " +
+            "windowJumpMs=-30000 action=RESET resets=true",
             frameTextDiscontinuityLog(Player.DISCONTINUITY_REASON_SEEK, 0, 0, 1, sameItem = true, windowStartKnown = false,
                 windowJumpMs = -30_000, check = null, action = FrameTextDiscontinuityAction.RESET, reset = true))
-        assertEquals("positionJump windowStart=KNOWN previousMs=1000059000 streamMs=1000068000 elapsedMs=1000 " +
+        assertEquals("POSITION_JUMP windowStart=KNOWN previousMs=1000059000 streamMs=1000068000 elapsedMs=1000 " +
             "movedMs=9000 expectedMs=1000 deltaMs=8000", frameTextPositionJumpLog(check, windowStartKnown = true))
         assertTrue(frameTextWindowStartKnown(LiveTimeline(listOf(0L to 15_000L), offsetInFirstPeriodMs = 0), 0))
         assertFalse(frameTextWindowStartKnown(LiveTimeline(listOf(0L to 15_000L), offsetInFirstPeriodMs = 0,

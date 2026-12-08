@@ -36,8 +36,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.translation.MlKitFrameTextRecognizer
-import net.fstab.tachiai.presentation.FRAME_TEXT_LOG_TAG
 import net.fstab.tachiai.presentation.FrameTextChip
 import net.fstab.tachiai.presentation.FrameTextDiscontinuityAction
 import net.fstab.tachiai.presentation.FrameTextLine
@@ -59,6 +60,7 @@ import net.fstab.tachiai.presentation.frameTextDiscontinuityResets
 import net.fstab.tachiai.presentation.frameTextPositionCheck
 import net.fstab.tachiai.presentation.frameTextPositionJumpLog
 import net.fstab.tachiai.presentation.frameTextResetLog
+import net.fstab.tachiai.presentation.frameTextSampleFailedLog
 import net.fstab.tachiai.presentation.frameTextSampleSize
 import net.fstab.tachiai.presentation.frameTextStateLog
 import net.fstab.tachiai.presentation.frameTextStreamPositionMs
@@ -212,7 +214,7 @@ internal class FrameTextRunner(context: Context) {
     private val window = Timeline.Window()
     private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    private fun log(line: String) { Log.d(FRAME_TEXT_LOG_TAG, line) }
+    private fun log(line: String) { Log.d(DiagnosticTag.FRAME_TEXT.logTag, line) }
 
     fun attach(key: Any, player: PlayerView, layer: FrameTextLayer, source: ProviderTextSource) {
         val current = attached
@@ -370,7 +372,7 @@ internal class FrameTextRunner(context: Context) {
             } catch (error: CancellationException) { throw error }
             catch (_: Exception) {
                 // No exception text: it could describe frame content.
-                log("sample result=FAILED")
+                log(frameTextSampleFailedLog())
             }
         }
     }

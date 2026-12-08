@@ -79,6 +79,18 @@ internal fun playerStateName(state: Int?): String? = when (state) {
     else -> "UNKNOWN"
 }
 
+// Media3's position discontinuity reason as a closed name rather than its number.
+internal fun discontinuityReasonName(reason: Int): String = when (reason) {
+    Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> "AUTO_TRANSITION"
+    Player.DISCONTINUITY_REASON_SEEK -> "SEEK"
+    Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT -> "SEEK_ADJUSTMENT"
+    Player.DISCONTINUITY_REASON_SKIP -> "SKIP"
+    Player.DISCONTINUITY_REASON_REMOVE -> "REMOVE"
+    Player.DISCONTINUITY_REASON_INTERNAL -> "INTERNAL"
+    Player.DISCONTINUITY_REASON_SILENCE_SKIP -> "SILENCE_SKIP"
+    else -> "OTHER"
+}
+
 private fun eventName(event: Any): String = when (event) {
     is Enum<*> -> event.name
     is String -> event

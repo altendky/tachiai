@@ -1,12 +1,12 @@
 // Actual browser Fetch boundary. Playwright routing can distort CORS behavior.
 export function createClosedBrowserFetch(
-  admit: (url: URL, method: string) => boolean,
+  admit: (url: URL, method: string) => boolean | Promise<boolean>,
 ): typeof fetch {
   return async (input, options = {}) => {
     if (typeof input !== 'string' && !(input instanceof URL)) throw new Error('Request refused');
     const url = new URL(String(input));
     const method = options.method ?? 'GET';
-    if (url.username || url.password || url.hash || !admit(url, method)) throw new Error('Request refused');
+    if (url.username || url.password || url.hash || !await admit(url, method)) throw new Error('Request refused');
     return globalThis.fetch(url.href, {
       ...options, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store',
     });

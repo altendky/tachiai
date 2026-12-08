@@ -1,0 +1,673 @@
+{
+  "function": "replay_length_next",
+  "description": "Which listed entries a replay-length request asks for (Android ReplayLengthRequests.next): broadcasts without a known length, not tried since the listing loaded, each once, at most 20.",
+  "cases": [
+    {
+      "name": "broadcasts neither known nor tried",
+      "input": {
+        "candidates": [
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "a",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "b",
+              "intent": "BROADCAST"
+            },
+            "known": true,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "c",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": true
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "d",
+              "intent": "VIDEO"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "e",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          }
+        ]
+      },
+      "expected": [
+        0,
+        4
+      ]
+    },
+    {
+      "name": "a repeated broadcast is asked once",
+      "input": {
+        "candidates": [
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "a",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "a",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "b",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          }
+        ]
+      },
+      "expected": [
+        0,
+        2
+      ]
+    },
+    {
+      "name": "at most 20",
+      "input": {
+        "candidates": [
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "0",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "1",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "2",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "3",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "4",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "5",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "6",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "7",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "8",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "9",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "10",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "11",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "12",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "13",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "14",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "15",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "16",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "17",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "18",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "19",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "20",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "21",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "22",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "23",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "24",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          }
+        ]
+      },
+      "expected": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ]
+    },
+    {
+      "name": "repeats do not count toward 20",
+      "input": {
+        "candidates": [
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "x",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "x",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "x",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "x",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "x",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "0",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "1",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "2",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "3",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "4",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "5",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "6",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "7",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "8",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "9",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "10",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "11",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "12",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "13",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "14",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "15",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "16",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "17",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "18",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          },
+          {
+            "key": {
+              "provider": "abema",
+              "kind": "slot",
+              "identity": "19",
+              "intent": "BROADCAST"
+            },
+            "known": false,
+            "tried": false
+          }
+        ]
+      },
+      "expected": [
+        0,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ]
+    },
+    {
+      "name": "nothing to ask",
+      "input": {
+        "candidates": []
+      },
+      "expected": []
+    }
+  ]
+}

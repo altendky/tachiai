@@ -675,6 +675,7 @@ turned into vectors under `conformance/catalog`:
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 | Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
+| Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`) |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -712,6 +713,14 @@ turned into vectors under `conformance/catalog`:
   tab keeps its own listing: the first Back step under a child list,
   otherwise the shown listing unless it is still loading with nothing shown.
   The 17 most recently kept tab listings remain.
+- **Replay lengths** (#672). A listing owner asks for up to 20 listed
+  broadcasts at a time whose length is neither known nor tried since the
+  listing loaded, each once. It keeps the answered lengths of broadcasts it
+  asked for that are 1 second to 7 days. An answer to a current request moves
+  on to the listing's next broadcasts; a cancelled one tries again those
+  still unknown; a request that never reached the provider, or failed as
+  temporary or for lost access, tries all of them again; any other failure
+  leaves them tried. Hosts keep the lengths and the tried broadcasts.
 
 Hosts keep the entries, frames and requests. Each call passes the keys of the
 shown listing (Android builds the state from its snapshot each time); a

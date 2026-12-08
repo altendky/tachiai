@@ -118,6 +118,9 @@ functions! {
     catalog_notice_text(notice);
     catalog_page_apply(state, events);
     catalog_page_tail(state);
+    replay_length_accepted(asked, found);
+    replay_length_finish(outcome, current);
+    replay_length_next(candidates);
     diagnostic_line(tag, fields);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);

@@ -110,6 +110,7 @@ functions! {
     command_seek_step(reissues, report);
     catalog_access_text(access);
     catalog_duration(seconds);
+    catalog_entry_details_text(details);
     catalog_failure_notice(failure, retry_at_epoch_ms);
     collection_episodes_failure(failure);
     catalog_limits();
@@ -171,6 +172,7 @@ functions! {
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
+    picker_text(line);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_collection_episodes(resource);
@@ -188,6 +190,9 @@ functions! {
     cleanup_recovery(route_cleanup_unconfirmed, playback_cleanup_unconfirmed);
     cleanup_recovery_code(recovery);
     cleanup_recovery_policy();
+    // Settings screens (#1317).
+    route_settings_text(line);
+    settings_text(line);
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     behind_live_point_ms(sample);

@@ -1,0 +1,650 @@
+{
+  "function": "route_settings_text",
+  "description": "The Routes screen's lines and messages (Android's ConnectionProfilesScreen and ConnectionProfilesActivity).",
+  "cases": [
+    {
+      "name": "processing",
+      "input": {
+        "line": {
+          "kind": "processing"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Processing…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "setUpProton",
+      "input": {
+        "line": {
+          "kind": "setUpProton"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Set up Proton"
+          }
+        ]
+      }
+    },
+    {
+      "name": "protonSetup",
+      "input": {
+        "line": {
+          "kind": "protonSetup"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Proton setup"
+          }
+        ]
+      }
+    },
+    {
+      "name": "protonSetupHelp",
+      "input": {
+        "line": {
+          "kind": "protonSetupHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "1. Sign in on Proton’s site in your browser.\n2. Downloads → WireGuard configuration: select Android and your desired server, then Create and Download.\n3. Open or share the downloaded file with Tachiai—not the web page.\n4. Preview and save here. No filename renaming is needed.\n\nAn export is a one-server profile, not access to the app’s automatic server selection. Use Import file if Open/Share is unavailable."
+          }
+        ]
+      }
+    },
+    {
+      "name": "setUpWindscribe",
+      "input": {
+        "line": {
+          "kind": "setUpWindscribe"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Set up Windscribe"
+          }
+        ]
+      }
+    },
+    {
+      "name": "windscribeSetup",
+      "input": {
+        "line": {
+          "kind": "windscribeSetup"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Windscribe setup"
+          }
+        ]
+      }
+    },
+    {
+      "name": "windscribeSetupHelp",
+      "input": {
+        "line": {
+          "kind": "windscribeSetupHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Paid Windscribe account required: Pro includes all locations; Build-A-Plan includes your paid locations.\n\n1. Sign in on Windscribe’s site in your browser.\n2. My Account → Config Generator → WireGuard: choose a location, a port (443 if unsure), and a new key pair for this device.\n3. Download Config, then open or share the downloaded file with Tachiai.\n4. Preview and save here. Use Import file if Open/Share is unavailable.\n\nChoose WireGuard. Password-based OpenVPN exports and IKEv2 are unsupported. This imports one configuration; it does not control Windscribe’s app or automatic server selection."
+          }
+        ]
+      }
+    },
+    {
+      "name": "importFile",
+      "input": {
+        "line": {
+          "kind": "importFile"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Import file (fallback)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "enterManually",
+      "input": {
+        "line": {
+          "kind": "enterManually"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Paste / enter manually"
+          }
+        ]
+      }
+    },
+    {
+      "name": "closeManualEntry",
+      "input": {
+        "line": {
+          "kind": "closeManualEntry"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Close manual entry"
+          }
+        ]
+      }
+    },
+    {
+      "name": "manualImport",
+      "input": {
+        "line": {
+          "kind": "manualImport"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Manual import"
+          }
+        ]
+      }
+    },
+    {
+      "name": "manualImportHelp",
+      "input": {
+        "line": {
+          "kind": "manualImportHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Input is hidden because configurations can contain private keys or proxy credentials."
+          }
+        ]
+      }
+    },
+    {
+      "name": "previewImport",
+      "input": {
+        "line": {
+          "kind": "previewImport"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Preview import"
+          }
+        ]
+      }
+    },
+    {
+      "name": "importPreview",
+      "input": {
+        "line": {
+          "kind": "importPreview"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Import preview"
+          }
+        ]
+      }
+    },
+    {
+      "name": "savingRoute",
+      "input": {
+        "line": {
+          "kind": "savingRoute"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saving a route"
+          }
+        ]
+      }
+    },
+    {
+      "name": "savingRouteHelp",
+      "input": {
+        "line": {
+          "kind": "savingRouteHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved locally with encryption, excluded from backups. The original downloaded file remains outside Tachiai; delete it yourself after saving if no longer needed."
+          }
+        ]
+      }
+    },
+    {
+      "name": "endpoint",
+      "input": {
+        "line": {
+          "kind": "endpoint",
+          "endpoint": "203.0.113.7:51820"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Endpoint: 203.0.113.7:51820"
+          }
+        ]
+      }
+    },
+    {
+      "name": "publicKey",
+      "input": {
+        "line": {
+          "kind": "publicKey",
+          "key": "AAAA"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Public key: AAAA"
+          }
+        ]
+      }
+    },
+    {
+      "name": "credentialsHidden",
+      "input": {
+        "line": {
+          "kind": "credentialsHidden"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Private keys and credentials: hidden"
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeName",
+      "input": {
+        "line": {
+          "kind": "routeName"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Route name"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notConnected",
+      "input": {
+        "line": {
+          "kind": "notConnected"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Not connected or tested."
+          }
+        ]
+      }
+    },
+    {
+      "name": "saveRoute",
+      "input": {
+        "line": {
+          "kind": "saveRoute"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Save route"
+          }
+        ]
+      }
+    },
+    {
+      "name": "discardImport",
+      "input": {
+        "line": {
+          "kind": "discardImport"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Discard import"
+          }
+        ]
+      }
+    },
+    {
+      "name": "savedRoutes",
+      "input": {
+        "line": {
+          "kind": "savedRoutes"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved routes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "noSavedRoutes",
+      "input": {
+        "line": {
+          "kind": "noSavedRoutes"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No saved routes."
+          }
+        ]
+      }
+    },
+    {
+      "name": "savedOnly",
+      "input": {
+        "line": {
+          "kind": "savedOnly"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved only · not connected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deleteRoute",
+      "input": {
+        "line": {
+          "kind": "deleteRoute",
+          "name": "Home VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Delete Home VPN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deleteRouteQuestion",
+      "input": {
+        "line": {
+          "kind": "deleteRouteQuestion"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Delete route?"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deleteRouteDetail",
+      "input": {
+        "line": {
+          "kind": "deleteRouteDetail",
+          "name": "Home VPN"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Delete Home VPN and its locally stored configuration? This does not revoke it at your VPN or proxy provider or delete your downloaded file."
+          }
+        ]
+      }
+    },
+    {
+      "name": "handoffUnreadable",
+      "input": {
+        "line": {
+          "kind": "handoffUnreadable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Could not read this handoff. Share or open one configuration file with read permission; do not share the browser page."
+          }
+        ]
+      }
+    },
+    {
+      "name": "readyToImport",
+      "input": {
+        "line": {
+          "kind": "readyToImport"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Ready to import. Nothing is connected automatically."
+          }
+        ]
+      }
+    },
+    {
+      "name": "fileImportTimedOut",
+      "input": {
+        "line": {
+          "kind": "fileImportTimedOut"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "File import timed out. Paste the configuration, or close and reopen before trying another file source. Nothing was saved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "reviewBeforeSaving",
+      "input": {
+        "line": {
+          "kind": "reviewBeforeSaving"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Review before saving. No connection was started."
+          }
+        ]
+      }
+    },
+    {
+      "name": "savedRoutesUnreadable",
+      "input": {
+        "line": {
+          "kind": "savedRoutesUnreadable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved connections could not be read. Nothing was replaced; close and reopen to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "saved",
+      "input": {
+        "line": {
+          "kind": "saved"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connection saved locally. It is not connected or tested."
+          }
+        ]
+      }
+    },
+    {
+      "name": "saveFailed",
+      "input": {
+        "line": {
+          "kind": "saveFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Could not save. Storage may be unavailable or full (8 profiles / 8 KiB total). Nothing was replaced."
+          }
+        ]
+      }
+    },
+    {
+      "name": "deleted",
+      "input": {
+        "line": {
+          "kind": "deleted"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Local connection deleted."
+          }
+        ]
+      }
+    },
+    {
+      "name": "deleteFailed",
+      "input": {
+        "line": {
+          "kind": "deleteFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Could not delete the saved connection. Close and reopen to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "protonUnavailable",
+      "input": {
+        "line": {
+          "kind": "protonUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No browser could open Proton. Use your browser to visit account.protonvpn.com → Downloads."
+          }
+        ]
+      }
+    },
+    {
+      "name": "windscribeUnavailable",
+      "input": {
+        "line": {
+          "kind": "windscribeUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No browser could open Windscribe. Use your browser to visit windscribe.com → My Account → Config Generator → WireGuard."
+          }
+        ]
+      }
+    }
+  ]
+}

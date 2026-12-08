@@ -23,7 +23,10 @@ the platforms' English disagrees, the shared text is Android's.
   status line and the picker's selection and status lines. The account
   schedules return no messages, so they have no text. Catalog paging's
   listing end has its text: "No more items." or the 500-result notice
-  (`catalog_page_end_text`, #1179).
+  (`catalog_page_end_text`, #1179). The settings, connection, Routes and
+  picker screens' labels, help, dialogs and accessibility names follow
+  (#1317): `settings_text`, `route_settings_text`, `picker_text` and
+  `catalog_entry_details_text`.
 - **Locale-dependent pieces stay native.** Local times, weekdays, the
   same-local-day test and the decimal separator are holes that each platform
   fills with its own formatters. Counts and codes stay ASCII digits and the
@@ -110,7 +113,7 @@ still pin them. Only the step from message to English moved.
 These are the formatters each platform already used, so rendered text is
 unchanged on every device, except one: the web wrote a catalog rate limit's
 retry time with `toLocaleString()` and now writes Android's medium date and
-time.
+time, as it now does for a catalog item's scheduled start (#1317).
 
 ## Verification
 

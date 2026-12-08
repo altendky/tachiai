@@ -1,0 +1,383 @@
+{
+  "function": "picker_text",
+  "description": "The picker's and Episodes' labels and the stop and recovery dialogs (Android's PrototypeSourcePicker and PrototypeActivity).",
+  "cases": [
+    {
+      "name": "tachiai",
+      "input": {
+        "line": {
+          "kind": "tachiai"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tachiai"
+          }
+        ]
+      }
+    },
+    {
+      "name": "developerTools",
+      "input": {
+        "line": {
+          "kind": "developerTools"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Developer tools"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openSourceLicenses",
+      "input": {
+        "line": {
+          "kind": "openSourceLicenses"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Open-source licenses"
+          }
+        ]
+      }
+    },
+    {
+      "name": "recoveryOptions",
+      "input": {
+        "line": {
+          "kind": "recoveryOptions"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Recovery options"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feedSelected",
+      "input": {
+        "line": {
+          "kind": "feedSelected",
+          "provider": "ABEMA 2",
+          "feed": "A"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA 2: a stream is selected for feed A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feedNotSelected",
+      "input": {
+        "line": {
+          "kind": "feedNotSelected",
+          "provider": "ABEMA 2",
+          "feed": "A"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA 2: no stream selected for feed A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "noConfiguredStreams",
+      "input": {
+        "line": {
+          "kind": "noConfiguredStreams"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No configured streams. Add items in Providers."
+          }
+        ]
+      }
+    },
+    {
+      "name": "chooseEpisode",
+      "input": {
+        "line": {
+          "kind": "chooseEpisode"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Collection · choose an episode"
+          }
+        ]
+      }
+    },
+    {
+      "name": "chooseStreamInProviders",
+      "input": {
+        "line": {
+          "kind": "chooseStreamInProviders"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Collection · choose a stream in Providers"
+          }
+        ]
+      }
+    },
+    {
+      "name": "episodes",
+      "input": {
+        "line": {
+          "kind": "episodes"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episodes ›"
+          }
+        ]
+      }
+    },
+    {
+      "name": "assign",
+      "input": {
+        "line": {
+          "kind": "assign",
+          "title": "Sumo Live",
+          "feed": "A"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Assign Sumo Live to feed A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "assignUsing",
+      "input": {
+        "line": {
+          "kind": "assignUsing",
+          "title": "Sumo Live",
+          "provider": "ABEMA 2",
+          "feed": "A"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Assign Sumo Live using ABEMA 2 to feed A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "back",
+      "input": {
+        "line": {
+          "kind": "back"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "‹ Back"
+          }
+        ]
+      }
+    },
+    {
+      "name": "episodesNewestFirst",
+      "input": {
+        "line": {
+          "kind": "episodesNewestFirst"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episodes, newest first"
+          }
+        ]
+      }
+    },
+    {
+      "name": "loadingEpisodes",
+      "input": {
+        "line": {
+          "kind": "loadingEpisodes"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Loading episodes…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "loadingMoreEpisodes",
+      "input": {
+        "line": {
+          "kind": "loadingMoreEpisodes"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Loading more episodes…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "more",
+      "input": {
+        "line": {
+          "kind": "more"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "More"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stopPlayback",
+      "input": {
+        "line": {
+          "kind": "stopPlayback"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stop playback?"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stopPlaybackDetail",
+      "input": {
+        "line": {
+          "kind": "stopPlaybackDetail"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback stops and you return to streams."
+          }
+        ]
+      }
+    },
+    {
+      "name": "keepWatching",
+      "input": {
+        "line": {
+          "kind": "keepWatching"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Keep watching"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop",
+      "input": {
+        "line": {
+          "kind": "stop"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "recoveryRequired",
+      "input": {
+        "line": {
+          "kind": "recoveryRequired"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback recovery required"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ignore",
+      "input": {
+        "line": {
+          "kind": "ignore"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Ignore"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -10,13 +10,18 @@
 //! the exact target; a refused seek returns every feed already asked to its
 //! start point. A single feed is sought directly and keeps its play state.
 //!
-//! Settling the moved feeds and resuming them stay with the host, judged by
-//! [`skip_target_settled`](crate::skip_target_settled).
+//! A pair's moved feeds then settle: the host polls, reading both feeds,
+//! until each target is reached within the settle tolerance or the 8 s limit
+//! passes. Both resume through [`transaction_resume_next`](crate::transaction_resume_next).
 
-use super::{FeedSample, FeedSide, PairSkipPlan, SeekOutcome, SkipTarget};
+use super::{
+    FeedSample, FeedSide, PairSkipPlan, ResumeProof, ResumeTarget, SeekOutcome, SkipTarget,
+    TransactionResumeStart, TransportCheck,
+};
 use crate::{
-    SkipHoldRefusal, ViewerStatus, export, live_plan, pair_skip_plan, replay_start_plan,
-    skip_hold_refusal, skip_plan_drift, skip_settle_tolerance_ms,
+    SkipHoldRefusal, ViewerStatus, ViewerTransaction, export, held_ready, live_plan,
+    pair_skip_plan, replay_start_plan, settle_expired, skip_hold_refusal, skip_plan_drift,
+    skip_settle_tolerance_ms, skip_target_settled,
 };
 
 /// What moves: a skip or scrub by `delta_ms`, Live, or Start over beside a
@@ -65,8 +70,10 @@ pub enum PairMoveStep {
     RollingBack,
     /// Nothing moved; waiting for the host to resume the feeds.
     Resuming,
-    /// Every target was accepted; the host waits for them to settle.
+    /// Every target was accepted; the host polls until they settle.
     Settling,
+    /// A settle poll is reading both feeds.
+    SettleReading,
     /// Over.
     Done,
 }
@@ -103,6 +110,8 @@ pub struct PairMoveState {
     pub reason: Option<SkipHoldRefusal>,
     /// The plan returned when nothing moved after holding.
     pub unmoved: Option<PairSkipPlan>,
+    /// The elapsed time a settle poll began at.
+    pub polled_ms: i64,
     pub step: PairMoveStep,
 }
 
@@ -140,6 +149,13 @@ pub enum PairMoveEvent {
     },
     /// The reply to `ResumeUnmoved`: whether both feeds play on.
     Resumed { resumed: bool },
+    /// A settle poll begins; `check` as of now, its time since `Settle`.
+    SettlePoll { check: TransportCheck },
+    /// The reply to `SettleRead`: both feeds as sampled, then `check`.
+    SettleRead {
+        feeds: Vec<FeedSample>,
+        check: TransportCheck,
+    },
 }
 
 /// How a move ends.
@@ -182,16 +198,25 @@ pub enum PairMoveAction {
         plan: PairSkipPlan,
         reason: SkipHoldRefusal,
     },
-    /// Every target was accepted: wait for `targets` to settle within
-    /// `tolerance_ms`, then resume both if `resume`, keeping the status from
-    /// before the move. Return `plan`. A move that lost the feeds reports
-    /// `Lost`.
+    /// Every target was accepted: keep the status from before the move,
+    /// note the time and return `plan`; then poll (`SettlePoll`) until the
+    /// targets settle. A move that lost the feeds reports `Lost`.
     Settle {
         plan: PairSkipPlan,
         targets: Vec<SkipTarget>,
         resume: bool,
         tolerance_ms: i64,
     },
+    /// Sample both feeds, A then B, and report `SettleRead`.
+    SettleRead,
+    /// Not settled yet: poll again later.
+    SettleWait,
+    /// Settled and held: resume both with `start` through
+    /// [`transaction_resume_next`](crate::transaction_resume_next), from the
+    /// last check.
+    Resume { start: TransactionResumeStart },
+    /// Settled and not resuming: restore the status from before the move.
+    Settled,
     /// The move is over.
     Finish { outcome: PairMoveOutcome },
 }
@@ -351,6 +376,7 @@ fn start(
         restored: true,
         reason: None,
         unmoved: None,
+        polled_ms: 0,
         step: PairMoveStep::Holding,
     };
     if !moved(&initial) {
@@ -471,6 +497,102 @@ fn sought(
     }
 }
 
+fn settle_action(
+    mut state: PairMoveState,
+    step: PairMoveStep,
+    action: PairMoveAction,
+) -> PairMoveUpdate {
+    state.step = step;
+    PairMoveUpdate {
+        state,
+        action,
+        adjustment_valid: None,
+    }
+}
+
+/// Polling stops without a status once the move no longer owns the feeds.
+fn abandoned(state: PairMoveState) -> PairMoveUpdate {
+    let plan = state.plan.clone().unwrap_or_else(|| unavailable(None));
+    finish(state, plain(plan))
+}
+
+fn settle_poll(mut state: PairMoveState, check: TransportCheck) -> PairMoveUpdate {
+    if !check.current {
+        return abandoned(state);
+    }
+    if !check.admitted || settle_expired(check.elapsed_ms) {
+        return finish(state, refuse(ViewerStatus::SkipCheckFailed));
+    }
+    state.polled_ms = check.elapsed_ms;
+    settle_action(
+        state,
+        PairMoveStep::SettleReading,
+        PairMoveAction::SettleRead,
+    )
+}
+
+fn settle_read(
+    state: PairMoveState,
+    feeds: Vec<FeedSample>,
+    check: TransportCheck,
+) -> PairMoveUpdate {
+    if !check.current {
+        return abandoned(state);
+    }
+    if !check.admitted {
+        return finish(state, refuse(ViewerStatus::SkipAuthorizationLost));
+    }
+    if check.elapsed_ms < state.polled_ms || settle_expired(check.elapsed_ms) {
+        return finish(state, refuse(ViewerStatus::SkipCheckTimedOut));
+    }
+    let sample = |side: FeedSide| {
+        feeds
+            .iter()
+            .find(|feed| feed.side == side)
+            .and_then(|feed| feed.sample)
+    };
+    let plan = state.plan.clone().unwrap_or_else(|| unavailable(None));
+    let tolerance_ms = skip_settle_tolerance_ms(plan.targets.clone());
+    let settled = FeedSide::BOTH
+        .into_iter()
+        .all(|side| held_ready(sample(side)))
+        && plan
+            .targets
+            .iter()
+            .all(|target| skip_target_settled(sample(target.side), *target, tolerance_ms));
+    if !settled {
+        return settle_action(state, PairMoveStep::Settling, PairMoveAction::SettleWait);
+    }
+    if !state.resume {
+        return settle_action(state, PairMoveStep::Done, PairMoveAction::Settled);
+    }
+    let start = TransactionResumeStart {
+        transaction: ViewerTransaction::Skip,
+        targeted: plan
+            .targets
+            .iter()
+            .map(|target| ResumeTarget {
+                side: target.side,
+                live_clock: target.live_clock,
+            })
+            .collect(),
+        continuation: None,
+        proofs: Some(
+            plan.targets
+                .iter()
+                .map(|target| ResumeProof {
+                    side: target.side,
+                    target_clock_ms: target.target_clock_ms,
+                    live_clock: target.live_clock,
+                    tolerance_ms,
+                })
+                .collect(),
+        ),
+        keep_status: true,
+    };
+    settle_action(state, PairMoveStep::Done, PairMoveAction::Resume { start })
+}
+
 /// One step of a move (`None` with `Start` begins one). An event that does
 /// not fit the move's step ends it with nothing moved.
 #[export]
@@ -515,6 +637,12 @@ pub fn pair_move_next(state: Option<PairMoveState>, event: PairMoveEvent) -> Pai
                     },
                 );
             }
+            (PairMoveStep::Settling, PairMoveEvent::SettlePoll { check }) => {
+                return settle_poll(state, check);
+            }
+            (PairMoveStep::SettleReading, PairMoveEvent::SettleRead { feeds, check }) => {
+                return settle_read(state, feeds, check);
+            }
             // A single feed that is no longer admitted is not sought.
             (PairMoveStep::Dispatching, PairMoveEvent::Lost) if !state.hold => {
                 return finish(state, plain(unavailable(None)));
@@ -523,7 +651,8 @@ pub fn pair_move_next(state: Option<PairMoveState>, event: PairMoveEvent) -> Pai
                 PairMoveStep::Holding
                 | PairMoveStep::Dispatching
                 | PairMoveStep::RollingBack
-                | PairMoveStep::Settling,
+                | PairMoveStep::Settling
+                | PairMoveStep::SettleReading,
                 PairMoveEvent::Lost,
             ) if state.hold => {
                 return finish(state, refuse(ViewerStatus::SkipAuthorizationLost));
@@ -547,6 +676,7 @@ pub fn pair_move_next(state: Option<PairMoveState>, event: PairMoveEvent) -> Pai
                     restored: true,
                     reason: None,
                     unmoved: None,
+                    polled_ms: 0,
                     step: PairMoveStep::Done,
                 },
                 action: PairMoveAction::Finish {

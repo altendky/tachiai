@@ -1,6 +1,6 @@
 {
   "function": "pair_move_next",
-  "description": "Moving the feeds together for a skip, Live or Start over (#1299): a pair holds both, plans again on the held feeds, refuses a changed plan, seeks each target in turn, accepts only the exact target and returns every feed already asked to its start point; a single feed is sought at once. Recorded from Android's NativeMixedPair.moveTogether and PrototypePlaybackController.seekSingle.",
+  "description": "Moving the feeds together for a skip, Live or Start over (#1299): a pair holds both, plans again on the held feeds, refuses a changed plan, seeks each target in turn, accepts only the exact target and returns every feed already asked to its start point, then polls both until each target settles within 8 s; a single feed is sought at once. Recorded from Android's NativeMixedPair.moveTogether, pollSkip and PrototypePlaybackController.seekSingle.",
   "cases": [
     {
       "name": "a pair's skip plans while both play and holds both, to resume them",
@@ -144,6 +144,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -282,6 +283,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -408,6 +410,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -535,6 +538,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -668,6 +672,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -802,6 +807,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -974,6 +980,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -1106,6 +1113,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -1252,6 +1260,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -1379,6 +1388,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -1512,12 +1522,3698 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
           "resume": true,
           "rolledBack": 0,
           "step": "dispatching",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "a settle poll reads both feeds",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 100
+          },
+          "kind": "settlePoll"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 0,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settling",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "settleRead"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settleReading",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "the pair was no longer admitted when the poll began: both paused",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "elapsedMs": 100
+          },
+          "kind": "settlePoll"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 0,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settling",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "pause": true,
+            "plan": {
+              "blockedBy": null,
+              "keepsOffset": true,
+              "limitedAtLive": false,
+              "limitedBy": null,
+              "movementMs": 0,
+              "outcome": "unavailable",
+              "targets": []
+            },
+            "reason": null,
+            "status": {
+              "kind": "skipCheckFailed"
+            }
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 0,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "done",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "the settle limit passed before the poll: both paused",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 8000
+          },
+          "kind": "settlePoll"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 0,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settling",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "pause": true,
+            "plan": {
+              "blockedBy": null,
+              "keepsOffset": true,
+              "limitedAtLive": false,
+              "limitedBy": null,
+              "movementMs": 0,
+              "outcome": "unavailable",
+              "targets": []
+            },
+            "reason": null,
+            "status": {
+              "kind": "skipCheckFailed"
+            }
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 0,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "done",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "the move no longer owns the feeds: polling stops without a status",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": false,
+            "elapsedMs": 100
+          },
+          "kind": "settlePoll"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 0,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settling",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "pause": false,
+            "plan": {
+              "blockedBy": null,
+              "keepsOffset": true,
+              "limitedAtLive": false,
+              "limitedBy": null,
+              "movementMs": 10000,
+              "outcome": "requested",
+              "targets": [
+                {
+                  "fromMs": 100200,
+                  "liveClock": false,
+                  "side": "a",
+                  "targetClockMs": 110200,
+                  "targetMs": 110200
+                },
+                {
+                  "fromMs": 40200,
+                  "liveClock": false,
+                  "side": "b",
+                  "targetClockMs": 50200,
+                  "targetMs": 50200
+                }
+              ]
+            },
+            "reason": null,
+            "status": null
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 0,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "done",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "both held at their targets: both resume, keeping the status from before",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 150
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110200,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110200,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50250,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50250,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "settleRead"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settleReading",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "resume",
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "done",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "the pair was no longer admitted after reading: both paused",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "elapsedMs": 150
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110200,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110200,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50250,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50250,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "settleRead"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settleReading",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "pause": true,
+            "plan": {
+              "blockedBy": null,
+              "keepsOffset": true,
+              "limitedAtLive": false,
+              "limitedBy": null,
+              "movementMs": 0,
+              "outcome": "unavailable",
+              "targets": []
+            },
+            "reason": null,
+            "status": {
+              "kind": "skipAuthorizationLost"
+            }
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "done",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "the clock moved backward while reading: both paused",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 50
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110200,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110200,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50250,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50250,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "settleRead"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settleReading",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "pause": true,
+            "plan": {
+              "blockedBy": null,
+              "keepsOffset": true,
+              "limitedAtLive": false,
+              "limitedBy": null,
+              "movementMs": 0,
+              "outcome": "unavailable",
+              "targets": []
+            },
+            "reason": null,
+            "status": {
+              "kind": "skipCheckTimedOut"
+            }
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "done",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "the settle limit passed while reading: both paused",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 8000
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110200,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110200,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50250,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50250,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "settleRead"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settleReading",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "pause": true,
+            "plan": {
+              "blockedBy": null,
+              "keepsOffset": true,
+              "limitedAtLive": false,
+              "limitedBy": null,
+              "movementMs": 0,
+              "outcome": "unavailable",
+              "targets": []
+            },
+            "reason": null,
+            "status": {
+              "kind": "skipCheckTimedOut"
+            }
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "done",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "B still buffers at its target: poll again",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 150
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110200,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110200,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50200,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50200,
+                "ready": false,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "settleRead"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settleReading",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "settleWait"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settling",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "B is outside the skip's tolerance: poll again",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 150
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110200,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110200,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 54000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 54000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "settleRead"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settleReading",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "settleWait"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settling",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "the move lost the feeds while reading: both paused",
+      "input": {
+        "event": {
+          "kind": "lost"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "settleReading",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "outcome": {
+            "pause": true,
+            "plan": {
+              "blockedBy": null,
+              "keepsOffset": true,
+              "limitedAtLive": false,
+              "limitedBy": null,
+              "movementMs": 0,
+              "outcome": "unavailable",
+              "targets": []
+            },
+            "reason": null,
+            "status": {
+              "kind": "skipAuthorizationLost"
+            }
+          }
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100200,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110200,
+              "targetMs": 110200
+            },
+            {
+              "fromMs": 40200,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50200,
+              "targetMs": 50200
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100200,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110200,
+                "targetMs": 110200
+              },
+              {
+                "fromMs": 40200,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50200,
+                "targetMs": 50200
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": true,
+          "rolledBack": 0,
+          "step": "done",
+          "unmoved": null
+        }
+      }
+    },
+    {
+      "name": "a pair that was not playing settles held, keeping the status from before",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 150
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "settleRead"
+        },
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100000,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110000,
+              "targetMs": 110000
+            },
+            {
+              "fromMs": 40000,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50000,
+              "targetMs": 50000
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": false,
+          "rolledBack": 0,
+          "step": "settleReading",
+          "unmoved": null
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "settled"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "adjustmentValid": true,
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 40000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": false,
+          "dispatched": [
+            {
+              "fromMs": 100000,
+              "liveClock": false,
+              "side": "a",
+              "targetClockMs": 110000,
+              "targetMs": 110000
+            },
+            {
+              "fromMs": 40000,
+              "liveClock": false,
+              "side": "b",
+              "targetClockMs": 50000,
+              "targetMs": 50000
+            }
+          ],
+          "hold": true,
+          "initial": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "movement": {
+            "deltaMs": 10000,
+            "kind": "skip"
+          },
+          "plan": {
+            "blockedBy": null,
+            "keepsOffset": true,
+            "limitedAtLive": false,
+            "limitedBy": null,
+            "movementMs": 10000,
+            "outcome": "requested",
+            "targets": [
+              {
+                "fromMs": 100000,
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "targetMs": 110000
+              },
+              {
+                "fromMs": 40000,
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "targetMs": 50000
+              }
+            ]
+          },
+          "polledMs": 100,
+          "reason": null,
+          "refusedBy": null,
+          "restored": true,
+          "resume": false,
+          "rolledBack": 0,
+          "step": "done",
           "unmoved": null
         }
       }
@@ -1629,6 +5325,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -1781,6 +5478,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -1931,6 +5629,7 @@
             "kind": "live"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -2074,6 +5773,7 @@
             "kind": "replayStart"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -2168,6 +5868,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -2274,6 +5975,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -2368,6 +6070,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -2476,6 +6179,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -2614,6 +6318,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -2720,6 +6425,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "b"
@@ -2826,6 +6532,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "b"
@@ -2954,6 +6661,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "b"
@@ -3060,6 +6768,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "b"
@@ -3188,6 +6897,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "b"
@@ -3337,6 +7047,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -3443,6 +7154,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "b"
@@ -3592,6 +7304,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -3698,6 +7411,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "a"
@@ -3861,6 +7575,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -3999,6 +7714,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -4105,6 +7821,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "changed",
             "side": "a"
@@ -4254,6 +7971,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -4360,6 +8078,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "atLimit",
             "side": "a"
@@ -4466,6 +8185,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "atLimit",
             "side": "a"
@@ -4594,6 +8314,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "atLimit",
             "side": "a"
@@ -4700,6 +8421,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "changed",
             "side": "a"
@@ -4828,6 +8550,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "changed",
             "side": "a"
@@ -4959,6 +8682,7 @@
             "kind": "live"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -5064,6 +8788,7 @@
             "kind": "live"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "b"
@@ -5169,6 +8894,7 @@
             "kind": "live"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "b"
@@ -5296,6 +9022,7 @@
             "kind": "live"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": {
             "kind": "notReady",
             "side": "b"
@@ -5441,6 +9168,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -5574,6 +9302,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "b",
           "restored": true,
@@ -5708,6 +9437,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "b",
           "restored": true,
@@ -5841,6 +9571,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "b",
           "restored": true,
@@ -5975,6 +9706,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "b",
           "restored": true,
@@ -6122,6 +9854,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "b",
           "restored": true,
@@ -6256,6 +9989,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "b",
           "restored": true,
@@ -6403,6 +10137,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "b",
           "restored": false,
@@ -6530,6 +10265,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -6656,6 +10392,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "a",
           "restored": true,
@@ -6783,6 +10520,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "a",
           "restored": true,
@@ -6923,6 +10661,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "a",
           "restored": false,
@@ -7050,6 +10789,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -7176,6 +10916,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": "a",
           "restored": true,
@@ -7308,6 +11049,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -7454,6 +11196,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -7606,6 +11349,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -7740,6 +11484,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -7912,6 +11657,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8042,6 +11788,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8134,6 +11881,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8244,6 +11992,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8336,6 +12085,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8440,6 +12190,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8530,6 +12281,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8632,6 +12384,7 @@
               }
             ]
           },
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8741,6 +12494,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8841,6 +12595,7 @@
             "kind": "live"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -8937,6 +12692,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,
@@ -9043,6 +12799,7 @@
             "kind": "skip"
           },
           "plan": null,
+          "polledMs": 0,
           "reason": null,
           "refusedBy": null,
           "restored": true,

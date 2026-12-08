@@ -6751,6 +6751,79 @@
         "playerFailureObserved": true,
         "reported": "specific"
       }
+    },
+    {
+      "name": "android: a request given up after retried HTTP answers is reported with its last status over the player failure (#1348)",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"remember","failure":{"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
+    },
+    {
+      "name": "browser: a request given up after retried HTTP answers is reported with its last status over the player failure (#1348)",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberTerminal","failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"ioConnectionFailed","code":null},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"fromInactivePlayerBudget":false}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
+    },
+    {
+      "name": "a request given up after retried HTTP answers reports the last answer's status",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"remember","failure":{"reason":"httpRejected","httpStatus":429,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"remember","failure":{"reason":"httpRejected","httpStatus":500,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"httpRejected","httpStatus":500,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"httpRejected","httpStatus":429,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"httpRejected","httpStatus":500,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"httpRejected","httpStatus":500,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
+    },
+    {
+      "name": "a request given up after retried HTTP answers survives a later inactive-budget stop",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"remember","failure":{"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberMediaGaveUp","failure":{"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+          {"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}},
+          {"kind":"rememberTerminal","failure":{"reason":"stopped","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"fromInactivePlayerBudget":true}
+        ]
+      },
+      "expected": {
+        "first": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "terminal": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "specific": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "playerFailureObserved": true,
+        "reported": "specific"
+      }
     }
   ]
 }

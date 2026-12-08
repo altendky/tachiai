@@ -56,7 +56,8 @@ pub enum FeedFailureLatchEvent {
     },
     /// The retry rule gave up on a media request whose own failure the feed
     /// reports: `failure` has the reason [`crate::media_retry_gave_up_reason`]
-    /// gives (#1346). An explicit terminal failure that is final, as a
+    /// gives (#1346), with the last answer's status for an HTTP refusal
+    /// (#1348). An explicit terminal failure that is final, as a
     /// player failure is: the player's failure that follows, its
     /// consequence, does not replace it.
     RememberMediaGaveUp { failure: FeedFailure },

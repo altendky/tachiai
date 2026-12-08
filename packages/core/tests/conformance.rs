@@ -382,6 +382,13 @@ functions! {
     reveal_abema_token_user_id(body, guest_id) -> Result;
     reveal_abema_validation_context_value(text, deadline_elapsed_ms, now_elapsed_ms, field) -> Result;
     abema_verification_uri_valid(text);
+    reveal_abema_guest_value(body, field) -> Result;
+    abema_guest_profile_user_id(body) -> Result;
+    abema_challenge_body_valid(body, client_id);
+    abema_challenge_uri_valid(text);
+    abema_device_challenge_expires_in(body) -> Result;
+    reveal_abema_device_challenge_value(body, field) -> Result;
+    abema_device_token_refusal(body);
     abema_replay_length_projection(text, request);
     abema_schedule_projection(text, channel_id);
     abema_search_projection(text, module_page);

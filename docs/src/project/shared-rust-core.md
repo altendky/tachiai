@@ -1436,6 +1436,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA replay lengths (#672) | `abema_replay_length_slot`, `abema_replay_length_manifest`, `abema_manifest_seconds`, `reveal_abema_media_token` | `AbemaMetadataRuntimeCoordinator.kt` (`replayLengths`, #1340); the provider's selector still runs in `metadata-runtime.js` | `abema-app-guest.ts`; desktop main's CORS rules (`policy.ts`) |
 | ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt` | `abema-app-live.ts`, `abema-app-replay.ts`; the provider frame's tested copy in `abema-protected-binding.ts` |
 | ABEMA timeline thumbnails (#673) | `abema_timeline_prefix`, `abema_timeline_geometry`, `abema_timeline_sheet_url`, `abema_timeline_sprite_allowed` | `AbemaTimelineThumbnails.kt` | not read yet |
+| ABEMA guest chain (#1300) | `reveal_abema_guest_value`, `abema_guest_profile_user_id`, `abema_challenge_body_valid`, `abema_challenge_uri_valid`, `abema_device_challenge_expires_in`, `reveal_abema_device_challenge_value`, `abema_device_token_refusal` (the answers and request bodies `metadata-runtime.js` used to read itself; with `abema_token_body_valid` for the token request body) | `AbemaMetadataRuntimeCoordinator.kt` (guest sign-in and the account operations), `AbemaMetadataGuestReads.kt`; Android no longer calls `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value` or `reveal_abema_validation_context_value`, which read the page's former projections | not used |
 
 - **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
   object whose `data` is an array of at most 100 objects. Only the listed
@@ -1547,6 +1548,25 @@ with their tests turned into vectors under `conformance/provider`:
   days. Comments are skipped; a document type, entity or CDATA section
   refuses. The media token (`reveal_abema_media_token`, 64 KiB answer) is an
   object's `token` of 1 to 8,192 printable ASCII characters.
+- **ABEMA guest chain.** As Android's metadata runtime read them before its
+  page became a fetch wrapper (#1300); every answer is at most 64 KiB, strict
+  JSON with escaped duplicate keys refused. The guest login answer is a flat
+  object of only string `user_id` (an account ID), `access_token` (1 to 8,192
+  printable ASCII characters) and optional `refresh_token` (up to 8,192). The
+  guest's profile (depth 16, 4,096 values, 1,000 items per array) names its
+  account ID in `profile.userId`; an escaped unpaired surrogate elsewhere is
+  accepted, as the page's reader did. The device-authorization request body is
+  exactly `{"client_id": ...}` for that ID (1 KiB). The challenge has exactly
+  `device_code` (1 to 2,048 printable ASCII characters), `user_code` (1 to
+  64), `verification_uri`, `verification_uri_complete` and `expires_in` (a
+  whole number of 1 to 3,600 seconds, read as JavaScript reads numbers). Both
+  URIs are at most 2,048 printable ASCII characters under `https://abema.tv/`
+  that Chromium's URL serialization leaves unchanged, with no `.` or `..`
+  segment and, decoded, valid UTF-8 without control or format characters or
+  `\`. A token refusal body is `OVERSIZED`, `MALFORMED`, `UNVERIFIED` (not a
+  flat object of `code`, `message` and `reason` of the reviewed types),
+  `EMPTY` or the `FLAT_` set it holds, with its code and reason `ABSENT`, a
+  reviewed word (by name or number) or `UNRECOGNIZED`.
 - **ABEMA media URLs.** Each rule is the stricter of Android's and the web's
   before the move. A media URL is `https://` on the CDN family (one lowercase
   label of 1 to 55 letters, digits or hyphens, not starting with a hyphen,

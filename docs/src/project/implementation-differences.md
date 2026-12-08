@@ -649,24 +649,25 @@ replay's remembered position only for Play again, as Android does, where it
 used to forget it for Go live and every waiting check too, and a retried
 live feed starts at its live point instead of its previous position. The
 user's Retry after every route failed goes to the route engine as before;
-a waiting check or an automatic attempt no longer does. The mechanisms
-differ:
+a waiting check or an automatic attempt no longer does. A retried feed's old
+player gets the plan's cleanup deadline on both, and an automatic retry
+restores the pair's offset only if it was applied when the feed failed. The
+mechanisms differ:
 
 - Android closes a failed feed at once and learns there whether its
   cleanup was confirmed (`feed_viewer_plan`); the web keeps the failed
   player until the feed is retried or the viewer stops, and stops the viewer
   when that cleanup fails, so it shows no `CleanupFailed` pane first.
-- Android waits at most `cleanup_recovery_policy().timeout_ms` for a
-  retried feed's old session to close before it stops playback; the web
-  waits for the player's disposal without a deadline.
-- Android releases its routes once no feed can use them
-  (`feed_viewer_plan`). The web's route run holds them until the viewer
-  closes: its route engine hears feed failures asynchronously on desktop, so
-  a release then could race a route switch the engine starts.
-- The web's automatic retry burst always asks to restore the pair's offset,
-  where Android asks only if the offset was applied when the feed failed.
-  The web's retry uses only the core's retry intent's choice to skip the
-  restore.
+- Once every feed failed with no action left, none waits and no route
+  switch runs, the route engine releases the run's routes on that feed
+  failure, on both, and its feeds name no route in Status. Android also
+  stops its route run there and ends its cached cleanup
+  (`feed_viewer_plan`); the web keeps its run until the viewer closes. Nothing
+  can use it: no feed can retry or wait, and another viewer does not reuse a
+  released run's routes.
+- The web's automatic retry burst runs in its route engine host and does
+  not carry the offset choice to the viewer; the viewer gives the core's
+  retry intent the same inputs Android does.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

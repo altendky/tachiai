@@ -459,7 +459,8 @@ with Android's rules:
   cleanup fails every running feed with `CleanupFailed` and stops playback
   (`StoppedCleanupUnconfirmed`). The routes are released once every
   selected feed failed, none offers an action or waits, and no route switch
-  runs.
+  runs. The route engine applies the same rule to its own feed failures
+  (R6) and then names no route for the run's feeds.
 
 A live feed reopens at its live point; only a replay resumes a position
 (`replay_resume_target_ms`). The players, cleanup, routes, stored positions
@@ -469,9 +470,10 @@ The web viewer (and the desktop app, which reuses it) calls the same engine
 through the browser module: `feed-failure.ts` maps the web's kebab-case
 reasons and its observed failures onto the core's records and latch,
 `pair.ts` keeps each feed's waiting state and carries out the retry and
-failure plans, and `feed-pane.ts` shows the core's text. It does not call
-`feed_viewer_plan`: its route run holds the routes until the viewer closes,
-and it stops the viewer when it finds a cleanup unconfirmed
+failure plans, including the reopen's cleanup deadline, and `feed-pane.ts`
+shows the core's text. It does not call `feed_viewer_plan`: the route engine
+releases the run's routes itself, and the viewer stops when it finds a
+cleanup unconfirmed
 ([differences](implementation-differences.md#feed-failure-reasons-and-waiting-in-the-browser-viewer)).
 
 ## Route ownership
@@ -837,7 +839,10 @@ signal reports none, one without building delay never waits for both feeds
 to play first, and one without timeline evidence passes no correction to the
 session. The web's `PairOffsetRun` keeps its restore opt-out in the core's
 retry intent (`viewer_retry_intent_apply`), as Android's
-`ViewerRetryIntentPolicy` does.
+`ViewerRetryIntentPolicy` does, and gives it the same inputs: an automatic
+retry restores the offset only if it was applied when the feed first failed
+(Android's `automaticPairRestoreWanted`), which Play, Pause, a timing change
+or the Offset toggle clears and a manual retry sets.
 
 The Mark vectors (`conformance/timing/mark`) are not recordings: their
 inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and

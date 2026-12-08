@@ -67,6 +67,7 @@ class RoutedSession implements PlayerSession {
   play() { return this.inner.play(); }
   pause() { this.inner.pause(); }
   seekRelative(...args: Parameters<PlayerSession['seekRelative']>) { return this.inner.seekRelative(...args); }
+  seekLiveDefault() { return this.inner.seekLiveDefault(); }
   setGain(volume: number, muted: boolean) { this.inner.setGain(volume, muted); }
   setQuality(id?: number) { return this.inner.setQuality(id); }
   relativePlan(delta: bigint) { return this.inner.relativePlan(delta); }

@@ -1,0 +1,3940 @@
+{
+  "function": "transaction_resume_next",
+  "description": "Resuming both feeds after a held pair transaction (#1299): both are read and judged before and after audio focus, then each, A before B, is read and asked to play, its reply awaited. Confirmed targets bound it by the settle limit and name the exact failure; without them a failure is the live window before focus, else denied. Recorded from Android's NativeMixedPair.resumeTiming.",
+  "cases": [
+    {
+      "name": "a settled skip reads both feeds before asking for audio focus",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 200
+          },
+          "kind": "start",
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          }
+        },
+        "state": null
+      },
+      "expected": {
+        "action": {
+          "kind": "read",
+          "sides": [
+            "a",
+            "b"
+          ]
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      }
+    },
+    {
+      "name": "both still hold their targets: audio focus is requested",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 210
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50050,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50050,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "focusing"
+          }
+        }
+      }
+    },
+    {
+      "name": "focus granted: both are read again",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 220
+          },
+          "granted": true,
+          "kind": "focused"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "focusing"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "read",
+          "sides": [
+            "a",
+            "b"
+          ]
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "rechecking"
+          }
+        }
+      }
+    },
+    {
+      "name": "both still stand with focus held: A is read before it plays",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 230
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50050,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50050,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "rechecking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "read",
+          "sides": [
+            "a"
+          ]
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "reading",
+            "side": "a"
+          }
+        }
+      }
+    },
+    {
+      "name": "A still holds its target: A is asked to play",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 240
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "reading",
+            "side": "a"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "play",
+          "side": "a"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "playing",
+            "side": "a"
+          }
+        }
+      }
+    },
+    {
+      "name": "A accepted: B is read next, after A's reply",
+      "input": {
+        "event": {
+          "accepted": true,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 250
+          },
+          "kind": "played"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "playing",
+            "side": "a"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "read",
+          "sides": [
+            "b"
+          ]
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "reading",
+            "side": "b"
+          }
+        }
+      }
+    },
+    {
+      "name": "B still holds its target: B is asked to play",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 260
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 50050,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50050,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "reading",
+            "side": "b"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "play",
+          "side": "b"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "playing",
+            "side": "b"
+          }
+        }
+      }
+    },
+    {
+      "name": "both play: a skip keeps the status from before it",
+      "input": {
+        "event": {
+          "accepted": true,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 270
+          },
+          "kind": "played"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "playing",
+            "side": "b"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "status": null
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "B's request was refused: both paused, naming the refusal",
+      "input": {
+        "event": {
+          "accepted": false,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 270
+          },
+          "kind": "played"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "playing",
+            "side": "b"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "playRefused"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "playRefused"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "the pair was no longer admitted after A played: both paused",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "elapsedMs": 260
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 50050,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50050,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "reading",
+            "side": "b"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "A no longer holds its target when read before playing",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 240
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 111000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 111000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "reading",
+            "side": "a"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "target",
+            "problem": "clockMoved"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "target",
+            "problem": "clockMoved"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "not admitted when the resume began",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "elapsedMs": 200
+          },
+          "kind": "start",
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          }
+        },
+        "state": null
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "the settle limit passed before the resume",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 8000
+          },
+          "kind": "start",
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          }
+        },
+        "state": null
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "timedOut"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "timedOut"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "the transaction no longer owns the feeds: stop without a status",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": false,
+            "elapsedMs": 200
+          },
+          "kind": "start",
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          }
+        },
+        "state": null
+      },
+      "expected": {
+        "action": {
+          "kind": "abandon"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "A's clock moved after confirmation",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 210
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110500,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110500,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50050,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50050,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "target",
+            "problem": "clockMoved"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "target",
+            "problem": "clockMoved"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "A's session changed",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 210
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50050,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50050,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": [
+            "a"
+          ]
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "targetSessionChanged"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "targetSessionChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "B plays again before focus: its target no longer stands",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 210
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50050,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": true,
+                "playing": true,
+                "playingAd": false,
+                "positionMs": 50050,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "target",
+            "problem": "notHeld"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "target",
+            "problem": "notHeld"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "audio focus denied",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 220
+          },
+          "granted": false,
+          "kind": "focused"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "focusing"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "focusDenied"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "focusDenied"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "the settle limit passed while asking for focus",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 8001
+          },
+          "granted": true,
+          "kind": "focused"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "focusing"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "timedOut"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "timedOut"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "A's request was refused",
+      "input": {
+        "event": {
+          "accepted": false,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 250
+          },
+          "kind": "played"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "playing",
+            "side": "a"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "playRefused"
+          },
+          "kind": "fail",
+          "transaction": "skip"
+        },
+        "state": {
+          "failure": {
+            "kind": "playRefused"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "the transaction lost the feeds after A's request: stop without a status",
+      "input": {
+        "event": {
+          "accepted": true,
+          "check": {
+            "admitted": true,
+            "current": false,
+            "elapsedMs": 250
+          },
+          "kind": "played"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "playing",
+            "side": "a"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "abandon"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": true,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              },
+              {
+                "liveClock": false,
+                "side": "b",
+                "targetClockMs": 50000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              },
+              {
+                "liveClock": false,
+                "side": "b"
+              }
+            ],
+            "transaction": "skip"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "a timing move reads both feeds",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 100
+          },
+          "kind": "start",
+          "start": {
+            "continuation": null,
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          }
+        },
+        "state": null
+      },
+      "expected": {
+        "action": {
+          "kind": "read",
+          "sides": [
+            "a",
+            "b"
+          ]
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      }
+    },
+    {
+      "name": "the untouched feed is no longer held ready",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 110
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": false,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "untouchedNotHeld"
+          },
+          "kind": "fail",
+          "transaction": "timing"
+        },
+        "state": {
+          "failure": {
+            "kind": "untouchedNotHeld"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "an untouched replay may resume anywhere in its window",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 110
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": null,
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "focusing"
+          }
+        }
+      }
+    },
+    {
+      "name": "a timing move with an untouched live feed that may continue its buffered point",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 100
+          },
+          "kind": "start",
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          }
+        },
+        "state": null
+      },
+      "expected": {
+        "action": {
+          "kind": "read",
+          "sides": [
+            "a",
+            "b"
+          ]
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      }
+    },
+    {
+      "name": "the untouched feed's clock kind changed",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 110
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 50000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "untouchedClockKindChanged"
+          },
+          "kind": "fail",
+          "transaction": "timing"
+        },
+        "state": {
+          "failure": {
+            "kind": "untouchedClockKindChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "the untouched live feed before its window continues its buffered point",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 110
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 2000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 300000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -2000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1700000000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "focusing"
+          }
+        }
+      }
+    },
+    {
+      "name": "the untouched live feed before its window moved since it was held",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 110
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 1000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 300000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -3000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1700000000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "untouchedCannotContinue"
+          },
+          "kind": "fail",
+          "transaction": "timing"
+        },
+        "state": {
+          "failure": {
+            "kind": "untouchedCannotContinue"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "the untouched live feed's session changed",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 110
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 110000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 110000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 2000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 300000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -2000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1700000000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": [
+            "b"
+          ]
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "untouchedCannotContinue"
+          },
+          "kind": "fail",
+          "transaction": "timing"
+        },
+        "state": {
+          "failure": {
+            "kind": "untouchedCannotContinue"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999998000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": [
+              {
+                "liveClock": false,
+                "side": "a",
+                "targetClockMs": 110000,
+                "toleranceMs": 100
+              }
+            ],
+            "targeted": [
+              {
+                "liveClock": false,
+                "side": "a"
+              }
+            ],
+            "transaction": "timing"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "a settled Back to live reads both; it is not bounded by the settle limit",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 20000
+          },
+          "kind": "start",
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          }
+        },
+        "state": null
+      },
+      "expected": {
+        "action": {
+          "kind": "read",
+          "sides": [
+            "a",
+            "b"
+          ]
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      }
+    },
+    {
+      "name": "the moved feed is live in its window and the untouched one may continue",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 20010
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 303000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 300000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 299000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1700000000000
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 3000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 300000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -1000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1700000000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "focusing"
+          }
+        }
+      }
+    },
+    {
+      "name": "the untouched feed cannot continue: the live window refuses",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 20010
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 303000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 300000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 299000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1700000000000
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": -1000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 300000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -1000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1700000000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "liveWindow"
+          },
+          "kind": "fail",
+          "transaction": "catchUp"
+        },
+        "state": {
+          "failure": {
+            "kind": "untouchedCannotContinue"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "the moved feed is no longer live",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 20010
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 299000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 299000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 3000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 300000,
+                "durationMs": 300000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -1000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1700000000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read",
+          "replaced": []
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "liveWindow"
+          },
+          "kind": "fail",
+          "transaction": "catchUp"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "focus denied without confirmed targets reads as denied",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 20020
+          },
+          "granted": false,
+          "kind": "focused"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "focusing"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "denied"
+          },
+          "kind": "fail",
+          "transaction": "catchUp"
+        },
+        "state": {
+          "failure": {
+            "kind": "focusDenied"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "both play after Back to live",
+      "input": {
+        "event": {
+          "accepted": true,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 20070
+          },
+          "kind": "played"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "playing",
+            "side": "b"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "status": {
+            "kind": "resumeRequested",
+            "transaction": "catchUp"
+          }
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "a refused request without confirmed targets reads as denied",
+      "input": {
+        "event": {
+          "accepted": false,
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 20070
+          },
+          "kind": "played"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "playing",
+            "side": "b"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "denied"
+          },
+          "kind": "fail",
+          "transaction": "catchUp"
+        },
+        "state": {
+          "failure": {
+            "kind": "playRefused"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "not admitted without confirmed targets reads as the live window",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "elapsedMs": 20000
+          },
+          "kind": "start",
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          }
+        },
+        "state": null
+      },
+      "expected": {
+        "action": {
+          "failure": {
+            "kind": "liveWindow"
+          },
+          "kind": "fail",
+          "transaction": "catchUp"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    },
+    {
+      "name": "a reply that does not fit the step stops without a status",
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 20010
+          },
+          "granted": true,
+          "kind": "focused"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "checking"
+          }
+        }
+      },
+      "expected": {
+        "action": {
+          "kind": "abandon"
+        },
+        "state": {
+          "failure": {
+            "kind": "authorizationChanged"
+          },
+          "start": {
+            "continuation": {
+              "heldClockMs": 1699999999000,
+              "side": "b"
+            },
+            "keepStatus": false,
+            "proofs": null,
+            "targeted": [
+              {
+                "liveClock": true,
+                "side": "a"
+              }
+            ],
+            "transaction": "catchUp"
+          },
+          "step": {
+            "kind": "done"
+          }
+        }
+      }
+    }
+  ]
+}

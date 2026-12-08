@@ -189,6 +189,7 @@ export class AbemaProtectedPlayback {
       return { id: viewer.source.id, state: viewer.disposed ? 'disposed' : this.ended ? 'failed' : loaded ? 'ready' : 'loading', live,
         positionMs: loaded ? milliseconds(video!.currentTime - origin) : undefined,
         durationMs: range ? milliseconds(range.end - origin) : undefined, windowStartMs: loaded ? milliseconds(origin) : undefined,
+        defaultPositionMs: live && range ? milliseconds(range.end - origin) : undefined,
         paused: video?.paused ?? true, seeking: video?.seeking ?? false, width: video?.videoWidth ?? 0, height: video?.videoHeight ?? 0,
         volume: video?.volume ?? 1, muted: video?.muted ?? true, seekable: Boolean(range && range.end > range.start),
         qualities: tracks.map(track => track.id), activeQuality: tracks.find(track => track.active)?.id,
@@ -219,6 +220,11 @@ export class AbemaProtectedPlayback {
       relativePlan: plan,
       seekRelative: (delta, full = false, accepted) => ready() ? dispatchRelativeSeek(plan(delta), delta, full,
         (seconds, tolerance, dispatched) => seekTo(core, this.video!, this.player!, viewer.lifetime.signal, ready, seconds, tolerance, dispatched), accepted) : Promise.resolve('unavailable'),
+      seekLiveDefault: async () => {
+        if (!ready()) return 'unavailable';
+        if (!this.player!.isLive()) return 'unsupported';
+        this.player!.goToLive(); return 'completed';
+      },
       setGain: (volume, muted) => { if (ready() && Number.isFinite(volume) && volume >= 0 && volume <= 1 && typeof muted === 'boolean') {
         this.video!.volume = volume; this.video!.muted = muted;
       } },
@@ -270,6 +276,7 @@ export class AbemaProtectedPlayback {
       return { id: provider.source.id, state: provider.disposed ? 'disposed' : this.ended ? 'failed' : loaded ? 'ready' : 'loading', live,
         positionMs: loaded ? milliseconds(video!.currentTime - origin) : undefined,
         durationMs: range ? milliseconds(range.end - origin) : undefined, windowStartMs: loaded ? milliseconds(origin) : undefined,
+        defaultPositionMs: live && range ? milliseconds(range.end - origin) : undefined,
         paused: video?.paused ?? true, seeking: video?.seeking ?? false, width: video?.videoWidth ?? 0, height: video?.videoHeight ?? 0,
         volume: video?.volume ?? 1, muted: video?.muted ?? true, seekable: false, qualities: [],
         decodedFrames: Math.min(1000000, evidence.frames), mediaAdvanceMs: evidence.advancedMs,
@@ -298,6 +305,11 @@ export class AbemaProtectedPlayback {
       pause: () => { provider.wantsPlaying = false; ++provider.playIntent; if (ready()) this.video!.pause(); },
       relativePlan: () => ({ outcome: ready() ? 'unsupported' : 'unavailable' }),
       seekRelative: () => Promise.resolve(ready() ? 'unsupported' : 'unavailable'),
+      seekLiveDefault: async () => {
+        if (!ready()) return 'unavailable';
+        if (!this.player!.isLive()) return 'unsupported';
+        this.player!.goToLive(); return 'completed';
+      },
       setGain: (volume, muted) => { if (ready() && Number.isFinite(volume) && volume >= 0 && volume <= 1 && typeof muted === 'boolean') {
         this.video!.volume = volume; this.video!.muted = muted;
       } },

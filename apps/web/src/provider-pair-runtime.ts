@@ -237,6 +237,7 @@ export class ProviderPairRuntime {
       play: () => command(() => player.play()), pause: () => player.pause(),
       relativePlan: delta => admitted() ? player.relativePlan(delta) : { outcome: 'unavailable' },
       seekRelative: (delta, full, accepted) => command(() => player.seekRelative(delta, full, accepted)),
+      seekLiveDefault: () => command(() => player.seekLiveDefault()),
       setGain: (volume, muted) => { if (admitted()) player.setGain(volume, muted); },
       setQuality: id => admitted() ? player.setQuality(id) : 'unavailable',
       setQualityPreferences: value => admitted() ? player.setQualityPreferences(value) : 'unavailable',

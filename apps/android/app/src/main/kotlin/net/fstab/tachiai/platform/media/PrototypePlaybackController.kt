@@ -1,8 +1,17 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.LiveCatchUpAction
+import net.fstab.tachiai.core.LiveCatchUpEvent
+import net.fstab.tachiai.core.LiveCatchUpStep
+import net.fstab.tachiai.core.PairMoveAction
+import net.fstab.tachiai.core.PairMoveEvent
+import net.fstab.tachiai.core.PairMoveKind
+import net.fstab.tachiai.core.TransportCheck
 import net.fstab.tachiai.core.ViewerStatus
 import net.fstab.tachiai.core.ViewerStatusScope
 import net.fstab.tachiai.core.ViewerTransportMode
+import net.fstab.tachiai.core.pairMoveNext
+import net.fstab.tachiai.core.liveCatchUpNext
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.viewerStatusText
 import net.fstab.tachiai.core.viewerTransportMode
@@ -69,7 +78,8 @@ internal class PrototypePlaybackController(
                 initialStatus = viewerTransportModeStatus(mode(), playingRequested),
                 admission = { !closed && members().any { current -> current === it } && admission(it) })
         } else members().singleOrNull()?.let { selected ->
-            recovery = NativeLiveRecovery(listOf(selected), clockMs,
+            val attached = if (a === selected) NativeMixedSide.A else NativeMixedSide.B
+            recovery = NativeLiveRecovery(listOf(attached to selected), clockMs,
                 { !closed && members().any { current -> current === it } && admission(it) })
         }
         message = viewerTransportModeStatus(mode(), playingRequested)
@@ -234,44 +244,20 @@ internal class PrototypePlaybackController(
         pair?.let { it.poll(); return }
         val transaction = recovery ?: return
         val restore = recoveryResume
-        val result = transaction.poll()
-        if (closed || recovery !== transaction) return
-        when (result.state) {
-            NativeLiveRecoveryPollState.SETTLED -> {
-                message = ViewerStatus.CatchUpSettled(FEED)
-                if (restore != null) resumeRecoveredFeed(transaction, restore)
+        transaction.poll(object : NativeLiveRecoveryHost {
+            // A settled feed that was playing resumes only while this restoration still owns it.
+            override fun current(step: LiveCatchUpStep?) = when (step) {
+                LiveCatchUpStep.RESUME_READING, LiveCatchUpStep.RESUME_FOCUSING, LiveCatchUpStep.RESUME_RECHECKING,
+                LiveCatchUpStep.RESUME_PLAYING -> restore != null && !closed && recovery === transaction &&
+                    recoveryResume === restore && transportGeneration == restore.generation &&
+                    member(restore.side) === restore.member && members().size == 1
+                else -> !closed && recovery === transaction
             }
-            NativeLiveRecoveryPollState.TIMED_OUT -> message = ViewerStatus.CatchUpTimedOut(FEED, result.held == true)
-            NativeLiveRecoveryPollState.ADMISSION_LOST -> message = ViewerStatus.CatchUpAuthorizationLost(FEED, result.held == true)
-            else -> Unit
-        }
+            override fun focus() = try { acquireFocus() } catch (_: Exception) { false }
+            override fun pause() { this@PrototypePlaybackController.pause() }
+            override fun status(value: ViewerStatus) { message = value }
+        })
         if (!transaction.busy && recoveryResume === restore) recoveryResume = null
-    }
-
-    private fun resumeRecoveredFeed(transaction: NativeLiveRecovery, restore: RecoveryResume) {
-        fun current() = !closed && recovery === transaction && recoveryResume === restore &&
-            transportGeneration == restore.generation && member(restore.side) === restore.member &&
-            members().size == 1
-        fun ready(): Boolean {
-            if (!current() || !admitted(restore.member)) return false
-            val value = snapshot(restore.member) ?: return false
-            val position = value.positionMs
-            val duration = value.durationMs
-            return current() && admitted(restore.member) && current() && value.state == 3 &&
-                !value.playing && !value.playWhenReady && !value.playingAd && value.live &&
-                position != null && duration != null && duration > 0 && position in 0..duration
-        }
-        fun refuse() {
-            if (current()) { pause(); message = ViewerStatus.BackToLiveCannotResume }
-        }
-        if (!ready()) { refuse(); return }
-        val focused = try { acquireFocus() } catch (_: Exception) { false }
-        if (!current()) return
-        if (!focused || !ready()) { refuse(); return }
-        val accepted = playing(restore.member, true)
-        if (!current()) return
-        if (!accepted || !admitted(restore.member)) { refuse(); return }
-        if (current()) message = ViewerStatus.BackToLiveRequested
     }
 
     fun setVolume(side: NativeMixedSide, volume: Float): Boolean {
@@ -298,7 +284,7 @@ internal class PrototypePlaybackController(
     fun seekTogether(deltaMs: Long): NativePairSkipPlan {
         if (closed) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         pair?.let { return it.seekTogether(deltaMs) }
-        return seekSingle { nativePairSkipPlan(it, deltaMs) }
+        return seekSingle(PairMoveKind.Skip(deltaMs))
     }
 
     // Live (user, 2026-11-25): a pair moves to the nearer live point keeping
@@ -308,7 +294,7 @@ internal class PrototypePlaybackController(
     fun goLive(): NativePairSkipPlan {
         if (closed) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         pair?.let { return it.goLive() }
-        return seekSingle(::nativeLivePlan)
+        return seekSingle(PairMoveKind.Live)
     }
 
     // Start over with a live feed (user, 2026-12-02): only replays move back
@@ -316,28 +302,36 @@ internal class PrototypePlaybackController(
     fun startOverReplays(): NativePairSkipPlan {
         if (closed) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
         pair?.let { return it.startOverReplays() }
-        return seekSingle(::nativeReplayStartPlan)
+        return seekSingle(PairMoveKind.ReplayStart)
     }
 
-    private fun seekSingle(planner: (Map<NativeMixedSide, NativeTimingSnapshot?>) -> NativePairSkipPlan): NativePairSkipPlan {
+    // The move's steps are the shared core's (pairMoveNext, #1299): a single
+    // feed is sought without a hold.
+    private fun seekSingle(movement: PairMoveKind): NativePairSkipPlan {
         val selected = members().singleOrNull()
         val side = if (selected == null) null else if (a === selected) NativeMixedSide.A else NativeMixedSide.B
         if (!singleFeed || selected == null || side == null)
             return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE,
                 blockedBy = NativeMixedSide.entries.firstOrNull { member(it) == null })
         if (busy || !admitted(selected)) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
-        val plan = planner(mapOf(side to snapshot(selected)))
-        if (plan.outcome != NativeSeekOutcome.REQUESTED && plan.outcome != NativeSeekOutcome.CLAMPED) return plan
-        if (closed || member(side) !== selected || !admitted(selected)) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
-        val target = plan.targets.single()
-        val accepted = try { selected.seekToMs(target.targetMs) }
-            catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
-        if (accepted.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
-            accepted.targetMs != target.targetMs) {
-            message = ViewerStatus.FeedSkipRefused
-            return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = side)
+        var update = pairMoveNext(null, PairMoveEvent.Start(movement, mapOf(side to snapshot(selected)).core(),
+            hold = false, delayBuilding = false, adjustmentValid = true))
+        while (true) {
+            val event = when (val action = update.action) {
+                is PairMoveAction.Seek ->
+                    if (closed || member(side) !== selected || !admitted(selected)) PairMoveEvent.Lost else {
+                        val accepted = try { selected.seekToMs(action.targetMs) }
+                            catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
+                        PairMoveEvent.Sought(accepted.outcome.core(), accepted.targetMs)
+                    }
+                is PairMoveAction.Finish -> {
+                    action.outcome.status?.let { message = it }
+                    return action.outcome.plan.native()
+                }
+                else -> return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+            }
+            update = pairMoveNext(update.state, event)
         }
-        return plan
     }
 
     fun catchUpPlan(side: NativeMixedSide): NativeSeekPlan {
@@ -348,38 +342,36 @@ internal class PrototypePlaybackController(
         return recovery?.plan(selected) ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
     }
 
+    // The steps are the shared core's (liveCatchUpNext, #1299).
     fun catchUp(side: NativeMixedSide): NativeSeekPlan {
         if (closed) return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         pair?.let { return it.catchUp(side) }
-        if (busy) {
-            message = ViewerStatus.CatchUpBusy
-            return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
-        }
         val selected = member(side)
         val transaction = recovery
         if (selected == null || transaction == null) {
-            message = ViewerStatus.CatchUpNeedsLiveFeed
+            liveCatchUpNext(null, LiveCatchUpEvent.Start(side.core(), listOf(side.core()), busy, available = false,
+                canceledBuild = null, check = TransportCheck(current = true, admitted = true, elapsedMs = 0)))
+                .status?.let { message = it }
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
         val began = transportGeneration
-        val original = snapshot(selected)
-        if (closed || recovery !== transaction || member(side) !== selected || transportGeneration != began)
-            return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
-        val resume = original?.let { it.state == 3 && it.playing && it.playWhenReady && !it.playingAd } == true
-        val result = transaction.start(selected)
-        if (closed || recovery !== transaction || member(side) !== selected || transportGeneration != began)
-            return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
-        recoveryResume = if (resume && result.state == NativeLiveRecoveryStartState.STARTED)
+        fun current() = !closed && recovery === transaction && member(side) === selected && transportGeneration == began
+        val update = transaction.start(side, busy, available = true, canceledBuild = null,
+            host = object : NativeLiveRecoveryHost {
+                override fun current(step: LiveCatchUpStep?) = current()
+                override fun focus() = try { acquireFocus() } catch (_: Exception) { false }
+                override fun pause() { this@PrototypePlaybackController.pause() }
+                override fun status(value: ViewerStatus) { message = value }
+            })
+        if (!current()) return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        val action = update.action
+        recoveryResume = if (action is LiveCatchUpAction.Started && update.state.resume)
             RecoveryResume(side, selected, began) else null
-        when (result.state) {
-            NativeLiveRecoveryStartState.PREFLIGHT_REFUSED, NativeLiveRecoveryStartState.RECHECK_REFUSED ->
-                message = ViewerStatus.CatchUpNotDispatched(result.plan.outcome.core(), canceledBuild = false)
-            NativeLiveRecoveryStartState.HOLD_REFUSED -> message = ViewerStatus.CatchUpHoldRefused(FEED, canceledBuild = false)
-            NativeLiveRecoveryStartState.DISPATCH_REFUSED ->
-                message = ViewerStatus.CatchUpRefused(FEED, result.held == true, canceledBuild = false)
-            NativeLiveRecoveryStartState.STARTED -> message = ViewerStatus.CatchUpRequested(canceledBuild = false)
+        return when (action) {
+            is LiveCatchUpAction.Started -> action.plan.native()
+            is LiveCatchUpAction.Finish -> action.plan.native()
+            else -> NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }
-        return result.plan
     }
 
     override fun close() {

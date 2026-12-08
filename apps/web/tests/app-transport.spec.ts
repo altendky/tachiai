@@ -47,14 +47,15 @@ async function openViewer(page: Page) {
     import { BrowserPlayer } from '/harness/src/player.ts';
     import { PairOffsetIdentity } from '/harness/src/pair-offset.ts';
     import { mountedViewerObservation } from '/harness/src/shared-viewer.ts';
-    // flags.stall: a feed that finishes a seek keeps reporting that it is
-    // seeking, so the moved feed still settles, until the flag clears.
+    // flags.stall: a feed that seeks keeps reporting that it is seeking after
+    // the seek finishes, so the moved feed still settles, until the flag clears.
     // flags.hold: a seek does not finish until the flag clears, so the move
     // holds the feeds. seeks: each seek's start and finish, by its delta.
     class StallingPlayer extends BrowserPlayer {
       stalled = false;
       async seekRelative(...args) {
         seeks.push(['start', Number(args[0])]);
+        this.stalled = flags.stall;
         const result = await super.seekRelative(...args);
         while (flags.hold) await new Promise(resolve => setTimeout(resolve, 20));
         seeks.push(['end', Number(args[0])]);
@@ -62,12 +63,20 @@ async function openViewer(page: Page) {
       }
       observe() { const value = super.observe(); return this.stalled && flags.stall ? { ...value, seeking: true } : value; }
     }
+    // Its live default is its live point, which Back to live seeks to.
     class LivePlayer extends StallingPlayer {
       started = performance.now();
       observe() {
         const value = super.observe();
         if (value.state !== 'ready' || value.durationMs === undefined) return value;
-        return { ...value, live: true, windowStartMs: 0, durationMs: Math.min(value.durationMs - 1000, Math.round(20000 + performance.now() - this.started)) };
+        const durationMs = Math.min(value.durationMs - 1000, Math.round(20000 + performance.now() - this.started));
+        return { ...value, live: true, windowStartMs: 0, durationMs, defaultPositionMs: durationMs };
+      }
+      seekLiveDefault() {
+        const value = this.observe();
+        if (value.state !== 'ready' || value.positionMs === undefined) return Promise.resolve('unavailable');
+        void this.seekRelative(BigInt(value.defaultPositionMs - value.positionMs), true).catch(() => {});
+        return Promise.resolve('completed');
       }
     }
     const sources = [['replay-a', 'a'], ['replay-b', 'b'], ['live-b', 'b']].map(([id, media]) =>
@@ -290,21 +299,24 @@ test('unreadable positions never block playback', async ({ page }) => {
 // to Android's NativePairViewer (#991 audit item 13).
 test('skips pressed after a queued Live stay queued and run after it', async ({ page }) => {
   await openViewer(page); await watch(page, 'live-b'); await shownControls(page);
-  await stall(page, true, 'hold');
-  await page.getByRole('button', { name: 'Forward 10 seconds', exact: true }).click();
-  await expect.poll(async () => (await observe(page)).skipping, { timeout: 10000 }).toBe(true);
+  // A single feed's skip holds nothing (Android's seekSingle, #1299): it
+  // settles while the moved feed still seeks.
+  await stall(page, true);
+  await page.getByRole('button', { name: 'Forward 10 seconds', exact: true }).click(); await stalled(page);
   await page.locator('#live').click();
   await page.getByRole('button', { name: 'Back 10 seconds', exact: true }).click();
-  await stall(page, false, 'hold');
-  // Live ran once the skip had finished, then the skip pressed after it, once
-  // Live had finished. Where the feed lands is the player's, not the
-  // controller's (#1235): a slow seek falls further behind the moving live
-  // point, and Shaka's gap jumping can carry a seek made just after another.
+  await stall(page, false);
+  // Live ran once the skip had settled, then the skip pressed after it, once
+  // Live's feed had stopped seeking (its settlement may report later). Where
+  // the feed lands is the player's, not the controller's (#1235): a slow seek
+  // falls further behind the moving live point, and Shaka's gap jumping can
+  // carry a seek made just after another.
   const seeks = () => page.evaluate(() => (window as any).transportOwned.seeks as [string, number][]);
   await expect.poll(async () => (await seeks()).length, { timeout: 10000 }).toBe(6);
   const live = (await seeks())[2][1];
   expect(live).toBeGreaterThan(0);
-  expect(await seeks()).toEqual([['start', 10000], ['end', 10000], ['start', live], ['end', live], ['start', -10000], ['end', -10000]]);
+  expect((await seeks()).slice(0, 3)).toEqual([['start', 10000], ['end', 10000], ['start', live]]);
+  expect((await seeks()).filter(([kind]) => kind === 'start').map(([, delta]) => delta)).toEqual([10000, live, -10000]);
   await settled(page);
 });
 

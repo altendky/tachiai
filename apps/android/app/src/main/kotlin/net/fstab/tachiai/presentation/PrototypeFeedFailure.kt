@@ -111,9 +111,12 @@ internal class PrototypeFeedFailureLatch {
     // The core's retry rule gave up on a media request after an attempt that
     // failed this way (#1346). When the core reports that request's own
     // failure, it is final: the player failure that follows does not replace
-    // it, as in the browser.
+    // it, as in the browser. An HTTP refusal keeps the last answer's status
+    // (#1348).
     fun rememberMediaGaveUp(outcome: MediaAttemptOutcome) {
-        val value = PrototypeFeedFailure(mediaRetryGaveUpReason(outcome)?.toPrototype() ?: return)
+        val reason = mediaRetryGaveUpReason(outcome)?.toPrototype() ?: return
+        val value = PrototypeFeedFailure(reason,
+            httpStatus = reason.failureHttpStatus((outcome as? MediaAttemptOutcome.Answered)?.httpStatus))
         apply(value, FeedFailureLatchEvent.RememberMediaGaveUp(value.toCore()))
     }
 }

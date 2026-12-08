@@ -124,9 +124,11 @@ pub fn media_retry_delay_ms(
 /// request whose last attempt failed without a usable answer, before or
 /// after part of its body arrived, is a failed request
 /// ([`provider_media_failure_reason`] for
-/// [`ProviderMediaEvent::RequestFailed`]: a network failure). The player's
-/// failure that follows it is the consequence, so a host reports this
-/// instead, through the failure latch's
+/// [`ProviderMediaEvent::RequestFailed`]: a network failure). One whose last
+/// attempt was answered with a status the rule retries (408, 429 or 5xx) is
+/// an HTTP refusal (#1348), which the feed reports with that last status.
+/// The player's failure that follows it is the consequence, so a host
+/// reports this instead, through the failure latch's
 /// [`crate::FeedFailureLatchEvent::RememberMediaGaveUp`]. `None` for any
 /// other outcome: the request's own observation and the player's failure
 /// keep their existing order.
@@ -139,6 +141,9 @@ pub fn media_retry_gave_up_reason(outcome: MediaAttemptOutcome) -> Option<FeedFa
     match outcome {
         MediaAttemptOutcome::NoAnswer | MediaAttemptOutcome::PartialBody => Some(
             provider_media_failure_reason(ProviderMediaEvent::RequestFailed, None),
+        ),
+        MediaAttemptOutcome::Answered { http_status } if transient_status(http_status) => Some(
+            provider_media_failure_reason(ProviderMediaEvent::HttpRejected, Some(http_status)),
         ),
         MediaAttemptOutcome::Answered { .. }
         | MediaAttemptOutcome::Stale
@@ -222,13 +227,25 @@ mod tests {
             );
         }
         for outcome in [
-            O::Answered { http_status: 503 },
             O::Answered { http_status: 403 },
+            O::Answered { http_status: 404 },
             O::Stale,
             O::Refused,
             O::Cancelled,
         ] {
             assert_eq!(media_retry_gave_up_reason(outcome), None);
+        }
+    }
+
+    #[test]
+    fn a_request_given_up_after_retried_http_answers_is_an_http_refusal() {
+        for status in [408, 429, 500, 503, 599] {
+            assert_eq!(
+                media_retry_gave_up_reason(O::Answered {
+                    http_status: status
+                }),
+                Some(FeedFailureReason::HttpRejected)
+            );
         }
     }
 

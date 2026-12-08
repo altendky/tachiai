@@ -139,8 +139,8 @@ test('a media request given up without an answer is reported over the player fai
   const viewer = (failure: PlaybackFailure | undefined) => renderText(core.feedFailureText(core.feedFailureMessage(
     feedFailureOf(core, failure), true, null)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' }));
   expect(['noAnswer', 'partialBody'].map(kind => mediaGaveUpReason(core, { kind } as never))).toEqual(['network-failed', 'network-failed']);
-  expect([{ kind: 'answered', httpStatus: 503 }, { kind: 'stale' }, { kind: 'refused' }, { kind: 'cancelled' }, undefined]
-    .map(outcome => mediaGaveUpReason(core, outcome as never))).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  expect([{ kind: 'answered', httpStatus: 403 }, { kind: 'answered', httpStatus: 404 }, { kind: 'stale' }, { kind: 'refused' }, { kind: 'cancelled' }, undefined]
+    .map(outcome => mediaGaveUpReason(core, outcome as never))).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
   // ABEMA's frame: a media request without a usable answer is the same reason.
   expect(abemaMediaRequestReason(core, { failure: 'NO_ANSWER', http: 0 })).toBe('network-failed');
   // Twitch: the refused request, then the player's failure that it causes.
@@ -161,6 +161,31 @@ test('a media request given up without an answer is reported over the player fai
     playerCategory: shakaPlayerCategory(3, 3016, false) };
   expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(decoder)])).toBe(decoder);
   expect(viewer(decoder)).toBe('The video player could not continue.');
+});
+
+// #1348 (user decision 2026-12-08): a media request the core's retry rule
+// gave up on after HTTP answers it retries (408, 429 or 5xx) is reported as
+// the provider's refusal with the last answer's status, over the player
+// failure that follows, on every platform. ABEMA's frame already showed it.
+test('a media request given up after retried HTTP answers is reported with its last status', () => {
+  const report = (observations: FeedObservation<PlaybackFailure>[]) => reportedObservation(core, observations, failure => feedFailureOf(core, failure));
+  const viewer = (failure: PlaybackFailure | undefined) => renderText(core.feedFailureText(core.feedFailureMessage(
+    feedFailureOf(core, failure), true, null)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' }));
+  expect([408, 429, 500, 503, 599].map(httpStatus => mediaGaveUpReason(core, { kind: 'answered', httpStatus })))
+    .toEqual(Array(5).fill('http-rejected'));
+  // ABEMA's frame: the same reason and status as before.
+  for (const http of [503, 429, 403]) expect(abemaMediaRequestReason(core, { failure: 'REFUSED', http })).toBe('http-rejected');
+  expect(abemaMediaRequestReason(core, { failure: 'REFUSED', http: 404 })).toBe('media-not-found');
+  // Twitch: the refused request, then the player's failure that it causes.
+  for (const httpStatus of [503, 429]) {
+    const gaveUp: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus };
+    const player: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' };
+    const reported = report([{ kind: 'gaveUp', failure: gaveUp }, failureObservation(player)]);
+    expect(reported).toBe(gaveUp);
+    expect(viewer(reported)).toBe(`The provider rejected a playback request. HTTP ${httpStatus}.`);
+    // As an ordinary observation, the player's failure was reported instead.
+    expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(player)])).toBe(player);
+  }
 });
 
 test('Twitch refusals map to Android\'s reasons', () => {

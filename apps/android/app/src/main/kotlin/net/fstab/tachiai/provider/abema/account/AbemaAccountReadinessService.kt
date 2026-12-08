@@ -1,5 +1,7 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.DiagnosticKey
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -123,9 +125,9 @@ internal object AndroidAbemaRenewalReadiness {
         // direct successor, whose profile/email the operation already verified.
         authoritative = { work, outcome, ownerCancelled ->
             // Every renewal trigger (job or foreground readiness) ends here. Closed constants only.
-            android.util.Log.i("TachiaiAbemaRenewal", "OPERATION_RESULT result=${outcome.result.name} " +
-                "cleanupConfirmed=${outcome.cleanupConfirmed} ${outcome.diagnostic.logFields()}")
-            outcome.producerDiagnostic?.let { android.util.Log.i("TachiaiAbemaRenewal", "OPERATION_PRODUCER ${it.logFields()}") }
+            logAbemaRenewal(abemaRenewalLine("OPERATION_RESULT", diagnosticFields(DiagnosticKey.RESULT to outcome.result,
+                DiagnosticKey.CLEANUP_CONFIRMED to outcome.cleanupConfirmed) + outcome.diagnostic.diagnosticFields()))
+            outcome.producerDiagnostic?.let { logAbemaRenewal(abemaRenewalLine("OPERATION_PRODUCER", it.diagnosticFields())) }
             AbemaRenewalForcedAdmission.close()
             retries.completed(work, outcome, ownerCancelled)
             if (outcome.result == AbemaAutomaticRenewalResult.SUCCESS && outcome.cleanupConfirmed)
@@ -135,7 +137,7 @@ internal object AndroidAbemaRenewalReadiness {
     // pre-expiry timer. The renewal job keeps its ledger policy and Network.
     private val retries: AbemaRenewalRetryLoop<Work, AbemaAccountRenewalOperation> = AbemaRenewalRetryLoop(coordinator, ownedAdmission,
         instanceOf = { it.owner.instance.id }, scopeOf = { AbemaRenewalScope.of(it.owner, it.expected) },
-        elapsed = SystemClock::elapsedRealtime, log = { android.util.Log.i("TachiaiAbemaRenewal", it) })
+        elapsed = SystemClock::elapsedRealtime, log = ::logAbemaRenewal)
 
     fun check(service: Service, target: AbemaReadinessTarget, deadline: Long,
         network: Network? = null): AbemaRenewalReadinessCoordinator.Decision {

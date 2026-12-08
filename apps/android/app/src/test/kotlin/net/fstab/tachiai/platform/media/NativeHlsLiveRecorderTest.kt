@@ -335,8 +335,11 @@ class NativeHlsLiveRecorderTest {
         assertEquals(NativeHlsLiveRecorder.Stop.PREVIOUS_START, recorder.lastRefresh?.stop)
         // An unchanged reason within 10 s is not repeated.
         recorder.rewrite(playlist, text(103, 109))
-        assertEquals(3, log.size)
-        assertTrue(log.all { it.startsWith("rewrite rendition=1 ") && "://" !in it && "edge.example" !in it })
-        assertTrue(log[1], log[1].contains("retained=2 retainedMs=4000 firstSeq=101 discSeq=0 stop=NOT_CACHED"))
+        // Each logged refresh is two core lines (#1320): the refresh, then the cache.
+        assertEquals(6, log.size)
+        assertTrue(log.all { "://" !in it && "edge.example" !in it && "REDACTED" !in it })
+        assertEquals(3, log.count { it.startsWith("REWRITE rendition=1 ") })
+        assertEquals(3, log.count { it.startsWith("REWRITE_CACHE rendition=1 cacheBytes=") })
+        assertTrue(log[2], log[2].contains("retained=2 retainedMs=4000 firstSeq=101 discSeq=0 stop=NOT_CACHED"))
     }
 }

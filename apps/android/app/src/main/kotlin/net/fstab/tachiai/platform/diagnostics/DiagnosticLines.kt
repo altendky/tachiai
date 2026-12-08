@@ -1,11 +1,13 @@
 package net.fstab.tachiai.platform.diagnostics
 
 import android.util.Log
+import androidx.media3.common.Player
 import java.util.concurrent.ConcurrentHashMap
 import net.fstab.tachiai.core.DiagnosticField
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticValue
+import net.fstab.tachiai.core.diagnosticEventLine
 import net.fstab.tachiai.core.diagnosticLine
 
 // Structured diagnostic lines (#1316): the shared core's diagnosticLine (#1206)
@@ -46,3 +48,39 @@ internal fun logDiagnostic(priority: Int, tag: DiagnosticTag, fields: List<Diagn
 
 internal fun logDiagnostic(priority: Int, tag: DiagnosticTag, vararg entries: Pair<DiagnosticKey, Any?>) =
     logDiagnostic(priority, tag, diagnosticFields(*entries))
+
+// A line led by a bare event name (#1320), `BROWSER_STALL lateMs=…`: the
+// event is an enum's name or a name, written REDACTED when it is not closed.
+internal fun diagnosticEventMessage(tag: DiagnosticTag, event: Any, fields: List<DiagnosticField>): String =
+    diagnosticEventLine(tag, eventName(event), fields).removePrefix(tag.logTag).removePrefix(" ")
+
+internal fun diagnosticEventMessage(tag: DiagnosticTag, event: Any, vararg entries: Pair<DiagnosticKey, Any?>): String =
+    diagnosticEventMessage(tag, event, diagnosticFields(*entries))
+
+internal fun logDiagnosticEvent(priority: Int, tag: DiagnosticTag, event: Any, fields: List<DiagnosticField>) {
+    runCatching { Log.println(priority, tag.logTag, diagnosticEventMessage(tag, event, fields)) }
+}
+
+internal fun logDiagnosticEvent(priority: Int, tag: DiagnosticTag, event: Any, vararg entries: Pair<DiagnosticKey, Any?>) =
+    logDiagnosticEvent(priority, tag, event, diagnosticFields(*entries))
+
+// A sealed value's variant as a closed name, `feedPrepared` for
+// ViewerStatus.FeedPrepared, without the values it carries; null for null.
+internal fun diagnosticVariant(value: Any?): String? =
+    value?.let { it::class.simpleName?.replaceFirstChar(Char::lowercaseChar) ?: "" }
+
+// Media3's playback state as a closed name rather than its number.
+internal fun playerStateName(state: Int?): String? = when (state) {
+    null -> null
+    Player.STATE_IDLE -> "IDLE"
+    Player.STATE_BUFFERING -> "BUFFERING"
+    Player.STATE_READY -> "READY"
+    Player.STATE_ENDED -> "ENDED"
+    else -> "UNKNOWN"
+}
+
+private fun eventName(event: Any): String = when (event) {
+    is Enum<*> -> event.name
+    is String -> event
+    else -> ""
+}

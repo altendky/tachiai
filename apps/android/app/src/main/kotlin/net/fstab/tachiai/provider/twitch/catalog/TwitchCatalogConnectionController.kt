@@ -1,5 +1,9 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
+import net.fstab.tachiai.platform.diagnostics.logTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.DiagnosticKey
 import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -87,7 +91,7 @@ internal class TwitchCatalogConnectionController(
     private val waitMs: suspend (Long) -> Unit = { delay(it) },
     initiallyForeground: Boolean = false,
     private val diagnostics: FailureReporter = FailureReporter.NONE,
-    private val debugLog: (String) -> Unit = { Log.d("TachiaiTwitchAuth", it) },
+    private val debugLog: (String) -> Unit = { Log.d(DiagnosticTag.TWITCH_ACCOUNT.logTag, it) },
 ) : AutoCloseable {
     private val lock = Any()
     private val mutable = MutableStateFlow(TwitchCatalogConnectionState(owner.name, owner.routeTitle))
@@ -171,7 +175,8 @@ internal class TwitchCatalogConnectionController(
     }
     private fun summary(value: TwitchCatalogSessionSummary, token: Long? = null) {
         if (token != null && !current(token)) return
-        debugLog("state=${value.state.name} failure=${value.failure?.name ?: "NONE"}")
+        debugLog(diagnosticMessage(DiagnosticTag.TWITCH_ACCOUNT, DiagnosticKey.STATE to value.state,
+            DiagnosticKey.FAILURE to (value.failure?.name ?: "NONE")))
         if (value.state == TwitchCatalogSessionState.STORAGE_FAILURE) diagnostics.report(FailureStage.CATALOG_AUTH_STORAGE)
         val saved = value.state != TwitchCatalogSessionState.MISSING
         val state = TwitchAccountState.valueOf(value.state.name)
@@ -240,7 +245,8 @@ internal class TwitchCatalogConnectionController(
                     (phase.terminal && phase != DeviceAuthPhase.BROWSER_UNAVAILABLE)) null else it.activation) } },
             onActivation = { activation -> if (current(token)) publish { it.copy(activation = activation) } },
             onResponseShape = { shape ->
-                debugLog("endpoint=${shape.endpoint.name} lifetime=${shape.lifetime.name} scopes=${shape.scopes.name} refresh=${shape.refresh.name}")
+                debugLog(diagnosticMessage(DiagnosticTag.TWITCH_ACCOUNT, DiagnosticKey.ENDPOINT to shape.endpoint,
+                    DiagnosticKey.LIFETIME to shape.lifetime, DiagnosticKey.SCOPES to shape.scopes, DiagnosticKey.REFRESH to shape.refresh))
             }, onTokenIssued = issued) }
         finally { active.compareAndSet(request, null) }
         if (result is TwitchCatalogAuthorizationResult.Approved) {
@@ -259,7 +265,8 @@ internal class TwitchCatalogConnectionController(
         } else if (result is TwitchCatalogAuthorizationResult.Failed) {
             diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST)
             if (current(token)) {
-                debugLog("phase=${result.phase.name} failure=${result.failure?.name ?: "NONE"}")
+                debugLog(diagnosticMessage(DiagnosticTag.TWITCH_ACCOUNT, DiagnosticKey.PHASE to result.phase,
+                    DiagnosticKey.FAILURE to (result.failure?.name ?: "NONE")))
                 publish { it.copy(phase = result.phase,
                     message = twitchSignInFailure(result.phase, result.failure)?.let { twitchSignInFailureText(it).render() }
                         ?: catalogFailedPhaseMessage(result.phase)) }

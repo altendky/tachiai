@@ -1,5 +1,15 @@
 package net.fstab.tachiai.provider.catalog
 
+import net.fstab.tachiai.core.ReplayLength
+import net.fstab.tachiai.core.ReplayLengthCandidate
+import net.fstab.tachiai.core.ReplayLengthOutcome
+import net.fstab.tachiai.core.ReplayLengthRetry
+import net.fstab.tachiai.core.replayLengthAccepted
+import net.fstab.tachiai.core.replayLengthFinish
+import net.fstab.tachiai.core.replayLengthNext
+import net.fstab.tachiai.feature.connections.page
+import net.fstab.tachiai.presentation.coreKey
+
 // Real replay lengths of listed broadcasts (#672), which a provider may list
 // with their scheduled span. Display metadata only, kept in memory for the app
 // process, so the picker's Episodes and the provider screen's Browse episodes
@@ -11,9 +21,12 @@ internal class ReplayLengthCache(private val capacity: Int = 2_000) {
     operator fun get(resource: CatalogResource): Long? = synchronized(known) { known[resource] }
     // The entry with its known length in place of its listed duration.
     fun withLength(entry: CatalogEntry): CatalogEntry = get(entry.resource)?.let { entry.copy(durationSeconds = it) } ?: entry
-    // Keeps only lengths that were asked for and are valid display durations.
-    fun record(asked: Collection<CatalogResource>, found: Map<CatalogResource, Long>) = synchronized(known) {
-        for ((resource, seconds) in found) if (resource in asked && seconds in 1..MAX_CATALOG_DURATION_SECONDS) known[resource] = seconds
+    // Keeps only lengths that were asked for and are valid display durations
+    // (the shared core's rule, #991).
+    fun record(asked: Collection<CatalogResource>, found: Map<CatalogResource, Long>) {
+        val lengths = found.entries.toList()
+        val kept = replayLengthAccepted(asked.map { it.coreKey() }, lengths.map { ReplayLength(it.key.coreKey(), it.value) })
+        synchronized(known) { for (index in kept) known[lengths[index].key] = lengths[index].value }
     }
     companion object { val session = ReplayLengthCache() }
 }
@@ -28,21 +41,30 @@ internal class ReplayLengthRequests(val cache: ReplayLengthCache) {
     fun reset() = tried.clear()
     // One broadcast is tried again, for example after Refresh metadata.
     fun retry(resource: CatalogResource) { tried -= resource }
-    // The next request, marked tried: up to REPLAY_LENGTH_LIMIT listed broadcasts without a known length.
-    fun next(entries: List<CatalogEntry>): List<CatalogResource> = entries.map { it.resource }
-        .filter { it.intent == CatalogIntent.BROADCAST && cache[it] == null && it !in tried }.distinct()
-        .take(REPLAY_LENGTH_LIMIT).also { tried += it }
+    // The next request, marked tried: up to REPLAY_LENGTH_LIMIT listed
+    // broadcasts without a known length (the shared core's choice, #991).
+    fun next(entries: List<CatalogEntry>): List<CatalogResource> {
+        val resources = entries.map { it.resource }
+        val candidates = resources.map { ReplayLengthCandidate(it.coreKey(), cache[it] != null, it in tried) }
+        return replayLengthNext(candidates).map { resources[it] }.also { tried += it }
+    }
     // Records a request's outcome; result is null when it never reached the
     // provider, and current is false once it was cancelled. Returns true when
-    // the owner can ask for the listing's next page of broadcasts.
+    // the owner can ask for the listing's next page of broadcasts. Which
+    // broadcasts are tried again is the shared core's rule (#991).
     fun finished(asked: List<CatalogResource>, result: CatalogResult<Map<CatalogResource, Long>>?, current: Boolean): Boolean {
-        if (result is CatalogResult.Value) {
-            cache.record(asked, result.value)
-            if (current) return true
+        val outcome = when (result) {
+            null -> ReplayLengthOutcome.NotSent
+            is CatalogResult.Value -> { cache.record(asked, result.value); ReplayLengthOutcome.Read }
+            is CatalogResult.Failure -> ReplayLengthOutcome.Failed(result.reason.page())
+        }
+        val finish = replayLengthFinish(outcome, current)
+        when (finish.retry) {
+            ReplayLengthRetry.STAY_TRIED -> {}
             // A cancelled request may have returned only part of its page.
-            tried -= asked.filter { cache[it] == null }.toSet()
-        } else if (result == null || result is CatalogResult.Failure &&
-            result.reason in setOf(CatalogFailure.TEMPORARY, CatalogFailure.ACCESS_REQUIRED)) tried -= asked.toSet()
-        return false
+            ReplayLengthRetry.UNKNOWN -> tried -= asked.filter { cache[it] == null }.toSet()
+            ReplayLengthRetry.ALL -> tried -= asked.toSet()
+        }
+        return finish.nextPage
     }
 }

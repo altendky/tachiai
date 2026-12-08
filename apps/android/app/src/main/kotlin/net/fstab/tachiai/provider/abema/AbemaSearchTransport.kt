@@ -9,7 +9,6 @@ import net.fstab.tachiai.provider.catalog.*
 internal const val ABEMA_SEARCH_PROJECTION_BYTES = 64 * 1024
 internal const val ABEMA_SEARCH_MAX_OFFSET = 9980
 internal const val ABEMA_SEARCH_MAX_TOTAL = 1_000_000
-internal const val ABEMA_SEARCH_MAX_RETAINED = 600
 internal const val ABEMA_SEARCH_MAX_DETAIL_CALLS = 64
 internal val ABEMA_SEARCH_MODULE_IDS = setOf("ppv", "nowonair", "package", "episode", "timeshift", "scheduled")
 

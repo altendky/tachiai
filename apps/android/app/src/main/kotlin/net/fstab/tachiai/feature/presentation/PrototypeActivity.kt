@@ -1,5 +1,10 @@
 package net.fstab.tachiai.feature.presentation
 
+import net.fstab.tachiai.platform.diagnostics.playerStateName
+import net.fstab.tachiai.core.FeedSide
+import net.fstab.tachiai.core.SkipHoldRefusal
+import net.fstab.tachiai.platform.diagnostics.diagnosticVariant
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
@@ -302,7 +307,8 @@ open class PrototypeActivity : ComponentActivity() {
                 recoveryState.notifyChanged()
             },
             // A closed first cause only (#783); the record goes to the journal too.
-            unconfirmed = { cause -> Log.d("TachiaiPrototype", "viewerCleanup=UNCONFIRMED cause=${cause.name}") },
+            unconfirmed = { cause -> logDiagnostic(Log.DEBUG, DiagnosticTag.VIEWER, DiagnosticKey.VIEWER_CLEANUP to "UNCONFIRMED",
+                DiagnosticKey.CAUSE to cause) },
         ) }
     }
     protected open val useCachedAbema: Boolean = true
@@ -1086,7 +1092,8 @@ open class PrototypeActivity : ComponentActivity() {
                 val replay = source.kind == PrototypePlaybackKind.REPLAY
                 val events: (PrototypeFeedEvent) -> Unit = { event ->
                     if (currentAttempt() && failures[index] == null) {
-                        Log.d("TachiaiPrototype", "slot=${if (index == 0) "A" else "B"} source=${source.diagnosticName} event=${event.name}")
+                        viewerLine(DiagnosticKey.SLOT to if (index == 0) "A" else "B", DiagnosticKey.SOURCE to source.diagnosticName,
+                            DiagnosticKey.EVENT to event)
                         if (event == PrototypeFeedEvent.NETWORK_APPROVAL_REQUIRED)
                             failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.MEDIA_APPROVAL_REQUIRED))
                         else if (event == PrototypeFeedEvent.FAILED || event == PrototypeFeedEvent.STOPPED)
@@ -1259,21 +1266,22 @@ open class PrototypeActivity : ComponentActivity() {
             val timingStatus = playback?.status
             if (timingStatus != lastTimingStatus) {
                 lastTimingStatus = timingStatus
-                Log.d("TachiaiPrototype", "timingStatus=$timingStatus")
+                viewerLine(DiagnosticKey.TIMING_STATUS to diagnosticVariant(playback?.statusMessage))
             }
             if (playback?.busy == true && playback?.pair?.delayBuild == null && now - lastTimingSample >= 1_000) {
                 lastTimingSample = now
                 logTimingSnapshots("CHECK")
                 playback?.pair?.pendingSeekDiagnostics?.forEach { target ->
                     val error = target.actualClockMs?.let { runCatching { Math.subtractExact(it, target.targetClockMs) }.getOrNull() }
-                    Log.d("TachiaiPrototype", "timingTarget side=${target.side} errorMs=$error liveClock=${target.liveClock} state=${target.state}")
+                    viewerEvent("TIMING_TARGET", DiagnosticKey.SIDE to target.side, DiagnosticKey.ERROR_MS to error,
+                        DiagnosticKey.LIVE_CLOCK to target.liveClock, DiagnosticKey.STATE to playerStateName(target.state))
                 }
             }
             // A building delay (#618) can last minutes: one line every 10 s.
             playback?.pair?.delayBuild?.let { build ->
                 if (now - lastTimingSample >= 10_000) {
                     lastTimingSample = now
-                    Log.d("TachiaiPrototype", "timing=DELAY_BUILD_WAIT side=${build.side} remainingMs=${build.remainingMs}")
+                    viewerLine(DiagnosticKey.TIMING to "DELAY_BUILD_WAIT", DiagnosticKey.SIDE to build.side, DiagnosticKey.REMAINING_MS to build.remainingMs)
                 }
             }
             if (now - lastSample >= 5_000) {
@@ -1281,9 +1289,11 @@ open class PrototypeActivity : ComponentActivity() {
                 logPairOffsetDrift(now)
                 NativeMixedSide.entries.forEach { side ->
                     playback?.member(side)?.timingSnapshot()?.let { value ->
-                        Log.d("TachiaiPrototype", "slot=${side.name} state=${value.state} playing=${value.playing} positionMs=${value.positionMs} durationMs=${value.durationMs}")
-                        playback?.member(side)?.qualitySnapshot()?.let { quality ->
-                            Log.d("TachiaiPrototype", "slot=${side.name} quality=${quality.summary().replace('\n', ' ')}")
+                        viewerLine(DiagnosticKey.SLOT to side, DiagnosticKey.STATE to playerStateName(value.state),
+                            DiagnosticKey.PLAYING to value.playing, DiagnosticKey.POSITION_MS to value.positionMs,
+                            DiagnosticKey.DURATION_MS to value.durationMs)
+                        playback?.member(side)?.qualitySnapshot()?.closedLines()?.forEach { quality ->
+                            logDiagnostic(Log.DEBUG, DiagnosticTag.VIEWER, diagnosticFields(DiagnosticKey.SLOT to side) + quality)
                         }
                     }
                 }
@@ -1428,8 +1438,8 @@ open class PrototypeActivity : ComponentActivity() {
         val result = current.seekTogether(delta)
         syncDelayBuild()
         if (result.outcome == NativeSeekOutcome.REQUESTED || result.outcome == NativeSeekOutcome.CLAMPED) invalidatePlay()
-        Log.d("TachiaiPrototype", "transport=SKIP deltaMs=$delta movementMs=${result.movementMs} outcome=${result.outcome}" +
-            (result.blockedBy?.let { " blockedBy=$it" } ?: "") + (result.reason?.let { " reason=\"$it\"" } ?: ""))
+        viewerLine(DiagnosticKey.TRANSPORT to "SKIP", DiagnosticKey.DELTA_MS to delta, DiagnosticKey.MOVEMENT_MS to result.movementMs,
+            DiagnosticKey.OUTCOME to result.outcome, *skipRefusal(result))
         publishPairTransport()
         return result
     }
@@ -1457,8 +1467,8 @@ open class PrototypeActivity : ComponentActivity() {
             retryIntentPolicy.backToLiveDispatched()
             pairOffsetSession?.invalidate(pair, PairOffsetMessage.ReturnedToLive)
         }
-        Log.d("TachiaiPrototype", "transport=LIVE movementMs=${result.movementMs} keepsOffset=${result.keepsOffset} " +
-            "outcome=${result.outcome}" + (result.blockedBy?.let { " blockedBy=$it" } ?: "") + (result.reason?.let { " reason=\"$it\"" } ?: ""))
+        viewerLine(DiagnosticKey.TRANSPORT to "LIVE", DiagnosticKey.MOVEMENT_MS to result.movementMs,
+            DiagnosticKey.KEEPS_OFFSET to result.keepsOffset, DiagnosticKey.OUTCOME to result.outcome, *skipRefusal(result))
         publishPairTransport()
         return result
     }
@@ -1497,8 +1507,8 @@ open class PrototypeActivity : ComponentActivity() {
             retryIntentPolicy.replayStartedOver()
             pairOffsetSession?.invalidate(pair)
         }
-        Log.d("TachiaiPrototype", "transport=START_OVER_REPLAY movementMs=${result.movementMs} keepsOffset=${result.keepsOffset} " +
-            "outcome=${result.outcome}" + (result.blockedBy?.let { " blockedBy=$it" } ?: "") + (result.reason?.let { " reason=\"$it\"" } ?: ""))
+        viewerLine(DiagnosticKey.TRANSPORT to "START_OVER_REPLAY", DiagnosticKey.MOVEMENT_MS to result.movementMs,
+            DiagnosticKey.KEEPS_OFFSET to result.keepsOffset, DiagnosticKey.OUTCOME to result.outcome, *skipRefusal(result))
         publishPairTransport()
         return result
     }
@@ -1517,7 +1527,7 @@ open class PrototypeActivity : ComponentActivity() {
             handler.post {
                 if (epoch.get() != run || replayPositionKeys !== keys || replayPositionSaver !== saver || isDestroyed) return@post
                 replayPositionsLoading = false
-                val saved = result.getOrElse { Log.d("TachiaiPrototype", "replayPositions=UNAVAILABLE"); emptyMap() }
+                val saved = result.getOrElse { viewerLine(DiagnosticKey.REPLAY_POSITIONS to "UNAVAILABLE"); emptyMap() }
                 keys.forEachIndexed { index, key -> savedReplayResume[index] = key?.let(saved::get) }
                 saver.seed(saved.filterKeys { it in keys })
             }
@@ -1536,7 +1546,7 @@ open class PrototypeActivity : ComponentActivity() {
         if (due.isEmpty()) return
         worker.execute {
             runCatching { replayPositionStore(this).record(due) }
-                .onFailure { Log.d("TachiaiPrototype", "replayPositions=SAVE_FAILED") }
+                .onFailure { viewerLine(DiagnosticKey.REPLAY_POSITIONS to "SAVE_FAILED") }
         }
     }
 
@@ -1547,7 +1557,7 @@ open class PrototypeActivity : ComponentActivity() {
         replayPositionSaver.forget(keys)
         worker.execute {
             runCatching { replayPositionStore(this).forget(keys) }
-                .onFailure { Log.d("TachiaiPrototype", "replayPositions=FORGET_FAILED") }
+                .onFailure { viewerLine(DiagnosticKey.REPLAY_POSITIONS to "FORGET_FAILED") }
         }
     }
 
@@ -1583,7 +1593,7 @@ open class PrototypeActivity : ComponentActivity() {
             retryIntentPolicy.backToLiveDispatched()
             pairOffsetSession?.invalidate(pair, PairOffsetMessage.ReturnedToLive)
         }
-        Log.d("TachiaiPrototype", "timing=BACK_TO_LIVE side=$side outcome=${result.outcome}")
+        viewerLine(DiagnosticKey.TIMING to "BACK_TO_LIVE", DiagnosticKey.SIDE to side, DiagnosticKey.OUTCOME to result.outcome)
     }
 
     private fun requestTimingAdjustment(delta: Long, marked: Boolean,
@@ -1615,11 +1625,15 @@ open class PrototypeActivity : ComponentActivity() {
             savePairOffsetIfNeeded()
         }
         if (marked) {
-            val movements = playback?.pair?.lastAlignmentPlan?.targets?.map { "${it.side}:${it.movementMs}" }
-            Log.d("TachiaiPrototype", "timing=MARK_ALIGNMENT deltaMs=$delta movements=$movements outcome=${result.outcome}")
+            val movements = playback?.pair?.lastAlignmentPlan?.targets.orEmpty()
+            viewerLine(DiagnosticKey.TIMING to "MARK_ALIGNMENT", DiagnosticKey.DELTA_MS to delta,
+                DiagnosticKey.MOVEMENT_A_MS to movements.firstOrNull { it.side == NativeMixedSide.A }?.movementMs,
+                DiagnosticKey.MOVEMENT_B_MS to movements.firstOrNull { it.side == NativeMixedSide.B }?.movementMs,
+                DiagnosticKey.OUTCOME to result.outcome)
         } else {
             val relative = playback?.pair?.lastRelativePlan
-            Log.d("TachiaiPrototype", "timing=RELATIVE deltaMs=$delta side=${relative?.side} movementMs=${relative?.movementMs} outcome=${result.outcome}")
+            viewerLine(DiagnosticKey.TIMING to "RELATIVE", DiagnosticKey.DELTA_MS to delta, DiagnosticKey.SIDE to relative?.side,
+                DiagnosticKey.MOVEMENT_MS to relative?.movementMs, DiagnosticKey.OUTCOME to result.outcome)
         }
         logDelayBuildStart()
         return result
@@ -1627,7 +1641,8 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun logDelayBuildStart() {
         playback?.pair?.delayBuild?.let {
-            Log.d("TachiaiPrototype", "timing=DELAY_BUILD side=${it.side} totalMs=${it.totalMs} remainingMs=${it.remainingMs}")
+            viewerLine(DiagnosticKey.TIMING to "DELAY_BUILD", DiagnosticKey.SIDE to it.side, DiagnosticKey.TOTAL_MS to it.totalMs,
+                DiagnosticKey.REMAINING_MS to it.remainingMs)
         }
     }
 
@@ -1640,8 +1655,8 @@ open class PrototypeActivity : ComponentActivity() {
         val end = pair.lastDelayBuildEnd ?: return
         if (end === handledDelayBuildEnd) return
         handledDelayBuildEnd = end
-        Log.d("TachiaiPrototype", "timing=DELAY_BUILD_END side=${end.side} completed=${end.completed} " +
-            "canceled=${end.canceled} restored=${end.restored}")
+        viewerLine(DiagnosticKey.TIMING to "DELAY_BUILD_END", DiagnosticKey.SIDE to end.side, DiagnosticKey.COMPLETED to end.completed,
+            DiagnosticKey.CANCELED to end.canceled, DiagnosticKey.RESTORED to end.restored)
         if (end.completed) return
         // A user cancel is not a timing failure to record.
         if (end.canceled && timingEvidenceRequest?.pair === pair) timingEvidenceRequest = null
@@ -1660,8 +1675,8 @@ open class PrototypeActivity : ComponentActivity() {
         val adjusted = result == NativeDelayBuildAdjustment.ADDED || result == NativeDelayBuildAdjustment.REDUCED
         // A refused step leaves the build and its command as they were.
         if (!adjusted) session?.adjustPending(pair, -delta)
-        Log.d("TachiaiPrototype", "timing=DELAY_BUILD_ADJUST deltaMs=$delta outcome=$result " +
-            "totalMs=${pair.delayBuild?.totalMs} remainingMs=${pair.delayBuild?.remainingMs}")
+        viewerLine(DiagnosticKey.TIMING to "DELAY_BUILD_ADJUST", DiagnosticKey.DELTA_MS to delta, DiagnosticKey.OUTCOME to result,
+            DiagnosticKey.TOTAL_MS to pair.delayBuild?.totalMs, DiagnosticKey.REMAINING_MS to pair.delayBuild?.remainingMs)
         syncDelayBuild()
         viewer?.refresh()
         return NativeSeekPlan(if (adjusted) NativeSeekOutcome.REQUESTED else NativeSeekOutcome.UNAVAILABLE)
@@ -1761,7 +1776,7 @@ open class PrototypeActivity : ComponentActivity() {
             if (first && !pairOffsetRestoresAfterResume(resumedFromSaved, selection)) {
                 pairOffsetSkipStartup = true
                 retryIntentPolicy.replayResumeKept()
-                Log.d("TachiaiPrototype", "timing=OFFSET_RESTORE_SKIPPED reason=REPLAY_RESUMED")
+                viewerLine(DiagnosticKey.TIMING to "OFFSET_RESTORE_SKIPPED", DiagnosticKey.REASON to "REPLAY_RESUMED")
             }
             if (pairOffsetBaselineLost) state.invalidate(pair, PairOffsetMessage.RestoreAfterRecovery)
             if (pairOffsetSkipStartup) state.skipStartup()
@@ -1799,7 +1814,7 @@ open class PrototypeActivity : ComponentActivity() {
             values[0], values[1], now)?.let { delta ->
             state.planRecovery(pair, settlement?.revision ?: 0L, delta)?.let {
                 pairOffsetDeviation.attempted(now)
-                Log.d("TachiaiPrototype", "timing=OFFSET_RECOVERY deltaMs=${it.deltaMs}")
+                viewerLine(DiagnosticKey.TIMING to "OFFSET_RECOVERY", DiagnosticKey.DELTA_MS to it.deltaMs)
                 dispatchPairOffset(it); return
             }
         }
@@ -1807,7 +1822,9 @@ open class PrototypeActivity : ComponentActivity() {
         if (step.start == PairOffsetRestoreStart.RESTART) {
             val estimate = pairOffsetRetryEstimate.correctionMs(values[0], values[1], now)
             state.planRestart(pair, settlement?.revision ?: 0L, correction, estimate)?.let {
-                Log.d("TachiaiPrototype", "timing=RETRY_OFFSET timeline=${timeline.consistency} source=${if (it.timelineRestore) "MARKED" else if (estimate != null) "PREVIOUS_PLAYBACK" else "SAVED_SECONDS"} deltaMs=${it.deltaMs}")
+                viewerLine(DiagnosticKey.TIMING to "RETRY_OFFSET", DiagnosticKey.TIMELINE to timeline.consistency,
+                    DiagnosticKey.SOURCE to if (it.timelineRestore) "MARKED" else if (estimate != null) "PREVIOUS_PLAYBACK" else "SAVED_SECONDS",
+                    DiagnosticKey.DELTA_MS to it.deltaMs)
                 dispatchPairOffset(it)
             }
         } else if (step.start == PairOffsetRestoreStart.STARTUP)
@@ -1848,7 +1865,8 @@ open class PrototypeActivity : ComponentActivity() {
             pair.lastDelayBuildPlan?.outcome == NativeDelayBuildOutcome.NOT_PLAYING) {
             state.deferRestore(command)
             pairOffsetRestoreAwaitsPlay = true
-            Log.d("TachiaiPrototype", "timing=PAIR_OFFSET origin=${command.origin} deltaMs=${command.deltaMs} outcome=DEFERRED_UNTIL_PLAYING")
+            viewerLine(DiagnosticKey.TIMING to "PAIR_OFFSET", DiagnosticKey.ORIGIN to command.origin, DiagnosticKey.DELTA_MS to command.deltaMs,
+                DiagnosticKey.OUTCOME to "DEFERRED_UNTIL_PLAYING")
             return
         }
         if (result.outcome in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
@@ -1863,7 +1881,8 @@ open class PrototypeActivity : ComponentActivity() {
             setPlaybackIntent(false, PlaybackHealthIntent.OFFSET_UNCONFIRMED); invalidatePlay()
         }
         savePairOffsetIfNeeded()
-        Log.d("TachiaiPrototype", "timing=PAIR_OFFSET origin=${command.origin} deltaMs=${command.deltaMs} outcome=${result.outcome}")
+        viewerLine(DiagnosticKey.TIMING to "PAIR_OFFSET", DiagnosticKey.ORIGIN to command.origin, DiagnosticKey.DELTA_MS to command.deltaMs,
+            DiagnosticKey.OUTCOME to result.outcome)
         logDelayBuildStart()
     }
 
@@ -1930,7 +1949,7 @@ open class PrototypeActivity : ComponentActivity() {
         val record = TimingFailureEvidence(evidence.kind, evidence.deltaMs, targets)
         worker.execute {
             runCatching { TimingFailureJournal(java.io.File(noBackupFilesDir, "timing-failures.tsv")).append(record) }
-                .onFailure { Log.d("TachiaiPrototype", "timingEvidence=UNAVAILABLE") }
+                .onFailure { viewerLine(DiagnosticKey.TIMING_EVIDENCE to "UNAVAILABLE") }
         }
     }
 
@@ -1988,27 +2007,35 @@ open class PrototypeActivity : ComponentActivity() {
                 transport?.evidence, transport?.stage)
             if (reason == PlaybackHealthReason.SAMPLE_STATE_CHANGED && healthSignatures[index] == signature) return
             healthSignatures[index] = signature
-            Log.d("TachiaiPrototype", "playbackHealth slot=${record.slot} health=${record.health} intent=${record.intent}" +
-                " intentRevision=${record.intentRevision} desired=${record.appDesiredPlaying} prepared=${record.prepared}" +
-                " retrying=${record.retrying} timingBusy=${record.timingBusy} pwr=${player?.playWhenReady}" +
-                " playing=${player?.playing} state=${player?.state} suppression=${player?.suppressionReason}" +
-                " errorCode=${player?.errorCode} clockAgeMs=${player?.clockProgressAgeMs}" +
-                " renderAgeMs=${player?.renderProgressAgeMs} rendered=${player?.renderedFrames}" +
-                " transport=${transport?.evidence?.failure} operation=${transport?.evidence?.operation}" +
-                " exception=${transport?.evidence?.exceptionKind}")
+            // Two lines (#1320): the app's view of the feed, then its player's.
+            viewerEvent("PLAYBACK_HEALTH", DiagnosticKey.SLOT to record.slot, DiagnosticKey.HEALTH to record.health,
+                DiagnosticKey.INTENT to record.intent, DiagnosticKey.INTENT_REVISION to record.intentRevision,
+                DiagnosticKey.DESIRED to record.appDesiredPlaying, DiagnosticKey.PREPARED to record.prepared,
+                DiagnosticKey.RETRYING to record.retrying, DiagnosticKey.TIMING_BUSY to record.timingBusy)
+            viewerEvent("PLAYBACK_HEALTH_PLAYER", DiagnosticKey.SLOT to record.slot, DiagnosticKey.PWR to player?.playWhenReady,
+                DiagnosticKey.PLAYING to player?.playing, DiagnosticKey.STATE to playerStateName(player?.state),
+                DiagnosticKey.SUPPRESSION to player?.suppressionReason, DiagnosticKey.ERROR_CODE to player?.errorCode,
+                DiagnosticKey.CLOCK_AGE_MS to player?.clockProgressAgeMs, DiagnosticKey.RENDER_AGE_MS to player?.renderProgressAgeMs,
+                DiagnosticKey.RENDERED to player?.renderedFrames, DiagnosticKey.TRANSPORT to transport?.evidence?.failure,
+                DiagnosticKey.OPERATION to transport?.evidence?.operation,
+                DiagnosticKey.EXCEPTION to transport?.evidence?.exceptionKind)
             worker.execute {
                 runCatching { PlaybackHealthJournal(java.io.File(noBackupFilesDir, "playback-health.tsv")).append(record) }
-                    .onFailure { Log.d("TachiaiPrototype", "playbackHealthJournal=UNAVAILABLE") }
+                    .onFailure { viewerLine(DiagnosticKey.PLAYBACK_HEALTH_JOURNAL to "UNAVAILABLE") }
             }
         } catch (_: Throwable) {
-            Log.d("TachiaiPrototype", "playbackHealth=UNAVAILABLE")
+            viewerLine(DiagnosticKey.PLAYBACK_HEALTH to "UNAVAILABLE")
         }
     }
 
     private fun logTimingSnapshots(phase: String) {
         NativeMixedSide.entries.forEach { side ->
             runCatching { playback?.member(side)?.timingSnapshot() }.getOrNull()?.let { value ->
-                Log.d("TachiaiPrototype", "timingSnapshot=$phase slot=${side.name} state=${value.state} playing=${value.playing} playWhenReady=${value.playWhenReady} positionMs=${value.positionMs} durationMs=${value.durationMs} bufferedMs=${value.bufferedMs} seekable=${value.seekable} playingAd=${value.playingAd}")
+                viewerLine(DiagnosticKey.TIMING_SNAPSHOT to phase, DiagnosticKey.SLOT to side,
+                    DiagnosticKey.STATE to playerStateName(value.state), DiagnosticKey.PLAYING to value.playing,
+                    DiagnosticKey.PLAY_WHEN_READY to value.playWhenReady, DiagnosticKey.POSITION_MS to value.positionMs,
+                    DiagnosticKey.DURATION_MS to value.durationMs, DiagnosticKey.BUFFERED_MS to value.bufferedMs,
+                    DiagnosticKey.SEEKABLE to value.seekable, DiagnosticKey.PLAYING_AD to value.playingAd)
             }
         }
     }
@@ -2028,13 +2055,13 @@ open class PrototypeActivity : ComponentActivity() {
             val error = anchor.correctionMs?.let { Math.negateExact(it) }
             fun speed(value: Float?) = value?.takeIf { it.isFinite() && it > 0f && it <= 8f }
                 ?.let { (it * 1_000_000).toLong() }
-            Log.d("TachiaiPairOffset", "run=${epoch.get()} segment=${sample.segment} state=${sample.status}" +
-                " ageMs=${sample.baselineAgeMs} driftMs=${sample.driftMs}" +
-                " targetMs=${state?.preference?.offsetMs} appliedMs=${state?.appliedOffsetMs}" +
-                " enabled=${state?.preference?.enabled == true} active=${state?.enabledApplied == true}" +
-                " consistency=${anchor.consistency} anchorErrorMs=$error" +
-                " aSpeedPpm=${speed(a?.speed)} bSpeedPpm=${speed(b?.speed)}")
-        }.onFailure { Log.d("TachiaiPairOffset", "state=UNAVAILABLE") }
+            logDiagnostic(Log.DEBUG, DiagnosticTag.PAIR_OFFSET, DiagnosticKey.RUN to epoch.get(), DiagnosticKey.SEGMENT to sample.segment,
+                DiagnosticKey.STATE to sample.status, DiagnosticKey.AGE_MS to sample.baselineAgeMs, DiagnosticKey.DRIFT_MS to sample.driftMs,
+                DiagnosticKey.TARGET_MS to state?.preference?.offsetMs, DiagnosticKey.APPLIED_MS to state?.appliedOffsetMs,
+                DiagnosticKey.ENABLED to (state?.preference?.enabled == true), DiagnosticKey.ACTIVE to (state?.enabledApplied == true),
+                DiagnosticKey.CONSISTENCY to anchor.consistency, DiagnosticKey.ANCHOR_ERROR_MS to error,
+                DiagnosticKey.A_SPEED_PPM to speed(a?.speed), DiagnosticKey.B_SPEED_PPM to speed(b?.speed))
+        }.onFailure { logDiagnostic(Log.DEBUG, DiagnosticTag.PAIR_OFFSET, DiagnosticKey.STATE to "UNAVAILABLE") }
     }
 
     private fun prepareViewerSlot(index: Int, host: PrototypeFeedSession) {
@@ -2044,7 +2071,8 @@ open class PrototypeActivity : ComponentActivity() {
             val now = SystemClock.elapsedRealtime()
             val status = load.observe(now, host.member?.timingSnapshot())
             if (status == ReplayResumeStatus.STALLED || status == ReplayResumeStatus.TIMED_OUT) {
-                Log.d("TachiaiPrototype", "slot=${NativeMixedSide.entries[index].name} replayResume=${status.name} ${load.summary(now)}")
+                logDiagnostic(Log.DEBUG, DiagnosticTag.VIEWER, diagnosticFields(DiagnosticKey.SLOT to NativeMixedSide.entries[index],
+                    DiagnosticKey.REPLAY_RESUME to status) + load.closedFields(now))
                 failFeed(index, load.failure()); return
             }
             status
@@ -2071,14 +2099,14 @@ open class PrototypeActivity : ComponentActivity() {
                 }
                 replayResumeLoads[index] = ReplayResumeLoad(requested, SystemClock.elapsedRealtime())
                 replayResumeFromSaved[index] = !(retry.retrying && retry.replayPositionMs != null)
-                Log.d("TachiaiPrototype", "slot=${NativeMixedSide.entries[index].name} replayResume=SEEKING" +
-                    " saved=${replayResumeFromSaved[index]}")
+                viewerLine(DiagnosticKey.SLOT to NativeMixedSide.entries[index], DiagnosticKey.REPLAY_RESUME to "SEEKING",
+                    DiagnosticKey.SAVED to replayResumeFromSaved[index])
                 return
             }
             if (resumeStatus != ReplayResumeStatus.AT_TARGET) return
             replayResumeLoads[index]?.let { load ->
-                Log.d("TachiaiPrototype", "slot=${NativeMixedSide.entries[index].name} replayResume=AT_TARGET" +
-                    " ${load.summary(SystemClock.elapsedRealtime())}")
+                logDiagnostic(Log.DEBUG, DiagnosticTag.VIEWER, diagnosticFields(DiagnosticKey.SLOT to NativeMixedSide.entries[index],
+                    DiagnosticKey.REPLAY_RESUME to "AT_TARGET") + load.closedFields(SystemClock.elapsedRealtime()))
             }
         }
         if (!initialCatchUp[index] && (snapshot.live || snapshot.dynamic)) {
@@ -2254,7 +2282,8 @@ open class PrototypeActivity : ComponentActivity() {
                 // #618: a feed that resumed from its oldest recorded point alone
                 // no longer holds the applied offset, as after Back to live.
                 pair?.lastOldestResume?.takeIf { it !== resumedBefore }?.let { resume ->
-                    Log.d("TachiaiPrototype", "timing=OLDEST_RESUME sides=${resume.stale} keptOffset=${resume.keepsOffset}")
+                    viewerLine(DiagnosticKey.TIMING to "OLDEST_RESUME", DiagnosticKey.SIDES to sideNames(resume.stale),
+                        DiagnosticKey.KEPT_OFFSET to resume.keepsOffset)
                     if (!resume.keepsOffset && current.pair === pair) {
                         pairOffsetBaselineLost = true
                         pairOffsetSession?.invalidate(pair, PairOffsetMessage.ResumedFromOldest)
@@ -2517,7 +2546,26 @@ open class PrototypeActivity : ComponentActivity() {
     // and the feeds retry through the existing feed recovery path.
     private fun routeOrdinal(owner: ProviderEffectiveRoute) = owner.candidateProofs.indexOf(owner.proof) + 1
 
-    private fun routeSlotNames(slots: List<Int>) = slots.joinToString(",") { NativeMixedSide.entries[it].name }
+    // TachiaiPrototype's lines through the core (#1320): closed fields only.
+    private fun viewerLine(vararg entries: Pair<DiagnosticKey, Any?>) = logDiagnostic(Log.DEBUG, DiagnosticTag.VIEWER, *entries)
+    private fun viewerEvent(event: String, vararg entries: Pair<DiagnosticKey, Any?>) =
+        logDiagnosticEvent(Log.DEBUG, DiagnosticTag.VIEWER, event, *entries)
+    // Sides as one closed name, A_B for both; null for none.
+    private fun sideNames(sides: Collection<NativeMixedSide>) =
+        sides.sorted().joinToString("_") { it.name }.takeIf { it.isNotEmpty() }
+    // Which feed held a skip back, and why a held skip was refused, as closed names.
+    private fun skipRefusal(result: NativePairSkipPlan): Array<Pair<DiagnosticKey, Any?>> = arrayOf(
+        DiagnosticKey.BLOCKED_BY to result.blockedBy, DiagnosticKey.REFUSAL to diagnosticVariant(result.reason),
+        DiagnosticKey.REFUSAL_SIDE to result.reason?.let(::skipRefusalSide))
+    private fun skipRefusalSide(reason: SkipHoldRefusal): FeedSide? = when (reason) {
+        is SkipHoldRefusal.NotReady -> reason.side
+        is SkipHoldRefusal.Changed -> reason.side
+        is SkipHoldRefusal.Advertisement -> reason.side
+        is SkipHoldRefusal.CannotSkip -> reason.side
+        is SkipHoldRefusal.OutsideWindow -> reason.side
+        is SkipHoldRefusal.Live -> reason.side
+        is SkipHoldRefusal.AtLimit -> reason.side
+    }
 
     // Effects reach main in order; one emitted while another is carried out
     // waits for it.
@@ -2579,20 +2627,19 @@ open class PrototypeActivity : ComponentActivity() {
 
     // Closed diagnostics as before: ordinals and slots, never route names.
     private fun logRouteDiagnostic(routeRun: ViewerRouteRun, diagnostic: RouteDiagnostic) {
-        val slots = routeSlotNames(diagnostic.feeds.mapNotNull(routeRun::slot))
+        val slots = diagnostic.feeds.mapNotNull(routeRun::slot).map { NativeMixedSide.entries[it] }
         val reason = when (val value = diagnostic.reason) {
             is RouteSwitchReason.Feed -> value.reason.name
             RouteSwitchReason.Retry -> "RETRY"
             RouteSwitchReason.RouteEdited -> "ROUTE_EDITED"
             RouteSwitchReason.RouteRemoved -> "ROUTE_REMOVED"
         }
-        val from = diagnostic.fromOrdinal ?: "NONE"
-        Log.d("TachiaiPrototype", when (diagnostic.end) {
-            RouteSwitchEnd.SWITCHED -> "routeSwitch from=$from to=${diagnostic.toOrdinal} slots=$slots reason=$reason"
-            RouteSwitchEnd.EXHAUSTED -> "routeSwitch exhausted from=$from slots=$slots reason=$reason"
-            RouteSwitchEnd.STOPPED -> "routeSwitch stopped from=$from slots=$slots reason=$reason" +
-                (diagnostic.startup?.let { " startup=${it.name}" } ?: "")
-        })
+        // routeSwitch=SWITCHED, EXHAUSTED or STOPPED (#1320), as desktop and
+        // the web app write it; an unknown origin route is left out.
+        viewerLine(DiagnosticKey.ROUTE_SWITCH to diagnostic.end, DiagnosticKey.FROM to diagnostic.fromOrdinal,
+            DiagnosticKey.TO to diagnostic.toOrdinal.takeIf { diagnostic.end == RouteSwitchEnd.SWITCHED },
+            DiagnosticKey.SLOTS to sideNames(slots), DiagnosticKey.REASON to reason,
+            DiagnosticKey.STARTUP to diagnostic.startup.takeIf { diagnostic.end == RouteSwitchEnd.STOPPED })
     }
 
     private fun routeSwitchActive(routeRun: ViewerRouteRun) =
@@ -2964,18 +3011,19 @@ open class PrototypeActivity : ComponentActivity() {
         val (cleared, slots) = DebugRouteFaults.take()
         if (cleared) {
             routes.values.forEach { it.debugFault = false }
-            Log.d("TachiaiPrototype", "routeFault cleared")
+            viewerEvent("ROUTE_FAULT_CLEARED")
         }
         slots.forEach { index ->
             val id = selection?.slots?.getOrNull(index)?.instanceId
             val owner = id?.let(routeOwners::get)
             val route = id?.let(routes::get)
             val slot = NativeMixedSide.entries[index].name
-            if (owner == null || route == null) Log.d("TachiaiPrototype", "routeFault slot=$slot result=NO_ROUTE")
+            if (owner == null || route == null) viewerEvent("ROUTE_FAULT", DiagnosticKey.SLOT to slot, DiagnosticKey.RESULT to "NO_ROUTE")
             else {
                 DebugRouteFaults.fault(owner.routeIdentity)
                 route.debugFault = true
-                Log.d("TachiaiPrototype", "routeFault slot=$slot route=${routeOrdinal(owner)} result=APPLIED")
+                viewerEvent("ROUTE_FAULT", DiagnosticKey.SLOT to slot, DiagnosticKey.ROUTE to routeOrdinal(owner),
+                    DiagnosticKey.RESULT to "APPLIED")
             }
         }
     }
@@ -3180,7 +3228,7 @@ open class PrototypeActivity : ComponentActivity() {
         budget = null
         disposing = false
         updateRecoveryState()
-        if (cleanupFailed) Log.d("TachiaiPrototype", "cleanup=FAILED")
+        if (cleanupFailed) viewerLine(DiagnosticKey.CLEANUP to "FAILED")
     } }
 
     private fun releaseRoutes() {

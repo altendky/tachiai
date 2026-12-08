@@ -286,6 +286,41 @@
       "name": "fields after the sixteenth are left out",
       "input": {"tag":"viewer","fields":[{"key":"count","value":{"kind":"number","value":0}},{"key":"count","value":{"kind":"number","value":1}},{"key":"count","value":{"kind":"number","value":2}},{"key":"count","value":{"kind":"number","value":3}},{"key":"count","value":{"kind":"number","value":4}},{"key":"count","value":{"kind":"number","value":5}},{"key":"count","value":{"kind":"number","value":6}},{"key":"count","value":{"kind":"number","value":7}},{"key":"count","value":{"kind":"number","value":8}},{"key":"count","value":{"kind":"number","value":9}},{"key":"count","value":{"kind":"number","value":10}},{"key":"count","value":{"kind":"number","value":11}},{"key":"count","value":{"kind":"number","value":12}},{"key":"count","value":{"kind":"number","value":13}},{"key":"count","value":{"kind":"number","value":14}},{"key":"count","value":{"kind":"number","value":15}},{"key":"count","value":{"kind":"number","value":16}},{"key":"count","value":{"kind":"number","value":17}}]},
       "expected": "TachiaiPrototype count=0 count=1 count=2 count=3 count=4 count=5 count=6 count=7 count=8 count=9 count=10 count=11 count=12 count=13 count=14 count=15"
+    },
+    {
+      "name": "an Android counter line, one per counter",
+      "input": {"tag":"abemaAccount","fields":[{"key":"owner","value":{"kind":"name","value":"CHECK_STATS"}},{"key":"windowMs","value":{"kind":"number","value":30000}},{"key":"stat","value":{"kind":"name","value":"check"}},{"key":"count","value":{"kind":"number","value":3}},{"key":"totalMs","value":{"kind":"number","value":42}},{"key":"maxMs","value":{"kind":"number","value":30}}]},
+      "expected": "TachiaiAbemaAccount owner=CHECK_STATS windowMs=30000 stat=CHECK count=3 totalMs=42 maxMs=30"
+    },
+    {
+      "name": "an Android store counter's peak",
+      "input": {"tag":"storeReads","fields":[{"key":"store","value":{"kind":"name","value":"PROVIDER_INSTANCES"}},{"key":"windowMs","value":{"kind":"number","value":1000}},{"key":"stat","value":{"kind":"name","value":"queueDepth"}},{"key":"peak","value":{"kind":"number","value":7}}]},
+      "expected": "TachiaiStoreReads store=PROVIDER_INSTANCES windowMs=1000 stat=QUEUE_DEPTH peak=7"
+    },
+    {
+      "name": "a stalled approval page's counts for one request kind",
+      "input": {"tag":"abemaApproval","fields":[{"key":"event","value":{"kind":"name","value":"PAGE_COMMIT_STALL"}},{"key":"kind","value":{"kind":"name","value":"MAIN"}},{"key":"admitted","value":{"kind":"number","value":1}},{"key":"policyRefused","value":{"kind":"number","value":0}},{"key":"inactiveRefused","value":{"kind":"number","value":2}},{"key":"errors","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiAbemaApproval event=PAGE_COMMIT_STALL kind=MAIN admitted=1 policyRefused=0 inactiveRefused=2 errors=1"
+    },
+    {
+      "name": "a pair timing step with signed and media times",
+      "input": {"tag":"viewer","fields":[{"key":"timing","value":{"kind":"name","value":"RELATIVE"}},{"key":"deltaMs","value":{"kind":"number","value":-250}},{"key":"side","value":{"kind":"name","value":"B"}},{"key":"movementMs","value":{"kind":"number","value":-250}},{"key":"outcome","value":{"kind":"name","value":"REQUESTED"}},{"key":"positionMs","value":{"kind":"number","value":7200000}}]},
+      "expected": "TachiaiPrototype timing=RELATIVE deltaMs=-250 side=B movementMs=-250 outcome=REQUESTED positionMs=7200000"
+    },
+    {
+      "name": "a feed's video quality as closed fields",
+      "input": {"tag":"viewer","fields":[{"key":"slot","value":{"kind":"name","value":"A"}},{"key":"quality","value":{"kind":"name","value":"VIDEO"}},{"key":"codec","value":{"kind":"name","value":"AVC"}},{"key":"bitrateBps","value":{"kind":"number","value":4500000}},{"key":"widthPx","value":{"kind":"number","value":1280}},{"key":"heightPx","value":{"kind":"number","value":720}}]},
+      "expected": "TachiaiPrototype slot=A quality=VIDEO codec=AVC bitrateBps=4500000 widthPx=1280 heightPx=720"
+    },
+    {
+      "name": "a pair offset drift sample",
+      "input": {"tag":"pairOffset","fields":[{"key":"run","value":{"kind":"number","value":3}},{"key":"state","value":{"kind":"name","value":"MEASURED"}},{"key":"driftMs","value":{"kind":"number","value":-12}},{"key":"enabled","value":{"kind":"flag","value":true}},{"key":"aSpeedPpm","value":{"kind":"number","value":1000000}}]},
+      "expected": "TachiaiPairOffset run=3 state=MEASURED driftMs=-12 enabled=true aSpeedPpm=1000000"
+    },
+    {
+      "name": "a signed time beyond a day, a media time beyond thirty days and a count used as a flag are redacted",
+      "input": {"tag":"viewer","fields":[{"key":"deltaMs","value":{"kind":"number","value":-86400001}},{"key":"durationMs","value":{"kind":"number","value":2592000001}},{"key":"periods","value":{"kind":"flag","value":true}}]},
+      "expected": "TachiaiPrototype deltaMs=REDACTED durationMs=REDACTED periods=REDACTED"
     }
   ]
 }

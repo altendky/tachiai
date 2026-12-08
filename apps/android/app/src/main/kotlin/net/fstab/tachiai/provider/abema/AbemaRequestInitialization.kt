@@ -1,5 +1,8 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticField
 import java.io.StringReader
 import java.nio.ByteBuffer
 import java.util.UUID
@@ -52,6 +55,11 @@ internal data class AbemaInitializationDiagnostic(
     fun closedSummary() = "reason=${reason.name} periods=$periods adaptations=$adaptationSets " +
         "protections=$protections defaultIdDeclarations=$defaultIdDeclarations " +
         "cenc=$cencProtections cbcs=$cbcsProtections other=$otherProtections"
+    // The same closed fields for the core's diagnostic line (#1320).
+    fun closedFields(): List<DiagnosticField> = diagnosticFields(DiagnosticKey.INITIALIZATION to reason,
+        DiagnosticKey.PERIODS to periods, DiagnosticKey.ADAPTATIONS to adaptationSets,
+        DiagnosticKey.PROTECTIONS to protections, DiagnosticKey.DEFAULT_ID_DECLARATIONS to defaultIdDeclarations,
+        DiagnosticKey.CENC to cencProtections, DiagnosticKey.CBCS to cbcsProtections, DiagnosticKey.OTHER to otherProtections)
 }
 
 internal fun parseAbemaRequestInitialization(

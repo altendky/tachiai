@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.DiagnosticKey
 import android.app.Application
 import android.app.job.JobInfo
 import android.app.job.JobParameters
@@ -111,7 +112,7 @@ internal object AndroidAbemaRenewalJobs {
         private val epoch = AtomicLong()
         private val running = AbemaRenewalJobOwners<Running>()
         private val retiring = ConcurrentHashMap<Int, Int>()
-        private val log = { message: String -> android.util.Log.i("TachiaiAbemaRenewal", message); Unit }
+        private val log = ::logAbemaRenewal
         private val timer = AbemaRenewalTimer(System::currentTimeMillis,
             { wait, action -> main.postDelayed({ enqueue(action) }, wait) },
             AndroidAbemaEmailGrantHandoff.inbox::manualPending, ::renewEarly, log)
@@ -154,7 +155,7 @@ internal object AndroidAbemaRenewalJobs {
             if (began < 0 || began > Long.MAX_VALUE - AbemaReadinessIpc.LIMIT_MS) { done(false); return }
             // Debug job-Network trigger only: this one attempt, within its window.
             val network = triggerNetwork.getAndSet(null)?.takeIf { it.first == instance && began < it.third }?.second
-            if (network != null) log("TRIGGER_JOB_NETWORK")
+            if (network != null) log(abemaRenewalLine("TRIGGER_JOB_NETWORK"))
             AbemaRenewalTimerRun(instance, generation, began + AbemaReadinessIpc.LIMIT_MS, worker,
                 SystemClock::elapsedRealtime, ::inspect,
                 { target, deadline, admitted -> AndroidAbemaRenewalReadiness.reserve(context, target, deadline,
@@ -211,7 +212,7 @@ internal object AndroidAbemaRenewalJobs {
                     }
                 }
             } catch (_: Throwable) { AbemaRenewalForcedAdmission.close(); triggerNetwork.set(null); AbemaRenewalTrigger.UNAVAILABLE }
-            log("TRIGGER_RESULT result=${result.name}")
+            log(abemaRenewalLine("TRIGGER_RESULT", DiagnosticKey.RESULT to result))
             return result
         }
 
@@ -306,7 +307,7 @@ internal object AndroidAbemaRenewalJobs {
                     running.attach(key, owner, preflight)
                     AndroidAbemaRenewalReadiness.reserve(context, preflight.target, limit, selected, admitted, notify,
                         leadMs = ABEMA_RENEWAL_LEAD_MS)
-                }, ::reconcileLater, { finish(owner) }, { android.util.Log.i("TachiaiAbemaRenewal", it) },
+                }, ::reconcileLater, { finish(owner) }, ::logAbemaRenewal,
                 { preflight -> AndroidAbemaRenewalReadiness.join(context, preflight.target, preflight.generation) },
                 { delay, action -> main.postDelayed(action, delay) })
             if (!running.register(key, owner)) return false
@@ -337,7 +338,7 @@ internal object AndroidAbemaRenewalJobs {
         }
         // Which trigger stopped a running job (#682), logged before JOB_STOPPED. Closed constants only.
         private fun stop(owner: Running, cause: String) {
-            log("JOB_STOP_CAUSE cause=$cause")
+            log(abemaRenewalLine("JOB_STOP_CAUSE", DiagnosticKey.CAUSE to cause))
             owner.run.stop()
         }
         private fun decode(params: JobParameters): AbemaRenewalJobKey? = runCatching {

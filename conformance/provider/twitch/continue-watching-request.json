@@ -1,0 +1,11 @@
+{
+  "function": "twitch_continue_watching_request",
+  "description": "The fixed GQL body Continue watching posts (Android twitchContinueWatchingRequestBody): Twitch's shelf query for 20 videos with only identity and progress fields, and no token, cursor or other input.",
+  "cases": [
+    {
+      "name": "the shelf query",
+      "input": {},
+      "expected": "{\"operationName\":\"FollowedStreamsContinueWatching\",\"variables\":{\"limit\":20},\"query\":\"query FollowedStreamsContinueWatching($limit: Int) { currentUser { id viewedVideos(first: $limit) { edges { history { position updatedAt } node { id title lengthSeconds owner { id login } } } } } }\"}"
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+{
+  "function": "abema_search_request",
+  "description": "The request an ABEMA search page makes (Android AbemaSearchCatalog): the summary, one result group's 20 rows, or a refusal past 64 group requests or offset 9,980.",
+  "cases": [
+    {
+      "name": "the first page reads the summary",
+      "input": {
+        "position": null
+      },
+      "expected": {
+        "kind": "summary"
+      }
+    },
+    {
+      "name": "a continuation reads its group",
+      "input": {
+        "position": {
+          "groups": [
+            "episode",
+            "timeshift"
+          ],
+          "index": 1,
+          "offset": 40,
+          "seen": [
+            {
+              "provider": "abema",
+              "kind": "episode",
+              "identity": "A",
+              "intent": "VIDEO"
+            }
+          ],
+          "calls": 3
+        }
+      },
+      "expected": {
+        "kind": "group",
+        "groupId": "timeshift",
+        "offset": 40
+      }
+    },
+    {
+      "name": "the 64th group request",
+      "input": {
+        "position": {
+          "groups": [
+            "episode"
+          ],
+          "index": 0,
+          "offset": 0,
+          "seen": [],
+          "calls": 63
+        }
+      },
+      "expected": {
+        "kind": "group",
+        "groupId": "episode",
+        "offset": 0
+      }
+    },
+    {
+      "name": "past 64 group requests",
+      "input": {
+        "position": {
+          "groups": [
+            "episode"
+          ],
+          "index": 0,
+          "offset": 0,
+          "seen": [],
+          "calls": 64
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "the last offset",
+      "input": {
+        "position": {
+          "groups": [
+            "episode"
+          ],
+          "index": 0,
+          "offset": 9980,
+          "seen": [],
+          "calls": 1
+        }
+      },
+      "expected": {
+        "kind": "group",
+        "groupId": "episode",
+        "offset": 9980
+      }
+    },
+    {
+      "name": "past the last offset",
+      "input": {
+        "position": {
+          "groups": [
+            "episode"
+          ],
+          "index": 0,
+          "offset": 10000,
+          "seen": [],
+          "calls": 1
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "past the last group",
+      "input": {
+        "position": {
+          "groups": [
+            "episode"
+          ],
+          "index": 1,
+          "offset": 0,
+          "seen": [],
+          "calls": 1
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a negative offset",
+      "input": {
+        "position": {
+          "groups": [
+            "episode"
+          ],
+          "index": 0,
+          "offset": -20,
+          "seen": [],
+          "calls": 1
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    }
+  ]
+}

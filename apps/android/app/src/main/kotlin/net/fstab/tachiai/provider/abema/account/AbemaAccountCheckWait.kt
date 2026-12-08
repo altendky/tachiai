@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema.account
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.platform.diagnostics.OperationStats
 
 internal enum class AbemaAccountCheckLock { ACQUIRED, INTERRUPTED, TIMED_OUT }
@@ -41,9 +42,9 @@ internal enum class AbemaAccountCheckPath(val event: String) { DISPATCHED("dispa
 // The viewer counts media request admissions and its lease checks; the
 // ordinary process counts the durable checks it serves.
 internal object AbemaAccountCheckStats {
-    val media = OperationStats("media=ADMISSION_STATS")
-    val client = OperationStats("client=CHECK_STATS")
-    val owner = OperationStats("owner=CHECK_STATS")
+    val media = OperationStats(DiagnosticKey.MEDIA, "ADMISSION_STATS")
+    val client = OperationStats(DiagnosticKey.CLIENT, "CHECK_STATS")
+    val owner = OperationStats(DiagnosticKey.OWNER, "CHECK_STATS")
     fun record(stats: OperationStats, event: String, startedMs: Long, nowMs: Long, accepted: Boolean) {
         runCatching {
             stats.time(event, nowMs - startedMs, nowMs)

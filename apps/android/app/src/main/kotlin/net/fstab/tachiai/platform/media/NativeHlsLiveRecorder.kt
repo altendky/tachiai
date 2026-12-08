@@ -1,5 +1,9 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.platform.diagnostics.logTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.DiagnosticKey
 import android.util.Log
 import androidx.media3.common.C
 import java.math.BigDecimal
@@ -25,7 +29,7 @@ internal class NativeHlsLiveRecorder(
     private val cache: NativeLiveSegmentCache,
     // Closed, text-free diagnostics: counts, sequence numbers and reasons only,
     // never a playlist or segment URL (they can carry tokens).
-    private val log: (String) -> Unit = { Log.d("TachiaiLiveRewind", it) },
+    private val log: (String) -> Unit = { Log.d(DiagnosticTag.LIVE_REWIND.logTag, it) },
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     // Why listing retained segments stopped at the oldest one listed.
@@ -190,13 +194,18 @@ internal class NativeHlsLiveRecorder(
         lastLogged = refresh; lastLoggedMs = now
         val shrank = previous != null && refresh.retained < previous.retained
         val c = cache.diagnostics()
-        log("rewrite rendition=${refresh.rendition} provider=${refresh.providerSegments} " +
-            "providerCached=${refresh.providerCached} retained=${refresh.retained} retainedMs=${refresh.retainedMs} " +
-            "firstSeq=${refresh.firstSequence} discSeq=${refresh.discontinuitySequence} stop=${refresh.stop} " +
-            "reset=${refresh.reset} shrank=$shrank cacheBytes=${c.bytes} cacheBodies=${c.bodies} spanMs=${c.spanMs} " +
-"behindMs=${c.behindLiveMs} recorded=${c.recorded} recordSkipped=${c.recordSkipped} " +
-            "recordFetchFailed=${c.recordFetchFailed} recordNotStored=${c.recordNotStored} " +
-            "evictedHorizon=${c.evictedByHorizon} evictedBytes=${c.evictedByBytes} inFlight=${c.inFlight}")
+        // Two core lines (#1320): the refresh, then the cache.
+        log(diagnosticEventMessage(DiagnosticTag.LIVE_REWIND, "REWRITE", DiagnosticKey.RENDITION to refresh.rendition,
+            DiagnosticKey.PROVIDER_SEGMENTS to refresh.providerSegments, DiagnosticKey.PROVIDER_CACHED to refresh.providerCached,
+            DiagnosticKey.RETAINED to refresh.retained, DiagnosticKey.RETAINED_MS to refresh.retainedMs,
+            DiagnosticKey.FIRST_SEQ to refresh.firstSequence, DiagnosticKey.DISC_SEQ to refresh.discontinuitySequence,
+            DiagnosticKey.STOP to refresh.stop, DiagnosticKey.RESET to refresh.reset, DiagnosticKey.SHRANK to shrank))
+        log(diagnosticEventMessage(DiagnosticTag.LIVE_REWIND, "REWRITE_CACHE", DiagnosticKey.RENDITION to refresh.rendition,
+            DiagnosticKey.CACHE_BYTES to c.bytes, DiagnosticKey.CACHE_BODIES to c.bodies, DiagnosticKey.SPAN_MS to c.spanMs,
+            DiagnosticKey.BEHIND_MS to c.behindLiveMs, DiagnosticKey.RECORDED to c.recorded,
+            DiagnosticKey.RECORD_SKIPPED to c.recordSkipped, DiagnosticKey.RECORD_FETCH_FAILED to c.recordFetchFailed,
+            DiagnosticKey.RECORD_NOT_STORED to c.recordNotStored, DiagnosticKey.EVICTED_HORIZON to c.evictedByHorizon,
+            DiagnosticKey.EVICTED_BYTES to c.evictedByBytes, DiagnosticKey.IN_FLIGHT to c.inFlight))
     }
 
     // Entries older than any span the cache could keep are dropped.

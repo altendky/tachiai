@@ -45,6 +45,8 @@ pub(super) fn object(text: &str, limit: usize) -> Result<Strict, AbemaAccountErr
         values: 4096,
         items: 1000,
         finite: true,
+        string_units: usize::MAX,
+        number_chars: usize::MAX,
     };
     strict::parse_within(text, bounds)
         .ok()

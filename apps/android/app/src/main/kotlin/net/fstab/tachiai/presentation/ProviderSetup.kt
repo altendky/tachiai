@@ -1,6 +1,9 @@
 package net.fstab.tachiai.presentation
 
-internal const val MAX_PROVIDER_ROUTES = 8
+import net.fstab.tachiai.model.modelLimits
+
+// The model's routes per provider instance, the web app's limit too.
+internal val MAX_PROVIDER_ROUTES: Int = modelLimits().maxProviderRoutes.toInt()
 
 // Saved alternatives are explicit configuration, not evidence of an active route.
 // Historical previousRoutes require review and never participate in this pool.

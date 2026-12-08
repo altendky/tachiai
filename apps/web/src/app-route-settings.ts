@@ -138,7 +138,7 @@ export class AppRouteSettings {
       const field = node('label'); field.className = 'name-field'; const input = node('input'); input.maxLength = 48; input.value = this.name;
       field.append(node('span', 'Route name'), input);
       const save = button('Save route', () => {
-        if (this.busy || !this.draft || !validAppRouteName(this.name.trim())) return;
+        if (this.busy || !this.draft || !this.model || !validAppRouteName(this.model, this.name.trim())) return;
         const draft = this.draft, name = this.name.trim(); this.busy = true; this.message = ''; this.changed();
         this.work = this.store.add(name, draft).then(routes => {
           this.routes = routes; this.draft = undefined; this.name = ''; this.message = 'Connection saved locally. It is not connected or tested.';
@@ -147,8 +147,8 @@ export class AppRouteSettings {
           this.message = error instanceof AppRouteError && ['KIND', 'NAME'].includes(error.category) ? error.message :
             'Could not save. Storage may be unavailable or full (8 profiles / 8 KiB total). Nothing was replaced.';
         }).finally(() => { this.busy = false; this.changed(); });
-      }); save.disabled = this.busy || !validAppRouteName(this.name.trim());
-      input.oninput = () => { this.name = input.value; save.disabled = this.busy || !validAppRouteName(this.name.trim()); };
+      }); save.disabled = this.busy || !this.model || !validAppRouteName(this.model, this.name.trim());
+      input.oninput = () => { this.name = input.value; save.disabled = this.busy || !this.model || !validAppRouteName(this.model, this.name.trim()); };
       const discard = button('Discard import', () => { if (!this.busy) { this.draft = undefined; this.name = ''; this.changed(); } }); discard.disabled = this.busy;
       add.append(field, save, discard);
     }

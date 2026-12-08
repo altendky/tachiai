@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { APP_ROUTE_KINDS, AppRouteError, admitAppRoute, appKind, appRouteFromParsed, privateAppRouteConfiguration,
+import { APP_ROUTE_KINDS, AppRouteError, admitAppRoute, appKind, appRouteFromParsed, privateAppRouteConfiguration, validAppRouteName,
   type AppRouteFailure, type AppRouteKind } from '#shared/app-route-profile';
 import { modelError, withHandle } from '#shared/app-model';
 import { loadModel, type TachiaiModel } from './core.js';
 import { syncDirectory, writeSynced } from './durable-file.js';
-import { ROUTE_TEXT_LIMIT, validRouteId, validRouteName } from './policy.js';
+import { ROUTE_TEXT_LIMIT, validRouteId } from './policy.js';
 
 // publicKey: a non-secret key to match against the provider's list (WireGuard),
 // derived here so the private key stays in this process; otherwise null.
@@ -139,12 +139,14 @@ export class RouteStore {
   private withInventory<T>(work: (model: TachiaiModel, inventory: Inventory) => Promise<T> | T): Promise<RouteResult<T>> {
     return this.run(async () => { const model = this.model(); return using(await this.read(model), inventory => work(model, inventory)); });
   }
+  // Whether `value` is a route name the store can save (the model's rule).
+  validName(value: unknown): value is string { return validAppRouteName(this.model(), value); }
   list(): Promise<RouteResult<RouteSummary[]>> {
     return this.withInventory(summaries);
   }
   add(name: string, text: string): Promise<RouteResult<RouteSummary[]>> {
     return this.withInventory((model, previous) => {
-      if (!validRouteName(name)) fail('NAME');
+      if (!validAppRouteName(model, name)) fail('NAME');
       // Admitted again here, for the kinds this build runs.
       const route = admitAppRoute(model, text, APP_ROUTE_KINDS.filter(kind => this.offers(kind)));
       const updated = withHandle(route, handle => {

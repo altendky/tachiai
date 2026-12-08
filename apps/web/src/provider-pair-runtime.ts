@@ -234,6 +234,9 @@ export class ProviderPairRuntime {
       });
     };
     return { surface: player.surface, load: () => command(() => player.load()), observe: () => player.observe(),
+      // The pair's transactions read this host's grant and deadline, and the
+      // player's own, without expiring anything.
+      admitted: () => !owned.closure && !owned.closed && !owned.uncertain && this.admitted() && player.admitted?.() !== false,
       play: () => command(() => player.play()), pause: () => player.pause(),
       relativePlan: delta => admitted() ? player.relativePlan(delta) : { outcome: 'unavailable' },
       seekRelative: (delta, full, accepted) => command(() => player.seekRelative(delta, full, accepted)),

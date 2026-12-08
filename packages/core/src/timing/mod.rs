@@ -397,6 +397,21 @@ fn oldest_target(sample: &TimingSample) -> i64 {
     LIVE_OLDEST_RESUME_MARGIN_MS.min(sample.duration_ms.unwrap_or(0) / 2)
 }
 
+/// Play's live window check (#618, Android's `NativeMixedPair.play` and
+/// `PrototypePlaybackController.play`): whether a live or dynamic feed's
+/// position is unknown or outside its current window (`0..=duration`, with a
+/// positive duration). Play first resumes a feed past its oldest point with
+/// `oldest_resume_plan`; a feed still outside its window then fails as
+/// `LiveWindowExpired`. A replay is never outside.
+#[export]
+pub fn outside_live_window(sample: TimingSample) -> bool {
+    sample.sliding()
+        && !matches!(
+            (sample.position_ms, sample.duration_ms),
+            (Some(position), Some(duration)) if duration > 0 && (0..=duration).contains(&position)
+        )
+}
+
 /// #618: Play on a paused live feed that fell past its oldest recorded point
 /// resumes from that point instead of failing. Every listed feed moves forward
 /// by the same amount when all of them can, so a pair keeps its offset;

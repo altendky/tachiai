@@ -241,6 +241,7 @@ functions! {
     nudge_delay_limited(a, b, delta_ms);
     oldest_resume_notice(plan, pair);
     oldest_resume_plan(feeds);
+    outside_live_window(sample);
     pair_move_next(state, event);
     pair_offset_clock_point(sample, now_ms);
     pair_offset_deviation_apply(state, events);

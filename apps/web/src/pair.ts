@@ -8,10 +8,11 @@ import type { FeedRetryBurstAction, FeedRetryOrigin, FeedRetryPlan, FeedWaitingE
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { renderText } from './core-text';
+import { MARK_HOLDING, markStatus } from './viewer-status';
 import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
 import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, LiveCatchUpEvent, LiveCatchUpUpdate, MarkAlignment, PairMoveEvent,
   PairMoveKind, PairMoveState, PairSkipPlan, PlaybackItem, PairOffsetCommandOrigin, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, SeekPlan,
-  SeekReply, TimingSample, TransactionResumeEvent, TransactionResumeStart, TransportCheck } from '../../../build/core/web/tachiai_core_web.js';
+  OldestResumePlan, ResumeProof, SeekReply, TimingSample, TransactionResumeEvent, TransactionResumeStart, TransportCheck, ViewerTransaction } from '../../../build/core/web/tachiai_core_web.js';
 
 export type Side = 'A' | 'B';
 export const SIDES: readonly Side[] = ['A', 'B'];
@@ -43,7 +44,7 @@ export const TIMING_STEPS = [100, 250, 500, 1000, 5000] as const;
 // state to restore then.
 interface AutomaticAttempt {
   readonly abort: AbortController; readonly feedRun: number; readonly result: CommandResult | undefined; readonly prepared: boolean;
-  readonly resumeTimedOut: boolean; readonly failedRun: number | undefined; readonly notAiring: { run: number; at: number } | undefined;
+  readonly resumeTimedOut: boolean; readonly liveWindowExpired: boolean; readonly failedRun: number | undefined; readonly notAiring: { run: number; at: number } | undefined;
 }
 export interface Mix { overall: number; balance: number; muteA: boolean; muteB: boolean }
 export interface Position { x: number; y: number }
@@ -110,7 +111,9 @@ export interface PairObservation {
   moveStatus?: MoveStatus;
 }
 
-export interface AutoPlay { count: number; result: CommandResult; rejoin: boolean }
+// `status`: the Status line it left when it resumed a feed at its oldest
+// recorded point, or could not (#618).
+export interface AutoPlay { count: number; result: CommandResult; rejoin: boolean; status?: ViewerStatus }
 export interface MoveStatus { count: number; status: ViewerStatus }
 
 // The position row's feed: the primary feed of a pair, else the other. On a
@@ -126,9 +129,17 @@ export interface MarkView { marked: Record<Side, boolean>; canMark: boolean; not
 // A timing adjustment (Advance, or Mark's alignment): its plan's outcome,
 // whether the 6:00 delay limit or the windows' combined room refused it,
 // and whether both feeds were held.
+// `status`: the Status line the held transaction left once its seeks
+// returned, as Android's poll and resume leave it: an authorization loss, a
+// marked target that no longer stands, or its resume's (requested, or why
+// it failed).
 export interface TimingAttempt {
   kind: 'nudge' | 'align'; deltaMs: number; planned: SeekOutcome; delayLimited: boolean; availableMs: number | null; held: boolean;
+  status?: ViewerStatus;
 }
+// A timing adjustment's target: its movement and, for a marked alignment,
+// the clock it must reach on its clock kind (the core's plan).
+interface AdjustTarget { side: Side; movementMs: number; targetClockMs?: number; liveClock?: boolean }
 // Remembered replay positions (#655 part 2): the store and each selected
 // source's public catalog item (none: nothing is remembered for it).
 export interface ReplayPositions {
@@ -217,6 +228,7 @@ export class PairFixture {
   private mode: 'sources' | 'viewer' = 'sources';
   private desiredPlaying = false;
   private autoPlay: AutoPlay | undefined;
+  private playStatusLeft?: ViewerStatus;
   private stopping = false;
   private cleanupFailed = false;
   private mix: Mix = { overall: 50, balance: 50, muteA: false, muteB: false };
@@ -279,6 +291,9 @@ export class PairFixture {
   private resumeNoticePending = false;
   // A resume that did not finish loading in time fails its feed.
   private resumeTimedOut: Record<Side, boolean> = { A: false, B: false };
+  // Play found this live feed outside its window and could not resume it at
+  // its oldest point (Android's LIVE_WINDOW_EXPIRED).
+  private liveWindowExpired: Record<Side, boolean> = { A: false, B: false };
   // Timing (#973): the last adjustment's plan. Mark: the marks of the
   // current players, the last alignment's message and a counter of mark changes.
   private attempt?: TimingAttempt;
@@ -433,6 +448,7 @@ export class PairFixture {
   private feedFailure(side: Side): FeedFailure | undefined {
     if (!this.feedFailed(side) && this.results[side] !== 'failed') return undefined;
     // A resume that stopped loading, or never arrived (#747).
+    if (this.liveWindowExpired[side]) return feedFailure('liveWindowExpired');
     if (this.resumeTimedOut[side] && !this.slots[side].current?.failure?.()) return feedFailure('preparationTimeout');
     return feedFailureOf(this.core, this.reportedFailure(side));
   }
@@ -549,7 +565,8 @@ export class PairFixture {
   // Records Play the viewer ran itself as a feed joined.
   private autoPlayed(result: CommandResult, rejoin = false): void {
     if (result === 'cancelled' || this.mode !== 'viewer') return;
-    this.autoPlay = { count: (this.autoPlay?.count ?? 0) + 1, result, rejoin: rejoin && result === 'completed' };
+    this.autoPlay = { count: (this.autoPlay?.count ?? 0) + 1, result, rejoin: rejoin && result === 'completed',
+      ...(this.playStatusLeft ? { status: this.playStatusLeft } : {}) };
     this.publish();
   }
   private joinPlay(): void { void this.play(true).then(result => this.autoPlayed(result)); }
@@ -611,7 +628,7 @@ export class PairFixture {
   private async prepare(side: Side, run: number, retrying = false, cleanupDeadlineMs?: number): Promise<CommandResult> {
     const feedRun = ++this.feedRuns[side];
     this.preparing[side] = feedRun;
-    this.prepared[side] = false; this.resumeTimedOut[side] = false; this.resuming[side] = undefined;
+    this.prepared[side] = false; this.resumeTimedOut[side] = false; this.liveWindowExpired[side] = false; this.resuming[side] = undefined;
     try { return await this.prepareFeed(side, run, feedRun, retrying, cleanupDeadlineMs); }
     finally {
       if (run === this.generation && this.preparing[side] === feedRun) {
@@ -705,7 +722,49 @@ export class PairFixture {
     this.publish();
     const players = SIDES.map((side) => ({ side, player: this.slots[side].current }))
       .filter((entry) => entry.player?.observe().state === 'ready');
-    const outcomes = await Promise.all(players.map(async ({ side, player }) => {
+    // #618: a live feed paused past its oldest recorded point resumes there.
+    this.playStatusLeft = undefined;
+    const scope = this.core.viewerTransportOffer(this.observe().transportMode).scope;
+    const oldest = this.resumeFromOldest(players.map(({ side }) => side));
+    if (oldest === 'refused') {
+      this.playStatusLeft = { kind: 'oldestResumeRefused', scope, held: this.hold() };
+      this.pendingPlay = undefined; this.status = 'failed';
+      this.publish();
+      return 'failed';
+    }
+    // Android's live window check: a live feed still outside its window
+    // that the oldest-point resume could not repair fails as
+    // LIVE_WINDOW_EXPIRED, and any other feed plays on alone (onStaleLive).
+    let playing = players;
+    if (oldest === undefined) {
+      const stale = players.filter(({ side }) => {
+        const sample = this.sample(side);
+        try { return sample !== null && this.core.outsideLiveWindow(sample); } catch { return false; }
+      });
+      if (stale.length) {
+        for (const { side, player } of stale) {
+          this.liveWindowExpired[side] = true; this.results[side] = 'failed';
+          try { player!.pause(); } catch {}
+        }
+        playing = players.filter(entry => !stale.includes(entry));
+        if (!playing.length) {
+          this.hold(); this.pendingPlay = undefined; this.status = 'failed';
+          this.publish();
+          this.playStatusLeft = this.core.viewerTransportModeStatus(this.observe().transportMode, false);
+          return 'failed';
+        }
+        this.publish();
+      }
+    }
+    // Android's play admission: a feed its provider no longer admits is not
+    // played, and the pair pauses.
+    if (!this.admits(playing.map(({ player }) => player))) {
+      this.hold(); this.playStatusLeft = { kind: 'playDenied', scope };
+      this.pendingPlay = undefined; this.status = 'failed';
+      this.publish();
+      return 'failed';
+    }
+    const outcomes = await Promise.all(playing.map(async ({ side, player }) => {
       const outcome = await player!.play();
       if (generation !== this.generation || run !== this.playGeneration || this.slots[side].current !== player) return 'cancelled';
       this.results[side] = outcome;
@@ -714,9 +773,36 @@ export class PairFixture {
     if (generation !== this.generation || run !== this.playGeneration) return 'cancelled';
     this.pendingPlay = undefined;
     this.status = outcomes.includes('completed') ? 'completed' : outcomes.includes('blocked') ? 'blocked' : 'unavailable';
+    if (oldest && this.status === 'completed') this.playStatusLeft = { kind: 'oldestResumed', notice: this.core.oldestResumeNotice(oldest, scope === 'pair') };
     this.reconcileBlockedPlay();
     this.publish();
     return this.status;
+  }
+
+  // The Status line the latest Play left when it resumed a feed at its
+  // oldest recorded point, or could not (#618), or was not admitted, as
+  // Android's Play.
+  get lastPlayStatus(): ViewerStatus | undefined { return this.playStatusLeft; }
+
+  // Android's Play on a live feed that fell past its oldest recorded point
+  // while paused: the core plans where each feed resumes, keeping a pair's
+  // offset when both can move together, and each is sought there before it
+  // plays. A seek refused or not to its exact target refuses the Play. A
+  // feed resumed alone drops the pair's offset (#618).
+  private resumeFromOldest(sides: readonly Side[]): OldestResumePlan | 'refused' | undefined {
+    let plan: OldestResumePlan | null;
+    try { plan = this.core.oldestResumePlan(feedSamples(this.samples(sides))); } catch { return undefined; }
+    if (!plan) return undefined;
+    const paired = sides.length > 1;
+    if (paired && !plan.keepsOffset) { this.adjustmentValid = false; this.offsetRun?.resumedFromOldest(this.offsetToken); }
+    for (const target of plan.targets) {
+      const sought = this.seekFeed(webSide(target.side), target.targetMs);
+      if (sought.kind !== 'sought' || sought.outcome !== 'requested' || sought.targetMs !== target.targetMs) {
+        if (paired) this.adjustmentValid = false;
+        return 'refused';
+      }
+    }
+    return plan;
   }
 
   pause(): boolean {
@@ -886,9 +972,29 @@ export class PairFixture {
   // relative_nudge_plan); Mark, the Offset control and a remembered offset's
   // restore make the exact correction with the core's marked alignment, which
   // can split it across both windows. A refusal holds nothing. Otherwise
-  // both feeds hold until every target settles; the pair then plays again if
-  // both were playing, and stays paused after a failure.
+  // both feeds hold until every target settles. A pair its providers no
+  // longer admit then pauses both, as Android's poll. If both were playing,
+  // they resume through the shared core's resume transaction
+  // (transaction_resume_next, Android's resumeTiming), which proves each
+  // target still stands; the pair stays paused after a failure. A restore
+  // whose feeds were not both playing instead lets its held joining feed
+  // play once it settles.
+  //
+  // A saved offset's restore, the Offset control and a recovery are marked
+  // alignments, so they leave Mark's Status lines, as Android's
+  // dispatchPairOffset does through alignRelative; an Advance or Mark the
+  // viewer asked for is worded by the viewer itself.
   private async adjust(kind: 'nudge' | 'align', deltaMs: number, command?: PairOffsetCommand, restore = false): Promise<CommandResult> {
+    const reports = command !== undefined && command.origin !== 'MANUAL';
+    const pending = this.adjustHeld(kind, deltaMs, command, restore, reports), attempt = this.attempt;
+    const result = await pending;
+    const status = reports ? markStatus(this.core, result, attempt) : undefined;
+    if (status) this.moveStatus(status);
+    return result;
+  }
+
+  private async adjustHeld(kind: 'nudge' | 'align', deltaMs: number, command: PairOffsetCommand | undefined, restore: boolean,
+    reports: boolean): Promise<CommandResult> {
     const run = this.offsetRun;
     const settle = (outcome: CommandResult, accepted: boolean) => {
       if (!command || !run?.session) return;
@@ -913,8 +1019,13 @@ export class PairFixture {
       if (restore && this.desiredPlaying) this.joinPlay();
       return 'completed';
     }
+    // Whether both feeds' providers still admit them (Android's
+    // timingAdmitted). A pair no longer admitted is not planned and nothing
+    // changes, as on Android.
+    const admitted = () => this.admits([a, b]);
+    if (!admitted()) { settle('cancelled', false); this.publish(); return 'cancelled'; }
     const before = { A: this.sample('A'), B: this.sample('B') };
-    let targets: Array<{ side: Side; movementMs: number }>;
+    let targets: AdjustTarget[];
     try { targets = this.plan(attempt, before); }
     catch { targets = []; attempt.planned = 'unavailable'; }
     if (!targets.length) {
@@ -927,36 +1038,72 @@ export class PairFixture {
       else if (restore) this.hold();
       return refused;
     }
+    // An Advance's target is proven on its feed's own clock (Android's shift).
+    if (kind === 'nudge' && targets.some(target => this.ownClock(before[target.side]) === null)) {
+      attempt.status = { kind: 'shiftClockUnavailable' };
+      this.status = 'unavailable'; settle('unavailable', false); this.publish(); return 'unavailable';
+    }
     const owned = {}, generation = this.generation, wasValid = this.adjustmentValid;
-    // A restore keeps the requested play state; explicit timing resumes only
-    // when both feeds were playing (NativeMixedPair's resume).
-    const resume = restore || this.desiredPlaying && SIDES.every(side => before[side]?.playRequested === true);
+    // The held transaction resumes only when both feeds were playing
+    // (NativeMixedPair's resume), a restore included. A restore keeps the
+    // requested play state otherwise: its held joining feed starts after it.
+    const resumeBoth = this.desiredPlaying && SIDES.every(side => before[side]?.playRequested === true);
+    const resume = restore || resumeBoth;
     this.timing = owned;
     // A retry of either feed supersedes the adjustment as it starts.
     const runs = { ...this.feedRuns };
     const current = () => this.generation === generation && this.timing === owned &&
       this.slots.A.current === a && this.slots.B.current === b && SIDES.every(side => this.feedRuns[side] === runs[side]);
-    let accepted = 0, outcome: CommandResult = 'failed';
+    const transaction: ViewerTransaction = kind === 'nudge' ? 'timing' : 'markedAlignment';
+    let accepted = 0, outcome: CommandResult = 'failed', resumed = false;
     try {
       if (!(resume ? this.holdFeeds() : this.hold())) { this.status = 'failed'; settle('failed', false); return 'failed'; }
       attempt.held = true;
+      // A Pause after the hold ends the resume, as on Android.
+      const heldPlay = this.playGeneration;
+      const held = { A: this.sample('A'), B: this.sample('B') };
       if (kind === 'align') {
-        // Planned again on the held feeds, which must still be ready and
-        // keep their clock kinds (live or replay).
-        const held = { A: this.sample('A'), B: this.sample('B') };
-        const fresh = SIDES.every(side => this.core.heldReady(held[side]) &&
+        // Planned again on the held feeds, which must still be ready, keep
+        // their clock kinds (live or replay) and be admitted.
+        const fresh = admitted() && SIDES.every(side => this.core.heldReady(held[side]) &&
           (held[side]!.live || held[side]!.dynamic) === (before[side]!.live || before[side]!.dynamic)) ?
           this.plan({ ...attempt }, held) : [];
         if (!fresh.length) { this.status = outcome = 'unavailable'; settle(outcome, false); return outcome; }
         targets = fresh;
+      } else if (!admitted()) {
+        // The hold stands, as Android's pause.
+        attempt.status = { kind: 'paused' };
+        this.status = outcome = 'unavailable'; settle(outcome, false); return outcome;
       }
+      // Each target's proof: the clock it must still hold when both resume.
+      const proofs: ResumeProof[] = [];
+      for (const target of targets) {
+        const sample = held[target.side];
+        const liveClock = target.liveClock ?? (sample?.live === true || sample?.dynamic === true);
+        const clock = target.targetClockMs === undefined ? this.ownClock(sample) : null;
+        const targetClockMs = target.targetClockMs ?? (clock === null ? null : clock + target.movementMs);
+        if (targetClockMs === null || !Number.isSafeInteger(targetClockMs)) {
+          attempt.status = { kind: 'shiftClockUnavailable' };
+          this.status = outcome = 'unavailable'; settle(outcome, false); return outcome;
+        }
+        proofs.push({ side: coreSide(target.side), targetClockMs, liveClock, toleranceMs: this.core.settleToleranceMs(target.movementMs) });
+      }
+      // An untouched live feed may continue its buffered point.
+      const untouched = SIDES.filter(side => !targets.some(target => target.side === side));
+      const heldClock = untouched.length === 1 ? this.core.bufferedContinuationClock(before[untouched[0]], held[untouched[0]]) : null;
+      const continuation = heldClock === null ? null : { side: coreSide(untouched[0]), heldClockMs: heldClock };
       // An attempted movement supersedes the retry estimate's relationship.
       run?.estimate.clear();
+      let dispatchedAt = performance.now();
       const accept = () => {
         if (!current()) return;
         // The ledger takes the movement once every target was accepted;
         // until then one feed may have moved alone.
-        if (++accepted === targets.length) { this.adjustment = adjustment; this.adjustmentValid = wasValid; }
+        // Android's alignRelative words the hold once every seek is dispatched.
+        if (++accepted === targets.length) {
+          this.adjustment = adjustment; this.adjustmentValid = wasValid; dispatchedAt = performance.now();
+          if (reports) this.moveStatus(MARK_HOLDING);
+        }
         else this.adjustmentValid = false;
         this.publish();
       };
@@ -967,6 +1114,47 @@ export class PairFixture {
       }));
       outcome = outcomes.find(value => value !== 'completed') ?? 'completed';
       if (!current()) { settle('cancelled', accepted > 0); return 'cancelled'; }
+      // Android's settle poll: until both feeds are held ready at their
+      // targets (the core's tolerance), within the settle limit. A pair its
+      // providers no longer admit pauses both (Timing's "authorization
+      // lost", Mark's own words).
+      let settled = { A: this.sample('A'), B: this.sample('B') };
+      for (;;) {
+        if (!admitted()) {
+          attempt.status = kind === 'nudge' ? { kind: 'seekCheckFailed' } : { kind: 'markAuthorizationLost' };
+          this.status = outcome = 'failed'; settle(outcome, accepted > 0); return outcome;
+        }
+        if (outcome !== 'completed') break;
+        settled = { A: this.sample('A'), B: this.sample('B') };
+        if (SIDES.every(side => this.core.heldReady(settled[side])) && proofs.every(proof => {
+          const sample = settled[webSide(proof.side)];
+          return sample !== null && this.core.targetSettled(sample, proof.targetClockMs, proof.liveClock, proof.toleranceMs);
+        })) break;
+        if (this.core.settleExpired(Math.max(0, Math.floor(performance.now() - dispatchedAt)))) {
+          attempt.status = kind === 'nudge' ? { kind: 'seekCheckTimedOut' } : { kind: 'markTimedOut' };
+          this.status = outcome = 'failed'; settle(outcome, accepted > 0); return outcome;
+        }
+        await new Promise(resolve => setTimeout(resolve, MOVE_POLL_MS));
+        if (!current()) { settle('cancelled', accepted > 0); return 'cancelled'; }
+      }
+      if (outcome === 'completed' && kind === 'align') {
+        // A marked target that no longer stands fails before resuming.
+        for (const proof of proofs) {
+          const problem = this.core.timingTargetProblem(settled[webSide(proof.side)], proof.targetClockMs, proof.liveClock, proof.toleranceMs, resumeBoth);
+          if (problem === null) continue;
+          attempt.status = { kind: 'resumeFailed', transaction, failure: { kind: 'target', problem }, held: true };
+          this.status = outcome = 'failed'; settle(outcome, accepted > 0); return outcome;
+        }
+      }
+      if (outcome === 'completed' && resumeBoth) {
+        const resuming = () => current() && this.desiredPlaying && this.playGeneration === heldPlay;
+        const start: TransactionResumeStart = { transaction, targeted: proofs.map(({ side, liveClock }) => ({ side, liveClock })),
+          continuation, proofs, keepStatus: false };
+        const ended = await this.resumeTransaction(start, resuming, dispatchedAt, admitted, status => { attempt.status = status; });
+        if (!current() || ended === 'abandoned') { settle('cancelled', true); return 'cancelled'; }
+        resumed = ended === 'resumed';
+        if (!resumed) outcome = 'failed';
+      }
       this.status = outcome;
       settle(outcome, accepted > 0);
       return outcome;
@@ -980,15 +1168,13 @@ export class PairFixture {
       if (this.timing === owned) { this.timing = undefined; ++this.settlements; }
       this.applyQuality();
       if (owner) {
-        if (restore) {
+        if (restore && !resumed) {
           // After a restore the pair plays, as on Android, unless the offset
           // is now unconfirmed: then playback waits for Play (OFFSET_UNCONFIRMED).
           if (outcome === 'completed' || !accepted && run?.session?.state.appliedOffsetMs !== null) {
             if (this.desiredPlaying) this.joinPlay();
           } else { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
-        } else if (outcome === 'completed' && resume) {
-          if (this.desiredPlaying) void this.play(true);
-        } else { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
+        } else if (!restore && !resumed) { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
       } else if (this.generation === generation && this.timing === undefined && this.desiredPlaying && !this.offsetDeferredPlay) {
         // A retry replaced a held feed, which ends the adjustment unsettled:
         // its hold is released and the pair plays on as requested. The
@@ -1000,9 +1186,20 @@ export class PairFixture {
     }
   }
 
+  // A feed's own clock: content time on a live window (the core's content
+  // clock), the position on a replay.
+  private ownClock(sample: TimingSample | null): number | null {
+    if (!sample) return null;
+    if (!sample.live && !sample.dynamic) return sample.positionMs;
+    return this.core.contentTimeMs({ positionMs: sample.positionMs, durationMs: sample.durationMs, windowStartMs: sample.windowStartMs,
+      defaultPositionMs: sample.defaultPositionMs, live: sample.live, seekable: sample.seekable, canSeekDefault: sample.canSeekDefault,
+      playingAd: sample.playingAd });
+  }
+
   // The targets of a timing adjustment, from the core's plan; none when
-  // refused, with the refusal recorded in the attempt.
-  private plan(attempt: TimingAttempt, samples: Record<Side, TimingSample | null>): Array<{ side: Side; movementMs: number }> {
+  // refused, with the refusal recorded in the attempt. A marked alignment's
+  // targets carry the clock each must reach.
+  private plan(attempt: TimingAttempt, samples: Record<Side, TimingSample | null>): AdjustTarget[] {
     const deltaMs = attempt.deltaMs;
     if (attempt.kind === 'nudge') {
       const plan = this.core.relativeNudgePlan(samples.A, samples.B, deltaMs);
@@ -1023,7 +1220,8 @@ export class PairFixture {
     attempt.planned = plan.outcome;
     attempt.delayLimited = plan.delayLimited;
     attempt.availableMs = plan.availableMagnitudeMs;
-    return plan.outcome === 'requested' ? plan.targets.map(target => ({ side: webSide(target.side), movementMs: target.movementMs })) : [];
+    return plan.outcome === 'requested' ? plan.targets.map(target => ({ side: webSide(target.side), movementMs: target.movementMs,
+      targetClockMs: target.targetClockMs, liveClock: target.liveClock })) : [];
   }
 
   // ---- Mark (#973): the same event marked in both feeds ----
@@ -1116,6 +1314,13 @@ export class PairFixture {
   }
 
   // ---- Replay and live navigation (#655, #660), with the core's rules ----
+
+  // Whether each feed's provider still admits its playback (the player's
+  // admitted(), Android's NativeMixedPair admission): its grant and route
+  // are current. A missing player is not admitted.
+  private admits(players: readonly (PlayerSession | undefined)[]): boolean {
+    return players.every(player => { try { return !!player && player.admitted?.() !== false; } catch { return false; } });
+  }
 
   private sample(side: Side): TimingSample | null {
     const player = this.slots[side].current;
@@ -1257,8 +1462,9 @@ export class PairFixture {
     let claimed = false;
     const current = () => this.mode === 'viewer' && this.generation === generation && (!claimed || this.move === owner) &&
       sides.every(value => this.slots[value].current === players[value]);
-    // The web's feeds stay admitted while they are current.
-    const check = (): TransportCheck => ({ current: current(), admitted: true, elapsedMs: Math.max(0, Math.floor(performance.now() - started)) });
+    // Whether the participants' providers still admit them (Android's admission).
+    const admitted = () => this.admits(sides.map(value => players[value]));
+    const check = (): TransportCheck => ({ current: current(), admitted: admitted(), elapsedMs: Math.max(0, Math.floor(performance.now() - started)) });
     let held = false;
     let update = this.core.liveCatchUpNext(null, { kind: 'start', side: coreSide(side), participants: sides.map(coreSide), busy, available,
       canceledBuild: null, check: check() });
@@ -1283,7 +1489,7 @@ export class PairFixture {
         case 'focus': event = { kind: 'focused', granted: true, check: check() }; break;
         case 'started':
           this.publish();
-          this.moveTimer = setTimeout(() => void this.pollBackToLive(owner, update, started, current), MOVE_POLL_MS);
+          this.moveTimer = setTimeout(() => void this.pollBackToLive(owner, update, started, current, admitted), MOVE_POLL_MS);
           return action.plan;
         default:
           if (action.kind === 'finish' && held && current()) this.desiredPlaying = false;
@@ -1312,10 +1518,11 @@ export class PairFixture {
   }
 
   // A started Back to live polls until the core settles it.
-  private async pollBackToLive(owner: object, last: LiveCatchUpUpdate, started: number, current: () => boolean): Promise<void> {
+  private async pollBackToLive(owner: object, last: LiveCatchUpUpdate, started: number, current: () => boolean,
+    admitted: () => boolean): Promise<void> {
     this.moveTimer = undefined;
     if (this.move !== owner) return;
-    const check = (): TransportCheck => ({ current: current() && this.move === owner, admitted: true,
+    const check = (): TransportCheck => ({ current: current() && this.move === owner, admitted: admitted(),
       elapsedMs: Math.max(0, Math.floor(performance.now() - started)) });
     let held = true;
     let update = this.core.liveCatchUpNext(last.state, { kind: 'poll', check: check() });
@@ -1335,10 +1542,10 @@ export class PairFixture {
         }
         case 'focus': event = { kind: 'focused', granted: true, check: check() }; break;
         case 'wait':
-          if (check().current) this.moveTimer = setTimeout(() => void this.pollBackToLive(owner, update, started, current), MOVE_POLL_MS);
+          if (check().current) this.moveTimer = setTimeout(() => void this.pollBackToLive(owner, update, started, current, admitted), MOVE_POLL_MS);
           return;
         case 'resume':
-          await this.resumeTransaction(action.start, () => check().current, undefined);
+          await this.resumeTransaction(action.start, () => check().current, undefined, admitted);
           this.endMove(owner); this.publish();
           return;
         default:
@@ -1375,8 +1582,13 @@ export class PairFixture {
     this.offsetRun?.skipStartup(true);
     const hold = sides.length > 1, owner = {}, generation = this.generation;
     const players = { A: this.slots.A.current, B: this.slots.B.current };
-    const current = () => this.mode === 'viewer' && this.generation === generation &&
+    // A feed whose provider no longer admits it is not moved; a move that
+    // loses admission loses the feeds, as Android's (timingAdmitted).
+    const admitted = () => this.admits(sides.map(side => players[side]));
+    if (!admitted()) return { plan: UNAVAILABLE_PLAN };
+    const owns = () => this.mode === 'viewer' && this.generation === generation &&
       sides.every(side => this.slots[side].current === players[side]);
+    const current = () => owns() && admitted();
     let update = this.core.pairMoveNext(null, { kind: 'start', movement, feeds: feedSamples(this.samples(sides)), hold,
       delayBuilding: false, adjustmentValid: this.adjustmentValid });
     const adjustment = () => { if (update.adjustmentValid !== null) this.adjustmentValid = update.adjustmentValid; };
@@ -1386,9 +1598,13 @@ export class PairFixture {
       let event: PairMoveEvent;
       switch (action.kind) {
         case 'hold':
-          // Android's pause words a refused hold.
+          // Android's pause words a refused hold, and a pause that held a
+          // pair no longer admitted.
           if (!this.holdFeeds()) {
             this.moveStatus({ kind: 'pauseRefused', scope: this.core.viewerTransportOffer(this.observe().transportMode).scope });
+            event = { kind: 'holdRefused' };
+          } else if (owns() && !admitted()) {
+            this.hold(); this.moveStatus({ kind: 'paused' });
             event = { kind: 'holdRefused' };
           } else event = current() ? { kind: 'held', feeds: feedSamples(this.samples(sides)) } : { kind: 'lost' };
           break;
@@ -1405,7 +1621,7 @@ export class PairFixture {
         }
         case 'resumeUnmoved': {
           const result: PairMove = { plan: action.plan, reason: action.reason };
-          if (!current()) return result;
+          if (!owns()) return result;
           const resumed = (value: boolean) => {
             const next = this.core.pairMoveNext(update.state, { kind: 'resumed', resumed: value });
             if (next.action.kind === 'finish' && next.action.outcome.status && generation === this.generation)
@@ -1418,7 +1634,7 @@ export class PairFixture {
         case 'settle':
           adjustment();
           if (!current()) { event = { kind: 'lost' }; break; }
-          this.settleMove(owner, current, update.state);
+          this.settleMove(owner, owns, admitted, update.state);
           return { plan: action.plan };
         case 'finish': {
           adjustment();
@@ -1466,11 +1682,11 @@ export class PairFixture {
   // their targets, then resumes both through the shared resume transaction
   // if they were playing. No timing settlement is recorded: the requested
   // offset, the saved pair offset and Timing history are unchanged.
-  private settleMove(owner: object, moving: () => boolean, settling: PairMoveState): void {
+  private settleMove(owner: object, moving: () => boolean, admitted: () => boolean, settling: PairMoveState): void {
     const started = performance.now();
     let state = settling;
     const current = () => moving() && this.move === owner;
-    const check = (): TransportCheck => ({ current: current(), admitted: true, elapsedMs: Math.max(0, Math.floor(performance.now() - started)) });
+    const check = (): TransportCheck => ({ current: current(), admitted: admitted(), elapsedMs: Math.max(0, Math.floor(performance.now() - started)) });
     const poll = async () => {
       this.moveTimer = undefined;
       if (this.move !== owner) return;
@@ -1485,7 +1701,7 @@ export class PairFixture {
             state = update.state; this.moveTimer = setTimeout(() => void poll(), MOVE_POLL_MS);
             return;
           case 'resume':
-            await this.resumeTransaction(action.start, current, started);
+            await this.resumeTransaction(action.start, current, started, admitted);
             break;
           case 'finish':
             if (action.outcome.pause && current()) {
@@ -1506,9 +1722,14 @@ export class PairFixture {
   // Resumes held feeds after a transaction: the shared core's steps
   // (transactionResumeNext, #1299), as Android's resumeTiming. Each feed is
   // read, then played in turn, A before B, each awaited. Browsers have no
-  // audio focus to request, so it is granted.
-  private async resumeTransaction(start: TransactionResumeStart, current: () => boolean, startedAt: number | undefined): Promise<void> {
-    const check = (): TransportCheck => ({ current: current(), admitted: true,
+  // audio focus to request, so it is granted. `admitted`: whether the feeds'
+  // providers still admit them.
+  // `report` takes the status it leaves (a move's, by default). Resolves to
+  // how it ended.
+  private async resumeTransaction(start: TransactionResumeStart, current: () => boolean, startedAt: number | undefined,
+    admitted: () => boolean, report: (status: ViewerStatus) => void = status => this.moveStatus(status)):
+    Promise<'resumed' | 'failed' | 'abandoned'> {
+    const check = (): TransportCheck => ({ current: current(), admitted: admitted(),
       elapsedMs: startedAt === undefined ? 0 : Math.max(0, Math.floor(performance.now() - startedAt)) });
     let update = this.core.transactionResumeNext(null, { kind: 'start', start, check: check() });
     for (;;) {
@@ -1527,25 +1748,24 @@ export class PairFixture {
           break;
         }
         case 'fail':
-          if (current()) {
-            const held = this.hold();
-            this.moveStatus({ kind: 'resumeFailed', transaction: action.transaction, failure: action.failure, held });
-          }
-          return;
-        case 'finish':
-          if (current()) {
-            this.desiredPlaying = true;
-            const status = action.status ?? (start.keepStatus ? undefined : { kind: 'resumeRequested', transaction: start.transaction } as ViewerStatus);
-            if (status) this.moveStatus(status);
-          }
-          return;
-        default: return;
+          if (!current()) return 'abandoned';
+          report({ kind: 'resumeFailed', transaction: action.transaction, failure: action.failure, held: this.hold() });
+          return 'failed';
+        case 'finish': {
+          if (!current()) return 'abandoned';
+          this.desiredPlaying = true;
+          const status = action.status ?? (start.keepStatus ? undefined : { kind: 'resumeRequested', transaction: start.transaction } as ViewerStatus);
+          if (status) report(status);
+          return 'resumed';
+        }
+        default: return 'abandoned';
       }
       update = this.core.transactionResumeNext(update.state, event);
     }
   }
 
-  // The Status line a move leaves (Android's NativeMixedPair statusMessage).
+  // The Status line a move or a saved-offset command leaves (Android's
+  // NativeMixedPair statusMessage).
   private moveStatus(status: ViewerStatus): void {
     this.movedStatus = { count: (this.movedStatus?.count ?? 0) + 1, status };
     this.publish();
@@ -1564,6 +1784,7 @@ export class PairFixture {
     this.stopSaving();
     this.positionKeys = { A: undefined, B: undefined }; this.saved = { A: undefined, B: undefined };
     this.prepared = { A: false, B: false }; this.resumeFromSaved = { A: false, B: false }; this.resumeTimedOut = { A: false, B: false };
+    this.liveWindowExpired = { A: false, B: false };
     this.resuming = { A: undefined, B: undefined }; this.resumed = { A: undefined, B: undefined }; this.resumeNoticePending = false;
     this.positionsLoad = undefined; this.saver = undefined;
     const positions = this.replayPositions;
@@ -1700,6 +1921,7 @@ export class PairFixture {
   // its retry is offered again.
   private automaticAttemptCancelled(side: Side, feedRun: number, attempt: AutomaticAttempt): CommandResult {
     this.results[side] = attempt.result; this.prepared[side] = attempt.prepared; this.resumeTimedOut[side] = attempt.resumeTimedOut;
+    this.liveWindowExpired[side] = attempt.liveWindowExpired;
     this.failedRuns[side] = attempt.failedRun === attempt.feedRun ? feedRun : attempt.failedRun;
     this.notAiring[side] = attempt.notAiring && (attempt.notAiring.run === attempt.feedRun ? { ...attempt.notAiring, run: feedRun } : attempt.notAiring);
     const id = this.selected[side];
@@ -1752,7 +1974,8 @@ export class PairFixture {
     if (plan?.forgetSavedReplayPosition) this.forgetPositions([side]);
     const siblingRequested = this.slots[side === 'A' ? 'B' : 'A'].current?.observe().paused === false;
     const automatic: AutomaticAttempt | undefined = retry === 'automatic' ? { abort: new AbortController(), feedRun: this.feedRuns[side],
-      result: this.results[side], prepared: this.prepared[side], resumeTimedOut: this.resumeTimedOut[side], failedRun: this.failedRuns[side],
+      result: this.results[side], prepared: this.prepared[side], resumeTimedOut: this.resumeTimedOut[side],
+      liveWindowExpired: this.liveWindowExpired[side], failedRun: this.failedRuns[side],
       notAiring: this.notAiring[side] } : undefined;
     this.automaticAttempts[side] = automatic;
     this.retrying[side] = true;

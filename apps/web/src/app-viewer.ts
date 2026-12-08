@@ -111,6 +111,7 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
           failure: () => owner.failure?.(),
           ...(owner.failureObservations ? { failureObservations: () => owner.failureObservations!() } : {}),
           ...(owner.admitting ? { admitting: () => owner.admitting!() } : {}),
+          ...(owner.admitted ? { admitted: () => owner.admitted!() } : {}),
           dispose: () => closing ??= Promise.resolve().then(() => owner.dispose()).then(() => { lease.owners.delete(owner); }),
         };
       };

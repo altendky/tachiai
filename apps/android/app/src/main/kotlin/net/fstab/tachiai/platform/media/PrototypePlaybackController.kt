@@ -115,9 +115,7 @@ internal class PrototypePlaybackController(
         // #618: a feed paused past its oldest recorded point resumes there.
         var resumed: NativeOldestResumePlan? = null
         if (value.live || value.dynamic) {
-            val position = value.positionMs
-            val duration = value.durationMs
-            if (position == null || duration == null || duration <= 0 || position !in 0..duration)
+            if (nativeOutsideLiveWindow(value))
                 resumed = nativeOldestResumePlan(mapOf(side to value))
             resumed?.targets?.single()?.let { target ->
                 val accepted = try { selected.seekToMs(target.targetMs) }
@@ -128,7 +126,7 @@ internal class PrototypePlaybackController(
                     return false
                 }
             }
-            if (resumed == null && (position == null || duration == null || duration <= 0 || position !in 0..duration)) {
+            if (resumed == null && nativeOutsideLiveWindow(value)) {
                 if (onStaleLive != null) return isolateStale(
                     setOf(side), original, onStaleLive)
                 val held = pause()

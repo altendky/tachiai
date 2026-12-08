@@ -157,6 +157,23 @@ differ:
   end, which already allows the presentation delay) on the web, for the
   web's own players, Twitch and ABEMA's frame alike. No web player in use
   lacks such a position.
+- **Admission.** The core's move, resume and catch-up steps ask whether the
+  feeds' providers still admit their playback (#1328). Android asks each feed
+  session's `canContinue`. The web asks each player: the app's Twitch player
+  whether its playback grant is current and unexpired, ABEMA's frame whether
+  its playback session is current, its owner unaborted and its clocks within
+  the grant's deadline, the desktop provider runtime whether its owned session
+  is current and its runtime admitted, and the app's routed feeds also whether
+  the route engine's run still leases the feed without a failure. Owned media
+  is always admitted. Play asks too, as Android's play admission does.
+- **Play's live window.** Both ask the core's `outside_live_window` after the
+  oldest-point resume. Android's presentation owner fails each such feed
+  through `failFeed`; the web's `pair.ts` marks the feed's attempt failed with
+  `LiveWindowExpired`, which its failure plan then handles as any other.
+- **Saved-offset statuses.** Android's offset commands go through
+  `alignRelative`, which sets the pair's status. The web's `pair.ts` reports a
+  restore's, the Offset control's and a recovery's Mark statuses through the
+  status channel its moves use; the viewer words an Advance or Mark itself.
 - **Audio focus.** The core's resume steps request audio focus. Android asks
   the shared focus owner; browsers have no audio-focus request, so the web
   reports focus granted. This is a mechanism difference with no visible
@@ -1584,13 +1601,15 @@ line from the shared core on both platforms (`relative_nudge_plan`,
 `marked_alignment_plan`, `event_marks_apply`, `event_mark_notice`). The
 mechanisms differ. The web moves each planned feed with a relative seek and
 waits for the browser's `seeked` within the step's tolerance, where Android
-seeks each Media3 player to its window target and confirms its held target
-clock; both hold the pair until every target settles and then play again if
-both feeds were playing. A browser feed reports no timeline evidence, so its
-marks carry no continuity witness. Without the live rewind buffer (#974) a
-step that needs more recorded history is refused instead of building delay,
-and without an advertisement signal a mark or step is never refused for an
-advertisement. Android's Mark state descriptions are exposed as
+seeks each Media3 player to its window target. Both then poll the held feeds
+with the core's settle steps (`target_settled` at `settle_tolerance_ms`,
+within `settle_expired`) and play again, if both feeds were playing, through
+the core's `transaction_resume_next` with each target's proof and the
+untouched feed's buffered continuation (#1328). A browser feed reports no
+timeline evidence, so its marks carry no continuity witness. Without the
+live rewind buffer (#974) a step that needs more recorded history is refused
+instead of building delay, and without an advertisement signal a mark or step
+is never refused for an advertisement. Android's Mark state descriptions are exposed as
 `aria-description`, and its selected Mark as `aria-pressed`.
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go

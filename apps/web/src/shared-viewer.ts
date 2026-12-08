@@ -275,7 +275,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const auto = state.autoPlay;
       if (auto && auto.count !== statusAutoPlay) {
         statusAutoPlay = auto.count;
-        playbackStatus = (auto.rejoin ? { kind: 'feedRejoined' } : playStatus(core, auto.result, mode)) ?? playbackStatus;
+        playbackStatus = (auto.rejoin ? { kind: 'feedRejoined' } : auto.status ?? playStatus(core, auto.result, mode)) ?? playbackStatus;
       }
       // A skip, Live or Start over sets the status as Android's pair does.
       const move = state.moveStatus;
@@ -523,7 +523,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   };
   const back = () => { stopRepeat(); navigation?.back(); };
   // The viewer's own transport and timing commands report in Android's words.
-  const play = async () => { const result = await pair.play(); setStatus(playStatus(core, result, pair.observe().transportMode)); return result; };
+  // A Play that resumed a feed at its oldest recorded point says so (#618).
+  const play = async () => {
+    const result = await pair.play();
+    setStatus(result === 'cancelled' ? undefined : pair.lastPlayStatus ?? playStatus(core, result, pair.observe().transportMode));
+    return result;
+  };
   const pause = () => { const result = pair.pause(); setStatus(pauseStatus(core, result, pair.observe().transportMode)); return result; };
   const timing = (result: Promise<CommandResult>, stepMs: number) => {
     // A step that dispatched holds both until its target settles.

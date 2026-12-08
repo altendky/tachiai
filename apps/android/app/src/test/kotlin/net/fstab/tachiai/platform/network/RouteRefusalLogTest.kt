@@ -14,11 +14,11 @@ class RouteRefusalLogTest {
         log.refused("MALFORMED", "", 0, 1, false)
         log.refused("CAPACITY", "", 0, 1, false)
         assertEquals(listOf(
-            "ROUTE_REFUSED process=main purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
-            "ROUTE_REFUSED process=main purpose=PLAYBACK reason=BAD_PORT hostClass=OTHER port=80 count=1",
-            "ROUTE_REFUSED process=main purpose=PLAYBACK reason=AUTH hostClass=OTHER port=443 count=1",
-            "ROUTE_REFUSED process=main purpose=PLAYBACK reason=MALFORMED hostClass=- port=- count=1",
-            "ROUTE_REFUSED process=main purpose=PLAYBACK reason=CAPACITY hostClass=- port=- count=1",
+            "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
+            "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=BAD_PORT hostClass=OTHER port=80 count=1",
+            "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=AUTH hostClass=OTHER port=443 count=1",
+            "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=MALFORMED count=1",
+            "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=CAPACITY count=1",
         ), lines)
     }
 
@@ -27,13 +27,13 @@ class RouteRefusalLogTest {
         RouteRefusalLog(RoutePurpose.ABEMA_GUEST, warn = { warnings += it }, info = { infos += it }, process = { "main" })
             .refused("AUTH_CHALLENGE", "abema.tv", 443, 1, false)
         assertEquals(emptyList<String>(), warnings)
-        assertEquals(listOf("ROUTE_CHALLENGED process=main purpose=ABEMA_GUEST reason=AUTH_CHALLENGE hostClass=ABEMA_PROVIDER port=443 count=1"), infos)
+        assertEquals(listOf("ROUTE_CHALLENGED process=MAIN purpose=ABEMA_GUEST reason=AUTH_CHALLENGE hostClass=ABEMA_PROVIDER port=443 count=1"), infos)
     }
 
     @Test fun collapsedRepeatsAreOneSummaryWithTheirCount() {
-        assertEquals("ROUTE_REFUSED process=main purpose=ABEMA_GUEST reason=NOT_ALLOWED hostClass=OTHER port=443 count=12 collapsed=true",
+        assertEquals("ROUTE_REFUSED process=MAIN purpose=ABEMA_GUEST reason=NOT_ALLOWED hostClass=OTHER port=443 count=12 collapsed=true",
             routeRefusalLine("main", RoutePurpose.ABEMA_GUEST, "NOT_ALLOWED", "192.0.2.1", 443, 12, true))
-        assertEquals("ROUTE_REFUSED process=unknown purpose=UNSPECIFIED reason=UNKNOWN hostClass=- port=- count=1",
+        assertEquals("ROUTE_REFUSED process=UNKNOWN purpose=UNSPECIFIED reason=UNKNOWN count=1",
             routeRefusalLine("unknown", null, "anything else", "", 70_000, 0, false))
     }
 
@@ -41,7 +41,7 @@ class RouteRefusalLogTest {
         for (host in listOf("example.test/path?token=secret", "user:secret@example.test", "Example.Test",
             "example.test secret", "a".repeat(254), "example.test\nsecret")) {
             val line = routeRefusalLine("main", RoutePurpose.PLAYBACK, "NOT_ALLOWED", host, 443, 1, false)
-            assertTrue(line, line.contains(" hostClass=- "))
+            assertFalse(line, line.contains("hostClass="))
             assertFalse(line.contains("secret")); assertFalse(line.contains("token")); assertFalse(line.contains("Example"))
         }
     }
@@ -61,10 +61,11 @@ class RouteRefusalLogTest {
             // IP literals.
             "192.0.2.1" to "OTHER", "2001:db8::1" to "OTHER", "::1" to "OTHER",
             // No valid host.
-            "" to "-", "abema.tv/path" to "-", "ABEMA.TV" to "-",
+            "" to null, "abema.tv/path" to null, "ABEMA.TV" to null,
         )) {
             val line = routeRefusalLine("main", RoutePurpose.PLAYBACK, "NOT_ALLOWED", host, 443, 1, false)
-            assertEquals(host, "ROUTE_REFUSED process=main purpose=PLAYBACK reason=NOT_ALLOWED hostClass=$hostClass port=443 count=1", line)
+            val field = hostClass?.let { " hostClass=$it" } ?: ""
+            assertEquals(host, "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED$field port=443 count=1", line)
             if (host.isNotEmpty()) assertFalse(line, line.contains(host))
         }
     }

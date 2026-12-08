@@ -667,7 +667,13 @@ differ:
   ABEMA and Twitch on both (user decision on 2026-12-08,
   [#1346](https://github.com/altendky/tachiai/issues/1346)). Before, Android
   reported that player failure (player error 2000), as the browser's Twitch
-  player did. Android's players take
+  player did. When every attempt was answered with a status the rule retries,
+  the same function gives the provider's refusal, which the feed reports
+  with the last answer's status ("The provider rejected a playback request.
+  HTTP 503."), as the browser's ABEMA frame already did (user decision on
+  2026-12-08, [#1348](https://github.com/altendky/tachiai/issues/1348)).
+  Before, Android and the browser's Twitch player reported the player
+  failure there too. Android's players take
   the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry

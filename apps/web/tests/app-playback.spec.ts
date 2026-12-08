@@ -710,12 +710,15 @@ test('the shared deadline is reported as a timeout naming the source or media ph
 // #1346 (user decision 2026-12-08): a Twitch playlist or segment the core's
 // retry rule gives up on without an answer fails the feed with the core's
 // reason for that request, as on Android, and not the player failure it
-// causes. A playlist the player cannot use (a format failure) stays the
-// player's.
-for (const [name, refused, broken, reason, text] of [
-  ['playlist without an answer', 'media_0.m3u8', false, 'network-failed', 'Playback connection interrupted.'],
-  ['segment without an answer', 'chunk-stream0-00002.m4s', false, 'network-failed', 'Playback connection interrupted.'],
-  ['playlist the player cannot use', 'media_0.m3u8', true, 'player-failed', 'The video player could not continue.'],
+// causes. One answered 503 every time is the provider's refusal with that
+// status (#1348). A playlist the player cannot use (a format failure) stays
+// the player's.
+for (const [name, refused, answer, reason, text] of [
+  ['playlist without an answer', 'media_0.m3u8', 'none', 'network-failed', 'Playback connection interrupted.'],
+  ['segment without an answer', 'chunk-stream0-00002.m4s', 'none', 'network-failed', 'Playback connection interrupted.'],
+  ['playlist answered 503', 'media_0.m3u8', 503, 'http-rejected', 'The provider rejected a playback request. HTTP 503.'],
+  ['segment answered 503', 'chunk-stream0-00002.m4s', 503, 'http-rejected', 'The provider rejected a playback request. HTTP 503.'],
+  ['playlist the player cannot use', 'media_0.m3u8', 'broken', 'player-failed', 'The video player could not continue.'],
 ] as const) test(`a Twitch ${name} fails the feed with the core's reason`, async ({ page, baseURL }) => {
   test.setTimeout(90000);
   const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
@@ -727,7 +730,8 @@ for (const [name, refused, broken, reason, text] of [
     const headers = { 'access-control-allow-origin': origin }, contentType = name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4';
     if (name === refused) {
       refusals++;
-      if (!broken) return route.abort('connectionreset');
+      if (answer === 'none') return route.abort('connectionreset');
+      if (answer === 503) return route.fulfill({ status: 503, headers });
       return route.fulfill({ status: 200, headers, contentType, body: 'PUBLIC_SYNTHETIC_NOT_MEDIA' });
     }
     await route.fulfill({ status: 200, headers, contentType, body: await readFile(resolve(media, name)) });
@@ -755,8 +759,9 @@ for (const [name, refused, broken, reason, text] of [
     await player.dispose(); return value;
   });
   expect(result).toEqual({ state: 'failed', reason, text });
-  // No answer: the first attempt and six retries. A usable answer is not retried.
-  expect(refusals).toBe(broken ? 1 : 7);
+  // No answer or a 503: the first attempt and six retries. A usable answer is
+  // not retried.
+  expect(refusals).toBe(answer === 'broken' ? 1 : 7);
   expect(JSON.stringify(result)).not.toContain('ownedsignature');
 });
 

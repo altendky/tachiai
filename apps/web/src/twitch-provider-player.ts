@@ -274,8 +274,10 @@ export class TwitchProviderPlayer implements PlayerSession {
   failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
   failureObservations(): readonly FeedObservation<PlaybackFailure>[] { return this.state === 'failed' ? this.observations : []; }
   // A refused media request, observed before the player fails. One the core's
-  // retry rule gave up on without a usable answer has the core's reason, which
-  // the player's failure that follows does not replace, as on Android (#1346).
+  // retry rule gave up on without a usable answer (#1346), or after HTTP
+  // answers it retries with the last one's status (#1348), has the core's
+  // reason, which the player's failure that follows does not replace, as on
+  // Android.
   private requestRefused(http: number | undefined, gaveUp?: MediaAttemptOutcome): void {
     const media = this.evidence.snapshot(), status = httpStatus(http), final = mediaGaveUpReason(this.core, gaveUp);
     const reason = final ?? twitchRequestReason(this.core, status, media.refusal);

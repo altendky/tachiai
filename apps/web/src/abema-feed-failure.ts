@@ -22,13 +22,17 @@ export type AbemaMediaOutcomeCore = Pick<TimingCore, 'mediaRetryGaveUpReason' | 
 // on (#1263), by the core's rule as Android's providerMedia: one that failed
 // or ran out of time without a usable answer is the core's reason for a
 // request its retry rule gave up on (#1346), whether or not part of its body
-// arrived (the core gives both the same reason); one refused with an HTTP
-// status is HTTP_REJECTED with that status (404 is a missing stream). Which
-// status is a refusal is the core's too, as for Android's media responses
-// (#1234). Undefined when the failure was not a media request's.
+// arrived (the core gives both the same reason); one refused with a status
+// the rule retries is, by the same rule, HTTP_REJECTED with that last status
+// (#1348); any other HTTP refusal is HTTP_REJECTED with its status (404 is a
+// missing stream). Which status is a refusal is the core's too, as for
+// Android's media responses (#1234). Undefined when the failure was not a
+// media request's.
 export function abemaMediaRequestReason(core: AbemaMediaOutcomeCore, outcome: AbemaMediaOutcome): FeedFailureReason | undefined {
   if (outcome.failure === 'NO_ANSWER') return mediaGaveUpReason(core, { kind: 'noAnswer' });
   if (outcome.failure !== 'REFUSED') return undefined;
+  const gaveUp = outcome.http ? mediaGaveUpReason(core, { kind: 'answered', httpStatus: outcome.http }) : undefined;
+  if (gaveUp) return gaveUp;
   const event = core.providerMediaResponseEvent(outcome.http || null);
   return event ? webFeedReason(core.providerMediaFailureReason(event, outcome.http)) : undefined;
 }

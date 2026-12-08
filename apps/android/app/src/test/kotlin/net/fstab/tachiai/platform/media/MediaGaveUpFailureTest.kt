@@ -18,26 +18,30 @@ import org.junit.Test
 // reports the core's reason for that request, as the browser does, and not
 // the player failure (ERROR_CODE_IO_UNSPECIFIED) that the give-up causes.
 // A genuine decoder or format failure keeps the player's own reason.
+// #1348 (user decision, 2026-12-08): one whose last attempt was answered with
+// a status the rule retries (408, 429 or 5xx) is the provider's refusal with
+// that last status, as the browser's ABEMA frame shows it.
 @UnstableApi
 class MediaGaveUpFailureTest {
     private val noAnswer = NativeMediaLoadException("Native media request failed", NativeMediaRequestFailure.CONNECT)
     private val network = PrototypeFeedFailure(PrototypeFailureReason.NETWORK_FAILED)
 
     // Media3 asks the policy after each failed attempt until it gives up.
-    private fun exhaust(policy: CoreMediaRetryPolicy, dataType: Int, bytesLoaded: Long) {
+    private fun exhaust(policy: CoreMediaRetryPolicy, dataType: Int, bytesLoaded: Long, error: IOException = noAnswer) {
         var failed = 1
-        while (policy.retryDelayMs(dataType, noAnswer, failed, bytesLoaded) != C.TIME_UNSET) failed++
+        while (policy.retryDelayMs(dataType, error, failed, bytesLoaded) != C.TIME_UNSET) failed++
     }
 
     // ABEMA's DASH player: the data source's REQUEST_FAILED (rememberMedia),
     // then the give-up, then the PLAYER_FAILED it causes (rememberNative).
-    private fun abema(dataType: Int, bytesLoaded: Long): PrototypeFeedFailure? {
+    private fun abema(dataType: Int, bytesLoaded: Long, failure: IOException = noAnswer,
+        observed: PrototypeFeedFailure = network): PrototypeFeedFailure? {
         val latch = PrototypeFeedFailureLatch()
-        latch.remember(network)
+        latch.remember(observed)
         exhaust(CoreMediaRetryPolicy { error, outcome ->
             latch.rememberMediaGaveUp(outcome)
             latch.rememberPlayerFailure(mediaRetryGaveUp(error).errorCode)
-        }, dataType, bytesLoaded)
+        }, dataType, bytesLoaded, failure)
         return latch.failure
     }
 
@@ -46,19 +50,21 @@ class MediaGaveUpFailureTest {
         rememberTerminal = { latch.rememberTerminalFailure(it) }, rememberGaveUp = latch::rememberMediaGaveUp)
 
     // Twitch's HLS player, through its event dispatcher.
-    private fun twitch(dataType: Int, bytesLoaded: Long): PrototypeFeedFailure? {
+    private fun twitch(dataType: Int, bytesLoaded: Long, failure: IOException = noAnswer,
+        observed: NativeMediaEvent = NativeMediaEvent.REQUEST_FAILED, code: Int = 0): PrototypeFeedFailure? {
         val latch = PrototypeFeedFailureLatch()
         val dispatcher = twitchDispatcher(latch)
-        dispatcher.dispatch(NativeMediaEvent.REQUEST_FAILED, 0)
+        dispatcher.dispatch(observed, code)
         exhaust(CoreMediaRetryPolicy { error, outcome ->
             dispatcher.mediaGaveUp(outcome)
             dispatcher.dispatch(NativeMediaEvent.PLAYER_FAILED, mediaRetryGaveUp(error).errorCode)
-        }, dataType, bytesLoaded)
+        }, dataType, bytesLoaded, failure)
         return latch.failure
     }
 
     @Test fun aManifestOrSegmentGivenUpWithoutAnAnswerShowsTheConnectionMessage() {
-        for ((provider, feed) in listOf("ABEMA" to ::abema, "Twitch" to ::twitch))
+        for ((provider, feed) in listOf<Pair<String, (Int, Long) -> PrototypeFeedFailure?>>(
+            "ABEMA" to { type, bytes -> abema(type, bytes) }, "Twitch" to { type, bytes -> twitch(type, bytes) }))
             for (dataType in listOf(C.DATA_TYPE_MANIFEST, C.DATA_TYPE_MEDIA))
                 // No answer after every retry, or a body that failed part way.
                 for (bytesLoaded in listOf(0L, 10L)) {
@@ -67,6 +73,23 @@ class MediaGaveUpFailureTest {
                     assertEquals(case, network, failure)
                     assertEquals(case, "Playback connection interrupted.", failure?.viewerMessage)
                 }
+    }
+
+    @Test fun aManifestOrSegmentGivenUpAfterRetriedHttpAnswersShowsTheRefusalWithItsStatus() {
+        for (status in listOf(408, 429, 500, 503)) {
+            val answered = NativeMediaLoadException("Native media request failed", NativeMediaRequestFailure.HTTP_REJECTED, status)
+            val rejected = PrototypeFeedFailure(PrototypeFailureReason.HTTP_REJECTED, httpStatus = status)
+            for (dataType in listOf(C.DATA_TYPE_MANIFEST, C.DATA_TYPE_MEDIA)) {
+                // The data source reports the answer, then the rule gives up.
+                val feeds = listOf("ABEMA" to abema(dataType, 0, answered, rejected),
+                    "Twitch" to twitch(dataType, 0, answered, NativeMediaEvent.HTTP_REJECTED, status))
+                for ((provider, failure) in feeds) {
+                    val case = "$provider type=$dataType status=$status"
+                    assertEquals(case, rejected, failure)
+                    assertEquals(case, "The provider rejected a playback request. HTTP $status.", failure?.viewerMessage)
+                }
+            }
+        }
     }
 
     @Test fun theOutcomeOfAGivenUpRequestIsPassedOn() {

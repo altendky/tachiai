@@ -189,7 +189,9 @@ export async function readProofAssets(dist = resolve(dirname(fileURLToPath(impor
   const assets = new Map(); let total = 0, size = 0;
   const add = async (relative, mime) => {
     if (++total > 128) throw refused();
-    const bytes = await fixedFile(dist, relative, 8 * 1024 * 1024);
+    // The shared core's WebAssembly keeps its function names, so it is
+    // several MiB and growing as rules move into it (#991).
+    const bytes = await fixedFile(dist, relative, 16 * 1024 * 1024);
     size += bytes.length;
     if (size > 32 * 1024 * 1024) throw refused();
     assets.set('/harness/' + relative, { bytes, mime });

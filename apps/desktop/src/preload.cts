@@ -74,8 +74,9 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       check: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:check', instanceId),
       forget: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:forget', instanceId),
       remove: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:remove', instanceId),
-      // My List's entries only: public identities and titles, never the account.
+      // My List's and History's entries only: public identities and titles, never the account.
       myList: (instanceId: unknown, cursor: unknown) => ipcRenderer.invoke('tachiai:abema-account:my-list', instanceId, cursor),
+      history: (instanceId: unknown, cursor: unknown) => ipcRenderer.invoke('tachiai:abema-account:history', instanceId, cursor),
       // Whether the app's page is shown (Android's foreground).
       foreground: (visible: unknown) => ipcRenderer.invoke('tachiai:abema-account:foreground', visible),
       subscribe: (listener: unknown) => {

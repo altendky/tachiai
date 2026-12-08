@@ -346,6 +346,38 @@ pub fn abema_collection_continuation_valid(value: String) -> bool {
             .all(|character| u32::from(character) < 0x1_0000)
 }
 
+/// One of the account's read-only collections.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaCollection {
+    MyList,
+    History,
+}
+
+/// The one fixed request of a collection's page (Android's
+/// `abemaCollectionRequestUri`): at most 20 entries with live events, My
+/// List newest updated first with its dataset, continuing from `next`
+/// (written as Java's `URLEncoder` writes it). `None` for a continuation
+/// [`abema_collection_continuation_valid`] refuses.
+#[export]
+pub fn abema_collection_url(collection: AbemaCollection, next: Option<String>) -> Option<String> {
+    let base = match collection {
+        AbemaCollection::MyList => {
+            "https://api.p-c3-e.abema-tv.com/v1/mylist?limit=20&order=updated_at_desc&withDataSet=true&include=liveEvent"
+        }
+        AbemaCollection::History => {
+            "https://api.p-c3-e.abema-tv.com/v1/video/viewing/histories?limit=20&include=liveEvent"
+        }
+    };
+    match next {
+        None => Some(base.to_owned()),
+        Some(next) if abema_collection_continuation_valid(next.clone()) => {
+            Some(format!("{base}&next={}", request::form_encode(&next)))
+        }
+        Some(_) => None,
+    }
+}
+
 /// `GET /v1/mylist?…&withDataSet=true`: references join their dataset rows
 /// by type and exact ID. A missing join fails the page rather than guessing a
 /// title or reporting an empty collection. Repeated references are listed

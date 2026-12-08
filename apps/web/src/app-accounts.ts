@@ -493,17 +493,19 @@ export class BrowserAppAccounts implements AppAccounts {
     const account = this.get(provider.id);
     return provider.service === 'abema' ? this.abema.has(provider.id) && this.abemaRoute(provider) : account?.current() === true || account?.canRefresh() === true;
   }
-  // The desktop app's ABEMA account adds Android's My List; a browser has no account to read it with.
-  private myListAccess(provider: AppProvider): AppCatalogAccess {
+  // The desktop app's ABEMA account adds Android's My List and History; a
+  // browser has no account to read them with.
+  private collectionAccess(provider: AppProvider, kind: 'myList' | 'history'): AppCatalogAccess {
     const view = this.dependencies.abema?.observe(provider.id);
-    return view === undefined ? 'CHECKING' : view === 'failed' ? 'NOT_VERIFIED' : view.myList;
+    return view === undefined ? 'CHECKING' : view === 'failed' ? 'NOT_VERIFIED' : view[kind];
   }
   // Android's catalog capabilities. Twitch's History is never verified, as on
   // Android; its Continue watching needs requests this app does not make.
   catalog(provider: AppProvider) {
     return provider.service === 'abema' ? { browse: { id: 'channels', title: 'Channels' },
       collections: [{ id: 'schedule', title: 'Schedule' },
-        ...this.dependencies.abema ? [{ id: 'my_list', title: 'My List', access: this.myListAccess(provider) }] : []],
+        ...this.dependencies.abema ? [{ id: 'my_list', title: 'My List', access: this.collectionAccess(provider, 'myList') },
+          { id: 'history', title: 'History', access: this.collectionAccess(provider, 'history') }] : []],
       initial: 'channels', search: true, lookup: true, children: [{ kind: 'channel', intent: 'CHANNEL' as const, label: 'Browse programs', heading: 'Programs from' },
         ...['series', 'season'].map(kind => ({ kind, intent: 'COLLECTION' as const, label: 'Browse episodes', heading: 'Episodes from' }))] } :
       { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }, { id: 'history', title: 'History', access: 'NOT_VERIFIED' as const }],
@@ -520,9 +522,10 @@ export class BrowserAppAccounts implements AppAccounts {
   browse(provider: AppProvider, query: AppCatalogQuery, cursor: string | undefined, signal: AbortSignal) {
     if (provider.service === 'abema') {
       const abema = this.dependencies.abema;
-      if ('collection' in query && query.collection === 'my_list' && abema) {
+      if ('collection' in query && (query.collection === 'my_list' || query.collection === 'history') && abema) {
         if (!this.current(provider)) throw new AppCatalogError('ACCESS_REQUIRED');
-        return Promise.race([abema.myList(provider.id, cursor), new Promise<never>((_, reject) => {
+        const page = query.collection === 'history' ? abema.history(provider.id, cursor) : abema.myList(provider.id, cursor);
+        return Promise.race([page, new Promise<never>((_, reject) => {
           if (signal.aborted) reject(Error('Cancelled')); else signal.addEventListener('abort', () => reject(Error('Cancelled')), { once: true });
         })]);
       }

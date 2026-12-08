@@ -19,6 +19,7 @@ interface DesktopAbemaAccountBridge {
   forget(instanceId: string): Promise<unknown>;
   remove(instanceId: string): Promise<unknown>;
   myList(instanceId: string, cursor: string | null): Promise<unknown>;
+  history(instanceId: string, cursor: string | null): Promise<unknown>;
   // Whether the app's page is shown (Android's foreground, #1245).
   foreground(visible: boolean): Promise<unknown>;
   subscribe(listener: () => void): () => void;
@@ -29,7 +30,7 @@ interface DesktopAbemaAccountBridge {
 export type AbemaAccountStatus = 'MISSING' | 'UNVERIFIED' | 'PAUSED' | 'CONNECTED' | 'RECONNECT_REQUIRED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'STORAGE_FAILED';
 // RENEWING: main found the saved grant expired and renews it before the check (#969).
 export type AbemaAccountProgress = 'IDLE' | 'READING' | 'PREPARING' | 'CHECKING' | 'RENEWING' | 'WAITING_APPROVAL' | 'FORGETTING';
-// My List's access, as main reports it (Android's CatalogAccess for the collection).
+// My List's or History's access, as main reports it (Android's CatalogAccess for the collection).
 export type AbemaMyListAccess = AppCatalogAccess;
 export interface AbemaAccountView {
   status: AbemaAccountStatus;
@@ -41,6 +42,7 @@ export interface AbemaAccountView {
   canForget: boolean;
   canCancel: boolean;
   myList: AbemaMyListAccess;
+  history: AbemaMyListAccess;
   // Finish connection is offered (Android's canContinue, #1249).
   canContinue: boolean;
   // Main's count of returns to the foreground (#1249).
@@ -50,46 +52,49 @@ export interface AbemaAccountView {
 const STATUSES: readonly AbemaAccountStatus[] = ['MISSING', 'UNVERIFIED', 'PAUSED', 'CONNECTED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'TEMPORARY', 'STORAGE_FAILED'];
 const PROGRESS: readonly AbemaAccountProgress[] = ['IDLE', 'READING', 'PREPARING', 'CHECKING', 'RENEWING', 'WAITING_APPROVAL', 'FORGETTING'];
 const MY_LIST: readonly AbemaMyListAccess[] = ['AVAILABLE', 'AUTHORIZATION_REQUIRED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'CHECKING'];
-const KEYS = ['busy', 'canCancel', 'canContinue', 'canForget', 'connected', 'expired', 'myList', 'progress', 'returns', 'saved', 'status'];
+const KEYS = ['busy', 'canCancel', 'canContinue', 'canForget', 'connected', 'expired', 'history', 'myList', 'progress', 'returns', 'saved', 'status'];
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 
 function view(value: unknown): AbemaAccountView | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join(',') !== KEYS.join(',')) return undefined;
   const item = value as Record<string, unknown>;
   if (!STATUSES.includes(item.status as AbemaAccountStatus) || !PROGRESS.includes(item.progress as AbemaAccountProgress) || !MY_LIST.includes(item.myList as AbemaMyListAccess) ||
+    !MY_LIST.includes(item.history as AbemaMyListAccess) ||
     ['busy', 'canCancel', 'canContinue', 'canForget', 'connected', 'expired', 'saved'].some(key => typeof item[key] !== 'boolean') ||
     !Number.isSafeInteger(item.returns) || (item.returns as number) < 0) return undefined;
   return { status: item.status as AbemaAccountStatus, progress: item.progress as AbemaAccountProgress, busy: item.busy as boolean,
     connected: item.connected as boolean, saved: item.saved as boolean, expired: item.expired as boolean,
     canForget: item.canForget as boolean, canCancel: item.canCancel as boolean, myList: item.myList as AbemaMyListAccess,
-    canContinue: item.canContinue as boolean, returns: item.returns as number };
+    history: item.history as AbemaMyListAccess, canContinue: item.canContinue as boolean, returns: item.returns as number };
 }
 
-// My List's entries as main sends them: Android's projection, public identity
-// and title only (apps/desktop/src/abema-my-list.ts).
+// My List's and History's entries as main sends them: Android's projection,
+// public identity and title only (apps/desktop/src/abema-my-list.ts). Series
+// and slot groups are only ever saved in My List, as on Android.
 const MY_LIST_KINDS: Record<string, AppResource['intent']> = { episode: 'VIDEO', series: 'COLLECTION', slot: 'BROADCAST', slot_group: 'COLLECTION', live_event: 'BROADCAST' };
+const HISTORY_KINDS: Record<string, AppResource['intent']> = { episode: 'VIDEO', slot: 'BROADCAST', live_event: 'BROADCAST' };
 const FAILURES: readonly AppCatalogFailure[] = ['ACCESS_REQUIRED', 'INVALID_INPUT', 'RATE_LIMITED', 'TEMPORARY'];
 const exactKeys = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join(',') === [...keys].sort().join(',');
 const myListTitle = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= 160 &&
   value === value.trim() && value !== '' && !/[\p{Cc}\p{Cf}]/u.test(value) &&
   !/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(value);
-function myListEntry(value: unknown): Omit<AppStream, 'id'> {
+function myListEntry(value: unknown, kinds: Record<string, AppResource['intent']>): Omit<AppStream, 'id'> {
   if (!exactKeys(value, ['resource', 'title', 'availability']) || value.availability !== 'UNKNOWN' || !myListTitle(value.title) ||
     !exactKeys(value.resource, ['kind', 'identity', 'intent'])) throw Error('Refused');
   const { kind, identity, intent } = value.resource;
   const id = kind === 'slot' ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/ : /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
-  if (typeof kind !== 'string' || !Object.hasOwn(MY_LIST_KINDS, kind) || MY_LIST_KINDS[kind] !== intent || typeof identity !== 'string' || !id.test(identity)) throw Error('Refused');
+  if (typeof kind !== 'string' || !Object.hasOwn(kinds, kind) || kinds[kind] !== intent || typeof identity !== 'string' || !id.test(identity)) throw Error('Refused');
   return { resource: { kind, identity, intent: intent as AppResource['intent'] }, title: value.title, availability: 'UNKNOWN' };
 }
-function myListPage(value: unknown): AppCatalogPage {
+function myListPage(value: unknown, kinds = MY_LIST_KINDS): AppCatalogPage {
   if (exactKeys(value, ['ok', 'failure', 'retryAtMs']) && value.ok === false && FAILURES.includes(value.failure as AppCatalogFailure) &&
     (value.retryAtMs === null || value.failure === 'RATE_LIMITED' && Number.isSafeInteger(value.retryAtMs) && (value.retryAtMs as number) >= 0))
     throw new AppCatalogError(value.failure as AppCatalogFailure, value.retryAtMs === null ? undefined : value.retryAtMs as number);
   if (!exactKeys(value, ['ok', 'entries', 'cursor']) || value.ok !== true || !Array.isArray(value.entries) || value.entries.length > 20 ||
     !(value.cursor === null || typeof value.cursor === 'string' && uuid(value.cursor))) throw new AppCatalogError('TEMPORARY');
   let entries: Omit<AppStream, 'id'>[];
-  try { entries = value.entries.map(myListEntry); } catch { throw new AppCatalogError('TEMPORARY'); }
+  try { entries = value.entries.map(entry => myListEntry(entry, kinds)); } catch { throw new AppCatalogError('TEMPORARY'); }
   return { entries, ...(value.cursor === null ? {} : { cursor: value.cursor as string }) };
 }
 
@@ -161,6 +166,13 @@ export class DesktopAbemaAccounts {
     try { result = await this.bridge.myList(instanceId, cursor ?? null); } catch { throw new AppCatalogError('TEMPORARY'); }
     return myListPage(result);
   }
+  // One page of the account's History (#946), the same way.
+  async history(instanceId: string, cursor: string | undefined): Promise<AppCatalogPage> {
+    if (!uuid(instanceId) || cursor !== undefined && !uuid(cursor)) throw new AppCatalogError('INVALID_INPUT');
+    let result: unknown;
+    try { result = await this.bridge.history(instanceId, cursor ?? null); } catch { throw new AppCatalogError('TEMPORARY'); }
+    return myListPage(result, HISTORY_KINDS);
+  }
   // The provider instance was deleted: main ends any sign-in, deletes its
   // saved account and clears its sign-in browser.
   remove(instanceId: string) { this.views.delete(instanceId); this.acting.delete(instanceId); return this.act(() => this.bridge.remove(instanceId)); }
@@ -170,7 +182,7 @@ let accounts: DesktopAbemaAccounts | undefined;
 export function desktopAbemaAccounts(): DesktopAbemaAccounts | undefined {
   if (accounts) return accounts;
   const bridge = (globalThis as { tachiaiDesktop?: { abemaAccount?: DesktopAbemaAccountBridge } }).tachiaiDesktop?.abemaAccount;
-  if (!bridge || (['status', 'load', 'connect', 'signInAgain', 'cancel', 'finish', 'check', 'forget', 'remove', 'myList', 'foreground', 'subscribe'] as const)
+  if (!bridge || (['status', 'load', 'connect', 'signInAgain', 'cancel', 'finish', 'check', 'forget', 'remove', 'myList', 'history', 'foreground', 'subscribe'] as const)
     .some(name => typeof bridge[name] !== 'function')) return undefined;
   return accounts = new DesktopAbemaAccounts(bridge);
 }

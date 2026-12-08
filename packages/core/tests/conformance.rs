@@ -417,6 +417,7 @@ functions! {
     abema_hls_classification(status, body);
     abema_news_playback_urls(body_text, format) -> Result;
     abema_collection_continuation_valid(value);
+    abema_collection_url(collection, next);
     abema_collection_title_valid(value);
     abema_history(body_text) -> Result;
     abema_json_check(body_text);

@@ -8,15 +8,15 @@ const origin = APP_ORIGIN;
 const ABEMA = '00000000-0000-0000-0000-000000000001';
 type State = Record<string, unknown>;
 const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
-  myList: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 };
+  myList: 'AUTHORIZATION_REQUIRED', history: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 };
 
 // `provider`: synthetic answers in place of the provider's, routed before the page opens.
 async function open(page: Page, desktop = true, initial: State = idle, hold = false, provider?: (page: Page) => Promise<void>) {
   await page.addInitScript(({ desktop, initial, hold }) => {
     const calls: string[] = [];
     let state: Record<string, unknown> = initial, listener: (() => void) | undefined;
-    // My List pages main would send, by cursor (null for the first page).
-    const lists: Record<string, unknown> = {};
+    // My List and History pages main would send, by cursor (null for the first page).
+    const lists: Record<string, unknown> = {}, histories: Record<string, unknown> = {};
     // While held, main has not answered the actions asked of it yet.
     let held: (() => void)[] | undefined = hold ? [] : undefined;
     const call = (name: string) => async (id: unknown) => {
@@ -24,13 +24,16 @@ async function open(page: Page, desktop = true, initial: State = idle, hold = fa
       if (held) await new Promise<void>(resolve => held!.push(resolve));
       return { ok: true };
     };
-    (globalThis as { abema?: unknown }).abema = { calls, lists, set: (next: Record<string, unknown>) => { state = next; listener?.(); },
+    (globalThis as { abema?: unknown }).abema = { calls, lists, histories, set: (next: Record<string, unknown>) => { state = next; listener?.(); },
       hold: () => { held ??= []; }, release: () => { const waiting = held ?? []; held = undefined; for (const resolve of waiting) resolve(); } };
     if (desktop) (globalThis as { tachiaiDesktop?: unknown }).tachiaiDesktop = { abemaAccount: {
       status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'), finish: call('finish'),
       check: call('check'), forget: call('forget'), remove: call('remove'), foreground: call('foreground'),
       subscribe: (next: () => void) => { listener = next; return () => {}; },
       myList: async (id: unknown, cursor: unknown) => { calls.push(`myList ${id} ${cursor}`); return lists[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null }; },
+      history: async (id: unknown, cursor: unknown) => {
+        calls.push(`history ${id} ${cursor}`); return histories[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null };
+      },
     } };
   }, { desktop, initial, hold });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -239,7 +242,7 @@ test('deleting an ABEMA provider on desktop removes its account in the desktop a
 
 // My List (#882) in Find streams, as Android's Manage streams presents it
 // (StreamManagementScreen.kt, AbemaAccountCollectionsCatalog.kt).
-const connected = { ...idle, status: 'CONNECTED', connected: true, saved: true, myList: 'AVAILABLE' };
+const connected = { ...idle, status: 'CONNECTED', connected: true, saved: true, myList: 'AVAILABLE', history: 'AVAILABLE' };
 const entry = (kind: string, identity: string, intent: string, title: string) => ({ resource: { kind, identity, intent }, title, availability: 'UNKNOWN' });
 const NEXT = '11111111-2222-4333-8444-555555555555';
 const lists = (page: Page, value: Record<string, unknown>) => page.evaluate(value => {
@@ -254,7 +257,7 @@ test('desktop adds the account\'s My List beside Channels; its entries page on a
     [NEXT]: { ok: true, entries: [entry('slot', 'sumo/slot-1', 'BROADCAST', 'Saved broadcast')], cursor: null },
   });
   const find = findStreams(page);
-  await expect(find.getByRole('tab')).toHaveText(['Channels', 'Schedule', 'My List']);
+  await expect(find.getByRole('tab')).toHaveText(['Channels', 'Schedule', 'My List', 'History']);
   await expect(find.getByRole('tab', { name: 'My List', exact: true })).toHaveAttribute('aria-description', 'Available');
   // An available list keeps its icon's slot, hidden.
   await expect(find.getByRole('tab', { name: 'My List', exact: true }).locator('.tab-access')).toHaveCSS('opacity', '0');
@@ -328,6 +331,38 @@ test('My List shows Android\'s access and failure explanations, and loses its en
   // A malformed answer from main is a temporary failure, never an entry.
   await lists(page, { null: { ok: true, entries: [{ ...entry('channel', 'abema-news', 'CHANNEL', 'Not a list kind') }], cursor: null } });
   await find.getByRole('button', { name: 'Retry catalog', exact: true }).click();
+  await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
+  await expect(find.locator('.settings-row strong')).toHaveCount(0);
+});
+
+// History (#946): the account's own list, with its own access, as on Android.
+test('desktop adds the account\'s History after My List; it pages, has its own access and accepts only what Android lists', async ({ page }) => {
+  await open(page, true, { ...connected, history: 'NOT_VERIFIED' });
+  await page.evaluate(value => {
+    Object.assign((globalThis as unknown as { abema: { histories: Record<string, unknown> } }).abema.histories, value);
+  }, { null: { ok: true, entries: [entry('episode', 'ep-1', 'VIDEO', 'Watched episode'), entry('live_event', 'ev-1', 'BROADCAST', 'Watched event')],
+    cursor: NEXT }, [NEXT]: { ok: true, entries: [entry('slot', 'sumo/slot-1', 'BROADCAST', 'Watched broadcast')], cursor: null } });
+  const find = findStreams(page), tab = find.getByRole('tab', { name: 'History', exact: true });
+  await expect(tab).toHaveAttribute('aria-description', 'Access to this list has not been verified.');
+  await expect(tab.locator('.tab-access')).toHaveCSS('opacity', '1');
+  await expect(find.getByRole('tab', { name: 'My List', exact: true }).locator('.tab-access')).toHaveCSS('opacity', '0');
+  await tab.click();
+  await expect(find.getByText('Provider catalog access has not been verified.', { exact: true })).toBeVisible();
+  expect((await calls(page)).filter(call => call.startsWith('history'))).toEqual([]);
+  await set(page, connected);
+  await expect(find.locator('.settings-row strong')).toHaveText(['Watched episode', 'Watched event']);
+  // The list re-renders as access arrives; near its end the next page loads.
+  await expect(async () => {
+    await find.locator('.settings-row strong').last().scrollIntoViewIfNeeded({ timeout: 1000 });
+    await expect(find.locator('.settings-row strong')).toHaveText(['Watched episode', 'Watched event', 'Watched broadcast'], { timeout: 1000 });
+  }).toPass();
+  await expect(find.locator('.settings-row strong')).toHaveText(['Watched episode', 'Watched event', 'Watched broadcast']);
+  expect((await calls(page)).filter(call => call.startsWith('history'))).toEqual([`history ${ABEMA} null`, `history ${ABEMA} ${NEXT}`]);
+  // A series is only ever in My List: a History page listing one fails as temporary.
+  await page.evaluate(value => {
+    Object.assign((globalThis as unknown as { abema: { histories: Record<string, unknown> } }).abema.histories, value);
+  }, { null: { ok: true, entries: [entry('series', 'series-1', 'COLLECTION', 'Not a History kind')], cursor: null } });
+  await tab.click();
   await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
   await expect(find.locator('.settings-row strong')).toHaveCount(0);
 });

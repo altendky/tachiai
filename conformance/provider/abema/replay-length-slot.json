@@ -1,6 +1,6 @@
 {
   "function": "abema_replay_length_slot",
-  "description": "A listed broadcast's slot answer, as Android's metadata runtime replayLengths reads it (#672): a finished broadcast with catch-up and its own playlists, and whether the selector is told it is DRM.",
+  "description": "A listed broadcast's slot answer, as Android's metadata runtime replayLengths reads it (#672): a finished broadcast with catch-up, its playback object (as JSON) for the provider's selector, and whether the selector is told it is DRM.",
   "cases": [
     {
       "name": "a finished broadcast with a replay",
@@ -11,10 +11,7 @@
         "nowMs": 1800000000000
       },
       "expected": {
-        "playlists": {
-          "dash": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd",
-          "yospace": null
-        },
+        "playback": "{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}",
         "drm": false
       }
     },
@@ -27,10 +24,7 @@
         "nowMs": 1800000000000
       },
       "expected": {
-        "playlists": {
-          "dash": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd",
-          "yospace": null
-        },
+        "playback": "{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}",
         "drm": false
       }
     },
@@ -43,10 +37,7 @@
         "nowMs": 1800000000000
       },
       "expected": {
-        "playlists": {
-          "dash": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd",
-          "yospace": null
-        },
+        "playback": "{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}",
         "drm": true
       }
     },
@@ -59,10 +50,7 @@
         "nowMs": 1800000000000
       },
       "expected": {
-        "playlists": {
-          "dash": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd",
-          "yospace": null
-        },
+        "playback": "{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}",
         "drm": false
       }
     },
@@ -75,10 +63,7 @@
         "nowMs": 1800000000000
       },
       "expected": {
-        "playlists": {
-          "dash": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd",
-          "yospace": null
-        },
+        "playback": "{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}",
         "drm": false
       }
     },
@@ -91,12 +76,46 @@
         "nowMs": 1800000000000
       },
       "expected": {
-        "playlists": {
-          "dash": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd",
-          "yospace": {
-            "dash": "https://example.invalid/x.mpd"
-          }
-        },
+        "playback": "{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\",\"yospace\":{\"dash\":\"https://example.invalid/x.mpd\"}}",
+        "drm": false
+      }
+    },
+    {
+      "name": "any playback object goes to the selector unchanged, as Android's",
+      "input": {
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true},\"playback\":{\"hls\":\"x\",\"dash\":1,\"n\":[null,true,{}]}}}",
+        "channelId": "abema-news",
+        "slotId": "SLOT_1",
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "playback": "{\"hls\":\"x\",\"dash\":1,\"n\":[null,true,{}]}",
+        "drm": false
+      }
+    },
+    {
+      "name": "numbers keep their text and strings stay the same strings",
+      "input": {
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true},\"playback\":{\"a\":1.50e2,\"b\":\"q\\\"\\\\\\u0001\\u3042\\/\"}}}",
+        "channelId": "abema-news",
+        "slotId": "SLOT_1",
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "playback": "{\"a\":1.50e2,\"b\":\"q\\\"\\\\\\u0001あ/\"}",
+        "drm": false
+      }
+    },
+    {
+      "name": "another slot's playlist is the selector's to choose; its manifest is checked",
+      "input": {
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/OTHER/playlist.mpd\"}}}",
+        "channelId": "abema-news",
+        "slotId": "SLOT_1",
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "playback": "{\"dash\":\"https://vod-abematv.akamaized.net/slot/OTHER/playlist.mpd\"}",
         "drm": false
       }
     },
@@ -171,19 +190,9 @@
       "expected": null
     },
     {
-      "name": "a playlist that does not name the slot",
+      "name": "playback that is not an object",
       "input": {
-        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/OTHER/playlist.mpd\"}}}",
-        "channelId": "abema-news",
-        "slotId": "SLOT_1",
-        "nowMs": 1800000000000
-      },
-      "expected": null
-    },
-    {
-      "name": "a playlist outside the CDN family",
-      "input": {
-        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true},\"playback\":{\"dash\":\"https://vod.example.invalid/slot/SLOT_1/playlist.mpd\"}}}",
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true},\"playback\":[\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"]}}",
         "channelId": "abema-news",
         "slotId": "SLOT_1",
         "nowMs": 1800000000000

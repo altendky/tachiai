@@ -86,7 +86,7 @@ pub struct AbemaLivePlaylists {
 }
 
 /// Which content a playlist must belong to.
-pub(super) enum Owner<'a> {
+enum Owner<'a> {
     Channel(&'a str),
     Slot(&'a str),
 }
@@ -146,7 +146,7 @@ fn usable_playlist(value: &str, owner: &Owner) -> bool {
 /// The advertised playlists: an object whose `dash` is usable for `owner`,
 /// and an optional `yospace` object whose optional `dash` is a string of at
 /// most 2,048 units without control characters, spaces or `\`.
-pub(super) fn playlists(value: Option<&Strict>, owner: &Owner) -> Option<AbemaLivePlaylists> {
+fn playlists(value: Option<&Strict>, owner: &Owner) -> Option<AbemaLivePlaylists> {
     let playlists = reply::record(value)?;
     let dash = reply::string(playlists.get("dash")).filter(|dash| usable_playlist(dash, owner))?;
     let yospace = match playlists.get("yospace") {

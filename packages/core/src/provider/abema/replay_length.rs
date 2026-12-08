@@ -7,11 +7,11 @@
 //!
 //! Hosts make the requests (a media token, each slot, the provider's
 //! selector and the manifest it selects, checked by
-//! [`crate::abema_media_source_verdict`]) and pass the answers here. Only
-//! whole seconds leave; no URL, ID or other manifest value.
+//! [`abema_replay_length_manifest`]) and pass the answers here. Only whole
+//! seconds leave; no URL, ID or other manifest value.
 
 use super::reply;
-use super::source::{ANSWER, AbemaLivePlaylists, MAX_SECONDS, Owner, playlists};
+use super::source::{ANSWER, MAX_SECONDS};
 use super::valid_id;
 use crate::catalog::MAX_DURATION_SECONDS;
 use crate::export;
@@ -20,13 +20,14 @@ use crate::provider::strict::Strict;
 /// The DASH schema's namespace, the manifest root's `xmlns`.
 const DASH_NAMESPACE: &str = "urn:mpeg:dash:schema:mpd:2011";
 
-/// A finished broadcast with a replay: the playlists the provider's selector
-/// chooses its catch-up manifest from, and whether the slot is marked DRM
-/// (the selector's `isDrm`).
+/// A finished broadcast with a replay: its advertised `playback` object as
+/// JSON text, which the provider's selector chooses its catch-up manifest
+/// from unchanged, and whether the slot is marked DRM (the selector's
+/// `isDrm`).
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AbemaReplayLengthSlot {
-    pub playlists: AbemaLivePlaylists,
+    pub playback: String,
     pub drm: bool,
 }
 
@@ -37,10 +38,8 @@ pub struct AbemaReplayLengthSlot {
 /// `timeshift: true` and it advertises `playback`. `None` for anything else,
 /// including a malformed answer: that broadcast keeps its listed span.
 ///
-/// Its playlists are read as [`crate::abema_slot_plan`] reads a slot's: a
-/// DASH playlist that names the slot, on the CDN family. Android hands the
-/// raw `playback` to the selector and refuses any other choice at the
-/// manifest instead.
+/// `playback` may be any object, as Android hands it to the selector; the
+/// selected manifest is checked instead ([`abema_replay_length_manifest`]).
 #[export]
 pub fn abema_replay_length_slot(
     body_text: String,
@@ -70,10 +69,174 @@ pub fn abema_replay_length_slot(
     }
     // `slot.mark?.drm === true`.
     let drm = reply::is_true(reply::record(slot.get("mark")).and_then(|mark| mark.get("drm")));
+    let mut text = String::new();
+    json(playback, &mut text);
     Some(AbemaReplayLengthSlot {
-        playlists: playlists(Some(playback), &Owner::Slot(&slot_id))?,
+        playback: text,
         drm,
     })
+}
+
+/// A parsed value as JSON text that parses back to the same value: numbers
+/// keep their text and fields their order.
+fn json(value: &Strict, out: &mut String) {
+    match value {
+        Strict::Null => out.push_str("null"),
+        Strict::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
+        Strict::Number(text) => out.push_str(text),
+        Strict::String(text) => json_string(text, out),
+        Strict::Array(items) => {
+            out.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                json(item, out);
+            }
+            out.push(']');
+        }
+        Strict::Object(fields) => {
+            out.push('{');
+            for (index, (name, item)) in fields.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                json_string(name, out);
+                out.push(':');
+                json(item, out);
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn json_string(text: &str, out: &mut String) {
+    out.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            character if u32::from(character) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", u32::from(character)));
+            }
+            character => out.push(character),
+        }
+    }
+    out.push('"');
+}
+
+/// A URL query value as JavaScript's `URLSearchParams` reads it, in bytes:
+/// `+` is a space and each `%` with two hex digits one byte.
+fn form_bytes(value: &str) -> Vec<u8> {
+    let bytes = value.as_bytes();
+    let hex = |byte: u8| char::from(byte).to_digit(16);
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let escaped = (bytes[at] == b'%')
+            .then(|| Some(hex(*bytes.get(at + 1)?)? * 16 + hex(*bytes.get(at + 2)?)?))
+            .flatten();
+        match (bytes[at], escaped) {
+            (_, Some(byte)) => {
+                out.push(byte as u8);
+                at += 3;
+            }
+            (b'+', None) => {
+                out.push(b' ');
+                at += 1;
+            }
+            (byte, None) => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    out
+}
+
+/// Whether `value` is the provider selector's catch-up manifest for
+/// `slot_id`, exactly as Android's metadata runtime `replayManifest`
+/// accepts it: 1 to 2,048 UTF-16 units without control characters, spaces,
+/// `\` or `#`; `https://` on one `-abematv` label of `akamaized.net`,
+/// without port or user information; a path of `[A-Za-z0-9_./~$-]`
+/// without `%` or dot segments that names the slot and ends `.mpd`; and a
+/// query of distinct, non-empty `t` (the media token), `enc=clear`, `dt`
+/// (`pc_chrome` or `pc_unknown`), `ut=1`, `ccf=0` and optionally `sw=0`,
+/// each value read as `URLSearchParams` reads it. A host without the token
+/// (desktop main) accepts a `t` of 1 to 8,192 printable ASCII characters,
+/// as every media token is.
+#[export]
+pub fn abema_replay_length_manifest(
+    value: String,
+    slot_id: String,
+    media_token: Option<String>,
+) -> bool {
+    replay_manifest(&value, &slot_id, media_token.as_deref())
+}
+
+fn replay_manifest(value: &str, slot_id: &str, token: Option<&str>) -> bool {
+    if !(1..=2048).contains(&value.encode_utf16().count())
+        || value.chars().any(|c| c <= ' ' || c == '\\' || c == '#')
+    {
+        return false;
+    }
+    let (raw, query) = value.split_once('?').unwrap_or((value, ""));
+    let Some(rest) = raw.strip_prefix("https://") else {
+        return false;
+    };
+    let Some((host, path)) = rest.find('/').map(|at| rest.split_at(at)) else {
+        return false;
+    };
+    let label = host.strip_suffix("-abematv.akamaized.net").unwrap_or("");
+    let label_fine = (1..=55).contains(&label.len())
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && label.as_bytes()[0] != b'-';
+    if !label_fine
+        || raw.contains('%')
+        || raw.split('/').any(|part| part == "." || part == "..")
+        || !path
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_./~$-".contains(&byte))
+        || !path.split('/').any(|segment| segment == slot_id)
+        || !path.ends_with(".mpd")
+    {
+        return false;
+    }
+    // Every pair names an allowed key, once, with a value.
+    let allowed = ["t", "enc", "dt", "ut", "ccf", "sw"];
+    let mut values: Vec<(&str, Vec<u8>)> = Vec::new();
+    for pair in query.split('&') {
+        let Some((name, text)) = pair.split_once('=') else {
+            return false;
+        };
+        if !allowed.contains(&name)
+            || text.is_empty()
+            || values.iter().any(|(seen, _)| *seen == name)
+        {
+            return false;
+        }
+        values.push((name, form_bytes(text)));
+    }
+    let get = |name: &str| {
+        values
+            .iter()
+            .find(|(seen, _)| *seen == name)
+            .map(|(_, value)| value.as_slice())
+    };
+    let token_fine = match token {
+        Some(token) => get("t") == Some(token.as_bytes()),
+        None => get("t").is_some_and(|t| {
+            (1..=8192).contains(&t.len()) && t.iter().all(|byte| (0x21..=0x7e).contains(byte))
+        }),
+    };
+    token_fine
+        && get("enc") == Some(b"clear")
+        && get("ut") == Some(b"1")
+        && get("ccf") == Some(b"0")
+        && matches!(get("dt"), Some(b"pc_chrome" | b"pc_unknown"))
+        && get("sw").is_none_or(|sw| sw == b"0")
 }
 
 /// JavaScript's `\s` and `trim`: white space and line terminators.

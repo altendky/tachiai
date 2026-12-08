@@ -640,6 +640,34 @@ differ:
   once when the retries run out) and the slower failure on web and desktop,
   where the retries mean a failure can take about 15 s longer to show.
 
+The decisions around a failed feed are the shared core's on both
+([#1308](https://github.com/altendky/tachiai/issues/1308)): when Retry is
+offered (`feed_retry_available`), what the pane's action, a waiting check or
+the route engine's retry does (`feed_retry_plan`) and what a failure does
+besides its pane (`feed_failure_plan`). Since #1308 the web forgets a
+replay's remembered position only for Play again, as Android does, where it
+used to forget it for Go live and every waiting check too, and a retried
+live feed starts at its live point instead of its previous position. The
+user's Retry after every route failed goes to the route engine as before;
+a waiting check or an automatic attempt no longer does. The mechanisms
+differ:
+
+- Android closes a failed feed at once and learns there whether its
+  cleanup was confirmed (`feed_viewer_plan`); the web keeps the failed
+  player until the feed is retried or the viewer stops, and stops the viewer
+  when that cleanup fails, so it shows no `CleanupFailed` pane first.
+- Android waits at most `cleanup_recovery_policy().timeout_ms` for a
+  retried feed's old session to close before it stops playback; the web
+  waits for the player's disposal without a deadline.
+- Android releases its routes once no feed can use them
+  (`feed_viewer_plan`). The web's route run holds them until the viewer
+  closes: its route engine hears feed failures asynchronously on desktop, so
+  a release then could race a route switch the engine starts.
+- The web's automatic retry burst always asks to restore the pair's offset,
+  where Android asks only if the offset was applied when the feed failed.
+  The web's retry uses only the core's retry intent's choice to skip the
+  restore.
+
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
 check, route-named failures, automatic feed and route recovery, the ended
@@ -1422,11 +1450,12 @@ requested, and the feed that completes the pair starts only after the saved
 offset is loaded and restored. A feed counts as ready, as Media3's
 `STATE_READY` does on Android, once its media element can play
 (`HAVE_FUTURE_DATA`) and is not seeking; a feed in a provider frame uses
-the frame's reported state. A feed Retry restores the feed's previous
+the frame's reported state. A replay's Retry resumes its previous
 position by the same rule: the web viewer seeks once the reloaded feed is
 ready, after the player's own start seek, and fails the Retry if it is not
 ready within 10 seconds, where Android seeks a reloaded replay before it
-prepares and waits until it is ready there (#939). After a feed retry the
+prepares and waits until it is ready there (#939). A retried live feed
+starts at its live point on both (#1308). After a feed retry the
 web viewer reapplies the
 last playing relationship, else the saved seconds offset, as Android does
 without consistent timestamps. It samples a live feed's distance behind its window

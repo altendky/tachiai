@@ -408,6 +408,7 @@ from Android's presentation rules with their tests turned into vectors under
 | Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |
 | Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |
 | Retry intent | `viewer_retry_intent_apply` | `ViewerRetryIntentPolicy` |
+| A viewer's recovery decisions (#1308) | `FeedRetryAvailability`, `feed_retry_available`, `FeedRetryOrigin`, `FeedRetryRequest`, `FeedRetryPlan`, `feed_retry_plan`, `FeedFailurePlanInput`, `FeedFailurePlan`, `feed_failure_plan`, `FeedViewerFeed`, `FeedViewerInput`, `FeedViewerPlan`, `feed_viewer_plan` | `PrototypeActivity`: `canRetryFeed`, `requestFeedRetry` (with `onRecoverFeed` and `processWaitingChecks`), `failFeed` |
 | Configuration change (#993) | `feed_configuration_change` | Not called yet |
 
 Stateful rules are records applied to a list of events
@@ -429,11 +430,49 @@ or removed route enters automatic route recovery
 gives those outcomes. On Android the route engine detects them during
 playback and stops or moves the feeds ([below](#adapter-changes)).
 
+The decisions around a failed feed are plans the host carries out (#1308),
+with Android's rules:
+
+- **When Retry is offered.** `feed_retry_available`: the viewer can still
+  start feeds (no unconfirmed cleanup, its run current) and holds the feed's
+  route, or the route engine found every configured route failed and that
+  failure stands. The pane offers Retry and Check now only then.
+- **What a retry does.** `feed_retry_plan` takes who asks (the pane, the
+  user or the route engine's manual retry, a waiting check, an automatic
+  attempt). The pane of a waiting feed checks now. A feed a route switch is
+  moving is not retried. The user's Retry after every route failed goes to
+  the route engine (`UserRetry`); a waiting check or an automatic attempt
+  reopens the feed. Otherwise a retry needs an available retry, the
+  failure's recovery action (a waiting check needs none) and no retry
+  already running. The reopen forgets the replay's remembered position only
+  for Play again (an ended replay), ends the automatic retry burst unless it
+  is an automatic attempt, and gives the deadline for the old session's
+  cleanup: `cleanup_recovery_policy().timeout_ms`, past which playback stops
+  as `PlaybackCleanupUnconfirmed`.
+- **What a failure does.** `feed_failure_plan`: the waiting state takes the
+  failure only while the feed can be retried and the viewer is open and in
+  the foreground; automatic recovery also needs playback not held by a
+  pause, focus loss, the background or Stop. An ended replay forgets its
+  session position, and a channel's off-air refusal records when it was
+  checked.
+- **After the failed feed closed.** `feed_viewer_plan`: an unconfirmed
+  cleanup fails every running feed with `CleanupFailed` and stops playback
+  (`StoppedCleanupUnconfirmed`). The routes are released once every
+  selected feed failed, none offers an action or waits, and no route switch
+  runs.
+
+A live feed reopens at its live point; only a replay resumes a position
+(`replay_resume_target_ms`). The players, cleanup, routes, stored positions
+and timers stay native.
+
 The web viewer (and the desktop app, which reuses it) calls the same engine
 through the browser module: `feed-failure.ts` maps the web's kebab-case
 reasons and its observed failures onto the core's records and latch,
-`pair.ts` keeps each feed's waiting state, and `feed-pane.ts` shows the
-core's text.
+`pair.ts` keeps each feed's waiting state and carries out the retry and
+failure plans, and `feed-pane.ts` shows the core's text. It does not call
+`feed_viewer_plan`: its route run holds the routes until the viewer closes,
+and it stops the viewer when it finds a cleanup unconfirmed
+([differences](implementation-differences.md#feed-failure-reasons-and-waiting-in-the-browser-viewer)).
 
 ## Route ownership
 
@@ -748,7 +787,7 @@ those tests assert:
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
 | Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes) |
 | Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
-| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms` | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt` |
+| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms`, `pair_offset_restore_step` (#1308) | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt`, `PrototypeActivity.processPairOffset` |
 | Settling a held move | `settle_tolerance_ms`, `settle_expired`, `target_settled`, `skip_target_settled`, `timing_target_problem`, `buffered_continuation_clock`, `can_continue_buffered`, `delay_build_progress`, `delay_build_restore_shift_ms`, `delay_build_reanchor_target_ms`, `delay_build_resumed` | `NativeMixedPair.kt` |
 | Constants | `timing_constants` | Android's constants, checked equal by `TimingConstantsTest` |
 
@@ -789,6 +828,16 @@ samples. Its pair offset session runs on the core's engine
 the Timing panel shows the core's lines. The browser has no timeline
 evidence and settles each command itself: a completed command is its
 dispatch and its settlement, the browser's only settlement revisions.
+
+When a saved offset is restored is the core's too (#1308):
+`pair_offset_restore_step` decides on each poll whether the deviation guard
+runs and whether the session plans its startup restore or, after a feed
+retry once both feeds play, its restart. A host without an advertisement
+signal reports none, one without building delay never waits for both feeds
+to play first, and one without timeline evidence passes no correction to the
+session. The web's `PairOffsetRun` keeps its restore opt-out in the core's
+retry intent (`viewer_retry_intent_apply`), as Android's
+`ViewerRetryIntentPolicy` does.
 
 The Mark vectors (`conformance/timing/mark`) are not recordings: their
 inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and

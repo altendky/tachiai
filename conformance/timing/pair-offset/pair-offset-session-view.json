@@ -2393,6 +2393,642 @@
         "enabledApplied": true
       },
       "text": "Saved marked timestamps reapplied; relative offset baseline remains unknown."
+    },
+    {
+      "name": "back to live invalidates with its own line",
+      "input": {
+        "state": {
+          "preference": {
+            "offsetMs": -25000,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1700000000000,
+              "bMs": 1800000000000,
+              "aLive": true,
+              "bLive": true,
+              "aTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "bTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "residualMs": 0
+            }
+          },
+          "persistedPreference": {
+            "offsetMs": -25000,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1700000000000,
+              "bMs": 1800000000000,
+              "aLive": true,
+              "bLive": true,
+              "aTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "bTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "residualMs": 0
+            }
+          },
+          "observedCorrespondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 21,
+                  "startTimeMs": 1700000042000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 22,
+                  "startTimeMs": 1700000044000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          },
+          "pair": 2,
+          "boundOnce": true,
+          "startupAttempted": true,
+          "restartAttempted": false,
+          "appliedMs": null,
+          "enabledTargetMs": null,
+          "correspondenceEstablished": false,
+          "enabledApplied": false,
+          "command": null,
+          "accepted": false,
+          "lastSeenRevision": null,
+          "nextId": 0,
+          "nextInstance": 0,
+          "message": {
+            "kind": "returnedToLive"
+          },
+          "pendingSave": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          }
+        },
+        "appliedOffsetMs": null,
+        "busy": false,
+        "available": false,
+        "saving": false,
+        "saved": true,
+        "message": {
+          "kind": "returnedToLive"
+        },
+        "enabledApplied": false
+      },
+      "text": "Returned to live; reopen this pair to reapply its saved offset."
+    },
+    {
+      "name": "a pair bound after a feed retry waits to restore",
+      "input": {
+        "state": {
+          "preference": {
+            "offsetMs": -25000,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1700000000000,
+              "bMs": 1800000000000,
+              "aLive": true,
+              "bLive": true,
+              "aTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "bTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "residualMs": 0
+            }
+          },
+          "persistedPreference": {
+            "offsetMs": -25000,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1700000000000,
+              "bMs": 1800000000000,
+              "aLive": true,
+              "bLive": true,
+              "aTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "bTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "residualMs": 0
+            }
+          },
+          "observedCorrespondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 21,
+                  "startTimeMs": 1700000042000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 22,
+                  "startTimeMs": 1700000044000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          },
+          "pair": 2,
+          "boundOnce": true,
+          "startupAttempted": true,
+          "restartAttempted": false,
+          "appliedMs": null,
+          "enabledTargetMs": null,
+          "correspondenceEstablished": false,
+          "enabledApplied": false,
+          "command": null,
+          "accepted": false,
+          "lastSeenRevision": null,
+          "nextId": 0,
+          "nextInstance": 0,
+          "message": {
+            "kind": "restoreAfterRecovery"
+          },
+          "pendingSave": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          }
+        },
+        "appliedOffsetMs": null,
+        "busy": false,
+        "available": false,
+        "saving": false,
+        "saved": true,
+        "message": {
+          "kind": "restoreAfterRecovery"
+        },
+        "enabledApplied": false
+      },
+      "text": "Waiting to restore the previous offset after feed recovery."
+    },
+    {
+      "name": "a feed resumed from its oldest point invalidates with its own line",
+      "input": {
+        "state": {
+          "preference": {
+            "offsetMs": -25000,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1700000000000,
+              "bMs": 1800000000000,
+              "aLive": true,
+              "bLive": true,
+              "aTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "bTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "residualMs": 0
+            }
+          },
+          "persistedPreference": {
+            "offsetMs": -25000,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1700000000000,
+              "bMs": 1800000000000,
+              "aLive": true,
+              "bLive": true,
+              "aTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "bTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 0,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 1,
+                    "startTimeMs": 1700000002000,
+                    "durationMs": 2000,
+                    "discontinuity": 0
+                  }
+                ]
+              },
+              "residualMs": 0
+            }
+          },
+          "observedCorrespondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 21,
+                  "startTimeMs": 1700000042000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 22,
+                  "startTimeMs": 1700000044000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          },
+          "pair": 2,
+          "boundOnce": true,
+          "startupAttempted": true,
+          "restartAttempted": false,
+          "appliedMs": null,
+          "enabledTargetMs": null,
+          "correspondenceEstablished": false,
+          "enabledApplied": false,
+          "command": null,
+          "accepted": false,
+          "lastSeenRevision": null,
+          "nextId": 0,
+          "nextInstance": 0,
+          "message": {
+            "kind": "resumedFromOldest"
+          },
+          "pendingSave": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          }
+        },
+        "appliedOffsetMs": null,
+        "busy": false,
+        "available": false,
+        "saving": false,
+        "saved": true,
+        "message": {
+          "kind": "resumedFromOldest"
+        },
+        "enabledApplied": false
+      },
+      "text": "A feed resumed from its oldest recorded point; reopen this pair to reapply its saved offset."
     }
   ]
 }

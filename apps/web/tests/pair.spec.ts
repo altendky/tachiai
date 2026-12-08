@@ -744,6 +744,82 @@ test('uncertain selected dispatch never retries the opposite feed', async ({ pag
   expect(result.state.feeds.A?.paused && result.state.feeds.B?.paused).toBe(true);
 });
 
+// Moving both feeds is the core's pair_move_next, as Android's NativeMixedPair (#1299).
+test('a pair skip seeks A then B to their targets; a refused seek returns both to their start points', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const result = await page.evaluate(() => {
+    const a = window.pair.slots.A.current!, b = window.pair.slots.B.current!;
+    const before = { A: a.observe().positionMs!, B: b.observe().positionMs! };
+    const original = { A: a.seekRelative.bind(a), B: b.seekRelative.bind(b) };
+    const calls: Array<[string, number]> = [];
+    let refuse = true;
+    a.seekRelative = (delta, full, dispatched) => { calls.push(['A', Number(delta)]); return original.A(delta, full, dispatched); };
+    // B refuses its seek without dispatching it.
+    b.seekRelative = (delta, full, dispatched) => {
+      calls.push(['B', Number(delta)]);
+      if (refuse) { refuse = false; return Promise.resolve('unavailable'); }
+      return original.B(delta, full, dispatched);
+    };
+    try {
+      const move = window.pair.skip(10_000);
+      return { move, calls, before, state: window.pair.observe() };
+    } finally { a.seekRelative = original.A; b.seekRelative = original.B; }
+  });
+  expect(result.move.plan.outcome).toBe('unavailable');
+  // B never moved, so its return is already where it was asked to be (no change, as Android's seekToMs).
+  expect(result.calls.map(([side]) => side)).toEqual(['A', 'B', 'A']);
+  expect(result.calls[0][1]).toBe(10_000);
+  expect(result.calls[1][1]).toBe(10_000);
+  expect(Math.abs(result.calls[2][1] + 10_000)).toBeLessThanOrEqual(100);
+  expect(result.state.moveStatus?.status).toEqual({ kind: 'skipRefusedBy', side: 'b' });
+  expect(result.state.adjustmentValid).toBe(true);
+  expect(result.state.desiredPlaying).toBe(false);
+  await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.A?.positionMs)).toBeLessThan(result.before.A + 1000);
+});
+
+test('a pair skip refuses a seek that accepted another target and returns that feed', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const result = await page.evaluate(() => {
+    const a = window.pair.slots.A.current!, b = window.pair.slots.B.current!;
+    const plan = a.relativePlan.bind(a);
+    let first = true;
+    // A plans (and accepts) a target half a second short of the one asked.
+    a.relativePlan = delta => {
+      const value = plan(first ? delta - 500n : delta);
+      first = false;
+      return value;
+    };
+    const bCalls: bigint[] = [];
+    const seekB = b.seekRelative.bind(b);
+    b.seekRelative = (delta, full, dispatched) => { bCalls.push(delta); return seekB(delta, full, dispatched); };
+    try { return { move: window.pair.skip(10_000), bCalls: bCalls.length, state: window.pair.observe() }; }
+    finally { a.relativePlan = plan; b.seekRelative = seekB; }
+  });
+  expect(result.move.plan.outcome).toBe('unavailable');
+  expect(result.bCalls).toBe(0);
+  expect(result.state.moveStatus?.status).toEqual({ kind: 'skipRefusedBy', side: 'a' });
+});
+
+test('a pair skip whose feed is still playing once held moves neither and plays on', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  const result = await page.evaluate(() => {
+    const b = window.pair.slots.B.current!, pause = b.pause.bind(b);
+    b.pause = () => {};
+    try { return { move: window.pair.skip(10_000), state: window.pair.observe() }; }
+    finally { b.pause = pause; }
+  });
+  expect(result.move.plan.outcome).toBe('unavailable');
+  expect(result.move.reason).toEqual({ kind: 'notReady', side: 'b' });
+  await expect.poll(() => page.evaluate(() => window.pair.observe().moveStatus?.status)).toEqual(
+    { kind: 'skipUnmoved', reason: { kind: 'notReady', side: 'b' }, canceledBuild: false, resumed: true });
+  await playing(page);
+});
+
 test('Stop cancels pending timing without publishing an old adjustment into a new Watch', async ({ page }) => {
   await watch(page);
   await playing(page);
@@ -938,4 +1014,25 @@ test('uncertain retired-player cleanup stops the presentation and prevents repla
   await expect(page.locator('video')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
   expect(await page.evaluate(() => window.pair.watch())).toBe('unavailable');
+});
+
+test('a retired player whose cleanup is unconfirmed by the retry deadline stops the presentation', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('pair.html');
+  await expect(page.getByRole('status')).toHaveText('Timing core ready');
+  let requests = 0;
+  await page.route('**/media/a/manifest.mpd', (route) => ++requests === 1 ? route.abort() : route.continue());
+  await watch(page);
+  await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.A?.state)).toBe('failed');
+  await page.evaluate(() => {
+    const failed = window.pair.slots.A.current!;
+    failed.dispose = () => new Promise<void>(() => undefined);
+    (window as any).retried = window.pair.retry('A');
+  });
+  await page.clock.fastForward(19_000);
+  expect(await page.evaluate(() => window.pair.observe().status)).not.toBe('cleanup-failed');
+  await page.clock.fastForward(1_000);
+  expect(await page.evaluate(() => (window as any).retried)).toBe('failed');
+  await expect.poll(() => page.evaluate(() => window.pair.observe().status)).toBe('cleanup-failed');
+  await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
 });

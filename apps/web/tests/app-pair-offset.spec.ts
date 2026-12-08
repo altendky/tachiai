@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession,
-  pairOffsetView, type PairOffsetFeed } from '../src/pair-offset';
+import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetRun, PairOffsetSession,
+  pairOffsetView, type PairOffsetFeed, type PairOffsets } from '../src/pair-offset';
 import { MAX_PAIR_OFFSET_MS, type PairOffsetCorrespondence } from '../src/pair-offset-record';
 import { DesktopPairOffsets } from '../src/app-pair-offsets-desktop';
 import type { Observation, TimingCore } from '../src/player';
@@ -362,6 +362,44 @@ test('the retry estimate restores the last playing relationship from each feed\'
   expect(estimate.correctionMs(feed(11_000), feed(13_000), 4000)).toBeUndefined();
   estimate.clear();
   expect(estimate.correctionMs(feed(11_000), feed(40_000, true), 4000)).toBeUndefined();
+});
+
+test('an automatic retry restores the saved offset only if it was applied when the feed failed, as Android', async () => {
+  const identity = identityOf(twitch(), twitch(second));
+  const offsets: PairOffsets = { identity: async () => identity,
+    store: { read: async () => ({ offsetMs: 1500, enabled: true }), save: async () => {} } };
+  const open = async (applied: boolean) => {
+    const run = new PairOffsetRun(core, offsets, { A: 'a', B: 'b' }, () => {});
+    await expect.poll(() => run.loading).toBe(false);
+    const token = {}, session = run.session!;
+    session.bind(token);
+    if (applied) session.settle(session.planStartup(token)!, 'completed');
+    return run;
+  };
+  // Applied when it failed: the automatic attempt restores it, even after
+  // the failure itself lost the pair; the capture is taken once.
+  const applied = await open(true);
+  applied.feedFailed(); applied.session!.unbind(); applied.feedFailed();
+  applied.retryRequested(true, false, 'automatic');
+  expect(applied.startupSkipped).toBe(false);
+  // Saved but not yet applied: it does not; the user's Retry does, and that
+  // choice carries to the incident's next automatic attempt.
+  const pending = await open(false);
+  pending.feedFailed();
+  pending.retryRequested(true, false, 'automatic');
+  expect(pending.startupSkipped).toBe(true);
+  pending.retryRequested(true, false, 'manual');
+  expect(pending.startupSkipped).toBe(false);
+  pending.retryRequested(true, false, 'automatic');
+  expect(pending.startupSkipped).toBe(false);
+  // A Pause or timing action clears the incident; a pair skip keeps it.
+  const paused = await open(true);
+  paused.feedFailed(); paused.skipStartup(true);
+  paused.retryRequested(true, false, 'automatic');
+  expect(paused.startupSkipped).toBe(false);
+  paused.skipStartup();
+  paused.retryRequested(true, false, 'automatic');
+  expect(paused.startupSkipped).toBe(true);
 });
 
 test('the Timing readback uses Android labels and lines', () => {

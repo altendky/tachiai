@@ -110,6 +110,7 @@ functions! {
     command_seek_step(reissues, report);
     catalog_access_text(access);
     catalog_duration(seconds);
+    catalog_entry_details_text(details);
     catalog_failure_notice(failure, retry_at_epoch_ms);
     collection_episodes_failure(failure);
     collection_episodes_apply(state, events);
@@ -134,6 +135,10 @@ functions! {
     feed_failure_rate_limited(failure);
     feed_failure_transient_while_waiting(failure);
     feed_recovery_action(failure);
+    feed_retry_available(availability);
+    feed_retry_plan(request);
+    feed_failure_plan(input);
+    feed_viewer_plan(input);
     feed_waiting_apply(state, events);
     feed_waiting_message(kind, start_epoch_ms, last_checked_epoch_ms, now_epoch_ms, program, not_open);
     feed_waiting_signal(failure, channel);
@@ -177,6 +182,7 @@ functions! {
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
+    picker_text(line);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_collection_episodes(resource);
@@ -194,6 +200,9 @@ functions! {
     cleanup_recovery(route_cleanup_unconfirmed, playback_cleanup_unconfirmed);
     cleanup_recovery_code(recovery);
     cleanup_recovery_policy();
+    // Settings screens (#1317).
+    route_settings_text(line);
+    settings_text(line);
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     behind_live_point_ms(sample);
@@ -214,6 +223,8 @@ functions! {
     event_mark_notice(marked_a, marked_b, busy, offset_ms, alignment);
     event_marks_apply(state, events);
     held_ready(sample);
+    live_catch_up_next(state, event);
+    live_catch_up_plan(feeds, side);
     live_delay_exceeded(sample, movement_ms);
     live_delay_ms(sample);
     live_delay_room_ms(sample);
@@ -228,6 +239,7 @@ functions! {
     nudge_delay_limited(a, b, delta_ms);
     oldest_resume_notice(plan, pair);
     oldest_resume_plan(feeds);
+    pair_move_next(state, event);
     pair_offset_clock_point(sample, now_ms);
     pair_offset_deviation_apply(state, events);
     pair_offset_deviation_defaults();
@@ -240,6 +252,7 @@ functions! {
     pair_offset_requested_delta_ms(origin, delta_ms);
     pair_offset_restore_delta_ms(saved_a, saved_b, a, b);
     pair_offset_restores_after_resume(resumed, feeds);
+    pair_offset_restore_step(input);
     pair_offset_resume_baseline_ms(resumed, a, b);
     pair_offset_retry_apply(state, events);
     pair_offset_session_apply(state, events);
@@ -272,6 +285,7 @@ functions! {
     target_settled(sample, target_clock_ms, live_clock, tolerance_ms);
     timing_constants();
     timing_target_problem(sample, target_clock_ms, live_clock, tolerance_ms, allow_buffered_expired);
+    transaction_resume_next(state, event);
     transport_position(position_ms, span_ms, live);
     valid_pair_offset_key(candidate);
     valid_replay_position_key(candidate);

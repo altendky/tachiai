@@ -6,6 +6,11 @@ import net.fstab.tachiai.core.catalogFailureNotice
 import net.fstab.tachiai.core.catalogFailureText
 import net.fstab.tachiai.core.catalogPageEndText
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.CatalogEntryDetails
+import net.fstab.tachiai.core.CatalogEntryIntent
+import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.core.StreamAvailability
+import net.fstab.tachiai.core.catalogEntryDetailsText
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -61,8 +66,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import java.text.DateFormat
-import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
@@ -118,26 +121,9 @@ private fun StreamManagementState.shownPageFailure(): CatalogResult.Failure? = p
 private fun pageFailureExplanation(page: CatalogPageFailure, failure: CatalogResult.Failure?): String =
     catalogFailureText(catalogFailureNotice(page, failure?.retryAtEpochMs)).render()
 private fun metadataRefreshExplanation(access: CatalogAccess?): String? = catalogMetadataRefreshText(access?.core())?.render()
-private fun entryDetails(entry: CatalogEntry, actionLabel: String? = null): String {
-    val intent = actionLabel?.let { "$it ›" } ?: when (entry.resource.intent) {
-        CatalogIntent.CHANNEL -> "Ongoing channel"
-        CatalogIntent.BROADCAST -> "Specific broadcast"
-        CatalogIntent.VIDEO -> "On-demand video"
-        CatalogIntent.COLLECTION -> "Show / series · choose an item before playback"
-    }
-    val availability = when (entry.availability) {
-        CatalogAvailability.UNKNOWN -> "Availability unknown"
-        CatalogAvailability.UPCOMING -> "Upcoming"
-        CatalogAvailability.LIVE -> "Live"
-        CatalogAvailability.OFFLINE -> "Offline"
-        CatalogAvailability.AVAILABLE -> "Available"
-        CatalogAvailability.EXPIRED -> "Expired"
-        CatalogAvailability.UNAVAILABLE -> "Unavailable"
-    }
-    return "$intent · $availability" + (entry.scheduledStartEpochMs?.let {
-        " · Scheduled ${DateFormat.getDateTimeInstance().format(Date(it))}" } ?: "") +
-        (entry.durationSeconds?.let { " · ${formatCatalogDuration(it)}" } ?: "")
-}
+private fun entryDetails(entry: CatalogEntry, actionLabel: String? = null): String =
+    catalogEntryDetailsText(CatalogEntryDetails(CatalogEntryIntent.valueOf(entry.resource.intent.name), actionLabel,
+        StreamAvailability.valueOf(entry.availability.name), entry.scheduledStartEpochMs, entry.durationSeconds)).render()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -145,7 +131,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
     onSearch: (String) -> Unit, onAll: () -> Unit, onCollection: (String) -> Unit,
     onChildren: (CatalogResource) -> Unit, onMore: () -> Unit,
     onAdd: (CatalogEntry) -> Unit, onRemove: (String) -> Unit, onMove: (String, Int) -> Unit,
-    onRetry: () -> Unit, onBack: () -> Unit, backLabel: String = "Back to providers",
+    onRetry: () -> Unit, onBack: () -> Unit, backLabel: String = SettingsLine.BackToProviders.render(),
     onRefresh: (String) -> Unit = {}, onDiscoveryBack: () -> Unit = {},
     header: (@Composable () -> Unit)? = null, onReorder: ((List<String>) -> Job?)? = null,
     onOpenLink: () -> Unit = {}, onResolveLink: (String) -> Unit = {},
@@ -257,33 +243,33 @@ internal fun StreamManagementScreen(state: StreamManagementState,
             (resolved == null || !duplicate && sources.size < MAX_CONFIGURED_SOURCES)
         val submit = { if (canSubmit) { if (resolved == null) onResolveLink(lookup.trim()) else onAddLink() } }
         AlertDialog(onDismissRequest = { if (!link.saving) onDismissLink() },
-            title = { Text("Add by URL or channel") },
+            title = { Text(SettingsLine.AddByLink.render()) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(lookup, { lookup = it.take(2048) }, enabled = !busy && resolved == null,
-                    singleLine = true, label = { Text("Provider URL or channel") },
+                    singleLine = true, label = { Text(SettingsLine.ProviderLink.render()) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }))
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().semantics {
-                    contentDescription = if (link.saving) "Saving stream" else "Resolving stream"
+                    contentDescription = (if (link.saving) SettingsLine.SavingStream else SettingsLine.ResolvingStream).render()
                 })
                 resolved?.let {
                     Text(catalogTitle(it.resource, it.title, textSource), style = MaterialTheme.typography.titleMedium); Text(entryDetails(it))
-                    TextButton(onClick = onEditLink, enabled = !busy) { Text("Edit link") }
+                    TextButton(onClick = onEditLink, enabled = !busy) { Text(SettingsLine.EditLink.render()) }
                 }
                 val error = link.message ?: link.failure?.let(::catalogFailureExplanation)
                     ?: if (duplicate) catalogNoticeText(CatalogNotice.ALREADY_CONFIGURED).render() else if (sources.size >= MAX_CONFIGURED_SOURCES)
                         catalogNoticeText(CatalogNotice.STREAM_LIMIT).render() else null
                 error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             } },
-            confirmButton = { TextButton(onClick = submit, enabled = canSubmit) { Text("Add") } },
-            dismissButton = { TextButton(onClick = onDismissLink, enabled = !link.saving) { Text("Cancel") } })
+            confirmButton = { TextButton(onClick = submit, enabled = canSubmit) { Text(SettingsLine.Add.render()) } },
+            dismissButton = { TextButton(onClick = onDismissLink, enabled = !link.saving) { Text(SettingsLine.Cancel.render()) } })
     }
     var pendingRemoval by remember(state.instance.id, state.privacyRevision) { mutableStateOf<String?>(null) }
     LaunchedEffect(ids) { if (pendingRemoval !in ids) pendingRemoval = null }
     pendingRemoval?.let { id -> sources.singleOrNull { it.id == id }?.let { source ->
         val shownTitle = catalogTitle(source.entry.resource, source.entry.title, textSource)
-        AlertDialog(onDismissRequest = { pendingRemoval = null }, title = { Text("Remove stream?") },
-            text = { Text("Remove “$shownTitle” from your configured streams?",
+        AlertDialog(onDismissRequest = { pendingRemoval = null }, title = { Text(SettingsLine.RemoveStreamQuestion.render()) },
+            text = { Text(SettingsLine.RemoveStreamDetail(shownTitle).render(),
                 Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { TextButton(onClick = {
                 val current = latestState
@@ -292,9 +278,9 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     pendingRemoval = null; remove(id)
                 }
             }, enabled = actionsEnabled, modifier = Modifier.semantics {
-                contentDescription = "Confirm remove $shownTitle"
-            }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") } })
+                contentDescription = SettingsLine.ConfirmRemove(shownTitle).render()
+            }) { Text(SettingsLine.Remove.render()) } },
+            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text(SettingsLine.Cancel.render()) } })
     } }
     // A failed next page shows in place at the end of the listing (#1179), as
     // do the end of a complete or truncated listing.
@@ -305,9 +291,9 @@ internal fun StreamManagementScreen(state: StreamManagementState,
     val feedback = state.message ?: if (state.storageFailed) catalogNoticeText(CatalogNotice.STREAMS_UNREADABLE_RETRY).render()
         else listingFailure?.let(::catalogFailureExplanation)
     val retryLabel = when {
-        state.storageFailed -> "Retry"
+        state.storageFailed -> SettingsLine.Retry.render()
         listingFailure?.let { it.reason in setOf(CatalogFailure.TEMPORARY, CatalogFailure.RATE_LIMITED, CatalogFailure.ACCESS_REQUIRED) ||
-            it.reason == CatalogFailure.INVALID_INPUT && capabilities == null } == true -> "Retry catalog"
+            it.reason == CatalogFailure.INVALID_INPUT && capabilities == null } == true -> SettingsLine.RetryCatalog.render()
         else -> null
     }
     var feedbackDismissed by remember(state.instance.id, state.privacyRevision, feedback) { mutableStateOf(false) }
@@ -335,18 +321,17 @@ internal fun StreamManagementScreen(state: StreamManagementState,
             SettingsPageHeader("${providerDisplayNames(state.instance).primary} · Manage streams", onBack = onBack, backDescription = backLabel)
         }
         item(key = leadingKeys[1]) { Column(Modifier.padding(bottom = 12.dp)) {
-            SettingsSection("Configured streams", "Add items to your selection page. Changes stay in Tachiai and do not change provider favorites." +
-                " Drag a handle to reorder, or tap it for move actions. Refresh reloads the same stream’s title, availability and scheduled start; identity, order and quality are retained. It does not start playback or renew your account. Removing asks for confirmation." +
+            SettingsSection(SettingsLine.ConfiguredStreams.render(), SettingsLine.ConfiguredStreamsHelp.render() +
                 (metadataRefreshExplanation(capabilities?.refresh)?.let { "\n\n$it" } ?: "") +
-                "\n\nUp to $MAX_CONFIGURED_SOURCES streams can be configured. Remove an item to add another when the limit is reached." +
+                "\n\n" + SettingsLine.StreamLimitHelp(MAX_CONFIGURED_SOURCES.toLong()).render() +
                 (state.catalogNotice?.let { "\n\n$it" } ?: ""), actions = {
                 if (visibleCapabilities?.lookup != null && visibleCapabilities.lookup != CatalogAccess.UNSUPPORTED)
                     TextButton(onClick = onOpenLink, enabled = actionsEnabled && capabilities != null) {
                         Icon(painterResource(R.drawable.stream_link), contentDescription = null)
-                        Spacer(Modifier.width(4.dp)); Text("Add link")
+                        Spacer(Modifier.width(4.dp)); Text(SettingsLine.AddLink.render())
                     }
             })
-            if (state.configured?.isEmpty() == true) Text("No configured streams. Add an item below to show it on your selection page.")
+            if (state.configured?.isEmpty() == true) Text(SettingsLine.NoConfiguredStreams.render())
             } }
         items(displayed, key = { "configured:${it.id}" }) { source ->
             val index = displayed.indexOf(source)
@@ -365,14 +350,14 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                 Surface(color = if (drag.draggedId == source.id) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).testTag("Configured row ${source.id}").semantics {
                     customActions = if (!actionsEnabled) emptyList() else buildList {
-                        if (index > 0) add(CustomAccessibilityAction("Move earlier") { onMove(source.id, -1); true })
-                        if (index < displayed.lastIndex) add(CustomAccessibilityAction("Move later") { onMove(source.id, 1); true })
+                        if (index > 0) add(CustomAccessibilityAction(SettingsLine.MoveEarlier.render()) { onMove(source.id, -1); true })
+                        if (index < displayed.lastIndex) add(CustomAccessibilityAction(SettingsLine.MoveLater.render()) { onMove(source.id, 1); true })
                     }
                 }, verticalAlignment = Alignment.CenterVertically) {
                     Box {
                         IconButton(onClick = { moveMenu = true }, enabled = actionsEnabled && displayed.size > 1,
                             modifier = Modifier.size(48.dp).onGloballyPositioned { handleCoordinates = it }
-                                .semantics { contentDescription = "Reorder $shownTitle"
+                                .semantics { contentDescription = SettingsLine.ReorderStream(shownTitle).render()
                                     stateDescription = "${index + 1} of ${displayed.size}" }
                                 .pointerInput(source.id, drag, canDrag) {
                                     if (canDrag)
@@ -387,18 +372,18 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                                     }
                                 }) { Icon(painterResource(R.drawable.stream_drag), contentDescription = null) }
                         DropdownMenu(expanded = moveMenu && actionsEnabled, onDismissRequest = { moveMenu = false }) {
-                            DropdownMenuItem(text = { Text("Move earlier") }, enabled = index > 0,
+                            DropdownMenuItem(text = { Text(SettingsLine.MoveEarlier.render()) }, enabled = index > 0,
                                 onClick = { moveMenu = false; onMove(source.id, -1) },
-                                modifier = Modifier.semantics { contentDescription = "Move $shownTitle earlier" })
-                            DropdownMenuItem(text = { Text("Move later") }, enabled = index < displayed.lastIndex,
+                                modifier = Modifier.semantics { contentDescription = SettingsLine.MoveStreamEarlier(shownTitle).render() })
+                            DropdownMenuItem(text = { Text(SettingsLine.MoveLater.render()) }, enabled = index < displayed.lastIndex,
                                 onClick = { moveMenu = false; onMove(source.id, 1) },
-                                modifier = Modifier.semantics { contentDescription = "Move $shownTitle later" })
+                                modifier = Modifier.semantics { contentDescription = SettingsLine.MoveStreamLater(shownTitle).render() })
                         }
                     }
                     val browse = if (childCapability != null) Modifier.tvFocusIndicator().clickable(enabled = actionsEnabled, role = Role.Button,
                         onClickLabel = childCapability.actionLabel,
                         onClick = { onChildren(source.entry.resource) }).semantics(mergeDescendants = true) {
-                            contentDescription = "${childCapability.actionLabel} for $shownTitle"
+                            contentDescription = SettingsLine.ActionFor(childCapability.actionLabel, shownTitle).render()
                         }
                         else Modifier
                     Column(Modifier.weight(1f).heightIn(min = 48.dp).then(browse).padding(vertical = 8.dp)) {
@@ -408,11 +393,11 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     }
                     IconButton(onClick = { onRefresh(source.id) },
                         enabled = actionsEnabled && retryReady && capabilities?.refresh == CatalogAccess.AVAILABLE,
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = "Refresh metadata for $shownTitle" }) {
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = SettingsLine.RefreshMetadata(shownTitle).render() }) {
                         Icon(painterResource(R.drawable.stream_refresh), contentDescription = null)
                     }
                     IconButton(onClick = { pendingRemoval = source.id }, enabled = actionsEnabled,
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = "Remove $shownTitle" }) {
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = SettingsLine.RemoveStream(shownTitle).render() }) {
                         Icon(painterResource(R.drawable.stream_remove), contentDescription = null)
                     }
                 }
@@ -422,8 +407,8 @@ internal fun StreamManagementScreen(state: StreamManagementState,
             }
         }
         item(key = DISCOVERY_CONTROLS_KEY) { Column(Modifier.padding(bottom = 12.dp).testTag("Find streams controls")) {
-            SettingsSection("Find streams", buildString {
-                append("Browse, search or look up items to add to your configured streams.")
+            SettingsSection(SettingsLine.FindStreams.render(), buildString {
+                append(SettingsLine.FindStreamsHelp.render())
                 if (capabilities != null && capabilities.browse != CatalogAccess.AVAILABLE)
                     append("\n\n${capabilities.browseTitle}: ${catalogAccessExplanation(capabilities.browse)}")
                 capabilities?.collections.orEmpty().filter { it.access != CatalogAccess.AVAILABLE }.forEach {
@@ -491,11 +476,11 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                                 else -> false
                             }
                         },
-                    label = { Text("Search streams") },
+                    label = { Text(SettingsLine.SearchStreams.render()) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                     trailingIcon = { IconButton(onClick = submitSearch, enabled = searchEnabled,
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = "Search streams" }) {
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = SettingsLine.SearchStreams.render() }) {
                         Icon(painterResource(R.drawable.stream_search), contentDescription = null)
                     } })
             }
@@ -508,8 +493,8 @@ internal fun StreamManagementScreen(state: StreamManagementState,
             }
             val heading = childHeading ?: state.query.parent?.let {
                 "${capabilities?.childrenFor(it, providerId)?.headingPrefix ?: "Items under"} ${it.identity}"
-            } ?: state.query.search?.let { "Search results" }
-            if (state.navigationBackLabel != null) SettingsPageHeader(heading ?: "Find streams",
+            } ?: state.query.search?.let { SettingsLine.SearchResults.render() }
+            if (state.navigationBackLabel != null) SettingsPageHeader(heading ?: SettingsLine.FindStreams.render(),
                 onBack = onDiscoveryBack, backDescription = state.navigationBackLabel)
             else heading?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
             // A parent's provider groups (#622) use the Find streams tab style.
@@ -535,7 +520,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val browse = if (childCapability != null) Modifier.tvFocusIndicator().clickable(enabled = mutable, role = Role.Button,
                         onClickLabel = childCapability.actionLabel,
-                        onClick = { onChildren(entry.resource) }).semantics { contentDescription = "Browse $shownTitle" }
+                        onClick = { onChildren(entry.resource) }).semantics { contentDescription = SettingsLine.Browse(shownTitle).render() }
                         else Modifier
                     Column(Modifier.weight(1f).heightIn(min = 48.dp).then(browse).padding(vertical = 8.dp)) {
                         Text(shownTitle, style = MaterialTheme.typography.titleMedium,
@@ -550,8 +535,8 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                         enabled = mutable && !added && state.configured.orEmpty().size < MAX_CONFIGURED_SOURCES,
                         colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier.size(48.dp).semantics {
-                            contentDescription = "Add $shownTitle"
-                            stateDescription = if (added) "Already added" else "Not added"
+                            contentDescription = SettingsLine.AddStream(shownTitle).render()
+                            stateDescription = (if (added) SettingsLine.AlreadyAdded else SettingsLine.NotAdded).render()
                         }) {
                         Icon(painterResource(if (added) R.drawable.stream_check else R.drawable.stream_plus), contentDescription = null)
                     }
@@ -570,7 +555,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                         // The button leaves with the retry; remote or keyboard focus stays at the last row.
                         if (retryFocused) endFocus.moveFocus(FocusDirection.Up)
                         onRetryPage()
-                    }, Modifier.onFocusChanged { retryFocused = it.isFocused }, enabled = mutable && retryReady) { Text("Retry catalog") }
+                    }, Modifier.onFocusChanged { retryFocused = it.isFocused }, enabled = mutable && retryReady) { Text(SettingsLine.RetryCatalog.render()) }
                 }
             }
             is CatalogPageTail.Ended -> item(key = "discovery-end") {
@@ -585,7 +570,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
     if (state.loading || state.saving || state.pageRequest != null) LinearProgressIndicator(
         Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = 16.dp).fillMaxWidth().semantics {
-                contentDescription = if (state.saving) "Saving configured streams" else "Reading streams"
+                contentDescription = (if (state.saving) SettingsLine.SavingConfiguredStreams else SettingsLine.ReadingStreams).render()
             })
     if (feedback != null && !feedbackDismissed) Snackbar(
         modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().imePadding().padding(16.dp)
@@ -594,7 +579,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
         action = { retryLabel?.let { label -> TextButton(onClick = onRetry,
             enabled = !state.loading && !state.saving && retryReady && (state.storageFailed || mutable)) { Text(label) } } },
         dismissAction = if (state.storageFailed) null else ({ IconButton(onClick = { feedbackDismissed = true }, modifier = Modifier.semantics {
-            contentDescription = "Dismiss stream notice"
+            contentDescription = SettingsLine.DismissStreamNotice.render()
         }) { Icon(painterResource(R.drawable.stream_remove), contentDescription = null) } })) { Text(feedback) }
     }
 }

@@ -67,6 +67,7 @@ class RoutedSession implements PlayerSession {
   play() { return this.inner.play(); }
   pause() { this.inner.pause(); }
   seekRelative(...args: Parameters<PlayerSession['seekRelative']>) { return this.inner.seekRelative(...args); }
+  seekLiveDefault() { return this.inner.seekLiveDefault(); }
   setGain(volume: number, muted: boolean) { this.inner.setGain(volume, muted); }
   setQuality(id?: number) { return this.inner.setQuality(id); }
   relativePlan(delta: bigint) { return this.inner.relativePlan(delta); }
@@ -78,8 +79,9 @@ class RoutedSession implements PlayerSession {
 interface FeedRoute {
   side: Side; feed: number; feedId: string; source: AppConfiguredSource;
   attempt: number; imposed?: number; reported?: { attempt: number; state: 'ready' | 'failed' };
-  // The next attempt only shows the engine's failure; it is not the user's Retry.
-  showing?: boolean;
+  // The next attempt only shows the engine's failure, or carries the user's
+  // Retry after every route failed (the core's retry plan) to the engine.
+  showing?: boolean; routeRetry?: boolean;
   session?: RoutedSession; controller: AbortController; playingSince?: number; lastPlaying?: number; sustained: boolean;
 }
 const SUSTAINED_MS = 60000;
@@ -238,7 +240,13 @@ export class BrowserAppPlayback implements AppPlayback {
       } } } : {}),
       // An account that is missing or no longer current fails its own feed.
       lifecycle: { canWatch: () => current(), retire,
-        retried: id => { const entry = routed.get(id); if (entry) run.event({ kind: 'manualRetry', feed: entry.feed }); } },
+        retried: id => { const entry = routed.get(id); if (entry) run.event({ kind: 'manualRetry', feed: entry.feed }); },
+        // The engine's view of a feed for the core's retry decisions (#1308).
+        route: id => {
+          const entry = routed.get(id), view = engineView(id);
+          return entry && { moving: view?.moving === true, exhausted: run.failure(entry.feed)?.reason === 'routesExhausted' };
+        },
+        routeRetry: id => { const entry = routed.get(id); if (entry) entry.routeRetry = true; } },
       // Each feed's route run for its pane: a switch's notice and move, and
       // its automatic retry burst.
       routes: { pane: id => { const view = engineView(id); return view && { notice: view.pane, moving: view.moving, recovery: view.recovery }; } },
@@ -249,11 +257,11 @@ export class BrowserAppPlayback implements AppPlayback {
         entry.attempt++; entry.playingSince = undefined; entry.sustained = false; entry.session = undefined;
         // The engine's failure for this feed stands until it retries it; the
         // user's Retry after every route failed walks them again.
-        const imposed = run.failure(entry.feed), showing = entry.showing;
-        entry.showing = false;
+        const imposed = run.failure(entry.feed), showing = entry.showing, routeRetry = entry.routeRetry;
+        entry.showing = false; entry.routeRetry = false;
         if (imposed) {
           entry.imposed = entry.attempt;
-          if (imposed.reason !== 'routesExhausted' || showing) throw new PlaybackFailureError('Selected stream unavailable.', engineFailure(imposed));
+          if (!routeRetry || imposed.reason !== 'routesExhausted' || showing) throw new PlaybackFailureError('Selected stream unavailable.', engineFailure(imposed));
           run.event({ kind: 'userRetry', feed: entry.feed });
           throw new PlaybackFailureError('Selected stream unavailable.', engineFailure({ ...imposed, reason: 'routeSwitching', routes: [] }));
         }
@@ -301,7 +309,7 @@ export class BrowserAppPlayback implements AppPlayback {
       entry.imposed = entry.attempt;
       if (entry.session) entry.session.impose(failure);
       // A feed without a player shows the engine's failure on its next attempt.
-      else { entry.showing = true; viewer.retry(entry.side); }
+      else { entry.showing = true; viewer.reopen(entry.side); }
     };
     subscriptions.push(run.subscribe(effects => {
       for (const effect of effects) switch (effect.kind) {
@@ -314,7 +322,8 @@ export class BrowserAppPlayback implements AppPlayback {
           // Each retired feed's requests ended with its attempt's signal.
           run.event({ kind: 'feedsRetired', switch: effect.switch, confirmed: true });
           break;
-        case 'retryFeeds': for (const feed of effect.feeds) { const entry = byFeed(feed); if (entry) viewer.retry(entry.side); } break;
+        // A manual retry is the feed the user's Retry moved (Android's RetryKind.MANUAL).
+        case 'retryFeeds': for (const feed of effect.feeds) { const entry = byFeed(feed); if (entry) viewer.retry(entry.side, effect.retry === 'manual' ? 'user' : 'automatic'); } break;
         // "Now using Tokyo 2" once a moved feed plays again, as Android's announce.
         case 'notice': if (effect.notice.kind === 'nowUsing') viewer.announce(renderText(core.routeNoticeText(effect.notice))); break;
         case 'stopViewer': diagnostic('viewer', [['event', 'STOPPED'], ['reason', effect.reason]]); void viewer.stop().catch(() => {}); break;

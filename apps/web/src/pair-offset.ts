@@ -11,7 +11,7 @@ import type { PairOffsetCorrespondence, PairOffsetLegacyKey, PairOffsetPreferenc
 import type { TimingCore } from './player';
 import type { PairOffsetDeviationEvent, PairOffsetDeviationState, PairOffsetMessage, PairOffsetPreference as CorePreference,
   PairOffsetReadback as CorePairOffsetReadback, PairOffsetRetryEvent, PairOffsetRetryReference, PairOffsetSessionEvent, PairOffsetSessionOutcome, PairOffsetSessionState as SessionState,
-  TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+  TimingSample, ViewerRetryIntentEvent, ViewerRetryIntentOutcome, ViewerRetryIntentState } from '../../../build/core/web/tachiai_core_web.js';
 import type { TachiaiModel } from './app-model';
 import type { PairOffsetFeed as ModelPairOffsetFeed, Resource } from '../../../build/core/node/tachiai_model_web.js';
 import { loadAppModel } from './app-model-loader';
@@ -152,8 +152,9 @@ export class PairOffsetSession {
     return this.command = { id: planned.id, origin: planned.origin.toUpperCase() as Origin, token, deltaMs: planned.deltaMs,
       targetEnabled: planned.targetEnabled, targetOffsetMs: planned.targetOffsetMs, fallbackOffsetMs: planned.fallbackOffsetMs };
   }
-  // A host reason: its default stays a core message; other text is kept here.
-  private reason(text: string | undefined, fallback: PairOffsetMessage): PairOffsetMessage {
+  // A host reason: a core message, its default or other text kept here.
+  private reason(text: string | PairOffsetMessage | undefined, fallback: PairOffsetMessage): PairOffsetMessage {
+    if (typeof text === 'object') return text;
     if (text === undefined || text === this.messageText(fallback)) return fallback;
     const id = ++this.nextReason;
     this.hostReasons.set(id, text);
@@ -174,7 +175,7 @@ export class PairOffsetSession {
     this.token = token; this.pairId = id;
     return first;
   }
-  invalidate(token: object, reason?: string): void {
+  invalidate(token: object, reason?: string | PairOffsetMessage): void {
     this.apply({ kind: 'invalidate', pair: this.idOf(token), reason: this.reason(reason, { kind: 'baselineUnavailable' }) });
   }
   unbind(reason?: string): void { this.apply({ kind: 'unbind', reason: this.reason(reason, { kind: 'baselineChanged' }) }); }
@@ -303,6 +304,7 @@ export interface PairOffsets {
   identity(selected: Readonly<Record<'A' | 'B', string>>): Promise<PairOffsetIdentity>;
 }
 
+type IntentCore = Pick<TimingCore, 'viewerRetryIntentApply'>;
 // One viewer run's offset: the identity and saved value it loaded, and its saves.
 export class PairOffsetRun {
   loading = true;
@@ -311,13 +313,17 @@ export class PairOffsetRun {
   private identity: PairOffsetIdentity | undefined;
   private saveId: number | undefined;
   private closed = false;
-  // Android's pairOffsetSkipStartup and pairOffsetBaselineLost, and its retry
-  // intent's restore suppression (ViewerRetryIntentPolicy), for this run.
+  // Android's pairOffsetSkipStartup and pairOffsetBaselineLost, and the
+  // core's retry intent (Android's ViewerRetryIntentPolicy), for this run.
   private skip = false;
-  private suppressed = false;
+  private intent: ViewerRetryIntentState | null = null;
+  // Android's automaticPairRestoreWanted: whether the saved offset was
+  // applied when a feed first failed, so an automatic retry restores it.
+  // A timing action, Play or Pause clears it; a manual retry sets it.
+  private incident: boolean | null = null;
   baselineLost = false;
   readonly estimate: PairOffsetRetryEstimate;
-  constructor(private readonly core: SessionCore & RetryCore, private readonly offsets: PairOffsets, selected: Readonly<Record<'A' | 'B', string>>,
+  constructor(private readonly core: SessionCore & RetryCore & IntentCore, private readonly offsets: PairOffsets, selected: Readonly<Record<'A' | 'B', string>>,
     private readonly changed: () => void) {
     this.estimate = new PairOffsetRetryEstimate(core);
     void this.load(selected);
@@ -337,13 +343,41 @@ export class PairOffsetRun {
   get busy(): boolean { return this.loading || this.session?.state.busy === true; }
   close(): void { this.closed = true; }
 
+  private applyIntent(events: ViewerRetryIntentEvent[]): ViewerRetryIntentOutcome[] {
+    const applied = this.core.viewerRetryIntentApply(this.intent, events);
+    this.intent = applied.state;
+    return applied.outcomes;
+  }
   // An explicit Play, Pause, timing change or toggle supersedes an automatic restore.
-  skipStartup(): void { this.skip = true; this.session?.skipStartup(); }
-  toggleRequested(enabled: boolean): void { if (!enabled) this.suppressed = true; }
-  // A feed retry loses the applied baseline. This fresh explicit retry
-  // supersedes older timing actions, unless the offset was turned off.
-  retryRequested(): void { this.baselineLost = true; this.skip = this.suppressed; }
-  get restartWanted(): boolean { return this.baselineLost && !this.skip; }
+  // A pair skip keeps the incident's restore, as Android's requestSkip.
+  skipStartup(keepsIncident = false): void {
+    this.skip = true; this.session?.skipStartup();
+    if (!keepsIncident) this.incident = null;
+  }
+  // Captured once, before either failed feed invalidates the pair.
+  feedFailed(): void {
+    const state = this.session?.state;
+    this.incident ??= state?.preference?.enabled === true && state.enabledApplied;
+  }
+  toggleRequested(enabled: boolean): void { this.applyIntent([{ kind: 'offsetToggleRequested', enabled }]); }
+  // A feed retry loses the applied baseline. This fresh retry supersedes
+  // older timing actions, unless the core's retry intent skips the restore
+  // (the offset was turned off, a move dropped it, or an automatic retry's
+  // incident had no applied offset). The web uses only the intent's skip;
+  // its pair's own rules resume playback after a retry. `retry`: an
+  // automatic attempt, a manual one (the user's Retry or a waiting check,
+  // which sets the incident's restore), or neither (the route engine's
+  // reopen to show its failure).
+  retryRequested(desiredPlaying: boolean, siblingRequested: boolean, retry?: 'automatic' | 'manual'): void {
+    const [outcome] = this.applyIntent([{ kind: 'plan', savedOffsetEnabled: this.session?.state.preference?.enabled === true,
+      automaticRestoreOffset: retry === 'automatic' ? this.incident === true : null, incidentRestoreWanted: this.incident,
+      desiredPlaying, siblingRequested, explicitPlaybackHeld: false }]);
+    this.baselineLost = true;
+    const decision = outcome?.kind === 'planned' ? outcome.decision : undefined;
+    this.skip = decision?.skipOffsetStartup === true;
+    if (retry === 'manual' && decision) this.incident = decision.restoreOffset;
+  }
+  get startupSkipped(): boolean { return this.skip; }
   // A new pair of feeds: after a retry its baseline is unknown until restored.
   // A resumed pair starts from its resumed displacement (#655 part 2); when
   // `restores` is false (a replay resumed beside a live feed, 2026-12-02) the
@@ -352,15 +386,16 @@ export class PairOffsetRun {
   bind(token: object, baselineMs: number | null = 0, restores = true): void {
     const session = this.session;
     if (!session) return;
-    if (session.bind(token, baselineMs) && !restores) { this.skip = this.suppressed = true; }
-    if (this.baselineLost) session.invalidate(token, 'Waiting to restore the previous offset after feed recovery.');
+    if (session.bind(token, baselineMs) && !restores) { this.skip = true; this.applyIntent([{ kind: 'replayResumeKept' }]); }
+    if (this.baselineLost) session.invalidate(token, { kind: 'restoreAfterRecovery' });
     if (this.skip) session.skipStartup();
   }
   // Back to live, Live returning each feed to its own live point, or Start
   // over moving only a replay (#660, 2026-12-02): the pair no longer holds its
   // applied offset, and nothing restores the saved one in this viewer session.
-  baselineDropped(token: object | undefined, reason?: string): void {
-    this.skip = this.suppressed = this.baselineLost = true;
+  baselineDropped(token: object | undefined, event: 'backToLiveDispatched' | 'replayStartedOver', reason?: PairOffsetMessage): void {
+    this.skip = this.baselineLost = true; this.incident = null;
+    this.applyIntent([{ kind: event }]);
     this.estimate.clear(); this.session?.skipStartup();
     if (token) this.session?.invalidate(token, reason);
   }
@@ -370,7 +405,7 @@ export class PairOffsetRun {
     const session = this.session, identity = this.identity, request = session?.pendingSave;
     if (!session || !identity || !request || this.saveId === request.id || this.closed) return;
     // A newly settled preference supersedes an earlier restore opt-out.
-    this.suppressed = !request.preference.enabled;
+    this.applyIntent([{ kind: 'settledOffsetPreference', enabled: request.preference.enabled }]);
     const preference = identity.toCanonicalPreference(request.preference);
     if (!preference) { session.saveCompleted(request.id, false); return; }
     this.saveId = request.id;

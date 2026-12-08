@@ -221,6 +221,8 @@ export class RouteRuns {
           member: burst.member, nowMs: now, blocked: false, playingAd: false, sample: { observedAtMs: now, sampleAgeMs: 0, released: false,
             activity: 'ready', playing: true, playWhenReady: true, suppressed: false, error: false, clockMs: null, liveClock: null,
             renderedFrames: null, decoderGeneration: null } });
+        // The burst's restoreOffset is not used here: the viewer gives the
+        // core's retry intent its own incident restore (#1308).
         events.push({ kind: 'failed', member: burst.member, failure: event.failure, live: event.live, allowRecovery: !run.paused,
           restoreOffset: true, nowMs: now, authorizationRefreshSupported: false, transientAccountReadiness: false, request: ++this.requests,
           evidence: { transport: recent ? { stage: 'requestOpen', ageMs: recent.ageMs, failure: recent.evidence.failure, cause: 'io',

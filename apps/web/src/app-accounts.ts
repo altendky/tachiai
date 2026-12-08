@@ -37,7 +37,7 @@ function section(core: StartupCore, value: TwitchAppAccountObservation, route: b
 // route (startup_rejection_retryable).
 type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
   'providerStartupRejection' | 'startupRejectionRetryable' | 'twitchForgetNoticeText' | 'twitchSignInFailureText' | 'twitchAccountStatus' | 'twitchAccountStatusText' |
-  'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText'>;
+  'twitchAccountShowsFailure' | 'twitchAuthFailureText' | 'twitchSignInProgressText' | 'twitchAccountNoticeText' | 'settingsText'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
   const loading = loadingCore ??= (async () => {
@@ -349,7 +349,7 @@ export class BrowserAppAccounts implements AppAccounts {
   // route, as Android's does.
   connectionStatus(provider: AppProvider) {
     const count = provider.routes.length;
-    if (!count) return 'Choose a route';
+    if (!count) return this.core ? renderText(this.core.settingsText({ kind: 'chooseRoute' })) : BEFORE_CORE.chooseRoute;
     const core = this.core;
     if (!core) return BEFORE_CORE.waitingForRoute;
     const status = (value: RouteStartupStatus) => renderText(core.routeStartupStatusText(value)), waiting = status({ kind: 'waitingForRoute' });

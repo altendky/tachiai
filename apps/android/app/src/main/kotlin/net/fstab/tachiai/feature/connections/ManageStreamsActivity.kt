@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.accountActionsPendingText
 import net.fstab.tachiai.core.render
 import androidx.compose.foundation.layout.*
@@ -36,6 +37,12 @@ import net.fstab.tachiai.provider.twitch.catalog.androidTwitchProviderCatalog
 import net.fstab.tachiai.provider.twitch.catalog.prepareAndroidTwitchCatalogStartup
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogConnectionWrites
 import net.fstab.tachiai.provider.twitch.catalog.hasPendingAndroidTwitchCatalogForget
+import net.fstab.tachiai.core.RouteStartupStatus
+import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.core.routeStartupStatusText
+
+// The Connection status before its route starts, in the core's English.
+private fun waitingForRoute() = routeStartupStatusText(RouteStartupStatus.WaitingForRoute).render()
 
 class ManageStreamsActivity : ComponentActivity() {
     companion object {
@@ -69,7 +76,7 @@ class ManageStreamsActivity : ComponentActivity() {
     private var detailOwnerProof by mutableStateOf<String?>(null)
     private var routeStartup: ProviderRouteStartup? = null
     private var pendingStartupOwner: ProviderEffectiveRoute? = null
-    private var startupStatus by mutableStateOf("Waiting for route")
+    private var startupStatus by mutableStateOf(waitingForRoute())
     private var accountExitCheck: (suspend () -> Boolean)? = null
     private var accountActionPending = false
     private var discardUnsaved = false
@@ -102,11 +109,11 @@ class ManageStreamsActivity : ComponentActivity() {
             BackHandler { if (controller?.back() != true) finish() }
             val preferenceState = preferences?.state?.collectAsState()?.value
             preferenceState?.error?.let {
-                AlertDialog(onDismissRequest = {}, title = { Text("Changes could not be saved") }, text = { Text(it) },
+                AlertDialog(onDismissRequest = {}, title = { Text(SettingsLine.ChangesNotSaved.render()) }, text = { Text(it) },
                     confirmButton = { TextButton(onClick = { if (!savingWhileLeaving) preferences?.retry() },
-                        enabled = !preferenceState.saving && !savingWhileLeaving) { Text("Retry saving") } },
+                        enabled = !preferenceState.saving && !savingWhileLeaving) { Text(SettingsLine.RetrySaving.render()) } },
                     dismissButton = { TextButton(onClick = { discardUnsaved = true; finish() },
-                        enabled = !preferenceState.saving && !savingWhileLeaving) { Text("Discard unsaved changes") } })
+                        enabled = !preferenceState.saving && !savingWhileLeaving) { Text(SettingsLine.DiscardUnsavedChanges.render()) } })
             }
             val page: @Composable ((@Composable () -> Unit)?) -> Unit = { accountContent ->
             val header: (@Composable () -> Unit)? = if (providerDetails && preferenceState != null) ({
@@ -134,7 +141,7 @@ class ManageStreamsActivity : ComponentActivity() {
                     message = if (savingWhileLeaving) "Saving configured streams before returning…" else state.message), current::search, current::all,
                     current::collection, current::children, current::more,
                     current::add, current::remove, current::move, current::retry, ::finish,
-                    backLabel = if (sharedOwnerProvider != null || rejectedPreview) "Done" else "Back to providers",
+                    backLabel = (if (sharedOwnerProvider != null || rejectedPreview) SettingsLine.Done else SettingsLine.BackToProviders).render(),
                     onRefresh = current::refresh, onDiscoveryBack = { current.back() }, header = header,
                     onReorder = current::reorder, onOpenLink = current::openLink,
                     onResolveLink = current::resolveLink, onDismissLink = current::dismissLink,
@@ -144,14 +151,14 @@ class ManageStreamsActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (header != null) item { header() }
                 else item { SettingsPageHeader(if (providerDetails) "Provider" else "Manage streams", onBack = ::finish,
-                    backDescription = if (sharedOwnerProvider != null || rejectedPreview) "Done" else "Back to providers") }
+                    backDescription = (if (sharedOwnerProvider != null || rejectedPreview) SettingsLine.Done else SettingsLine.BackToProviders).render()) }
                 item {
                 Text(if (savingWhileLeaving) "Saving configured streams before returning…" else message ?:
                     if (checkingAccount) (if (renewingAccount) ABEMA_ACCOUNT_RENEWING_MESSAGE else ABEMA_ACCOUNT_CHECKING_MESSAGE)
                     else "Reading configured streams…")
                 if (!reading) {
-                    if (cleanupRestart) Button(onClick = ::restartForCleanup, enabled = !restartingForCleanup) { Text("Restart") }
-                    else Button(onClick = ::readOwner) { Text("Retry") }
+                    if (cleanupRestart) Button(onClick = ::restartForCleanup, enabled = !restartingForCleanup) { Text(SettingsLine.Restart.render()) }
+                    else Button(onClick = ::readOwner) { Text(SettingsLine.Retry.render()) }
                 }
                 }
             }
@@ -201,7 +208,7 @@ class ManageStreamsActivity : ComponentActivity() {
         controller = null
         detailOwnerProof = null
         reading = true; checkingAccount = false; message = null; cleanupRestart = false
-        startupStatus = "Waiting for route"
+        startupStatus = waitingForRoute()
         readJob = scope.launch {
             try {
                 StreamManagementWrites.await(id)
@@ -246,8 +253,8 @@ class ManageStreamsActivity : ComponentActivity() {
                 if (!resumed || revision != current) return@launch
                 if (routeScope.candidates.isEmpty()) {
                     reading = false
-                    startupStatus = "Choose a route"
-                    message = "Choose a route to use this provider."
+                    startupStatus = SettingsLine.ChooseRoute.render()
+                    message = SettingsLine.ChooseRouteToUse.render()
                     return@launch
                 }
                 val waitBegan = android.os.SystemClock.elapsedRealtime()
@@ -257,9 +264,10 @@ class ManageStreamsActivity : ComponentActivity() {
                 val notice = providerCleanupNotice(cleanup)
                 if (cleanup != ProviderStartupCleanupAdmission.READY) {
                     // Closed gate result (#764): no instance, route or provider value.
-                    ProviderStartupScopeCleanup.event("screen=${if (providerDetails) "PROVIDER_DETAILS" else "MANAGE_STREAMS"} " +
-                        "service=${routeScope.configuredInstance.service.name} admission=${cleanup.name} " +
-                        "waitedMs=${(android.os.SystemClock.elapsedRealtime() - waitBegan).coerceIn(0, 60_000)}")
+                    ProviderStartupScopeCleanup.event(
+                        DiagnosticKey.SCREEN to (if (providerDetails) "PROVIDER_DETAILS" else "MANAGE_STREAMS"),
+                        DiagnosticKey.SERVICE to routeScope.configuredInstance.service, DiagnosticKey.ADMISSION to cleanup,
+                        DiagnosticKey.WAITED_MS to (android.os.SystemClock.elapsedRealtime() - waitBegan).coerceIn(0, 60_000))
                     reading = false
                     if (notice != null) {
                         message = notice.message; startupStatus = notice.status
@@ -351,8 +359,8 @@ class ManageStreamsActivity : ComponentActivity() {
                 controller = StreamManagementController(parts.first, parts.second, parts.third, { emptyList() }, scope,
                     diagnostics = diagnostics,
                     notice = when (parts.first.service) {
-                    PrototypeService.ABEMA -> "Browse channels and Schedule, search ABEMA, or paste a public link. Open a series or season to choose an episode. Add saves the item to Tachiai, including offline or future content. Playback depends on current provider access. My List and History require a connected ABEMA account."
-                    PrototypeService.TWITCH -> "Connect Twitch account in Providers for Following, channel search, published replays and playback. Live channels is a live listing; search and exact lookup also find offline channels. Without available account access, only bare public Twitch video links can be imported; their metadata and playback are not checked. Adding saves only to Tachiai. Playback availability is checked when opening the viewer."
+                    PrototypeService.ABEMA -> SettingsLine.AbemaCatalogHelp.render()
+                    PrototypeService.TWITCH -> SettingsLine.TwitchCatalogHelp.render()
                     }).also { it.load() }
                 reading = false
                 val handoff = pendingPreview

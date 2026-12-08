@@ -1,6 +1,6 @@
 //! Feed failures: the reasons a feed stops, which observed cause wins, the
-//! recovery actions offered, waiting for live shows, automatic feed recovery
-//! and ended feeds (#991 phase 3).
+//! recovery actions offered, waiting for live shows, automatic feed recovery,
+//! ended feeds (#991 phase 3) and a viewer's plans around a failed feed (#1308).
 //!
 //! Decisions only. Hosts normalize their player, network and provider
 //! evidence into these inputs, keep their own timers and players, and render
@@ -15,6 +15,7 @@ mod latch;
 mod media_retry;
 mod outcome;
 mod retry_intent;
+mod viewer_recovery;
 mod waiting;
 
 pub use airing::*;
@@ -25,4 +26,5 @@ pub use latch::*;
 pub use media_retry::*;
 pub use outcome::*;
 pub use retry_intent::*;
+pub use viewer_recovery::*;
 pub use waiting::*;

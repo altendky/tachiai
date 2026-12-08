@@ -1,5 +1,8 @@
 package net.fstab.tachiai.presentation
 
+import net.fstab.tachiai.core.SettingsLine
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.settingsText
 import net.fstab.tachiai.model.modelLimits
 
 // The model's routes per provider instance, the web app's limit too.
@@ -19,7 +22,7 @@ internal data class ProviderSetup(
         require(routes.none { it.mode == SourceRouteMode.SOURCE_DEFAULT })
         require(routes.distinctBy { it.mode to it.connectionId }.size == routes.size)
     }
-    val title get() = route?.title ?: "Route choice required"
+    val title get() = route?.title ?: settingsText(SettingsLine.RouteChoiceRequired).render()
 }
 
 internal fun legacyProviderSetups(streams: Map<PrototypeSource, SourceSetup>): Map<PrototypeService, ProviderSetup> =

@@ -5,6 +5,11 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
+import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.presentation.validProviderInstanceId
 
 internal enum class ProviderStartupCleanupAdmission { READY, CANCELLED, DEADLINE, CLEANUP_UNCONFIRMED }
@@ -89,17 +94,18 @@ internal class ProviderStartupCleanupRegistry(private val worker: Executor,
     private fun poison(instanceId: String, record: Retired, cause: ProviderStartupCleanupPoison) {
         // Read outside this monitor: the scope's own lock is never nested in it.
         val scope = runCatching(record.uncertainty).getOrNull()
-        val line = synchronized(lock) {
+        val fields = synchronized(lock) {
             val first = !record.poisoned
             record.poisoned = true
             val records = retired.getOrPut(instanceId) { mutableListOf() }
             if (records.none { it === record }) records += record
             lock.notifyAll()
             // Only a retirement's first cause is logged.
-            if (first) "startupCleanup=POISONED cause=${cause.name}" + (scope?.let { " scope=${it.name}" } ?: "") +
-                " retired=${records.size} poisoned=${records.count { it.poisoned }}" else null
+            if (first) diagnosticFields(DiagnosticKey.STARTUP_CLEANUP to "POISONED", DiagnosticKey.CAUSE to cause,
+                DiagnosticKey.SCOPE to scope, DiagnosticKey.RETIRED to records.size,
+                DiagnosticKey.POISONED to records.count { it.poisoned }) else null
         }
-        if (line != null) runCatching { log(line) }
+        if (fields != null) runCatching { log(diagnosticMessage(DiagnosticTag.STARTUP_CLEANUP, fields)) }
     }
 
     // Memory-only gate suitable for existing request/lifecycle predicates.
@@ -154,7 +160,8 @@ internal object ProviderStartupScopeCleanup {
     // so the same gate and Restart notice cover it.
     fun addQuarantineSource(source: (String) -> Boolean) { quarantineSources.add(source) }
     // Closed gate lines only (#764); never an instance, route or provider value.
-    internal fun event(text: String) { runCatching { android.util.Log.i("TachiaiStartupCleanup", text) } }
+    private fun event(text: String) { runCatching { android.util.Log.i(DiagnosticTag.STARTUP_CLEANUP.logTag, text) } }
+    internal fun event(vararg entries: Pair<DiagnosticKey, Any?>) = event(diagnosticMessage(DiagnosticTag.STARTUP_CLEANUP, *entries))
     fun retire(instanceId: String, scope: ProviderRouteStartup) {
         registry.retire(instanceId, scope)
         if (DebugStartupCleanupFaults.take()) registry.poisonForDebug(instanceId)

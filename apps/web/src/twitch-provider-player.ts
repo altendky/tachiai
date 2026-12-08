@@ -205,6 +205,7 @@ export class TwitchProviderPlayer implements PlayerSession {
       positionMs: ready ? milliseconds(this.surface.currentTime - origin) : undefined,
       durationMs: range ? milliseconds(range.end - origin) : undefined,
       windowStartMs: ready ? milliseconds(origin) : undefined,
+      defaultPositionMs: live && range ? milliseconds(range.end - origin) : undefined,
       paused: this.surface.paused, seeking: this.surface.seeking, width: bound(this.surface.videoWidth), height: bound(this.surface.videoHeight),
       volume: this.surface.volume, muted: this.surface.muted, seekable: this.vodSeekable(), qualities: [],
       quality: this.quality.snapshot(), playheadFormats: { basis: this.formats.basis,
@@ -251,6 +252,14 @@ export class TwitchProviderPlayer implements PlayerSession {
     const player = this.player;
     return dispatchRelativeSeek(this.relativePlan(deltaMs), deltaMs, fullStep, (seconds, tolerance, accepted) => !player ? Promise.resolve('unavailable') :
       seekTo(this.core, this.surface, player, this.lifetime.signal, () => this.ready() && this.player === player, seconds, tolerance, accepted), dispatched);
+  }
+  // Live Twitch has no arbitrary seeking, but returns to its own default
+  // position, as Android's player does.
+  seekLiveDefault(): Promise<CommandResult> {
+    const player = this.player;
+    if (!this.ready() || !player) return Promise.resolve('unavailable');
+    if (!player.isLive()) return Promise.resolve('unsupported');
+    player.goToLive(); return Promise.resolve('completed');
   }
   setQuality(id?: number): CommandResult { return !this.ready() ? 'unavailable' : id === undefined ? this.quality.request({ video: null, audio: null }) : 'unsupported'; }
   setQualityPreferences(value: QualityPreferences): CommandResult { return this.ready() ? this.quality.request(value) : 'unavailable'; }

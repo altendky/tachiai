@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.fstab.tachiai.presentation.*
+import net.fstab.tachiai.core.SettingsLine
 
 internal data class ProviderPreferenceState(
     val instance: ProviderInstance,
@@ -129,7 +130,7 @@ internal class ProviderPreferencesController(
                     if (!closed) {
                         failedChange = if (result.isFailure) change else null
                         mutableState.value = state.value.copy(selectedRoutes = committed.setup.routes,
-                            saving = false, error = if (result.isFailure) "Changes could not be saved. Retry." else null,
+                            saving = false, error = if (result.isFailure) SettingsLine.ChangesNotSavedRetry.render() else null,
                             validName = validName(state.value.nameDraft))
                     }
                     val acknowledged = committed

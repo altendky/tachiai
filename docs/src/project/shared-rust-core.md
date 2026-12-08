@@ -319,7 +319,14 @@ catalog and episode listing failures and the Episodes footer, the [viewer](#view
 pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), and the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
-including why the route engine stopped the viewer). Each structured message has a text function
+including why the route engine stopped the viewer). The settings screens
+(Providers, a provider's Connection, name, account and stream sections, Find
+streams, Routes) and the picker's own labels and dialogs come from the core too
+(#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
+line enum, in Android's wording, and `catalog_entry_details_text` writes a
+configured or listed item's details line. The pair offset reasons the hosts
+gave as text (returned to live, waiting to restore after recovery, resumed from
+the oldest point) are `PairOffsetMessage` variants. Each structured message has a text function
 (`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
 English literals in order, with typed holes for what follows the device's
 locale:
@@ -342,8 +349,10 @@ locale, and the web's (also the desktop app's) is `renderText` in
 `apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. A few
 web lines can show before the core module has loaded, or when it could not
 load (`BEFORE_CORE`: the waiting route status, the two unreadable-setup lines,
-the stopping route, the unsaved streams and the catalog and episode lines that
-could not be loaded); a test checks they equal the core's. The structured messages stay, so hosts still decide on them and the
+the stopping route, the unsaved streams, the catalog and episode lines that
+could not be loaded, and the saved-routes, Choose a route and Reading streams
+lines); a test checks they equal the core's. The rest of the settings screens
+and the picker wait for the core before showing their text. The structured messages stay, so hosts still decide on them and the
 vectors still pin them.
 
 Most text functions have no vectors of their own: each text-bearing suite
@@ -353,9 +362,10 @@ names its text function, and the Rust runner
 browser and Node modules and the web's renderer) render every case's
 `expected` through it and compare it with `text`. The vectors keep the
 English, so a wording change shows in the cases where it appears. The Find
-streams, Episodes and playback notice functions take a plain enum, so their
-suites (`conformance/catalog/*-text.json`,
-`conformance/picker/playback-*-text.json`) call them directly, with the
+streams, Episodes, playback notice and settings line functions take a plain
+or data enum, so their suites (`conformance/catalog/*-text.json`,
+`conformance/picker/playback-*-text.json`, `conformance/picker/picker-text.json`,
+`conformance/settings/*-text.json`) call them directly, with the
 `Text` as the expected value. The mixed
 straight and typographic apostrophes are kept as they were.
 
@@ -385,8 +395,36 @@ flag. Anything else is written `REDACTED`, so a URL, host, token, key,
 cookie, account identifier, password, license payload or frame-derived text
 cannot reach a line. The vectors (`conformance/diagnostics/line.json`) feed
 secret-shaped values holding `CANARY`. Desktop and the web app use it
-([implementation differences](implementation-differences.md#diagnostic-lines));
-Android does not call it yet.
+([implementation differences](implementation-differences.md#diagnostic-lines)).
+
+Android (#1316) calls it through `DiagnosticLines.kt`
+(`platform/diagnostics`): `diagnosticFields` turns an enum, a name, a number
+or a flag into a field, leaves out `null` and sends any other value as a name
+the core redacts; logcat takes the tag (`DiagnosticTag.logTag`) apart from the
+message, the core's line after its tag. Its tags `Page`, `NativeRelease`,
+`NativeTransport`, `StartupCleanup`, `AbemaApproval` and `FailureJournal` are
+Android's alone. Converting kept each line's tag, keys and values, except:
+
+- ABEMA approval browser events are written `event=PAGE_STARTED` rather than
+  bare, and its network errors `event=MAIN_FRAME_NETWORK_ERROR code=-2`
+  rather than `MAIN_FRAME_NETWORK_ERROR_-2`. A failed cleanup check is
+  `check=ROUTE_CLOSE detail=BACKEND`, as before, now as two fields.
+  `PAGE_COMMIT_STALL` keeps its hand-built fields: its per-kind counts
+  (`admitted=main:1,…`) are not closed values, and it shares them with
+  `TachiaiAbemaRenewal`'s `BROWSER_STALL`.
+- A player failure no longer lists its exception class chain (`causes=`),
+  which is not a closed value. A Media3 code name over 40 characters, such as
+  `ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED`, is written `REDACTED`; its
+  `code` stays. The viewer's failed-feed line drops the bare `playerFailure`
+  marker, and leaves out `periodBoundaryAgeMs` when it is unknown instead of
+  writing `NONE`.
+- A native release time from an unavailable clock is left out instead of
+  written `-1`.
+
+Android's other `key=value` lines are still built by hand. `OperationStats`
+(`windowMs=… check=… checkMs=… checkMaxMs=…`) names its counters with
+open-ended keys; turning each into a `DiagnosticKey` would add about a
+hundred keys, so its lines wait for a decision on their form.
 
 ## Feed failures
 
@@ -408,6 +446,7 @@ from Android's presentation rules with their tests turned into vectors under
 | Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |
 | Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |
 | Retry intent | `viewer_retry_intent_apply` | `ViewerRetryIntentPolicy` |
+| A viewer's recovery decisions (#1308) | `FeedRetryAvailability`, `feed_retry_available`, `FeedRetryOrigin`, `FeedRetryRequest`, `FeedRetryPlan`, `feed_retry_plan`, `FeedFailurePlanInput`, `FeedFailurePlan`, `feed_failure_plan`, `FeedViewerFeed`, `FeedViewerInput`, `FeedViewerPlan`, `feed_viewer_plan` | `PrototypeActivity`: `canRetryFeed`, `requestFeedRetry` (with `onRecoverFeed` and `processWaitingChecks`), `failFeed` |
 | Configuration change (#993) | `feed_configuration_change` | Not called yet |
 
 Stateful rules are records applied to a list of events
@@ -429,11 +468,51 @@ or removed route enters automatic route recovery
 gives those outcomes. On Android the route engine detects them during
 playback and stops or moves the feeds ([below](#adapter-changes)).
 
+The decisions around a failed feed are plans the host carries out (#1308),
+with Android's rules:
+
+- **When Retry is offered.** `feed_retry_available`: the viewer can still
+  start feeds (no unconfirmed cleanup, its run current) and holds the feed's
+  route, or the route engine found every configured route failed and that
+  failure stands. The pane offers Retry and Check now only then.
+- **What a retry does.** `feed_retry_plan` takes who asks (the pane, the
+  user or the route engine's manual retry, a waiting check, an automatic
+  attempt). The pane of a waiting feed checks now. A feed a route switch is
+  moving is not retried. The user's Retry after every route failed goes to
+  the route engine (`UserRetry`); a waiting check or an automatic attempt
+  reopens the feed. Otherwise a retry needs an available retry, the
+  failure's recovery action (a waiting check needs none) and no retry
+  already running. The reopen forgets the replay's remembered position only
+  for Play again (an ended replay), ends the automatic retry burst unless it
+  is an automatic attempt, and gives the deadline for the old session's
+  cleanup: `cleanup_recovery_policy().timeout_ms`, past which playback stops
+  as `PlaybackCleanupUnconfirmed`.
+- **What a failure does.** `feed_failure_plan`: the waiting state takes the
+  failure only while the feed can be retried and the viewer is open and in
+  the foreground; automatic recovery also needs playback not held by a
+  pause, focus loss, the background or Stop. An ended replay forgets its
+  session position, and a channel's off-air refusal records when it was
+  checked.
+- **After the failed feed closed.** `feed_viewer_plan`: an unconfirmed
+  cleanup fails every running feed with `CleanupFailed` and stops playback
+  (`StoppedCleanupUnconfirmed`). The routes are released once every
+  selected feed failed, none offers an action or waits, and no route switch
+  runs. The route engine applies the same rule to its own feed failures
+  (R6) and then names no route for the run's feeds.
+
+A live feed reopens at its live point; only a replay resumes a position
+(`replay_resume_target_ms`). The players, cleanup, routes, stored positions
+and timers stay native.
+
 The web viewer (and the desktop app, which reuses it) calls the same engine
 through the browser module: `feed-failure.ts` maps the web's kebab-case
 reasons and its observed failures onto the core's records and latch,
-`pair.ts` keeps each feed's waiting state, and `feed-pane.ts` shows the
-core's text.
+`pair.ts` keeps each feed's waiting state and carries out the retry and
+failure plans, including the reopen's cleanup deadline, and `feed-pane.ts`
+shows the core's text. It does not call `feed_viewer_plan`: the route engine
+releases the run's routes itself, and the viewer stops when it finds a
+cleanup unconfirmed
+([differences](implementation-differences.md#feed-failure-reasons-and-waiting-in-the-browser-viewer)).
 
 ## Route ownership
 
@@ -775,9 +854,12 @@ those tests assert:
 | Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice` | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` |
 | Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown` | `NativeDelayBuild.kt` |
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
+| Moving the feeds together (#1299) | `pair_move_next` | `NativeMixedPair.moveTogether`, `NativeMixedPair.pollSkip`, `PrototypePlaybackController.seekSingle` |
+| Resuming after a held transaction (#1299) | `transaction_resume_next` | `NativeMixedPair.resumeTransaction` |
+| Back to live (#1299) | `live_catch_up_plan`, `live_catch_up_next` | `NativeLiveRecovery.kt`, `NativeMixedPair.catchUp`, `PrototypePlaybackController.catchUp` |
 | Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes) |
 | Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
-| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms` | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt` |
+| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms`, `pair_offset_restore_step` (#1308) | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt`, `PrototypeActivity.processPairOffset` |
 | Settling a held move | `settle_tolerance_ms`, `settle_expired`, `target_settled`, `skip_target_settled`, `timing_target_problem`, `buffered_continuation_clock`, `can_continue_buffered`, `delay_build_progress`, `delay_build_restore_shift_ms`, `delay_build_reanchor_target_ms`, `delay_build_resumed` | `NativeMixedPair.kt` |
 | Constants | `timing_constants` | Android's constants, checked equal by `TimingConstantsTest` |
 
@@ -788,10 +870,43 @@ message the host wrote itself (for example "Returned to live; …") is
 `HostReason { id }`, its text kept by the host. Replay and pair offset keys are
 SHA-256 of the same length-prefixed public identity Android hashed, so stored
 records keep their keys; the core carries its own SHA-256 rather than a
-cryptography dependency. `NativeMixedPair` keeps its transactions: dispatch,
-admission, session identity, holds and resumes, its status text and the
-reasons a held skip refused, while the rules it judges each poll by are the
+cryptography dependency. `NativeMixedPair` keeps its Timing, Mark,
+catch-up and building-delay transactions: dispatch, admission, session
+identity, holds and resumes, while the rules it judges each poll by are the
 core's.
+
+Moving the feeds together for a skip, scrub, Live or Start over is the
+core's step machine, `pair_move_next` (#1299), with Android's behaviour. A
+pair plans while both play, holds both, plans again on the held feeds and
+moves only if the plans agree (otherwise it names why and resumes them). It
+then seeks each target in turn, as an absolute window position, and accepts
+a reply only for that exact target. If one is refused it returns every feed
+already asked, the refused one included, to its start point, pauses both and
+names the feed. The requested offset is unknown while the seeks are made and
+afterwards only if a return was refused. A single feed is sought at once,
+without a hold, and keeps its play state. A held pair's move then polls
+(`SettlePoll`, `SettleRead`) until both feeds are held ready at their targets,
+within the settle limit, and resumes both through `transaction_resume_next`
+if they were playing. The machines give each status the move leaves,
+including every settle and resume failure. Hosts hold, seek, play and report
+what their players did, each step as one action in Android's order:
+Android's `NativeMixedPair` and `PrototypePlaybackController`, and the web's
+`pair.ts`, which reports the target each browser player plans for the
+difference from its position (it has no absolute seek).
+
+`transaction_resume_next` is the resume after a held transaction: Android's
+after Timing, Mark, a skip or a pair's Back to live, and the web's after a
+skip or a pair's Back to live. It checks admission and the settle limit,
+requests audio focus, reads each feed again, then plays each targeted or
+continuing feed in turn, A before B, naming the first failure (#1299).
+
+Back to live for one feed is `live_catch_up_next` (#1299), Android's
+catch-up: it holds every participant (both feeds of a pair, or the one feed),
+plans again, seeks the feed to its player's own live default position, then
+polls until the participants are held ready with the feed live in its window,
+within the settle limit, and resumes what was playing. `live_catch_up_plan`
+is the plan that enables Back to live. Its `CatchUp…` and `BackToLive…`
+statuses are the same on every platform.
 
 The Timing panel's requested total ("Requested A relative to B") is the sum
 of the movements the viewer asked for, kept by each platform's pair
@@ -819,6 +934,19 @@ the Timing panel shows the core's lines. The browser has no timeline
 evidence and settles each command itself: a completed command is its
 dispatch and its settlement, the browser's only settlement revisions.
 
+When a saved offset is restored is the core's too (#1308):
+`pair_offset_restore_step` decides on each poll whether the deviation guard
+runs and whether the session plans its startup restore or, after a feed
+retry once both feeds play, its restart. A host without an advertisement
+signal reports none, one without building delay never waits for both feeds
+to play first, and one without timeline evidence passes no correction to the
+session. The web's `PairOffsetRun` keeps its restore opt-out in the core's
+retry intent (`viewer_retry_intent_apply`), as Android's
+`ViewerRetryIntentPolicy` does, and gives it the same inputs: an automatic
+retry restores the offset only if it was applied when the feed first failed
+(Android's `automaticPairRestoreWanted`), which Play, Pause, a timing change
+or the Offset toggle clears and a manual retry sets.
+
 The Mark vectors (`conformance/timing/mark`) are not recordings: their
 inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and
 `NativeEventMarksTest`, and their results the core's. Android's adapters call
@@ -839,7 +967,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
 | A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
 | The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
-| The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); a pair's held skip refusals (`pair.ts`) |
+| The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); the status a skip, Live or Start over leaves (`pair.ts`, `moveStatus`) |
 | Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
 | Which controller runs the transport, what it offers and the status a change leaves | `viewer_transport_mode`, `viewer_transport_offer`, `viewer_transport_mode_status`, `viewer_transport_playing` | `PrototypePlaybackController` `setMember` and `play`; `NativePairViewer`'s Timing steps, Mark and adjustment line | `transportMode` and `autoPlay` (`pair.ts`); the status, Timing steps, Mark and adjustment line (`shared-viewer.ts`); `playStatus`, `pauseStatus` (`viewer-status.ts`) |
 | What each control shows: Play/Pause, the Advance steps, Mark and ⋯ More's items | `viewer_controls` | `NativePairViewer` `refresh`, `refreshTimingStep` and `showMore` | `viewerControls`, `render` and `renderTransport` (`shared-viewer.ts`) |
@@ -889,9 +1017,10 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   pause that followed a refusal held ("both paused") or was refused ("pause
   refused; Stop required"). The pair's words differ from those of a lone
   available feed (`ViewerStatusScope`), as Android's controller words them.
-  Hosts keep their transactions and set the status as they run; the core
-  chooses only why a held skip moved nothing, why Mark or a Timing step moved
-  nothing before holding, and the adjustment line. Seconds are written as
+  Hosts keep their other transactions and set the status as they run; the
+  core gives the status a skip, Live or Start over leaves (`pair_move_next`),
+  why Mark or a Timing step moved nothing before holding, and the adjustment
+  line. Seconds are written as
   Kotlin writes a `Double` ("2.0", "-0.25"). The statuses carry no decision
   of their own, so `status-text.json` pins each one's English through
   `viewer_status_text` itself.
@@ -902,8 +1031,8 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   skips queued behind it; Play or Pause drops queued presses; Start over
   waits only while the pair is held; and an otherwise idle press while
   busy says “Wait for the current adjustment to finish.” Hosts read their
-  players for the inputs and carry out the action (UX-025 for the web's
-  Live without a position row).
+  players for the inputs and carry out the action; Live without a position
+  row runs the single live feed's Back to live on both (#1299).
 - **Transport mode.** `viewer_transport_mode` decides which controller runs
   the transport (UX-027): a pair's while both of a pair's feeds are ready,
   otherwise the single-feed controller over the one ready feed, as Android's

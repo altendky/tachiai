@@ -137,16 +137,30 @@ remembered replay positions run on both Android and the web viewer
 core's plans, refusals, positions, steps, keys, taps and saver. The mechanisms
 differ:
 
-- **Seeks.** Android seeks each Media3 player to the planned window position.
-  The web seeks each feed by its planned movement (`seekRelative`) in the same
-  turn as the plan, and waits for the browser's `seeked` within the relative
-  step's tolerance; a refused seek rolls the moved feed back and pauses both.
+- **Seeks.** The move itself is the core's `pair_move_next` on both (#1299):
+  a pair holds both feeds, plans again on the held feeds, seeks each planned
+  window position in turn, accepts only the exact target and returns every
+  feed already asked to its start point if one refuses; a single feed is
+  sought at once. Android asks each Media3 player to seek to the position.
+  A browser player has no absolute seek, so the web reads the feed's position
+  and asks the player for the difference: the player plans that seek
+  (`relativePlan`), and the target it plans and its synchronous dispatch are
+  the reply the core verifies. Both then poll the held feeds with the core's
+  settle steps until each is at its target, and resume them with the core's
+  `transaction_resume_next`.
 - **Live point.** Android's live point is the window's resolved target live
   offset (the default position when none is reported), with Media3's
   continuous live offset. A browser live window has neither, so the web's live
-  point is its seek range end, and Back to live moves that feed alone to it
-  with the core's Live plan instead of the player's default-position command.
-  The web therefore offers Back to live only for a live feed it can seek.
+  point is its seek range end. Back to live is the core's `live_catch_up_next`
+  on both (#1299). Its seek is each player's own live default: Media3's
+  `seekToDefaultPosition` on Android, and Shaka's `goToLive` (the seek range
+  end, which already allows the presentation delay) on the web, for the
+  web's own players, Twitch and ABEMA's frame alike. No web player in use
+  lacks such a position.
+- **Audio focus.** The core's resume steps request audio focus. Android asks
+  the shared focus owner; browsers have no audio-focus request, so the web
+  reports focus granted. This is a mechanism difference with no visible
+  flow of its own.
 - **Which feeds can skip.** A feed the web cannot seek has no transport: that
   includes replays, where Android always seeks. Owned media and the app's
   Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
@@ -499,9 +513,8 @@ players for the inputs. On Android, “settling” is the pair's hold, or a move
 feed still buffering, within the settle limit. On the web it is the pair's
 `skipping` observation. On Android, “busy” is the pair's playback hold without
 a building delay. On the web it is a Timing or offset run, or the pair's move
-hold. Android passes a single live feed's side for Back to live when there is
-no position row. The web passes none (UX-025), because its Back to live needs
-the live range that the missing row lacks.
+hold. Both pass a single live feed's side for Back to live when there is no
+position row (#1299).
 
 Both render the core's `viewer_controls` (#1304). Android passes its
 `playbackBusy` as playback busy and its pair's hold as pair busy. The web
@@ -651,6 +664,35 @@ differ:
   statuses, at most six retries, no resumed partial body, and failing at
   once when the retries run out) and the slower failure on web and desktop,
   where the retries mean a failure can take about 15 s longer to show.
+
+The decisions around a failed feed are the shared core's on both
+([#1308](https://github.com/altendky/tachiai/issues/1308)): when Retry is
+offered (`feed_retry_available`), what the pane's action, a waiting check or
+the route engine's retry does (`feed_retry_plan`) and what a failure does
+besides its pane (`feed_failure_plan`). Since #1308 the web forgets a
+replay's remembered position only for Play again, as Android does, where it
+used to forget it for Go live and every waiting check too, and a retried
+live feed starts at its live point instead of its previous position. The
+user's Retry after every route failed goes to the route engine as before;
+a waiting check or an automatic attempt no longer does. A retried feed's old
+player gets the plan's cleanup deadline on both, and an automatic retry
+restores the pair's offset only if it was applied when the feed failed. The
+mechanisms differ:
+
+- Android closes a failed feed at once and learns there whether its
+  cleanup was confirmed (`feed_viewer_plan`); the web keeps the failed
+  player until the feed is retried or the viewer stops, and stops the viewer
+  when that cleanup fails, so it shows no `CleanupFailed` pane first.
+- Once every feed failed with no action left, none waits and no route
+  switch runs, the route engine releases the run's routes on that feed
+  failure, on both, and its feeds name no route in Status. Android also
+  stops its route run there and ends its cached cleanup
+  (`feed_viewer_plan`); the web keeps its run until the viewer closes. Nothing
+  can use it: no feed can retry or wait, and another viewer does not reuse a
+  released run's routes.
+- The web's automatic retry burst runs in its route engine host and does
+  not carry the offset choice to the viewer; the viewer gives the core's
+  retry intent the same inputs Android does.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
@@ -961,7 +1003,14 @@ so their lines carry the key session's state, not the license request's HTTP
 status. A failed ABEMA feed's line also names the step ABEMA's
 network-denied provider worker refused in (`worker`, such as `SOURCE`,
 [#1221](https://github.com/altendky/tachiai/issues/1221)), where Android's
-line names its last module; Android has no such worker. Android's lines are not yet formatted by the core. There is no
+line names its last module; Android has no such worker. Android formats some
+of its lines with the core too (#1316): its WebView page lines
+(`TachiaiPage`), native release and transport lines (`TachiaiNativeRelease`,
+`TachiaiNativeTransport`), startup cleanup lines (`TachiaiStartupCleanup`),
+failure journal markers (`TachiaiFailure`), ABEMA approval browser lines
+(`TachiaiAbemaApproval`) and the viewer's failed-feed line. Its other lines,
+including its counter lines and route refusals, are still built by hand
+([shared core](shared-rust-core.md#diagnostic-lines)). There is no
 user-visible difference.
 
 ### Desktop application
@@ -1455,11 +1504,12 @@ requested, and the feed that completes the pair starts only after the saved
 offset is loaded and restored. A feed counts as ready, as Media3's
 `STATE_READY` does on Android, once its media element can play
 (`HAVE_FUTURE_DATA`) and is not seeking; a feed in a provider frame uses
-the frame's reported state. A feed Retry restores the feed's previous
+the frame's reported state. A replay's Retry resumes its previous
 position by the same rule: the web viewer seeks once the reloaded feed is
 ready, after the player's own start seek, and fails the Retry if it is not
 ready within 10 seconds, where Android seeks a reloaded replay before it
-prepares and waits until it is ready there (#939). After a feed retry the
+prepares and waits until it is ready there (#939). A retried live feed
+starts at its live point on both (#1308). After a feed retry the
 web viewer reapplies the
 last playing relationship, else the saved seconds offset, as Android does
 without consistent timestamps. It samples a live feed's distance behind its window

@@ -139,7 +139,7 @@ test('provider names autosave, reorder is durable and Back returns to Sources', 
   await expect(page.getByRole('heading', { name: 'Sumo', exact: true, level: 1 })).toBeVisible();
   await expect(page.locator('#app-subtitle')).toHaveText('ABEMA');
   await page.getByRole('button', { name: 'Back to providers', exact: true }).click();
-  await page.getByRole('button', { name: 'Reorder Twitch', exact: true }).click();
+  await page.getByRole('button', { name: 'Reorder provider: Twitch', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Move earlier', exact: true }).click();
   await expect.poll(async () => (await setup(page)).providers[0].service).toBe('twitch');
   await page.getByRole('button', { name: 'Back to streams', exact: true }).click();
@@ -154,7 +154,7 @@ test('explicit empty route pools persist without System fallback and can be expl
   await page.reload(); await expect(page.getByText('Choose a route.', { exact: true })).toBeVisible();
   expect((await setup(page)).providers[0].routes).toEqual([]);
   await page.getByRole('button', { name: 'Add ABEMA route', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'System network', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Add route: System network', exact: true }).click();
   await expect.poll(async () => (await setup(page)).providers[0].routes).toEqual(['system']);
   // Android's route startup status: this browser's ABEMA read fails here,
   // which stops the walk at its route.
@@ -262,8 +262,8 @@ test('a file that cannot be read shows Android\'s unreadable configuration line'
 
 test('provider pointer drag commits the preview once on release', async ({ page }) => {
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
-  const from = await page.getByRole('button', { name: 'Reorder Twitch', exact: true }).boundingBox();
-  const to = await page.getByRole('button', { name: 'Reorder ABEMA', exact: true }).boundingBox();
+  const from = await page.getByRole('button', { name: 'Reorder provider: Twitch', exact: true }).boundingBox();
+  const to = await page.getByRole('button', { name: 'Reorder provider: ABEMA', exact: true }).boundingBox();
   expect(from).not.toBeNull(); expect(to).not.toBeNull();
   await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2); await page.mouse.down();
   await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 12 });
@@ -276,11 +276,11 @@ test('provider pointer drag commits the preview once on release', async ({ page 
 test('confirmed provider deletion can leave an explicitly empty registry and adding uses a fresh identity', async ({ page }) => {
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   for (const name of ['ABEMA', 'Twitch']) {
-    await page.getByRole('button', { name: 'Options for ' + name, exact: true }).click();
+    await page.getByRole('button', { name: 'Provider actions: ' + name, exact: true }).click();
     await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
     if (name === 'ABEMA') {
       await page.getByRole('button', { name: 'Cancel', exact: true }).click(); expect((await setup(page)).providers).toHaveLength(2);
-      await page.getByRole('button', { name: 'Options for ' + name, exact: true }).click();
+      await page.getByRole('button', { name: 'Provider actions: ' + name, exact: true }).click();
       await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
     }
     await page.getByRole('button', { name: 'Delete', exact: true }).click(); await expect(page.getByRole('dialog')).toBeHidden();

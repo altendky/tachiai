@@ -28,10 +28,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.fstab.tachiai.R
+import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.feature.presentation.PageHeading
 
 @Composable
-internal fun SettingsPageHeader(title: String, onBack: (() -> Unit)? = null, backDescription: String = "Back",
+internal fun SettingsPageHeader(title: String, onBack: (() -> Unit)? = null, backDescription: String = SettingsLine.Back.render(),
     help: String? = null, actions: @Composable RowScope.() -> Unit = {}, backEnabled: Boolean = true) {
     PageHeading(title, onBack, backDescription, backEnabled) {
         actions()
@@ -58,11 +59,11 @@ internal fun SettingsSection(title: String, help: String? = null, status: String
 internal fun SettingsHelp(title: String, text: String) {
     var open by remember(title) { mutableStateOf(false) }
     IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp).semantics {
-        contentDescription = "Info about $title"
+        contentDescription = SettingsLine.InfoAbout(title).render()
     }) {
         Icon(painterResource(R.drawable.settings_info), contentDescription = null)
     }
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(title) },
         text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } })
+        confirmButton = { TextButton(onClick = { open = false }) { Text(SettingsLine.Close.render()) } })
 }

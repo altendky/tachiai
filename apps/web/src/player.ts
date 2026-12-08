@@ -37,6 +37,10 @@ export interface Observation {
   positionMs?: number;
   durationMs?: number;
   windowStartMs?: number;
+  // A live window's own default position, where its player returns to live
+  // (Shaka's goToLive: the seek range end, which allows the presentation
+  // delay); window-relative.
+  defaultPositionMs?: number;
   paused: boolean;
   seeking: boolean;
   width: number;
@@ -59,6 +63,10 @@ export interface PlayerAdapter {
   play(): Promise<CommandResult>;
   pause(): void;
   seekRelative(deltaMs: bigint, fullStep?: boolean, dispatched?: () => void): Promise<CommandResult>;
+  // Dispatches a live window's seek to its own default position (Shaka's
+  // goToLive, as Android's seekToDefaultPosition), which needs no arbitrary
+  // seeking. Completed means dispatched; the caller confirms it settled.
+  seekLiveDefault(): Promise<CommandResult>;
   setGain(volume: number, muted: boolean): void;
   setQuality(id?: number): CommandResult;
   dispose(): Promise<void>;
@@ -173,6 +181,7 @@ export class BrowserPlayer implements PlayerAdapter, PlayerSession {
       positionMs: ready ? milliseconds(this.video.currentTime - origin) : undefined,
       durationMs: range ? milliseconds(range.end - origin) : undefined,
       windowStartMs: ready ? milliseconds(origin) : undefined,
+      defaultPositionMs: live && range ? milliseconds(range.end - origin) : undefined,
       paused: this.video.paused, seeking: this.video.seeking,
       width: this.video.videoWidth, height: this.video.videoHeight,
       volume: this.video.volume, muted: this.video.muted,
@@ -246,6 +255,12 @@ export class BrowserPlayer implements PlayerAdapter, PlayerSession {
       (seconds, tolerance, accepted) => this.seekTo(seconds, tolerance, accepted), dispatched);
   }
 
+  seekLiveDefault(): Promise<CommandResult> {
+    if (this.state !== 'ready') return Promise.resolve('unavailable');
+    if (!this.player.isLive()) return Promise.resolve('unsupported');
+    this.player.goToLive(); return Promise.resolve('completed');
+  }
+
   private seekTo(seconds: number, toleranceMs: number, dispatched?: () => void): Promise<CommandResult> {
     return settleSeek(this.core, this.video, this.player, this.lifetime.signal, () => this.state === 'ready', seconds, toleranceMs, dispatched);
   }
@@ -291,16 +306,23 @@ export class Harness {
       return new BrowserPlayer(source, timing, changed);
     }) {}
 
-  async open(source: Source): Promise<CommandResult> {
+  // A retry gives a cleanup deadline: an old player whose disposal is not
+  // confirmed by then leaves cleanup unconfirmed, and a late finish is no
+  // receipt (Android's retry deadline, the core's feed_retry_plan).
+  async open(source: Source, cleanupDeadlineMs?: number): Promise<CommandResult> {
     const generation = ++this.generation;
     const old = this.current;
     this.current = undefined; this.failedOpen = undefined;
     if (old) this.teardown = this.teardown.then(() => old.dispose());
-    try { await this.teardown; } catch {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = cleanupDeadlineMs === undefined ? undefined : new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Player cleanup unconfirmed.')), cleanupDeadlineMs);
+    });
+    try { await (deadline ? Promise.race([this.teardown, deadline]) : this.teardown); } catch {
       this.failedCleanup = true;
       if (generation === this.generation) this.failedOpen = { stage: 'cleanup', phase: 'setup' };
       return 'failed';
-    }
+    } finally { clearTimeout(timer); }
     if (generation !== this.generation) return 'cancelled';
     let session: PlayerSession | undefined;
     try {
@@ -324,6 +346,8 @@ export class Harness {
     const old = this.current;
     this.current = undefined; this.failedOpen = undefined;
     if (old) this.teardown = this.teardown.then(() => old.dispose());
+    // Cleanup already left unconfirmed is not waited for again.
+    if (this.failedCleanup) { this.teardown.catch(() => undefined); throw new Error('Player cleanup failed.'); }
     try { await this.teardown; } catch { this.failedCleanup = true; throw new Error('Player cleanup failed.'); }
     if (generation !== this.generation) return;
     this.mount.replaceChildren();

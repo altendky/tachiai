@@ -26,11 +26,13 @@ export interface AppViewer {
   // An undefined side has no feed: one selected feed plays alone (#888).
   watch(selection: Readonly<Record<Side, string | undefined>>): Promise<void>;
   stop(background?: boolean): Promise<void>;
-  // The open viewer's state, a fresh attempt of one feed (its retry when it
-  // failed), a render after the route engine's lines changed, and an owner
-  // announcement ("Now using Tokyo 2").
+  // The open viewer's state, the route engine's retry of a failed feed
+  // (`user`: the one the user's Retry moved), a fresh attempt that shows the
+  // engine's failure, a render after the route engine's lines changed, and
+  // an owner announcement ("Now using Tokyo 2").
   observe(): PairObservation | undefined;
-  retry(side: Side): void;
+  retry(side: Side, origin?: 'user' | 'automatic'): void;
+  reopen(side: Side): void;
   refresh(): void;
   announce(message: string): void;
 }
@@ -81,7 +83,8 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
     get blocked() { return quarantined; },
     stop,
     observe: () => mounted()?.pair.observe(),
-    retry: side => { void mounted()?.pair.retry(side).catch(() => {}); },
+    retry: (side, origin) => { void mounted()?.pair.retry(side, origin).catch(() => {}); },
+    reopen: side => { void mounted()?.pair.reopen(side).catch(() => {}); },
     refresh: () => { mounted()?.pair.refresh(); },
     announce: message => { mounted()?.announce(message); },
     watch(selection) {
@@ -103,6 +106,7 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
           surface: owner.surface, load: () => owner.load(), observe: () => owner.observe(), play: () => owner.play(),
           pause: () => owner.pause(), setGain: (volume, muted) => owner.setGain(volume, muted),
           relativePlan: delta => owner.relativePlan(delta), seekRelative: (delta, full, dispatched) => owner.seekRelative(delta, full, dispatched),
+          seekLiveDefault: () => owner.seekLiveDefault(),
           setQuality: id => owner.setQuality(id), setQualityPreferences: value => owner.setQualityPreferences(value),
           failure: () => owner.failure?.(),
           ...(owner.failureObservations ? { failureObservations: () => owner.failureObservations!() } : {}),

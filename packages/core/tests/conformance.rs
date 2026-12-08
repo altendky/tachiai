@@ -401,6 +401,16 @@ functions! {
     abema_json_check(body_text);
     abema_json_content_type(value);
     abema_my_list(body_text) -> Result;
+    abema_request_url(request);
+    abema_request_operation(url);
+    abema_request_url_valid(url);
+    abema_series_structure(body_text, series_id, season_id, group_id) -> Result;
+    abema_series_sections(body_text) -> Result;
+    abema_series_contents(body_text) -> Result;
+    abema_live_channel(body_text, channel_id) -> Result;
+    abema_region(page_text) -> Result;
+    abema_slot_plan(body_text, channel_id, slot_id, access, chase_authority_ids, now_ms) -> Result;
+    abema_replay_eligibility(body_text, episode_id, configured, now_ms) -> Result;
     abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);
@@ -481,6 +491,7 @@ functions! {
     viewer_transport_offer(mode);
     viewer_transport_mode_status(mode, playing);
     viewer_transport_playing(mode);
+    viewer_controls(input);
 }
 
 fn camel_case(snake: &str) -> String {

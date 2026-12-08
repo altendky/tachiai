@@ -1,0 +1,405 @@
+{
+  "function": "abema_request_url",
+  "description": "The URL of each ABEMA metadata or live setup request (Android's AbemaSeriesTransport.kt builders and its runtime's requests); null for a refused ID, offset or viewing type.",
+  "cases": [
+    {
+      "name": "the guest login",
+      "input": {
+        "request": {
+          "kind": "guest"
+        }
+      },
+      "expected": "https://abema.tv/api/auth/login/guest"
+    },
+    {
+      "name": "a program",
+      "input": {
+        "request": {
+          "kind": "program",
+          "episodeId": "394-72_s10_p8529"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/video/programs/394-72_s10_p8529"
+    },
+    {
+      "name": "a program ID of 128 characters",
+      "input": {
+        "request": {
+          "kind": "program",
+          "episodeId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/video/programs/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "name": "a program ID of 129 characters",
+      "input": {
+        "request": {
+          "kind": "program",
+          "episodeId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a program ID starting with a hyphen",
+      "input": {
+        "request": {
+          "kind": "program",
+          "episodeId": "-e"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a program ID with a slash",
+      "input": {
+        "request": {
+          "kind": "program",
+          "episodeId": "a/b"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "playback resources",
+      "input": {
+        "request": {
+          "kind": "playbackResources",
+          "arin": "a:b.c~d-1_E"
+        }
+      },
+      "expected": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/a:b.c~d-1_E"
+    },
+    {
+      "name": "playback resources named a dot segment",
+      "input": {
+        "request": {
+          "kind": "playbackResources",
+          "arin": ".."
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "playback resources of 257 characters",
+      "input": {
+        "request": {
+          "kind": "playbackResources",
+          "arin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "playback resources with a query character",
+      "input": {
+        "request": {
+          "kind": "playbackResources",
+          "arin": "a?b"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "the channel list",
+      "input": {
+        "request": {
+          "kind": "channels"
+        }
+      },
+      "expected": "https://api.abema.io/v1/channels"
+    },
+    {
+      "name": "a broadcast slot",
+      "input": {
+        "request": {
+          "kind": "slot",
+          "slotId": "SLOT_1-a"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/slots/SLOT_1-a?include=payperview"
+    },
+    {
+      "name": "a slot ID of 65 characters",
+      "input": {
+        "request": {
+          "kind": "slot",
+          "slotId": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a series structure",
+      "input": {
+        "request": {
+          "kind": "seriesStructure",
+          "seriesId": "189-85"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/contentlist/series/189-85?includes=liveEvent%2Cslot"
+    },
+    {
+      "name": "an empty series ID",
+      "input": {
+        "request": {
+          "kind": "seriesStructure",
+          "seriesId": ""
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a group's sections",
+      "input": {
+        "request": {
+          "kind": "seriesSections",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1"
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/sections?seasonId=S_s1&premiumUser=false"
+    },
+    {
+      "name": "sections of an unsafe group",
+      "input": {
+        "request": {
+          "kind": "seriesSections",
+          "groupId": "S_eg1&x=1",
+          "seasonId": "S_s1"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "newest-first contents",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 0,
+          "viewingTypes": [
+            1,
+            3
+          ]
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=1%2C3"
+    },
+    {
+      "name": "oldest-first contents",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": false,
+          "offset": 40,
+          "viewingTypes": [
+            1
+          ]
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=asc&limit=20&offset=40&includes=liveEvent%2Cslot&viewingTypes=1"
+    },
+    {
+      "name": "the last page's offset",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 9980,
+          "viewingTypes": [
+            1,
+            2,
+            3,
+            99
+          ]
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=9980&includes=liveEvent%2Cslot&viewingTypes=1%2C2%2C3%2C99"
+    },
+    {
+      "name": "viewing types keep their order",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 0,
+          "viewingTypes": [
+            3,
+            1
+          ]
+        }
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=3%2C1"
+    },
+    {
+      "name": "an offset past the last page",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 10000,
+          "viewingTypes": [
+            1
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an offset between pages",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 30,
+          "viewingTypes": [
+            1
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative offset",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": -20,
+          "viewingTypes": [
+            1
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "no viewing type",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 0,
+          "viewingTypes": []
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "five viewing types",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 0,
+          "viewingTypes": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a repeated viewing type",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 0,
+          "viewingTypes": [
+            1,
+            1
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "viewing type 0",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 0,
+          "viewingTypes": [
+            0
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "viewing type 100",
+      "input": {
+        "request": {
+          "kind": "seriesContents",
+          "groupId": "S_eg1",
+          "seasonId": "S_s1",
+          "newest": true,
+          "offset": 0,
+          "viewingTypes": [
+            100
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "the region page",
+      "input": {
+        "request": {
+          "kind": "regionPage"
+        }
+      },
+      "expected": "https://abema.tv/now-on-air/abema-news"
+    },
+    {
+      "name": "the global region check",
+      "input": {
+        "request": {
+          "kind": "regionCheck",
+          "global": true
+        }
+      },
+      "expected": "https://ds-glb-linear-abematv.akamaized.net/region"
+    },
+    {
+      "name": "the Japanese region check",
+      "input": {
+        "request": {
+          "kind": "regionCheck",
+          "global": false
+        }
+      },
+      "expected": "https://ds-linear-abematv.akamaized.net/region"
+    }
+  ]
+}

@@ -17,6 +17,10 @@ mod manifest;
 mod media;
 mod metadata_read;
 mod projection;
+mod reply;
+mod request;
+mod series;
+mod source;
 mod subscription;
 
 pub use account::*;
@@ -27,6 +31,9 @@ pub use manifest::*;
 pub use media::*;
 pub use metadata_read::*;
 pub use projection::*;
+pub use request::*;
+pub use series::*;
+pub use source::*;
 pub use subscription::*;
 
 use crate::export;

@@ -1,0 +1,300 @@
+{
+  "function": "abema_request_url_valid",
+  "description": "Whether a URL is exactly one of the ABEMA request URLs (the route and CORS guards' check).",
+  "cases": [
+    {
+      "name": "built: the guest login",
+      "input": {
+        "url": "https://abema.tv/api/auth/login/guest"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: a program",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/video/programs/394-72_s10_p8529"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: a program ID of 128 characters",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/video/programs/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: playback resources",
+      "input": {
+        "url": "https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/a:b.c~d-1_E"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: the channel list",
+      "input": {
+        "url": "https://api.abema.io/v1/channels"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: a broadcast slot",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/slots/SLOT_1-a?include=payperview"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: a series structure",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/series/189-85?includes=liveEvent%2Cslot"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: a group's sections",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/sections?seasonId=S_s1&premiumUser=false"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: newest-first contents",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=1%2C3"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: oldest-first contents",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=asc&limit=20&offset=40&includes=liveEvent%2Cslot&viewingTypes=1"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: the last page's offset",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=9980&includes=liveEvent%2Cslot&viewingTypes=1%2C2%2C3%2C99"
+      },
+      "expected": true
+    },
+    {
+      "name": "built: viewing types keep their order",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=3%2C1"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: another host",
+      "input": {
+        "url": "https://api.abema.io/v1/video/programs/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an explicit port",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com:443/v1/video/programs/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: user information",
+      "input": {
+        "url": "https://u@api.p-c3-e.abema-tv.com/v1/video/programs/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an upper-case host",
+      "input": {
+        "url": "https://API.p-c3-e.abema-tv.com/v1/video/programs/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: http",
+      "input": {
+        "url": "http://api.abema.io/v1/channels"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a query on the channel list",
+      "input": {
+        "url": "https://api.abema.io/v1/channels?x=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a fragment on the channel list",
+      "input": {
+        "url": "https://api.abema.io/v1/channels#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a trailing slash",
+      "input": {
+        "url": "https://api.abema.io/v1/channels/"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a program path below a program",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/video/programs/a/b"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an escaped program ID",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/video/programs/a%2Fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a slot without its query",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/slots/SLOT_1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a slot with another query",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/slots/SLOT_1?include=payperview&x=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a series structure with an unescaped comma",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/series/S?includes=liveEvent,slot"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: sections for a premium user",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/sections?seasonId=S_s1&premiumUser=true"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: sections with reordered fields",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/sections?premiumUser=false&seasonId=S_s1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents with another order",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=newest&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents with another limit",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=40&offset=0&includes=liveEvent%2Cslot&viewingTypes=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents with a leading zero offset",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=020&includes=liveEvent%2Cslot&viewingTypes=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents with an offset between pages",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=30&includes=liveEvent%2Cslot&viewingTypes=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents past the last page",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=10000&includes=liveEvent%2Cslot&viewingTypes=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents with a comma between types",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=1,3"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents with a lower-case escaped comma",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=1%2c3"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents with a repeated type",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=1%2C1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents with a leading zero type",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=01"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents with an added field",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/contents?seasonId=S_s1&orderType=desc&limit=20&offset=0&includes=liveEvent%2Cslot&viewingTypes=1&x=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: contents of another step",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/S_eg1/other?seasonId=S_s1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: the region page with a query",
+      "input": {
+        "url": "https://abema.tv/now-on-air/abema-news?x=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: another region page",
+      "input": {
+        "url": "https://abema.tv/now-on-air/abema-anime"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: another region path",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/other"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an empty URL",
+      "input": {
+        "url": ""
+      },
+      "expected": false
+    }
+  ]
+}

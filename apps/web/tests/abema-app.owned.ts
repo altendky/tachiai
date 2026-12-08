@@ -43,8 +43,10 @@ test('missing or malformed static capability refuses without guest operations or
 
 test('independent replay admission binds eligibility, exact stream, token, advertisement and license template', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { ABEMA_APP_REPLAY: id, eligibleAbemaAppReplay, validateAbemaAppSelection: validate } = await import('/harness/src/abema-app-replay.ts');
-    const core = await (await import('/harness/src/abema-media-core.ts')).loadAbemaMediaCore();
+    const { ABEMA_APP_REPLAY: id, eligibleAbemaAppReplay: eligible, validateAbemaAppSelection: validate } = await import('/harness/src/abema-app-replay.ts');
+    const cores = await import('/harness/src/abema-media-core.ts');
+    const core = await cores.loadAbemaMediaCore(), provider = await cores.loadAbemaProviderCore();
+    const eligibleAbemaAppReplay = (value: Record<string, unknown>) => eligible(provider, JSON.stringify(value), value);
     const validateAbemaAppSelection = (...rest: Parameters<typeof validate> extends [any, ...infer R] ? R : never) => validate(core, ...rest);
     const end = Math.floor(Date.now() / 1000) + 600, nonce = 'a'.repeat(32), token = 'OWNED_TOKEN';
     const metadata = { id, playback: { arin: 'OWNED_ARIN' }, label: { free: true }, freeEndAt: end,
@@ -85,7 +87,9 @@ test('independent replay admission binds eligibility, exact stream, token, adver
 
 test('guest live channel admission requires one open, non-DRM channel with its own advertised playlist', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { abemaAppLiveChannel } = await import('/harness/src/abema-app-live.ts');
+    const { abemaAppLiveChannel: channel } = await import('/harness/src/abema-app-live.ts');
+    const core = await (await import('/harness/src/abema-media-core.ts')).loadAbemaProviderCore();
+    const abemaAppLiveChannel = (raw: unknown, id: string) => channel(core, JSON.stringify(raw), id);
     const dash = 'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd';
     const open = { id: 'abema-news', name: 'News', viewingOpened: true, playback: { dash, hls: 'ignored' }, status: { drm: false } };
     const list = (...channels: unknown[]) => ({ channels: [{ id: 'abema-anime', name: 'Anime', viewingOpened: true, playback: { dash: dash.replace('abema-news', 'abema-anime') } }, ...channels] });
@@ -96,7 +100,8 @@ test('guest live channel admission requires one open, non-DRM channel with its o
       notOpen: outcome(list({ ...open, viewingOpened: false })),
       drm: outcome(list({ ...open, status: { drm: true } })),
       closedDrm: outcome(list({ ...open, viewingOpened: false, status: { drm: true } })),
-      refused: [list(), list(open, open), list({ ...open, status: { drm: 'yes' } }), list({ ...open, playback: { dash: dash.replace('abema-news', 'abema-anime') } }),
+      mistypedDrm: outcome(list({ ...open, status: { drm: 'yes' } })),
+      refused: [list(), list(open, open), list({ ...open, playback: { dash: dash.replace('abema-news', 'abema-anime') } }),
         list({ ...open, playback: { dash: dash.replace('ds-linear-abematv.akamaized.net', 'foreign.invalid') } }), list({ ...open, playback: { dash: dash + '#x' } }),
         list({ ...open, playback: { dash, yospace: 'x' } }), { channels: [{ id: '../x' }] }, {}].map(value => outcome(value)),
     };
@@ -104,17 +109,18 @@ test('guest live channel admission requires one open, non-DRM channel with its o
   const dash = 'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd';
   expect(result).toEqual({ admitted: { dash }, alternate: { dash, yospace: { dash: 'https://alternate.invalid/x.mpd' } },
     notOpen: { refused: 'channel-not-open' }, drm: { refused: 'preparation-failed' }, closedDrm: { refused: 'channel-not-open' },
-    refused: Array(9).fill({ refused: 'refused' }) });
+    mistypedDrm: { refused: 'preparation-failed' }, refused: Array(8).fill({ refused: 'refused' }) });
 });
 
 test('guest broadcast slots: future not started, airing plays the channel, ended needs Free catch-up; DRM, paid and Premium-only refuse', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { abemaAppSlotPlan } = await import('/harness/src/abema-app-live.ts');
+    const { ABEMA_APP_GUEST_ACCESS: access, abemaAppSlotPlan } = await import('/harness/src/abema-app-live.ts');
+    const core = await (await import('/harness/src/abema-media-core.ts')).loadAbemaProviderCore();
     const now = 1_800_000_000_000, s = now / 1000, dash = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd';
     const ended = { id: 'SLOT_1', channelId: 'abema-news', startAt: s - 7200, endAt: s - 3600, timeshiftEndAt: s + 86400, timeshiftFreeEndAt: s + 3600,
       flags: { timeshift: true, timeshiftFree: true }, broadcastRegionPolicies: { linear: 1, timeshift: 'BROADCAST_REGION_ALLOW_ALL' }, playback: { dash } };
     const plan = (slot: unknown, raw: Record<string, unknown> = {}) => {
-      try { return abemaAppSlotPlan({ slot, ...raw }, 'abema-news', 'SLOT_1', now); } catch (error) { return { refused: (error as any).notice ?? 'refused', startMs: (error as any).startMs }; }
+      try { return abemaAppSlotPlan(core, JSON.stringify({ slot, ...raw }), 'abema-news', 'SLOT_1', access, now); } catch (error) { return { refused: (error as any).notice ?? 'refused', startMs: (error as any).startMs }; }
     };
     return {
       future: plan({ ...ended, startAt: s + 60, endAt: s + 3600 }),
@@ -144,9 +150,10 @@ test('guest broadcast slots: future not started, airing plays the channel, ended
 test('the public region page must return Japan, NONE division and a reviewed CDN check', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { abemaAppRegion } = await import('/harness/src/abema-app-live.ts');
+    const core = await (await import('/harness/src/abema-media-core.ts')).loadAbemaProviderCore();
     const region = { isAllowed: true, status: true, isoCountryCode: 'JP', divisionCode: 0, cdnURL: 'https://ds-glb-linear-abematv.akamaized.net/region', timezone: 'Asia/Tokyo' };
     const html = (value: unknown, suffix = ';') => '<html><script>window.__CLIENT_REGION__ = ' + JSON.stringify(value) + suffix + '</script></html>';
-    const outcome = (text: string) => { try { return abemaAppRegion(text); } catch { return 'refused'; } };
+    const outcome = (text: string) => { try { return abemaAppRegion(core, text); } catch { return 'refused'; } };
     return { admitted: outcome(html(region)), statusOff: outcome(html({ ...region, status: false, cdnURL: 'https://ds-linear-abematv.akamaized.net/region' })),
       refused: [html({ ...region, isoCountryCode: 'US' }), html({ ...region, isAllowed: false }), html({ ...region, divisionCode: 1 }),
         html({ ...region, cdnURL: 'https://foreign.invalid/region' }), html(region, ''), html(region) + html(region),

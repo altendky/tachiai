@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { APP_ORIGIN, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, providerFrameOrigin } from '../dist/policy.js';
+import { loadCore } from '../dist/core.js';
+import { APP_ORIGIN, admitCors, corsUrlPatterns, providerCorsRules, providerFrameOrigin } from '../dist/policy.js';
 import { installProviderCors } from '../dist/provider-cors.js';
 
 // A session stand-in that keeps the installer's listeners so a test can play
@@ -24,9 +25,10 @@ function fakeSession() {
   };
 }
 
+const PROVIDER_CORS_RULES = providerCorsRules(loadCore());
 const install = () => {
   const fake = fakeSession();
-  installProviderCors(fake.session, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
+  installProviderCors(fake.session, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request, PROVIDER_CORS_RULES));
   return fake;
 };
 const PROGRAM = 'https://api.p-c3-e.abema-tv.com/v1/video/programs/OWNED-1_s1_p1';

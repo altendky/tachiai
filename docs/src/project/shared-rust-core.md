@@ -898,7 +898,7 @@ those tests assert:
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | Neutral input | `TimingSample` (ready, play requested, playing, a `PlaybackSpeed` category, live/dynamic window, clocks), `FeedSample`, `FeedSide`, `SeekOutcome` | `TimingCore.kt` maps `NativeTimingSnapshot` (Media3 state 3 is `ready`) |
-| Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice` | `NativeLiveRewind.kt` |
+| Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice`, `outside_live_window` | `NativeLiveRewind.kt` |
 | Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded` | `NativeRelativeNudge.kt` |
 | Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice` | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` |
 | Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown` | `NativeDelayBuild.kt` |
@@ -955,7 +955,11 @@ settles by the core's `target_settled` and `settle_expired` and checks a
 marked target with `timing_target_problem` before resuming, as
 `NativeMixedPair` does. Play on a live feed paused past its oldest recorded
 point resumes it at `oldest_resume_plan`'s targets and shows
-`oldest_resume_notice` on both.
+`oldest_resume_notice` on both. A feed still outside its window
+(`outside_live_window`) fails as `LiveWindowExpired` and the other plays on
+alone. A saved offset's restore, the Offset control and a recovery are marked
+alignments on both, with Mark's statuses; a restore whose feeds were both
+playing resumes through `transaction_resume_next` as well.
 
 Back to live for one feed is `live_catch_up_next` (#1299), Android's
 catch-up: it holds every participant (both feeds of a pair, or the one feed),

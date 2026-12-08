@@ -64,7 +64,8 @@ export function timingStatus(core: ViewerStatusCore, result: CommandResult, step
 export function markStatus(core: ViewerStatusCore, result: CommandResult, attempt: TimingAttempt | undefined): ViewerStatus | undefined {
   if (result === 'cancelled' || !attempt) return undefined;
   if (attempt.status) return attempt.status;
-  if (result === 'completed') return { kind: 'markObserved' };
+  // An alignment of nothing holds nothing, as alignRelative's NO_CHANGE.
+  if (result === 'completed' && attempt.planned !== 'noChange') return { kind: 'markObserved' };
   if (attempt.held) return result === 'unavailable' ? { kind: 'markRefusedAfterHold' } : { kind: 'markTimedOut' };
   return core.markedAlignmentRefusal({ outcome: attempt.planned, targets: [], availableMagnitudeMs: attempt.availableMs,
     delayLimited: attempt.delayLimited }, attempt.deltaMs) ?? { kind: 'markRefused', outcome: attempt.planned };

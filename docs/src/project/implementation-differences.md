@@ -166,6 +166,14 @@ differ:
   is current and its runtime admitted, and the app's routed feeds also whether
   the route engine's run still leases the feed without a failure. Owned media
   is always admitted. Play asks too, as Android's play admission does.
+- **Play's live window.** Both ask the core's `outside_live_window` after the
+  oldest-point resume. Android's presentation owner fails each such feed
+  through `failFeed`; the web's `pair.ts` marks the feed's attempt failed with
+  `LiveWindowExpired`, which its failure plan then handles as any other.
+- **Saved-offset statuses.** Android's offset commands go through
+  `alignRelative`, which sets the pair's status. The web's `pair.ts` reports a
+  restore's, the Offset control's and a recovery's Mark statuses through the
+  status channel its moves use; the viewer words an Advance or Mark itself.
 - **Audio focus.** The core's resume steps request audio focus. Android asks
   the shared focus owner; browsers have no audio-focus request, so the web
   reports focus granted. This is a mechanism difference with no visible

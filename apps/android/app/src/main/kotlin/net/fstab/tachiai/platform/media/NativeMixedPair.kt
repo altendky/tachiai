@@ -202,12 +202,7 @@ internal class NativeMixedPair(
             statusMessage = ViewerStatus.NotReadyForPlay(PAIR)
             return false
         }
-        fun inLiveWindow(value: NativeTimingSnapshot): Boolean {
-            if (!value.live && !value.dynamic) return true
-            val position = value.positionMs ?: return false
-            val duration = value.durationMs ?: return false
-            return duration > 0 && position >= 0 && position <= duration
-        }
+        fun inLiveWindow(value: NativeTimingSnapshot): Boolean = !nativeOutsideLiveWindow(value)
         // #618: a feed paused past its oldest recorded point resumes there.
         var resumed: NativeOldestResumePlan? = null
         if (requireCurrentLiveWindowOnPlay && (!inLiveWindow(sa) || !inLiveWindow(sb))) {

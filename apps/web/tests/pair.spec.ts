@@ -611,6 +611,43 @@ test('a pair no longer admitted ends Timing, Mark, a resume and a skip with Andr
   expect(play.state.desiredPlaying).toBe(false);
 });
 
+// Play's live window check (#1328): a live feed outside its window that the
+// oldest-point resume cannot repair fails as Android's LIVE_WINDOW_EXPIRED,
+// and the other feed plays on alone.
+test('Play fails a live feed outside its window that cannot resume at its oldest point, as Android (#1328)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await page.evaluate(() => window.pair.pause());
+  const one = await page.evaluate(async () => {
+    const a = window.pair.slots.A.current!, observe = a.observe.bind(a);
+    // Ahead of its window's end: no oldest point to resume at.
+    a.observe = () => ({ ...observe(), live: true, windowStartMs: 1_000_000, durationMs: 60_000, seekable: true, positionMs: 61_000 });
+    const outcome = await window.pair.play(), state = window.pair.observe();
+    return { outcome, failure: state.feedFailures.A?.reason, bPaused: state.feeds.B?.paused, aPaused: observe().paused, desired: state.desiredPlaying };
+  });
+  expect(one).toEqual({ outcome: 'completed', failure: 'liveWindowExpired', bPaused: false, aPaused: true, desired: true });
+  await expect(page.locator('#message-A span')).toHaveText('The live position is outside or missing from the current window.');
+});
+
+test('Play with every feed outside its live window fails both and stays paused (#1328)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await page.evaluate(() => window.pair.pause());
+  const both = await page.evaluate(async () => {
+    for (const side of ['A', 'B'] as const) {
+      const player = window.pair.slots[side].current!, observe = player.observe.bind(player);
+      player.observe = () => ({ ...observe(), live: true, windowStartMs: 1_000_000, durationMs: 60_000, seekable: true, positionMs: undefined });
+    }
+    const outcome = await window.pair.play(), state = window.pair.observe();
+    return { outcome, failures: [state.feedFailures.A?.reason, state.feedFailures.B?.reason], desired: state.desiredPlaying,
+      status: window.pair.lastPlayStatus };
+  });
+  expect(both.outcome).toBe('failed');
+  expect(both.failures).toEqual(['liveWindowExpired', 'liveWindowExpired']);
+  expect(both.desired).toBe(false);
+  expect(both.status?.kind).not.toBe('playRequested');
+});
+
 test('a refused Advance holds nothing and the pair plays on (#973)', async ({ page }) => {
   await watch(page);
   await playing(page);

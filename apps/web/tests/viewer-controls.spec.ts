@@ -198,13 +198,15 @@ test('Timing\'s resume and an oldest-point Play leave Android\'s statuses and no
     a.relativePlan = delta => ({ outcome: 'requested', targetMs: BigInt(-behindMs) + delta });
     a.seekRelative = async (delta, _full, dispatched) => { calls.push(Number(delta)); behindMs -= Number(delta); dispatched?.(); return 'completed'; };
     (window as any).oldestSeeks = calls;
+    // A real player reports its changed window; the stub's change is
+    // published the same way, so the bar shows A's live transport.
+    window.pair.refresh();
     return calls;
   });
   expect(seeks).toEqual([]);
   await shownControls(page);
-  // (The stubbed live window relays the bar out as a press begins, so the
-  // click is dispatched to the button itself.)
-  await page.locator('#transport').dispatchEvent('click');
+  await expect(page.getByRole('button', { name: 'Live', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(status).toMatch(/^A passed the oldest recorded point while paused, so playback resumed there(; the offset was not kept)?\.$/);
   // Behind by 7 s, A moves forward 12 s to 5 s inside its window.
   expect(await page.evaluate(() => (window as any).oldestSeeks)).toEqual([12_000]);
@@ -216,6 +218,7 @@ test('Timing\'s resume and an oldest-point Play leave Android\'s statuses and no
     const a = window.pair.slots.A.current!, observe = a.observe;
     a.observe = () => ({ ...observe(), positionMs: -7_000 });
     a.seekRelative = async () => 'failed';
+    window.pair.refresh();
   });
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(status).toBe('Resuming from the oldest recorded point was refused; pause requested for both.');

@@ -1,0 +1,241 @@
+{
+  "function": "replay_length_finish",
+  "description": "What follows a replay-length request (Android ReplayLengthRequests.finished): the next page after a current answer, and which asked broadcasts are tried again.",
+  "cases": [
+    {
+      "name": "a current answer moves on",
+      "input": {
+        "outcome": {
+          "kind": "read"
+        },
+        "current": true
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": true
+      }
+    },
+    {
+      "name": "a cancelled answer retries what is still unknown",
+      "input": {
+        "outcome": {
+          "kind": "read"
+        },
+        "current": false
+      },
+      "expected": {
+        "retry": "unknown",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a request that never reached the provider retries",
+      "input": {
+        "outcome": {
+          "kind": "notSent"
+        },
+        "current": true
+      },
+      "expected": {
+        "retry": "all",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a temporary failure",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "temporary"
+        },
+        "current": true
+      },
+      "expected": {
+        "retry": "all",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a temporary failure after cancelling",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "temporary"
+        },
+        "current": false
+      },
+      "expected": {
+        "retry": "all",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a accessRequired failure",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "accessRequired"
+        },
+        "current": true
+      },
+      "expected": {
+        "retry": "all",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a accessRequired failure after cancelling",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "accessRequired"
+        },
+        "current": false
+      },
+      "expected": {
+        "retry": "all",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a rateLimited failure",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "rateLimited"
+        },
+        "current": true
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a rateLimited failure after cancelling",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "rateLimited"
+        },
+        "current": false
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a notFound failure",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "notFound"
+        },
+        "current": true
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a notFound failure after cancelling",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "notFound"
+        },
+        "current": false
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a unsupported failure",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "unsupported"
+        },
+        "current": true
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a unsupported failure after cancelling",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "unsupported"
+        },
+        "current": false
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a notVerified failure",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "notVerified"
+        },
+        "current": true
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a notVerified failure after cancelling",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "notVerified"
+        },
+        "current": false
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a invalidInput failure",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "invalidInput"
+        },
+        "current": true
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    },
+    {
+      "name": "a invalidInput failure after cancelling",
+      "input": {
+        "outcome": {
+          "kind": "failed",
+          "failure": "invalidInput"
+        },
+        "current": false
+      },
+      "expected": {
+        "retry": "stayTried",
+        "nextPage": false
+      }
+    }
+  ]
+}

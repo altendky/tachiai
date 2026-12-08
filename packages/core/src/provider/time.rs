@@ -94,6 +94,84 @@ pub(crate) fn rfc3339_epoch_ms(text: &str) -> Option<i64> {
     (0..=MAX_EPOCH_MS).contains(&epoch_ms).then_some(epoch_ms)
 }
 
+/// An instant as Java 17's `Instant.parse` (`DateTimeFormatter.ISO_INSTANT`)
+/// reads it: `uuuu-MM-ddTHH:mm:ss` with a four-digit year and a real
+/// calendar date, an optional `.` and up to nine fraction digits (truncated
+/// to milliseconds), then `Z` or `±HH:MM` with optional `:ss`, at most 18
+/// hours. `24:00:00` without a fraction is the next midnight, and the leap
+/// second `23:59:60` reads as `23:59:59`. The instant must be within
+/// `0..=MAX_EPOCH_MS`. Android's Continue watching rule.
+pub(crate) fn iso_instant_epoch_ms(text: &str) -> Option<i64> {
+    let bytes = text.as_bytes();
+    if bytes.len() < 20 || bytes[4] != b'-' || bytes[7] != b'-' || bytes[10] != b'T' {
+        return None;
+    }
+    if bytes[13] != b':' || bytes[16] != b':' {
+        return None;
+    }
+    let year = digits(&bytes[0..4])?;
+    let month = digits(&bytes[5..7])?;
+    let day = digits(&bytes[8..10])?;
+    let mut hour = digits(&bytes[11..13])?;
+    let minute = digits(&bytes[14..16])?;
+    let mut second = digits(&bytes[17..19])?;
+    let mut rest = &bytes[19..];
+    let mut nanos_zero = true;
+    let mut millis = 0;
+    if let Some(fraction) = rest.strip_prefix(b".") {
+        let count = fraction
+            .iter()
+            .take(9)
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        nanos_zero = fraction[..count].iter().all(|digit| *digit == b'0');
+        let mut padded = [b'0'; 3];
+        for (slot, digit) in padded.iter_mut().zip(&fraction[..count]) {
+            *slot = *digit;
+        }
+        millis = digits(&padded)?;
+        rest = &fraction[count..];
+    }
+    let offset_seconds = match rest {
+        b"Z" => 0,
+        [sign @ (b'+' | b'-'), h1, h2, b':', m1, m2, tail @ ..] => {
+            let hours = digits(&[*h1, *h2])?;
+            let minutes = digits(&[*m1, *m2])?;
+            let seconds = match tail {
+                [] => 0,
+                [b':', s1, s2] => digits(&[*s1, *s2])?,
+                _ => return None,
+            };
+            let total = hours * 3_600 + minutes * 60 + seconds;
+            if hours > 18 || minutes > 59 || seconds > 59 || total > 18 * 3_600 {
+                return None;
+            }
+            if *sign == b'-' { -total } else { total }
+        }
+        _ => return None,
+    };
+    let mut next_day = 0;
+    if hour == 24 && minute == 0 && second == 0 && nanos_zero {
+        hour = 0;
+        next_day = 1;
+    } else if hour == 23 && minute == 59 && second == 60 {
+        second = 59;
+    }
+    if !(1..=12).contains(&month) || day < 1 || day > month_days(year, month) {
+        return None;
+    }
+    if hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let seconds = (days_from_civil(year, month, day) + next_day) * 86_400
+        + hour * 3_600
+        + minute * 60
+        + second
+        - offset_seconds;
+    let epoch_ms = seconds * 1000 + millis;
+    (0..=MAX_EPOCH_MS).contains(&epoch_ms).then_some(epoch_ms)
+}
+
 const MONTHS: [&str; 12] = [
     "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
 ];
@@ -224,6 +302,51 @@ mod tests {
             "2026-10-10T00:00:00+0900",
         ] {
             assert_eq!(rfc3339_epoch_ms(invalid), None, "{invalid}");
+        }
+    }
+
+    #[test]
+    fn java_instants() {
+        assert_eq!(iso_instant_epoch_ms("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(
+            iso_instant_epoch_ms("2026-10-10T09:00:00.1239+09:00"),
+            Some(1_791_590_400_123)
+        );
+        assert_eq!(
+            iso_instant_epoch_ms("2026-10-10T09:00:30+09:00:30"),
+            Some(1_791_590_400_000)
+        );
+        assert_eq!(
+            iso_instant_epoch_ms("2026-10-09T24:00:00Z"),
+            Some(1_791_590_400_000)
+        );
+        assert_eq!(
+            iso_instant_epoch_ms("2026-10-09T23:59:60.5Z"),
+            Some(1_791_590_399_500)
+        );
+        assert_eq!(
+            iso_instant_epoch_ms("2026-10-10T00:00:00.Z"),
+            Some(1_791_590_400_000)
+        );
+        assert_eq!(
+            iso_instant_epoch_ms("9999-12-31T23:59:59.999999999Z"),
+            Some(MAX_EPOCH_MS)
+        );
+        for invalid in [
+            "2026-02-29T00:00:00Z",
+            "2026-10-09T24:00:00.1Z",
+            "2026-10-09T24:00:01Z",
+            "2026-10-09T23:58:60Z",
+            "2026-10-10T00:00:00+18:00:01",
+            "2026-10-10T00:00:00+09",
+            "2026-10-10T00:00:00+0900",
+            "2026-10-10T00:00:00.1234567890Z",
+            "2026-10-10T00:00:00z",
+            "2026-10-10t00:00:00Z",
+            "2026-10-10T00:00Z",
+            "1969-12-31T23:59:59Z",
+        ] {
+            assert_eq!(iso_instant_epoch_ms(invalid), None, "{invalid}");
         }
     }
 }

@@ -1,0 +1,471 @@
+{
+  "function": "twitch_storyboard",
+  "description": "A VOD storyboard's sprite sheets (Android parseTwitchStoryboard): high sheets preferred, sheets of this video in the storyboard's directory. The shape observed on 2026-11-24 with synthetic directory names.",
+  "cases": [
+    {
+      "name": "the high sheets are preferred",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":160,\"rows\":40,\"images\":[\"1000000001-low-0.jpg\"],\"interval\":405,\"quality\":\"low\",\"cols\":5,\"height\":90},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-0.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-1.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-2.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-3.jpg"
+        ]
+      }
+    },
+    {
+      "name": "the low sheets without high ones",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":160,\"rows\":40,\"images\":[\"1000000001-low-0.jpg\"],\"interval\":405,\"quality\":\"low\",\"cols\":5,\"height\":90},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"other\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 40,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 200
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-low-0.jpg"
+        ]
+      }
+    },
+    {
+      "name": "the first high sheets",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-9999.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-0.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-1.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-2.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-3.jpg"
+        ]
+      }
+    },
+    {
+      "name": "a fraction truncates as Java's int",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405.9,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-0.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-1.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-2.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-3.jpg"
+        ]
+      }
+    },
+    {
+      "name": "an unusable quality is skipped",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":160,\"rows\":40,\"images\":[\"1000000001-low-0.jpg\"],\"interval\":0,\"quality\":\"low\",\"cols\":5,\"height\":90},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-0.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-1.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-2.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-3.jpg"
+        ]
+      }
+    },
+    {
+      "name": "sheets that are not the quality's are skipped",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-low-0.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":160,\"rows\":40,\"images\":[\"1000000001-low-0.jpg\"],\"interval\":405,\"quality\":\"low\",\"cols\":5,\"height\":90}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 40,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 200
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-low-0.jpg"
+        ]
+      }
+    },
+    {
+      "name": "a sheet name that is not a string is skipped",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[1],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":160,\"rows\":40,\"images\":[\"1000000001-low-0.jpg\"],\"interval\":405,\"quality\":\"low\",\"cols\":5,\"height\":90}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 40,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 200
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-low-0.jpg"
+        ]
+      }
+    },
+    {
+      "name": "a count past Java's int wraps as Android's decoder reads it",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":4294967496,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-0.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-1.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-2.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-3.jpg"
+        ]
+      }
+    },
+    {
+      "name": "other entry fields are ignored",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124,\"extra\":{\"x\":[1]}}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-0.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-1.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-2.jpg",
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-3.jpg"
+        ]
+      }
+    },
+    {
+      "name": "tile limits at their bounds",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":100000,\"width\":1024,\"rows\":64,\"images\":[\"1000000001-high-0.jpg\"],\"interval\":86400,\"quality\":\"high\",\"cols\":64,\"height\":1024}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 86400000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 1024,
+          "tileHeight": 1024,
+          "tileCount": 100000
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-0.jpg"
+        ]
+      }
+    },
+    {
+      "name": "tile limits at their lower bounds",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":1,\"width\":16,\"rows\":1,\"images\":[\"1000000001-high-0.jpg\"],\"interval\":1,\"quality\":\"high\",\"cols\":1,\"height\":9}]",
+        "videoId": "1000000001"
+      },
+      "expected": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 16,
+          "tileHeight": 9,
+          "tileCount": 1
+        },
+        "sheetUrls": [
+          "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-high-0.jpg"
+        ]
+      }
+    },
+    {
+      "name": "an empty body",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "an object",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "{}",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "no qualities",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "not json",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "more than 8 qualities",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "sheets outside the directory",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"../x.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":160,\"rows\":40,\"images\":[\"../y.jpg\"],\"interval\":405,\"quality\":\"low\",\"cols\":5,\"height\":90}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "another video's sheets",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1-high-0.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a sheet number with a leading zero",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-01.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a sheet number over 9999",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-10000.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a zero interval",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":0,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "an interval over a day",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":86401,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "no columns",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":0,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "over 64 rows",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":65,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "tiles under 16 wide",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":15,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "tiles under 9 high",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":8}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "no tiles",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":0,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "over 100,000 tiles",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":100001,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "no sheets",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "over 1000 sheets",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\",\"1000000001-high-4.jpg\",\"1000000001-high-5.jpg\",\"1000000001-high-6.jpg\",\"1000000001-high-7.jpg\",\"1000000001-high-8.jpg\",\"1000000001-high-9.jpg\",\"1000000001-high-10.jpg\",\"1000000001-high-11.jpg\",\"1000000001-high-12.jpg\",\"1000000001-high-13.jpg\",\"1000000001-high-14.jpg\",\"1000000001-high-15.jpg\",\"1000000001-high-16.jpg\",\"1000000001-high-17.jpg\",\"1000000001-high-18.jpg\",\"1000000001-high-19.jpg\",\"1000000001-high-20.jpg\",\"1000000001-high-21.jpg\",\"1000000001-high-22.jpg\",\"1000000001-high-23.jpg\",\"1000000001-high-24.jpg\",\"1000000001-high-25.jpg\",\"1000000001-high-26.jpg\",\"1000000001-high-27.jpg\",\"1000000001-high-28.jpg\",\"1000000001-high-29.jpg\",\"1000000001-high-30.jpg\",\"1000000001-high-31.jpg\",\"1000000001-high-32.jpg\",\"1000000001-high-33.jpg\",\"1000000001-high-34.jpg\",\"1000000001-high-35.jpg\",\"1000000001-high-36.jpg\",\"1000000001-high-37.jpg\",\"1000000001-high-38.jpg\",\"1000000001-high-39.jpg\",\"1000000001-high-40.jpg\",\"1000000001-high-41.jpg\",\"1000000001-high-42.jpg\",\"1000000001-high-43.jpg\",\"1000000001-high-44.jpg\",\"1000000001-high-45.jpg\",\"1000000001-high-46.jpg\",\"1000000001-high-47.jpg\",\"1000000001-high-48.jpg\",\"1000000001-high-49.jpg\",\"1000000001-high-50.jpg\",\"1000000001-high-51.jpg\",\"1000000001-high-52.jpg\",\"1000000001-high-53.jpg\",\"1000000001-high-54.jpg\",\"1000000001-high-55.jpg\",\"1000000001-high-56.jpg\",\"1000000001-high-57.jpg\",\"1000000001-high-58.jpg\",\"1000000001-high-59.jpg\",\"1000000001-high-60.jpg\",\"1000000001-high-61.jpg\",\"1000000001-high-62.jpg\",\"1000000001-high-63.jpg\",\"1000000001-high-64.jpg\",\"1000000001-high-65.jpg\",\"1000000001-high-66.jpg\",\"1000000001-high-67.jpg\",\"1000000001-high-68.jpg\",\"1000000001-high-69.jpg\",\"1000000001-high-70.jpg\",\"1000000001-high-71.jpg\",\"1000000001-high-72.jpg\",\"1000000001-high-73.jpg\",\"1000000001-high-74.jpg\",\"1000000001-high-75.jpg\",\"1000000001-high-76.jpg\",\"1000000001-high-77.jpg\",\"1000000001-high-78.jpg\",\"1000000001-high-79.jpg\",\"1000000001-high-80.jpg\",\"1000000001-high-81.jpg\",\"1000000001-high-82.jpg\",\"1000000001-high-83.jpg\",\"1000000001-high-84.jpg\",\"1000000001-high-85.jpg\",\"1000000001-high-86.jpg\",\"1000000001-high-87.jpg\",\"1000000001-high-88.jpg\",\"1000000001-high-89.jpg\",\"1000000001-high-90.jpg\",\"1000000001-high-91.jpg\",\"1000000001-high-92.jpg\",\"1000000001-high-93.jpg\",\"1000000001-high-94.jpg\",\"1000000001-high-95.jpg\",\"1000000001-high-96.jpg\",\"1000000001-high-97.jpg\",\"1000000001-high-98.jpg\",\"1000000001-high-99.jpg\",\"1000000001-high-100.jpg\",\"1000000001-high-101.jpg\",\"1000000001-high-102.jpg\",\"1000000001-high-103.jpg\",\"1000000001-high-104.jpg\",\"1000000001-high-105.jpg\",\"1000000001-high-106.jpg\",\"1000000001-high-107.jpg\",\"1000000001-high-108.jpg\",\"1000000001-high-109.jpg\",\"1000000001-high-110.jpg\",\"1000000001-high-111.jpg\",\"1000000001-high-112.jpg\",\"1000000001-high-113.jpg\",\"1000000001-high-114.jpg\",\"1000000001-high-115.jpg\",\"1000000001-high-116.jpg\",\"1000000001-high-117.jpg\",\"1000000001-high-118.jpg\",\"1000000001-high-119.jpg\",\"1000000001-high-120.jpg\",\"1000000001-high-121.jpg\",\"1000000001-high-122.jpg\",\"1000000001-high-123.jpg\",\"1000000001-high-124.jpg\",\"1000000001-high-125.jpg\",\"1000000001-high-126.jpg\",\"1000000001-high-127.jpg\",\"1000000001-high-128.jpg\",\"1000000001-high-129.jpg\",\"1000000001-high-130.jpg\",\"1000000001-high-131.jpg\",\"1000000001-high-132.jpg\",\"1000000001-high-133.jpg\",\"1000000001-high-134.jpg\",\"1000000001-high-135.jpg\",\"1000000001-high-136.jpg\",\"1000000001-high-137.jpg\",\"1000000001-high-138.jpg\",\"1000000001-high-139.jpg\",\"1000000001-high-140.jpg\",\"1000000001-high-141.jpg\",\"1000000001-high-142.jpg\",\"1000000001-high-143.jpg\",\"1000000001-high-144.jpg\",\"1000000001-high-145.jpg\",\"1000000001-high-146.jpg\",\"1000000001-high-147.jpg\",\"1000000001-high-148.jpg\",\"1000000001-high-149.jpg\",\"1000000001-high-150.jpg\",\"1000000001-high-151.jpg\",\"1000000001-high-152.jpg\",\"1000000001-high-153.jpg\",\"1000000001-high-154.jpg\",\"1000000001-high-155.jpg\",\"1000000001-high-156.jpg\",\"1000000001-high-157.jpg\",\"1000000001-high-158.jpg\",\"1000000001-high-159.jpg\",\"1000000001-high-160.jpg\",\"1000000001-high-161.jpg\",\"1000000001-high-162.jpg\",\"1000000001-high-163.jpg\",\"1000000001-high-164.jpg\",\"1000000001-high-165.jpg\",\"1000000001-high-166.jpg\",\"1000000001-high-167.jpg\",\"1000000001-high-168.jpg\",\"1000000001-high-169.jpg\",\"1000000001-high-170.jpg\",\"1000000001-high-171.jpg\",\"1000000001-high-172.jpg\",\"1000000001-high-173.jpg\",\"1000000001-high-174.jpg\",\"1000000001-high-175.jpg\",\"1000000001-high-176.jpg\",\"1000000001-high-177.jpg\",\"1000000001-high-178.jpg\",\"1000000001-high-179.jpg\",\"1000000001-high-180.jpg\",\"1000000001-high-181.jpg\",\"1000000001-high-182.jpg\",\"1000000001-high-183.jpg\",\"1000000001-high-184.jpg\",\"1000000001-high-185.jpg\",\"1000000001-high-186.jpg\",\"1000000001-high-187.jpg\",\"1000000001-high-188.jpg\",\"1000000001-high-189.jpg\",\"1000000001-high-190.jpg\",\"1000000001-high-191.jpg\",\"1000000001-high-192.jpg\",\"1000000001-high-193.jpg\",\"1000000001-high-194.jpg\",\"1000000001-high-195.jpg\",\"1000000001-high-196.jpg\",\"1000000001-high-197.jpg\",\"1000000001-high-198.jpg\",\"1000000001-high-199.jpg\",\"1000000001-high-200.jpg\",\"1000000001-high-201.jpg\",\"1000000001-high-202.jpg\",\"1000000001-high-203.jpg\",\"1000000001-high-204.jpg\",\"1000000001-high-205.jpg\",\"1000000001-high-206.jpg\",\"1000000001-high-207.jpg\",\"1000000001-high-208.jpg\",\"1000000001-high-209.jpg\",\"1000000001-high-210.jpg\",\"1000000001-high-211.jpg\",\"1000000001-high-212.jpg\",\"1000000001-high-213.jpg\",\"1000000001-high-214.jpg\",\"1000000001-high-215.jpg\",\"1000000001-high-216.jpg\",\"1000000001-high-217.jpg\",\"1000000001-high-218.jpg\",\"1000000001-high-219.jpg\",\"1000000001-high-220.jpg\",\"1000000001-high-221.jpg\",\"1000000001-high-222.jpg\",\"1000000001-high-223.jpg\",\"1000000001-high-224.jpg\",\"1000000001-high-225.jpg\",\"1000000001-high-226.jpg\",\"1000000001-high-227.jpg\",\"1000000001-high-228.jpg\",\"1000000001-high-229.jpg\",\"1000000001-high-230.jpg\",\"1000000001-high-231.jpg\",\"1000000001-high-232.jpg\",\"1000000001-high-233.jpg\",\"1000000001-high-234.jpg\",\"1000000001-high-235.jpg\",\"1000000001-high-236.jpg\",\"1000000001-high-237.jpg\",\"1000000001-high-238.jpg\",\"1000000001-high-239.jpg\",\"1000000001-high-240.jpg\",\"1000000001-high-241.jpg\",\"1000000001-high-242.jpg\",\"1000000001-high-243.jpg\",\"1000000001-high-244.jpg\",\"1000000001-high-245.jpg\",\"1000000001-high-246.jpg\",\"1000000001-high-247.jpg\",\"1000000001-high-248.jpg\",\"1000000001-high-249.jpg\",\"1000000001-high-250.jpg\",\"1000000001-high-251.jpg\",\"1000000001-high-252.jpg\",\"1000000001-high-253.jpg\",\"1000000001-high-254.jpg\",\"1000000001-high-255.jpg\",\"1000000001-high-256.jpg\",\"1000000001-high-257.jpg\",\"1000000001-high-258.jpg\",\"1000000001-high-259.jpg\",\"1000000001-high-260.jpg\",\"1000000001-high-261.jpg\",\"1000000001-high-262.jpg\",\"1000000001-high-263.jpg\",\"1000000001-high-264.jpg\",\"1000000001-high-265.jpg\",\"1000000001-high-266.jpg\",\"1000000001-high-267.jpg\",\"1000000001-high-268.jpg\",\"1000000001-high-269.jpg\",\"1000000001-high-270.jpg\",\"1000000001-high-271.jpg\",\"1000000001-high-272.jpg\",\"1000000001-high-273.jpg\",\"1000000001-high-274.jpg\",\"1000000001-high-275.jpg\",\"1000000001-high-276.jpg\",\"1000000001-high-277.jpg\",\"1000000001-high-278.jpg\",\"1000000001-high-279.jpg\",\"1000000001-high-280.jpg\",\"1000000001-high-281.jpg\",\"1000000001-high-282.jpg\",\"1000000001-high-283.jpg\",\"1000000001-high-284.jpg\",\"1000000001-high-285.jpg\",\"1000000001-high-286.jpg\",\"1000000001-high-287.jpg\",\"1000000001-high-288.jpg\",\"1000000001-high-289.jpg\",\"1000000001-high-290.jpg\",\"1000000001-high-291.jpg\",\"1000000001-high-292.jpg\",\"1000000001-high-293.jpg\",\"1000000001-high-294.jpg\",\"1000000001-high-295.jpg\",\"1000000001-high-296.jpg\",\"1000000001-high-297.jpg\",\"1000000001-high-298.jpg\",\"1000000001-high-299.jpg\",\"1000000001-high-300.jpg\",\"1000000001-high-301.jpg\",\"1000000001-high-302.jpg\",\"1000000001-high-303.jpg\",\"1000000001-high-304.jpg\",\"1000000001-high-305.jpg\",\"1000000001-high-306.jpg\",\"1000000001-high-307.jpg\",\"1000000001-high-308.jpg\",\"1000000001-high-309.jpg\",\"1000000001-high-310.jpg\",\"1000000001-high-311.jpg\",\"1000000001-high-312.jpg\",\"1000000001-high-313.jpg\",\"1000000001-high-314.jpg\",\"1000000001-high-315.jpg\",\"1000000001-high-316.jpg\",\"1000000001-high-317.jpg\",\"1000000001-high-318.jpg\",\"1000000001-high-319.jpg\",\"1000000001-high-320.jpg\",\"1000000001-high-321.jpg\",\"1000000001-high-322.jpg\",\"1000000001-high-323.jpg\",\"1000000001-high-324.jpg\",\"1000000001-high-325.jpg\",\"1000000001-high-326.jpg\",\"1000000001-high-327.jpg\",\"1000000001-high-328.jpg\",\"1000000001-high-329.jpg\",\"1000000001-high-330.jpg\",\"1000000001-high-331.jpg\",\"1000000001-high-332.jpg\",\"1000000001-high-333.jpg\",\"1000000001-high-334.jpg\",\"1000000001-high-335.jpg\",\"1000000001-high-336.jpg\",\"1000000001-high-337.jpg\",\"1000000001-high-338.jpg\",\"1000000001-high-339.jpg\",\"1000000001-high-340.jpg\",\"1000000001-high-341.jpg\",\"1000000001-high-342.jpg\",\"1000000001-high-343.jpg\",\"1000000001-high-344.jpg\",\"1000000001-high-345.jpg\",\"1000000001-high-346.jpg\",\"1000000001-high-347.jpg\",\"1000000001-high-348.jpg\",\"1000000001-high-349.jpg\",\"1000000001-high-350.jpg\",\"1000000001-high-351.jpg\",\"1000000001-high-352.jpg\",\"1000000001-high-353.jpg\",\"1000000001-high-354.jpg\",\"1000000001-high-355.jpg\",\"1000000001-high-356.jpg\",\"1000000001-high-357.jpg\",\"1000000001-high-358.jpg\",\"1000000001-high-359.jpg\",\"1000000001-high-360.jpg\",\"1000000001-high-361.jpg\",\"1000000001-high-362.jpg\",\"1000000001-high-363.jpg\",\"1000000001-high-364.jpg\",\"1000000001-high-365.jpg\",\"1000000001-high-366.jpg\",\"1000000001-high-367.jpg\",\"1000000001-high-368.jpg\",\"1000000001-high-369.jpg\",\"1000000001-high-370.jpg\",\"1000000001-high-371.jpg\",\"1000000001-high-372.jpg\",\"1000000001-high-373.jpg\",\"1000000001-high-374.jpg\",\"1000000001-high-375.jpg\",\"1000000001-high-376.jpg\",\"1000000001-high-377.jpg\",\"1000000001-high-378.jpg\",\"1000000001-high-379.jpg\",\"1000000001-high-380.jpg\",\"1000000001-high-381.jpg\",\"1000000001-high-382.jpg\",\"1000000001-high-383.jpg\",\"1000000001-high-384.jpg\",\"1000000001-high-385.jpg\",\"1000000001-high-386.jpg\",\"1000000001-high-387.jpg\",\"1000000001-high-388.jpg\",\"1000000001-high-389.jpg\",\"1000000001-high-390.jpg\",\"1000000001-high-391.jpg\",\"1000000001-high-392.jpg\",\"1000000001-high-393.jpg\",\"1000000001-high-394.jpg\",\"1000000001-high-395.jpg\",\"1000000001-high-396.jpg\",\"1000000001-high-397.jpg\",\"1000000001-high-398.jpg\",\"1000000001-high-399.jpg\",\"1000000001-high-400.jpg\",\"1000000001-high-401.jpg\",\"1000000001-high-402.jpg\",\"1000000001-high-403.jpg\",\"1000000001-high-404.jpg\",\"1000000001-high-405.jpg\",\"1000000001-high-406.jpg\",\"1000000001-high-407.jpg\",\"1000000001-high-408.jpg\",\"1000000001-high-409.jpg\",\"1000000001-high-410.jpg\",\"1000000001-high-411.jpg\",\"1000000001-high-412.jpg\",\"1000000001-high-413.jpg\",\"1000000001-high-414.jpg\",\"1000000001-high-415.jpg\",\"1000000001-high-416.jpg\",\"1000000001-high-417.jpg\",\"1000000001-high-418.jpg\",\"1000000001-high-419.jpg\",\"1000000001-high-420.jpg\",\"1000000001-high-421.jpg\",\"1000000001-high-422.jpg\",\"1000000001-high-423.jpg\",\"1000000001-high-424.jpg\",\"1000000001-high-425.jpg\",\"1000000001-high-426.jpg\",\"1000000001-high-427.jpg\",\"1000000001-high-428.jpg\",\"1000000001-high-429.jpg\",\"1000000001-high-430.jpg\",\"1000000001-high-431.jpg\",\"1000000001-high-432.jpg\",\"1000000001-high-433.jpg\",\"1000000001-high-434.jpg\",\"1000000001-high-435.jpg\",\"1000000001-high-436.jpg\",\"1000000001-high-437.jpg\",\"1000000001-high-438.jpg\",\"1000000001-high-439.jpg\",\"1000000001-high-440.jpg\",\"1000000001-high-441.jpg\",\"1000000001-high-442.jpg\",\"1000000001-high-443.jpg\",\"1000000001-high-444.jpg\",\"1000000001-high-445.jpg\",\"1000000001-high-446.jpg\",\"1000000001-high-447.jpg\",\"1000000001-high-448.jpg\",\"1000000001-high-449.jpg\",\"1000000001-high-450.jpg\",\"1000000001-high-451.jpg\",\"1000000001-high-452.jpg\",\"1000000001-high-453.jpg\",\"1000000001-high-454.jpg\",\"1000000001-high-455.jpg\",\"1000000001-high-456.jpg\",\"1000000001-high-457.jpg\",\"1000000001-high-458.jpg\",\"1000000001-high-459.jpg\",\"1000000001-high-460.jpg\",\"1000000001-high-461.jpg\",\"1000000001-high-462.jpg\",\"1000000001-high-463.jpg\",\"1000000001-high-464.jpg\",\"1000000001-high-465.jpg\",\"1000000001-high-466.jpg\",\"1000000001-high-467.jpg\",\"1000000001-high-468.jpg\",\"1000000001-high-469.jpg\",\"1000000001-high-470.jpg\",\"1000000001-high-471.jpg\",\"1000000001-high-472.jpg\",\"1000000001-high-473.jpg\",\"1000000001-high-474.jpg\",\"1000000001-high-475.jpg\",\"1000000001-high-476.jpg\",\"1000000001-high-477.jpg\",\"1000000001-high-478.jpg\",\"1000000001-high-479.jpg\",\"1000000001-high-480.jpg\",\"1000000001-high-481.jpg\",\"1000000001-high-482.jpg\",\"1000000001-high-483.jpg\",\"1000000001-high-484.jpg\",\"1000000001-high-485.jpg\",\"1000000001-high-486.jpg\",\"1000000001-high-487.jpg\",\"1000000001-high-488.jpg\",\"1000000001-high-489.jpg\",\"1000000001-high-490.jpg\",\"1000000001-high-491.jpg\",\"1000000001-high-492.jpg\",\"1000000001-high-493.jpg\",\"1000000001-high-494.jpg\",\"1000000001-high-495.jpg\",\"1000000001-high-496.jpg\",\"1000000001-high-497.jpg\",\"1000000001-high-498.jpg\",\"1000000001-high-499.jpg\",\"1000000001-high-500.jpg\",\"1000000001-high-501.jpg\",\"1000000001-high-502.jpg\",\"1000000001-high-503.jpg\",\"1000000001-high-504.jpg\",\"1000000001-high-505.jpg\",\"1000000001-high-506.jpg\",\"1000000001-high-507.jpg\",\"1000000001-high-508.jpg\",\"1000000001-high-509.jpg\",\"1000000001-high-510.jpg\",\"1000000001-high-511.jpg\",\"1000000001-high-512.jpg\",\"1000000001-high-513.jpg\",\"1000000001-high-514.jpg\",\"1000000001-high-515.jpg\",\"1000000001-high-516.jpg\",\"1000000001-high-517.jpg\",\"1000000001-high-518.jpg\",\"1000000001-high-519.jpg\",\"1000000001-high-520.jpg\",\"1000000001-high-521.jpg\",\"1000000001-high-522.jpg\",\"1000000001-high-523.jpg\",\"1000000001-high-524.jpg\",\"1000000001-high-525.jpg\",\"1000000001-high-526.jpg\",\"1000000001-high-527.jpg\",\"1000000001-high-528.jpg\",\"1000000001-high-529.jpg\",\"1000000001-high-530.jpg\",\"1000000001-high-531.jpg\",\"1000000001-high-532.jpg\",\"1000000001-high-533.jpg\",\"1000000001-high-534.jpg\",\"1000000001-high-535.jpg\",\"1000000001-high-536.jpg\",\"1000000001-high-537.jpg\",\"1000000001-high-538.jpg\",\"1000000001-high-539.jpg\",\"1000000001-high-540.jpg\",\"1000000001-high-541.jpg\",\"1000000001-high-542.jpg\",\"1000000001-high-543.jpg\",\"1000000001-high-544.jpg\",\"1000000001-high-545.jpg\",\"1000000001-high-546.jpg\",\"1000000001-high-547.jpg\",\"1000000001-high-548.jpg\",\"1000000001-high-549.jpg\",\"1000000001-high-550.jpg\",\"1000000001-high-551.jpg\",\"1000000001-high-552.jpg\",\"1000000001-high-553.jpg\",\"1000000001-high-554.jpg\",\"1000000001-high-555.jpg\",\"1000000001-high-556.jpg\",\"1000000001-high-557.jpg\",\"1000000001-high-558.jpg\",\"1000000001-high-559.jpg\",\"1000000001-high-560.jpg\",\"1000000001-high-561.jpg\",\"1000000001-high-562.jpg\",\"1000000001-high-563.jpg\",\"1000000001-high-564.jpg\",\"1000000001-high-565.jpg\",\"1000000001-high-566.jpg\",\"1000000001-high-567.jpg\",\"1000000001-high-568.jpg\",\"1000000001-high-569.jpg\",\"1000000001-high-570.jpg\",\"1000000001-high-571.jpg\",\"1000000001-high-572.jpg\",\"1000000001-high-573.jpg\",\"1000000001-high-574.jpg\",\"1000000001-high-575.jpg\",\"1000000001-high-576.jpg\",\"1000000001-high-577.jpg\",\"1000000001-high-578.jpg\",\"1000000001-high-579.jpg\",\"1000000001-high-580.jpg\",\"1000000001-high-581.jpg\",\"1000000001-high-582.jpg\",\"1000000001-high-583.jpg\",\"1000000001-high-584.jpg\",\"1000000001-high-585.jpg\",\"1000000001-high-586.jpg\",\"1000000001-high-587.jpg\",\"1000000001-high-588.jpg\",\"1000000001-high-589.jpg\",\"1000000001-high-590.jpg\",\"1000000001-high-591.jpg\",\"1000000001-high-592.jpg\",\"1000000001-high-593.jpg\",\"1000000001-high-594.jpg\",\"1000000001-high-595.jpg\",\"1000000001-high-596.jpg\",\"1000000001-high-597.jpg\",\"1000000001-high-598.jpg\",\"1000000001-high-599.jpg\",\"1000000001-high-600.jpg\",\"1000000001-high-601.jpg\",\"1000000001-high-602.jpg\",\"1000000001-high-603.jpg\",\"1000000001-high-604.jpg\",\"1000000001-high-605.jpg\",\"1000000001-high-606.jpg\",\"1000000001-high-607.jpg\",\"1000000001-high-608.jpg\",\"1000000001-high-609.jpg\",\"1000000001-high-610.jpg\",\"1000000001-high-611.jpg\",\"1000000001-high-612.jpg\",\"1000000001-high-613.jpg\",\"1000000001-high-614.jpg\",\"1000000001-high-615.jpg\",\"1000000001-high-616.jpg\",\"1000000001-high-617.jpg\",\"1000000001-high-618.jpg\",\"1000000001-high-619.jpg\",\"1000000001-high-620.jpg\",\"1000000001-high-621.jpg\",\"1000000001-high-622.jpg\",\"1000000001-high-623.jpg\",\"1000000001-high-624.jpg\",\"1000000001-high-625.jpg\",\"1000000001-high-626.jpg\",\"1000000001-high-627.jpg\",\"1000000001-high-628.jpg\",\"1000000001-high-629.jpg\",\"1000000001-high-630.jpg\",\"1000000001-high-631.jpg\",\"1000000001-high-632.jpg\",\"1000000001-high-633.jpg\",\"1000000001-high-634.jpg\",\"1000000001-high-635.jpg\",\"1000000001-high-636.jpg\",\"1000000001-high-637.jpg\",\"1000000001-high-638.jpg\",\"1000000001-high-639.jpg\",\"1000000001-high-640.jpg\",\"1000000001-high-641.jpg\",\"1000000001-high-642.jpg\",\"1000000001-high-643.jpg\",\"1000000001-high-644.jpg\",\"1000000001-high-645.jpg\",\"1000000001-high-646.jpg\",\"1000000001-high-647.jpg\",\"1000000001-high-648.jpg\",\"1000000001-high-649.jpg\",\"1000000001-high-650.jpg\",\"1000000001-high-651.jpg\",\"1000000001-high-652.jpg\",\"1000000001-high-653.jpg\",\"1000000001-high-654.jpg\",\"1000000001-high-655.jpg\",\"1000000001-high-656.jpg\",\"1000000001-high-657.jpg\",\"1000000001-high-658.jpg\",\"1000000001-high-659.jpg\",\"1000000001-high-660.jpg\",\"1000000001-high-661.jpg\",\"1000000001-high-662.jpg\",\"1000000001-high-663.jpg\",\"1000000001-high-664.jpg\",\"1000000001-high-665.jpg\",\"1000000001-high-666.jpg\",\"1000000001-high-667.jpg\",\"1000000001-high-668.jpg\",\"1000000001-high-669.jpg\",\"1000000001-high-670.jpg\",\"1000000001-high-671.jpg\",\"1000000001-high-672.jpg\",\"1000000001-high-673.jpg\",\"1000000001-high-674.jpg\",\"1000000001-high-675.jpg\",\"1000000001-high-676.jpg\",\"1000000001-high-677.jpg\",\"1000000001-high-678.jpg\",\"1000000001-high-679.jpg\",\"1000000001-high-680.jpg\",\"1000000001-high-681.jpg\",\"1000000001-high-682.jpg\",\"1000000001-high-683.jpg\",\"1000000001-high-684.jpg\",\"1000000001-high-685.jpg\",\"1000000001-high-686.jpg\",\"1000000001-high-687.jpg\",\"1000000001-high-688.jpg\",\"1000000001-high-689.jpg\",\"1000000001-high-690.jpg\",\"1000000001-high-691.jpg\",\"1000000001-high-692.jpg\",\"1000000001-high-693.jpg\",\"1000000001-high-694.jpg\",\"1000000001-high-695.jpg\",\"1000000001-high-696.jpg\",\"1000000001-high-697.jpg\",\"1000000001-high-698.jpg\",\"1000000001-high-699.jpg\",\"1000000001-high-700.jpg\",\"1000000001-high-701.jpg\",\"1000000001-high-702.jpg\",\"1000000001-high-703.jpg\",\"1000000001-high-704.jpg\",\"1000000001-high-705.jpg\",\"1000000001-high-706.jpg\",\"1000000001-high-707.jpg\",\"1000000001-high-708.jpg\",\"1000000001-high-709.jpg\",\"1000000001-high-710.jpg\",\"1000000001-high-711.jpg\",\"1000000001-high-712.jpg\",\"1000000001-high-713.jpg\",\"1000000001-high-714.jpg\",\"1000000001-high-715.jpg\",\"1000000001-high-716.jpg\",\"1000000001-high-717.jpg\",\"1000000001-high-718.jpg\",\"1000000001-high-719.jpg\",\"1000000001-high-720.jpg\",\"1000000001-high-721.jpg\",\"1000000001-high-722.jpg\",\"1000000001-high-723.jpg\",\"1000000001-high-724.jpg\",\"1000000001-high-725.jpg\",\"1000000001-high-726.jpg\",\"1000000001-high-727.jpg\",\"1000000001-high-728.jpg\",\"1000000001-high-729.jpg\",\"1000000001-high-730.jpg\",\"1000000001-high-731.jpg\",\"1000000001-high-732.jpg\",\"1000000001-high-733.jpg\",\"1000000001-high-734.jpg\",\"1000000001-high-735.jpg\",\"1000000001-high-736.jpg\",\"1000000001-high-737.jpg\",\"1000000001-high-738.jpg\",\"1000000001-high-739.jpg\",\"1000000001-high-740.jpg\",\"1000000001-high-741.jpg\",\"1000000001-high-742.jpg\",\"1000000001-high-743.jpg\",\"1000000001-high-744.jpg\",\"1000000001-high-745.jpg\",\"1000000001-high-746.jpg\",\"1000000001-high-747.jpg\",\"1000000001-high-748.jpg\",\"1000000001-high-749.jpg\",\"1000000001-high-750.jpg\",\"1000000001-high-751.jpg\",\"1000000001-high-752.jpg\",\"1000000001-high-753.jpg\",\"1000000001-high-754.jpg\",\"1000000001-high-755.jpg\",\"1000000001-high-756.jpg\",\"1000000001-high-757.jpg\",\"1000000001-high-758.jpg\",\"1000000001-high-759.jpg\",\"1000000001-high-760.jpg\",\"1000000001-high-761.jpg\",\"1000000001-high-762.jpg\",\"1000000001-high-763.jpg\",\"1000000001-high-764.jpg\",\"1000000001-high-765.jpg\",\"1000000001-high-766.jpg\",\"1000000001-high-767.jpg\",\"1000000001-high-768.jpg\",\"1000000001-high-769.jpg\",\"1000000001-high-770.jpg\",\"1000000001-high-771.jpg\",\"1000000001-high-772.jpg\",\"1000000001-high-773.jpg\",\"1000000001-high-774.jpg\",\"1000000001-high-775.jpg\",\"1000000001-high-776.jpg\",\"1000000001-high-777.jpg\",\"1000000001-high-778.jpg\",\"1000000001-high-779.jpg\",\"1000000001-high-780.jpg\",\"1000000001-high-781.jpg\",\"1000000001-high-782.jpg\",\"1000000001-high-783.jpg\",\"1000000001-high-784.jpg\",\"1000000001-high-785.jpg\",\"1000000001-high-786.jpg\",\"1000000001-high-787.jpg\",\"1000000001-high-788.jpg\",\"1000000001-high-789.jpg\",\"1000000001-high-790.jpg\",\"1000000001-high-791.jpg\",\"1000000001-high-792.jpg\",\"1000000001-high-793.jpg\",\"1000000001-high-794.jpg\",\"1000000001-high-795.jpg\",\"1000000001-high-796.jpg\",\"1000000001-high-797.jpg\",\"1000000001-high-798.jpg\",\"1000000001-high-799.jpg\",\"1000000001-high-800.jpg\",\"1000000001-high-801.jpg\",\"1000000001-high-802.jpg\",\"1000000001-high-803.jpg\",\"1000000001-high-804.jpg\",\"1000000001-high-805.jpg\",\"1000000001-high-806.jpg\",\"1000000001-high-807.jpg\",\"1000000001-high-808.jpg\",\"1000000001-high-809.jpg\",\"1000000001-high-810.jpg\",\"1000000001-high-811.jpg\",\"1000000001-high-812.jpg\",\"1000000001-high-813.jpg\",\"1000000001-high-814.jpg\",\"1000000001-high-815.jpg\",\"1000000001-high-816.jpg\",\"1000000001-high-817.jpg\",\"1000000001-high-818.jpg\",\"1000000001-high-819.jpg\",\"1000000001-high-820.jpg\",\"1000000001-high-821.jpg\",\"1000000001-high-822.jpg\",\"1000000001-high-823.jpg\",\"1000000001-high-824.jpg\",\"1000000001-high-825.jpg\",\"1000000001-high-826.jpg\",\"1000000001-high-827.jpg\",\"1000000001-high-828.jpg\",\"1000000001-high-829.jpg\",\"1000000001-high-830.jpg\",\"1000000001-high-831.jpg\",\"1000000001-high-832.jpg\",\"1000000001-high-833.jpg\",\"1000000001-high-834.jpg\",\"1000000001-high-835.jpg\",\"1000000001-high-836.jpg\",\"1000000001-high-837.jpg\",\"1000000001-high-838.jpg\",\"1000000001-high-839.jpg\",\"1000000001-high-840.jpg\",\"1000000001-high-841.jpg\",\"1000000001-high-842.jpg\",\"1000000001-high-843.jpg\",\"1000000001-high-844.jpg\",\"1000000001-high-845.jpg\",\"1000000001-high-846.jpg\",\"1000000001-high-847.jpg\",\"1000000001-high-848.jpg\",\"1000000001-high-849.jpg\",\"1000000001-high-850.jpg\",\"1000000001-high-851.jpg\",\"1000000001-high-852.jpg\",\"1000000001-high-853.jpg\",\"1000000001-high-854.jpg\",\"1000000001-high-855.jpg\",\"1000000001-high-856.jpg\",\"1000000001-high-857.jpg\",\"1000000001-high-858.jpg\",\"1000000001-high-859.jpg\",\"1000000001-high-860.jpg\",\"1000000001-high-861.jpg\",\"1000000001-high-862.jpg\",\"1000000001-high-863.jpg\",\"1000000001-high-864.jpg\",\"1000000001-high-865.jpg\",\"1000000001-high-866.jpg\",\"1000000001-high-867.jpg\",\"1000000001-high-868.jpg\",\"1000000001-high-869.jpg\",\"1000000001-high-870.jpg\",\"1000000001-high-871.jpg\",\"1000000001-high-872.jpg\",\"1000000001-high-873.jpg\",\"1000000001-high-874.jpg\",\"1000000001-high-875.jpg\",\"1000000001-high-876.jpg\",\"1000000001-high-877.jpg\",\"1000000001-high-878.jpg\",\"1000000001-high-879.jpg\",\"1000000001-high-880.jpg\",\"1000000001-high-881.jpg\",\"1000000001-high-882.jpg\",\"1000000001-high-883.jpg\",\"1000000001-high-884.jpg\",\"1000000001-high-885.jpg\",\"1000000001-high-886.jpg\",\"1000000001-high-887.jpg\",\"1000000001-high-888.jpg\",\"1000000001-high-889.jpg\",\"1000000001-high-890.jpg\",\"1000000001-high-891.jpg\",\"1000000001-high-892.jpg\",\"1000000001-high-893.jpg\",\"1000000001-high-894.jpg\",\"1000000001-high-895.jpg\",\"1000000001-high-896.jpg\",\"1000000001-high-897.jpg\",\"1000000001-high-898.jpg\",\"1000000001-high-899.jpg\",\"1000000001-high-900.jpg\",\"1000000001-high-901.jpg\",\"1000000001-high-902.jpg\",\"1000000001-high-903.jpg\",\"1000000001-high-904.jpg\",\"1000000001-high-905.jpg\",\"1000000001-high-906.jpg\",\"1000000001-high-907.jpg\",\"1000000001-high-908.jpg\",\"1000000001-high-909.jpg\",\"1000000001-high-910.jpg\",\"1000000001-high-911.jpg\",\"1000000001-high-912.jpg\",\"1000000001-high-913.jpg\",\"1000000001-high-914.jpg\",\"1000000001-high-915.jpg\",\"1000000001-high-916.jpg\",\"1000000001-high-917.jpg\",\"1000000001-high-918.jpg\",\"1000000001-high-919.jpg\",\"1000000001-high-920.jpg\",\"1000000001-high-921.jpg\",\"1000000001-high-922.jpg\",\"1000000001-high-923.jpg\",\"1000000001-high-924.jpg\",\"1000000001-high-925.jpg\",\"1000000001-high-926.jpg\",\"1000000001-high-927.jpg\",\"1000000001-high-928.jpg\",\"1000000001-high-929.jpg\",\"1000000001-high-930.jpg\",\"1000000001-high-931.jpg\",\"1000000001-high-932.jpg\",\"1000000001-high-933.jpg\",\"1000000001-high-934.jpg\",\"1000000001-high-935.jpg\",\"1000000001-high-936.jpg\",\"1000000001-high-937.jpg\",\"1000000001-high-938.jpg\",\"1000000001-high-939.jpg\",\"1000000001-high-940.jpg\",\"1000000001-high-941.jpg\",\"1000000001-high-942.jpg\",\"1000000001-high-943.jpg\",\"1000000001-high-944.jpg\",\"1000000001-high-945.jpg\",\"1000000001-high-946.jpg\",\"1000000001-high-947.jpg\",\"1000000001-high-948.jpg\",\"1000000001-high-949.jpg\",\"1000000001-high-950.jpg\",\"1000000001-high-951.jpg\",\"1000000001-high-952.jpg\",\"1000000001-high-953.jpg\",\"1000000001-high-954.jpg\",\"1000000001-high-955.jpg\",\"1000000001-high-956.jpg\",\"1000000001-high-957.jpg\",\"1000000001-high-958.jpg\",\"1000000001-high-959.jpg\",\"1000000001-high-960.jpg\",\"1000000001-high-961.jpg\",\"1000000001-high-962.jpg\",\"1000000001-high-963.jpg\",\"1000000001-high-964.jpg\",\"1000000001-high-965.jpg\",\"1000000001-high-966.jpg\",\"1000000001-high-967.jpg\",\"1000000001-high-968.jpg\",\"1000000001-high-969.jpg\",\"1000000001-high-970.jpg\",\"1000000001-high-971.jpg\",\"1000000001-high-972.jpg\",\"1000000001-high-973.jpg\",\"1000000001-high-974.jpg\",\"1000000001-high-975.jpg\",\"1000000001-high-976.jpg\",\"1000000001-high-977.jpg\",\"1000000001-high-978.jpg\",\"1000000001-high-979.jpg\",\"1000000001-high-980.jpg\",\"1000000001-high-981.jpg\",\"1000000001-high-982.jpg\",\"1000000001-high-983.jpg\",\"1000000001-high-984.jpg\",\"1000000001-high-985.jpg\",\"1000000001-high-986.jpg\",\"1000000001-high-987.jpg\",\"1000000001-high-988.jpg\",\"1000000001-high-989.jpg\",\"1000000001-high-990.jpg\",\"1000000001-high-991.jpg\",\"1000000001-high-992.jpg\",\"1000000001-high-993.jpg\",\"1000000001-high-994.jpg\",\"1000000001-high-995.jpg\",\"1000000001-high-996.jpg\",\"1000000001-high-997.jpg\",\"1000000001-high-998.jpg\",\"1000000001-high-999.jpg\",\"1000000001-high-1000.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a quality without a number refuses the storyboard",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":160,\"rows\":40,\"images\":[\"1000000001-low-0.jpg\"],\"interval\":405,\"quality\":\"low\",\"height\":90}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a number as a string refuses the storyboard",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":160,\"rows\":40,\"images\":[\"1000000001-low-0.jpg\"],\"interval\":405,\"quality\":\"low\",\"cols\":\"5\",\"height\":90}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "images that are not an array refuse the storyboard",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},{\"count\":200,\"width\":160,\"rows\":40,\"images\":null,\"interval\":405,\"quality\":\"low\",\"cols\":5,\"height\":90}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "an entry that is not an object refuses the storyboard",
+      "input": {
+        "infoUrl": "https://d0123456789abcd.cloudfront.net/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124},1]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "an address that is not the video's storyboard",
+      "input": {
+        "infoUrl": "https://example.com/0123456789abcdef0123_fixture_channel_100000000001_1795138014/storyboards/1000000001-info.json",
+        "body": "[{\"count\":200,\"width\":220,\"rows\":10,\"images\":[\"1000000001-high-0.jpg\",\"1000000001-high-1.jpg\",\"1000000001-high-2.jpg\",\"1000000001-high-3.jpg\"],\"interval\":405,\"quality\":\"high\",\"cols\":5,\"height\":124}]",
+        "videoId": "1000000001"
+      },
+      "expected": null
+    }
+  ]
+}

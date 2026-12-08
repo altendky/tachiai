@@ -204,7 +204,11 @@ differ:
   [UX variation register](ux-variations.md).
 
 Scrub previews (#673) remain Android-only: the web has no ABEMA timeline
-sprite or Twitch storyboard source, and no provider replay it can scrub.
+sprite or Twitch storyboard source, and no provider replay it can scrub. The
+request, address checks, sheet layouts and sprite allowlists are the shared
+core's ([#991](https://github.com/altendky/tachiai/issues/991),
+[shared core](shared-rust-core.md#provider-responses)) for when another
+platform shows them.
 
 Android keeps its provider registry, each instance's stream list, the viewer
 selection, the provider text settings and the saved route profiles as the

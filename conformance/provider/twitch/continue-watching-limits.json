@@ -1,0 +1,14 @@
+{
+  "function": "twitch_continue_watching_limits",
+  "description": "Continue watching's limits (Android TWITCH_CONTINUE_WATCHING_BYTES and TWITCH_CONTINUE_WATCHING_LIMIT).",
+  "cases": [
+    {
+      "name": "64 KiB and 20 videos",
+      "input": {},
+      "expected": {
+        "responseBytes": 65536,
+        "maxVideos": 20
+      }
+    }
+  ]
+}

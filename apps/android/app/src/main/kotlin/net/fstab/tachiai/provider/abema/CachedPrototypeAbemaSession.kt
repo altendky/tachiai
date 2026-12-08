@@ -1032,6 +1032,8 @@ internal class CachedPrototypeAbemaSession(
                 onPeriodChange = { change -> handler.post { if (current(run)) record(change.closedFields()) } },
                 // #722: posted before PLAYER_FAILED, which ends this run.
                 onPlayerFailure = { failure -> handler.post { if (current(run)) record(diagnosticFields(DiagnosticKey.EVENT to "PLAYER_FAILURE") + failure.closedFields()) } },
+                // #1346: synchronously before PLAYER_FAILED, as rememberNative.
+                onMediaGaveUp = { outcome -> if (!closed.get() && active()) firstFailure.rememberMediaGaveUp(outcome) },
                 liveCache = liveCache,
                 onCleanupOwner = { nativeCleanup = it },
                 onCleanupChanged = ::nativeCleanupChanged,

@@ -54,6 +54,12 @@ pub enum FeedFailureLatchEvent {
         failure: FeedFailure,
         from_inactive_player_budget: bool,
     },
+    /// The retry rule gave up on a media request whose own failure the feed
+    /// reports: `failure` has the reason [`crate::media_retry_gave_up_reason`]
+    /// gives (#1346). An explicit terminal failure that is final, as a
+    /// player failure is: the player's failure that follows, its
+    /// consequence, does not replace it.
+    RememberMediaGaveUp { failure: FeedFailure },
 }
 
 fn bare_network(value: &FeedFailure) -> bool {
@@ -142,8 +148,11 @@ fn remember_terminal(
     state: &mut FeedFailureLatchState,
     value: FeedFailure,
     from_inactive_player_budget: bool,
+    gave_up: bool,
 ) {
     let player_failed = value.reason == FeedFailureReason::PlayerFailed;
+    // A request the retry rule gave up on is no retryable observation.
+    let blocks = gave_up || blocks_terminal_recovery(&value);
     // Native close stops its child budget before posted failure delivery. A
     // poll during asynchronous cleanup is consequential; it must not turn the
     // recorded player failure into a new refusal.
@@ -154,17 +163,15 @@ fn remember_terminal(
         && state.player_failure_observed;
     if consequential {
     } else if state.first.is_none() {
-        state.specific = blocking(&value);
+        state.specific = blocks.then(|| value.clone());
         state.terminal = Some(value.clone());
         state.first = Some(value);
     } else if replaceable(state.first.as_ref()) && state.terminal.is_none() {
-        if blocks_terminal_recovery(&value) {
+        if blocks {
             state.specific = more_specific(state.specific.take(), &value);
         }
         state.terminal = Some(value);
-    } else if replaceable(state.first.as_ref())
-        && blocks_terminal_recovery(&value)
-        && state.terminal.as_ref() != Some(&value)
+    } else if replaceable(state.first.as_ref()) && blocks && state.terminal.as_ref() != Some(&value)
     {
         state.specific = more_specific(state.specific.take(), &value);
     }
@@ -201,7 +208,7 @@ pub fn feed_failure_latch_apply(
                     player,
                     ..FeedFailure::new(FeedFailureReason::PlayerFailed)
                 };
-                remember_terminal(&mut state, failure, false);
+                remember_terminal(&mut state, failure, false, false);
             }
             FeedFailureLatchEvent::RememberFallbackIfEmpty { failure } => {
                 if state.first.is_none() {
@@ -212,7 +219,10 @@ pub fn feed_failure_latch_apply(
             FeedFailureLatchEvent::RememberTerminal {
                 failure,
                 from_inactive_player_budget,
-            } => remember_terminal(&mut state, failure, from_inactive_player_budget),
+            } => remember_terminal(&mut state, failure, from_inactive_player_budget, false),
+            FeedFailureLatchEvent::RememberMediaGaveUp { failure } => {
+                remember_terminal(&mut state, failure, false, true)
+            }
         }
         state.reported = reported(&state);
     }

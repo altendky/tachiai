@@ -1,5 +1,5 @@
 import type { FeedFailure, FeedFailureLatchEvent, FeedFailureLatchState, FeedFailureReason as CoreFeedFailureReason,
-  PlayerFailureCategory } from '../../../build/core/web/tachiai_core_web.js';
+  MediaAttemptOutcome, PlayerFailureCategory } from '../../../build/core/web/tachiai_core_web.js';
 import type { TimingCore } from './player';
 
 // The web's names for the shared core's feed failure reasons (#991). The core
@@ -30,6 +30,16 @@ export const coreFeedReason = (reason: FeedFailureReason): CoreFeedFailureReason
 export const webFeedReason = (reason: CoreFeedFailureReason): FeedFailureReason =>
   reason.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`) as FeedFailureReason;
 
+// The core's reason for a media request its retry rule gave up on after an
+// attempt that failed this way (#1346), as Android's rememberMediaGaveUp asks
+// it: a 'gaveUp' observation. Undefined when the request's own observation
+// and the player's failure keep their order.
+export type GaveUpCore = Pick<TimingCore, 'mediaRetryGaveUpReason'>;
+export function mediaGaveUpReason(core: GaveUpCore, outcome: MediaAttemptOutcome | undefined): FeedFailureReason | undefined {
+  const reason = outcome ? core.mediaRetryGaveUpReason(outcome) : undefined;
+  return reason ? webFeedReason(reason) : undefined;
+}
+
 export const PLAYER_FAILURE_CATEGORIES = closed<PlayerFailureCategory>()(['unspecified', 'remote', 'behindLiveWindow', 'timeout',
   'ioUnspecified', 'ioConnectionFailed', 'ioConnectionTimeout', 'other']);
 
@@ -44,9 +54,10 @@ export const feedFailure = (reason: CoreFeedFailureReason, fields: Partial<FeedF
 
 // One failure a feed observed, in order, for the core's failure latch
 // (Android's PrototypeFeedFailureLatch): an observation during preparation or
-// playback, an explicit terminal failure, or a fallback kept only when nothing
-// else was observed.
-export type FeedObservationKind = 'remember' | 'terminal' | 'fallback';
+// playback, an explicit terminal failure, a fallback kept only when nothing
+// else was observed, or the core's reason for a media request its retry rule
+// gave up on (#1346), which the player failure that follows does not replace.
+export type FeedObservationKind = 'remember' | 'terminal' | 'fallback' | 'gaveUp';
 export interface FeedObservation<T> { readonly kind: FeedObservationKind; readonly failure: T }
 
 // The observation a feed reports: the latch's reported slot, traced back to
@@ -59,7 +70,8 @@ export function reportedObservation<T>(core: TimingCore, observations: readonly 
     const failure = feed(observation.failure);
     const event: FeedFailureLatchEvent = observation.kind === 'remember' ? { kind: 'remember', failure } :
       observation.kind === 'fallback' ? { kind: 'rememberFallbackIfEmpty', failure } :
-        { kind: 'rememberTerminal', failure, fromInactivePlayerBudget: false };
+        observation.kind === 'gaveUp' ? { kind: 'rememberMediaGaveUp', failure } :
+          { kind: 'rememberTerminal', failure, fromInactivePlayerBudget: false };
     const next = core.feedFailureLatchApply(state, [event]);
     for (const slot of ['first', 'terminal', 'specific'] as const)
       if (JSON.stringify(next[slot]) !== JSON.stringify(state?.[slot] ?? null)) filled[slot] = index;

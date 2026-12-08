@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { withSavedStreams } from './app-saved-streams';
-import { FEED_FAILURE_REASONS, coreFeedReason, feedFailure, reportedObservation, webFeedReason,
+import { FEED_FAILURE_REASONS, coreFeedReason, feedFailure, mediaGaveUpReason, reportedObservation, webFeedReason,
   type FeedObservation } from '../src/feed-failure';
 import { localTextFormats, renderText } from '../src/core-text';
 import { feedPane } from '../src/feed-pane';
@@ -12,7 +12,7 @@ import { failureObservation, feedFailureOf, playbackFailureView, type PlaybackFa
 import { shakaPlayerCategory, twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerReason,
   twitchRequestReason } from '../src/twitch-feed-failure';
 import { AppCatalogError } from '../src/app-services';
-import { abemaAppRequestReason } from '../src/abema-feed-failure';
+import { abemaAppRequestReason, abemaMediaRequestReason } from '../src/abema-feed-failure';
 import type { TimingCore } from '../src/player';
 import { playbackFailureEntries } from '../src/diagnostics';
 import { diagnosticFields, type DiagnosticField, type DiagnosticTag } from '../src/diagnostic-fields';
@@ -128,6 +128,39 @@ test('the core\'s latch decides which observed failure a feed reports', () => {
   // A fallback fills only an empty latch; a stop after a cause changes nothing.
   expect(report([{ kind: 'terminal', failure: expired }, { kind: 'fallback', failure: { stage: 'unknown' } }])).toBe(expired);
   expect(report([{ kind: 'terminal', failure: network }, { kind: 'remember', failure: { stage: 'cancelled', reason: 'stopped' } }])).toBe(network);
+});
+
+// A manifest or segment the core's retry rule gave up on without a usable
+// answer (#1346, user decision 2026-12-08): the feed reports the core's reason
+// for that request, as Android does, not the player failure that follows. A
+// decoder or format failure stays the player's.
+test('a media request given up without an answer is reported over the player failure', () => {
+  const report = (observations: FeedObservation<PlaybackFailure>[]) => reportedObservation(core, observations, failure => feedFailureOf(core, failure));
+  const viewer = (failure: PlaybackFailure | undefined) => renderText(core.feedFailureText(core.feedFailureMessage(
+    feedFailureOf(core, failure), true, null)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' }));
+  expect(['noAnswer', 'partialBody'].map(kind => mediaGaveUpReason(core, { kind } as never))).toEqual(['network-failed', 'network-failed']);
+  expect([{ kind: 'answered', httpStatus: 503 }, { kind: 'stale' }, { kind: 'refused' }, { kind: 'cancelled' }, undefined]
+    .map(outcome => mediaGaveUpReason(core, outcome as never))).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  // ABEMA's frame: a media request without a usable answer is the same reason.
+  expect(abemaMediaRequestReason(core, { failure: 'NO_ANSWER', http: 0 })).toBe('network-failed');
+  // Twitch: the refused request, then the player's failure that it causes.
+  const gaveUp: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'network-failed' };
+  for (const playerCategory of ['ioConnectionFailed', 'ioConnectionTimeout', 'ioUnspecified'] as const) {
+    const player: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory };
+    const reported = report([{ kind: 'gaveUp', failure: gaveUp }, failureObservation(player)]);
+    expect(reported).toBe(gaveUp); expect(viewer(reported)).toBe('Playback connection interrupted.');
+    // Without the given-up request, the player's failure is reported as before.
+    expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(player)])).toBe(player);
+  }
+  // A refusal observed first is still never hidden.
+  const refused: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403 };
+  expect(report([{ kind: 'remember', failure: refused }, { kind: 'gaveUp', failure: gaveUp },
+    failureObservation({ stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' })])).toBe(refused);
+  // A decoder or format failure (Shaka's media category) stays the player's.
+  const decoder: PlaybackFailure = { stage: 'media', phase: 'media', reason: twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 }),
+    playerCategory: shakaPlayerCategory(3, 3016, false) };
+  expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(decoder)])).toBe(decoder);
+  expect(viewer(decoder)).toBe('The video player could not continue.');
 });
 
 test('Twitch refusals map to Android\'s reasons', () => {

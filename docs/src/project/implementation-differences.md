@@ -659,7 +659,15 @@ differ:
   after 0, 1, 2, 3, 4 and 5 s. A license, a partial body, Tachiai's own
   refusal, any other status and a cancellation are not retried. Each attempt
   has its own media request limits; the waits count toward neither. When
-  the rule gives up, the feed fails at once on both. Android's players take
+  the rule gives up, the feed fails at once on both. When the last attempt
+  had no usable answer (none, or part of its body), the feed reports the
+  core's reason for that request (`media_retry_gave_up_reason`: a network
+  failure, "Playback connection interrupted."), which the player failure it
+  causes does not replace (the failure latch's `RememberMediaGaveUp`), for
+  ABEMA and Twitch on both (user decision on 2026-12-08,
+  [#1346](https://github.com/altendky/tachiai/issues/1346)). Before, Android
+  reported that player failure (player error 2000), as the browser's Twitch
+  player did. Android's players take
   the rule as Media3's load error policy (`CoreMediaRetryPolicy`), which
   ends the feed itself rather than when a renderer runs out of data. The
   browser's request plugins (ABEMA's policy and Twitch's transport) retry

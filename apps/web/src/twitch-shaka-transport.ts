@@ -34,8 +34,9 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
     const state: { checkpoint: MediaCheckpoint } = { checkpoint: 'plugin-admission' };
     let refusal: MediaRefusal | undefined;
     // This attempt's first refusal, held while a retry may follow and
-    // otherwise observed at once; its HTTP status; whether any of its body
-    // arrived; and how many attempts have failed before it.
+    // otherwise observed at once, with how the attempt failed (#1346); its
+    // HTTP status; whether any of its body arrived; and how many attempts
+    // have failed before it.
     let held: MediaObservation | undefined, answered: number | undefined, bodyArrived = false, failedBefore = 0;
     const kind = _type === shaka.net.NetworkingEngine.RequestType.MANIFEST ? 'manifest' as const : 'media' as const;
     const outcome = (why: MediaRefusal | undefined): MediaAttemptOutcome =>
@@ -48,7 +49,7 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
       state.checkpoint = step; refusal ??= why;
       const event = { ...identity, checkpoint: step, ...(refusal ? { refusal } : {}), ...(http === undefined ? {} : { http }) };
       if (!refusal || held) { if (!held) observe(event); }
-      else if (retried() === undefined) observe(event);
+      else if (retried() === undefined) observe({ ...event, gaveUp: outcome(refusal) });
       else held = event;
     };
     const deny = (step: MediaCheckpoint, why: MediaRefusal): never => { report(step, why); throw new Error('Media refused'); };

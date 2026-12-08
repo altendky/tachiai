@@ -443,6 +443,9 @@ functions! {
     twitch_live_batches(ids);
     abema_channel_lookup_id(input, imported_channel_id);
     abema_channel_page(offset, total);
+    abema_schedule_page(offset, total);
+    abema_search_request(position);
+    abema_search_step(position, groups);
     abema_channel_search(channels, search);
     abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
     abema_metadata_read_failure(read, http_status);

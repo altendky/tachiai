@@ -1124,6 +1124,7 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry` | `TwitchSeekPreviews.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
+| ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | not read yet |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
@@ -1266,6 +1267,15 @@ with their tests turned into vectors under `conformance/provider`:
   (each UTF-16 unit's simple case mapping). Listings are shown 20 channels a
   page. A lookup takes a public link's channel or the input without
   surrounding spaces, and must be a channel ID.
+- **ABEMA Schedule and Search paging.** A schedule snapshot of at most 501
+  slots is shown 100 a page. A search first reads the summary of every result
+  group, then continues through the groups with more rows than the summary
+  answered, in its order: each from offset 0, 20 rows on while its stated
+  total goes beyond them, then the next group, until none remain. A row is
+  listed once, at its first place, unless an earlier page listed it; over 600
+  rows in all, a 65th group request or an offset past 9,980 fails the page as
+  temporary. Hosts keep each continuation's position (its groups, offset,
+  listed rows and request count) and send the requests.
 - **JSON.** A leading byte-order mark is skipped, as both platforms' decoders
   do. A repeated key keeps its last value, as Android's `org.json` and
   `JSON.parse` do. Other malformed JSON, including trailing text, is refused.

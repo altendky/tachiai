@@ -1,5 +1,5 @@
 import type { AppProvider, AppResource } from './app-config';
-import { AppEpisodesError, type AppAccounts, type AppAccountView, type AppCatalogAccess, type AppCatalogQuery } from './app-services';
+import { AppCatalogError, AppEpisodesError, type AppAccounts, type AppAccountView, type AppCatalogAccess, type AppCatalogQuery } from './app-services';
 import type { DesktopAbemaAccounts } from './app-abema-account-desktop';
 import { admittedTwitchAppApi, TwitchAppAccount, type TwitchAppAccountObservation } from './twitch-app-account';
 import { createClosedBrowserFetch } from './twitch-transport';
@@ -7,6 +7,7 @@ import { TwitchAppAccountStore, type TwitchAppAccountStorage } from './twitch-ap
 import { TwitchAppCatalog, TwitchLiveUnavailable, type TwitchAppQuery } from './twitch-app-catalog';
 import { AbemaAppCatalog, AbemaAppChannelError, type AbemaAppChannelQuery } from './abema-app-catalog';
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
+import { AbemaAppScheduleCatalog, AbemaAppSearchCatalog } from './abema-app-discovery';
 import { localPublicLink } from './app-public-links';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
@@ -65,6 +66,16 @@ const transportRead = (evidence: RouteTransportEvidence): FailedRead =>
 // A failed ABEMA read, as Android's channel catalog reports it: a refused
 // input as its INVALID_INPUT, a rate limit, and every other failure as
 // temporary, with whether the provider answered with a status.
+// An ABEMA instance's catalogs. Find streams' Schedule and search (#946)
+// have their own, as Android's decorators do.
+interface AbemaEntry {
+  catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string;
+  schedule: AbemaAppScheduleCatalog; search: AbemaAppSearchCatalog;
+  state: 'idle' | 'trying' | 'verified' | 'failed'; failure?: FailedRead; admission?: AppRouteAdmission;
+}
+const closeAbema = (entry: AbemaEntry) => {
+  entry.catalog.close(); entry.series.close(); entry.schedule.close(); entry.search.close(); entry.admission?.close();
+};
 function abemaStartupRead(error: unknown, evidence: RouteTransportEvidence | undefined): FailedRead {
   const category = error instanceof AbemaAppChannelError ? error.category : undefined;
   return { transport: evidence ?? null,
@@ -114,8 +125,7 @@ export class BrowserAppAccounts implements AppAccounts {
   // An ABEMA instance's public catalog, whether its route has carried a
   // provider read yet (the route startup status Connection shows) or the
   // read stopped, and its binding to the instance's current route.
-  private readonly abema = new Map<string, { catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string;
-    state: 'idle' | 'trying' | 'verified' | 'failed'; failure?: FailedRead; admission?: AppRouteAdmission }>();
+  private readonly abema = new Map<string, AbemaEntry>();
   private readonly listeners = new Set<() => void>();
   private readonly retained = new Map<TwitchAppAccount, number>();
   private readonly detached = new Map<TwitchAppAccount, string>();
@@ -163,7 +173,7 @@ export class BrowserAppAccounts implements AppAccounts {
     this.admitted = false; clearTimeout(this.poll); this.providers.clear(); this.moving.clear();
     for (const entry of this.entries.values()) { entry.off(); entry.admission?.close(); void entry.account.dispose(); }
     this.entries.clear();
-    for (const entry of this.abema.values()) { entry.catalog.close(); entry.series.close(); entry.admission?.close(); } this.abema.clear();
+    for (const entry of this.abema.values()) { closeAbema(entry); } this.abema.clear();
   }
   sync(providers: readonly AppProvider[]) {
     this.admitted = true; this.loadCore();
@@ -172,10 +182,11 @@ export class BrowserAppAccounts implements AppAccounts {
     for (const [id, moving] of this.moving) if (JSON.stringify(this.providers.get(id)?.routes) !== moving.routes) this.moving.delete(id);
     for (const [id, entry] of this.abema) {
       const provider = this.providers.get(id);
-      if (provider?.service !== 'abema' || entry.routes !== JSON.stringify(provider.routes)) { entry.catalog.close(); entry.series.close(); entry.admission?.close(); this.abema.delete(id); }
+      if (provider?.service !== 'abema' || entry.routes !== JSON.stringify(provider.routes)) { closeAbema(entry); this.abema.delete(id); }
     }
     for (const provider of this.providers.values()) if (provider.service === 'abema' && this.configured(provider) && !this.abema.has(provider.id))
       this.abema.set(provider.id, { catalog: new AbemaAppCatalog(), series: new AbemaAppSeriesCatalog(), routes: JSON.stringify(provider.routes), state: 'idle',
+        schedule: new AbemaAppScheduleCatalog(), search: new AbemaAppSearchCatalog(),
         admission: this.dependencies.routes?.admission(provider.id, 'abema') });
     const prior = new Map<string, Promise<void>>();
     for (const [id, entry] of this.entries) {
@@ -484,9 +495,11 @@ export class BrowserAppAccounts implements AppAccounts {
   // Android; its Continue watching needs requests this app does not make.
   catalog(provider: AppProvider) {
     return provider.service === 'abema' ? { browse: { id: 'channels', title: 'Channels' },
-      collections: this.dependencies.abema ? [{ id: 'my_list', title: 'My List', access: this.myListAccess(provider) }] : [], initial: 'channels', search: true, lookup: true } :
+      collections: [{ id: 'schedule', title: 'Schedule' },
+        ...this.dependencies.abema ? [{ id: 'my_list', title: 'My List', access: this.myListAccess(provider) }] : []],
+      initial: 'channels', search: true, lookup: true, children: [{ kind: 'channel', intent: 'CHANNEL' as const, label: 'Browse programs', heading: 'Programs from' }] } :
       { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }, { id: 'history', title: 'History', access: 'NOT_VERIFIED' as const }],
-        initial: 'following', search: true, lookup: true, children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } };
+        initial: 'following', search: true, lookup: true, children: [{ kind: 'broadcaster', intent: 'CHANNEL' as const, label: 'Browse videos', heading: 'Videos from' }] };
   }
   // Android's account access for a Twitch instance without a usable grant.
   access(provider: AppProvider): AppCatalogAccess {
@@ -505,11 +518,33 @@ export class BrowserAppAccounts implements AppAccounts {
           if (signal.aborted) reject(Error('Cancelled')); else signal.addEventListener('abort', () => reject(Error('Cancelled')), { once: true });
         })]);
       }
-      if ('parent' in query || 'collection' in query && query.collection !== 'channels') throw Error('Catalogue unavailable.');
+      if ('search' in query) return this.routedAbema(provider, signal, entry => entry.search.browse(query.search, cursor, signal));
+      if ('collection' in query && query.collection === 'schedule') return this.routedAbema(provider, signal, entry => entry.schedule.browse(undefined, cursor, signal));
+      if ('parent' in query) {
+        const { parent } = query;
+        // A channel's programs.
+        if (parent.kind === 'channel' && parent.intent === 'CHANNEL')
+          return this.routedAbema(provider, signal, entry => entry.schedule.browse(parent.identity, cursor, signal));
+        return Promise.reject(new AppCatalogError('INVALID_INPUT'));
+      }
+      if (query.collection !== 'channels') return Promise.reject(new AppCatalogError('INVALID_INPUT'));
       return this.publicAbema(provider, catalog => catalog.browse(query as AbemaAppChannelQuery, cursor, signal));
     }
     if ('collection' in query && !['live', 'following'].includes(query.collection)) throw Error('Catalogue unavailable.');
     const account = this.owned(provider); return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);
+  }
+  // Find streams' other ABEMA listings, over the instance's route as its
+  // other ABEMA discovery: an instance that is no longer current, or whose
+  // route is not admitted, answers as Android's catalog does.
+  private async routedAbema<T>(provider: AppProvider, signal: AbortSignal,
+    run: (entry: AbemaEntry) => Promise<T>): Promise<T> {
+    const entry = this.abema.get(provider.id);
+    if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw new AppCatalogError('NOT_VERIFIED');
+    if (entry.admission && !await entry.admission.admit(signal)) throw new AppCatalogError('NOT_VERIFIED');
+    if (this.abema.get(provider.id) !== entry) throw new AppCatalogError('ACCESS_REQUIRED');
+    const value = await run(entry);
+    if (this.abema.get(provider.id) !== entry) throw new AppCatalogError('ACCESS_REQUIRED');
+    return value;
   }
   // Whether this adapter lists a collection's episodes: an ABEMA series or
   // exact season. The picker offers them by the shared core's rule (#550, #991).

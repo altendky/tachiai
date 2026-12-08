@@ -1301,8 +1301,8 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry` | `TwitchSeekPreviews.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
-| ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | not read yet |
-| ABEMA timetable and search (#946) | `abema_timetable`, `abema_search_modules` | `metadata-runtime.js` (`parseScheduleText`, `parseSearchText`) | not read yet |
+| ABEMA Schedule and Search paging | `abema_schedule_page`, `abema_search_request`, `abema_search_step` | `AbemaScheduleCatalog.kt`, `AbemaSearchCatalog.kt` | `abema-app-discovery.ts` |
+| ABEMA timetable and search (#946) | `abema_timetable`, `abema_search_modules` | `metadata-runtime.js` (`parseScheduleText`, `parseSearchText`) | `abema-app-discovery.ts` |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |

@@ -13,14 +13,15 @@ export class AppCatalogError extends Error {
 }
 // A list without its own access uses the instance's account access
 // (AppAccounts.access). lookup: whether a link or channel can be looked up
-// (Android's lookup capability), which offers Add link.
+// (Android's lookup capability), which offers Add link. children: Android's
+// childCapabilities, each kind's child listing (its action and heading).
 export interface AppCatalogCapabilities {
   browse: { id: string; title: string; access?: AppCatalogAccess };
   collections: { id: string; title: string; access?: AppCatalogAccess }[];
   initial: string;
   search: boolean;
   lookup?: boolean;
-  children?: { kind: string; label: string; heading: string };
+  children?: { kind: string; intent: AppResource['intent']; label: string; heading: string }[];
 }
 
 // One page of a saved collection's episodes (Android's CatalogPage for a

@@ -125,7 +125,7 @@ export class AppStreamDiscovery {
   }
   capabilities(provider: AppProvider): AppCatalogCapabilities {
     return this.accounts.catalog?.(provider) ?? { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }],
-      initial: 'following', search: true, children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } };
+      initial: 'following', search: true, children: [{ kind: 'broadcaster', intent: 'CHANNEL', label: 'Browse videos', heading: 'Videos from' }] };
   }
   // Android's tabs: the browse list, then each collection, with its access.
   private tabs(provider: AppProvider) {
@@ -147,10 +147,11 @@ export class AppStreamDiscovery {
   }
   // Android's metadataRefreshExplanation, for the Configured streams help.
   refreshHelp(provider: AppProvider) { return this.core && metadataRefreshExplanation(this.core, this.access(provider)); }
-  // A configured row's child listing (Browse videos ›), when its access allows it.
+  // A row's child listing (Browse videos ›), Android's childrenFor: the
+  // capability for its kind and intent, when its access allows it.
   childrenOf(provider: AppProvider, resource: AppResource) {
-    const children = this.capabilities(provider).children;
-    return children && resource.kind === children.kind && this.access(provider) === 'AVAILABLE' ? children : undefined;
+    const children = this.capabilities(provider).children?.find(item => item.kind === resource.kind && item.intent === resource.intent);
+    return children && this.access(provider) === 'AVAILABLE' ? children : undefined;
   }
   private fail(failure: AppCatalogFailure, retryAtMs?: number) { this.failure = { failure, retryAtMs }; if (this.frame) this.frame.failure = this.failure; }
   // A failure clears discovery or shows with the listing kept, as the core decides.

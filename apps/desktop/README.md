@@ -64,8 +64,9 @@ run against real providers yet.
     and the replay CloudFront host, the rule the browser trials used through
     Headerly and the trial driver. OAuth, Helix and GraphQL are unchanged.
   - ABEMA setup and metadata: the guest login POST, profile, media-token and
-    program GETs, playback resources and the channel list, each matched by
-    exact host, path shape and method. ABEMA refused the guest and token
+    program GETs, playback resources and the channel list, and Find streams'
+    timetable and search (#946), each matched by exact host, path shape and
+    method. ABEMA refused the guest and token
     requests from other origins in the browser trials. The media CDN
     answered the ABEMA frame origin too, so media is not listed.
   - ABEMA license (#1256): the ClearKey JSON POST to

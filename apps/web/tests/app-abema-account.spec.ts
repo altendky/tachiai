@@ -10,7 +10,8 @@ type State = Record<string, unknown>;
 const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
   myList: 'AUTHORIZATION_REQUIRED', canContinue: false, returns: 0 };
 
-async function open(page: Page, desktop = true, initial: State = idle, hold = false) {
+// `provider`: synthetic answers in place of the provider's, routed before the page opens.
+async function open(page: Page, desktop = true, initial: State = idle, hold = false, provider?: (page: Page) => Promise<void>) {
   await page.addInitScript(({ desktop, initial, hold }) => {
     const calls: string[] = [];
     let state: Record<string, unknown> = initial, listener: (() => void) | undefined;
@@ -33,6 +34,7 @@ async function open(page: Page, desktop = true, initial: State = idle, hold = fa
     } };
   }, { desktop, initial, hold });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await provider?.(page);
   await page.goto(`app.html#provider/${ABEMA}`);
 }
 const calls = (page: Page) => page.evaluate(() => (globalThis as unknown as { abema: { calls: string[] } }).abema.calls);
@@ -252,7 +254,7 @@ test('desktop adds the account\'s My List beside Channels; its entries page on a
     [NEXT]: { ok: true, entries: [entry('slot', 'sumo/slot-1', 'BROADCAST', 'Saved broadcast')], cursor: null },
   });
   const find = findStreams(page);
-  await expect(find.getByRole('tab')).toHaveText(['Channels', 'My List']);
+  await expect(find.getByRole('tab')).toHaveText(['Channels', 'Schedule', 'My List']);
   await expect(find.getByRole('tab', { name: 'My List', exact: true })).toHaveAttribute('aria-description', 'Available');
   // An available list keeps its icon's slot, hidden.
   await expect(find.getByRole('tab', { name: 'My List', exact: true }).locator('.tab-access')).toHaveCSS('opacity', '0');
@@ -332,5 +334,26 @@ test('My List shows Android\'s access and failure explanations, and loses its en
 
 test('a browser without the desktop app has no My List', async ({ page }) => {
   await open(page, false);
-  await expect(findStreams(page).getByRole('tab')).toHaveText(['Channels']);
+  await expect(findStreams(page).getByRole('tab')).toHaveText(['Channels', 'Schedule']);
+});
+
+// Android's ABEMA child capabilities (#946): a channel browses its programs
+// on the Schedule, a series or season its episodes.
+test('ABEMA channels offer Browse programs, which lists their Schedule with Android\'s heading and Back step', async ({ page }) => {
+  await open(page, false, idle, false, page => page.route('https://api.abema.io/v1/channels', route => route.fulfill({ status: 200,
+    headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ channels: [{ id: 'sumo', name: 'Sumo' }] }) })));
+  const find = findStreams(page), browse = find.getByRole('button', { name: 'Browse Sumo', exact: true });
+  await expect(browse).toHaveAttribute('aria-description', 'Browse programs');
+  await expect(browse.locator('.row-action')).toHaveText('Browse programs ›');
+  await browse.click();
+  await expect(find.getByRole('heading', { name: 'Programs from Sumo', exact: true })).toBeVisible();
+  await expect(find.getByRole('button', { name: 'Back to Channels', exact: true })).toBeVisible();
+  // No guest can be prepared here: the read fails as temporary, with Retry.
+  await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
+  await find.getByRole('button', { name: 'Back to Channels', exact: true }).click();
+  await expect(find.locator('.settings-row strong')).toHaveText(['Sumo']);
+  // The Schedule tab reads the timetable the same way.
+  await find.getByRole('tab', { name: 'Schedule', exact: true }).click();
+  await expect(find.getByRole('tab', { name: 'Schedule', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
 });

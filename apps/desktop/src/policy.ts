@@ -178,6 +178,12 @@ export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
     matches: abemaRequest(core, 'seriesSections') },
   { name: 'abema-contentlist-contents', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/contentlist/episodeGroups/*`], methods: ['GET'], headers: ['authorization'],
     matches: abemaRequest(core, 'seriesContents') },
+  // Find streams' Schedule and ABEMA search (#946), as Android's metadata
+  // runtime reads them with its guest.
+  { name: 'abema-timetable', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/timetable/dataSet`], methods: ['GET'], headers: ['authorization'],
+    matches: abemaRequest(core, 'timetable') },
+  { name: 'abema-search', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/search/modules*`], methods: ['GET'], headers: ['authorization'],
+    matches: abemaRequest(core, 'search') },
   { name: 'abema-region-page', patterns: ['https://abema.tv/now-on-air/abema-news'], methods: ['GET'], headers: [],
     matches: abemaRequest(core, 'regionPage') },
   { name: 'abema-region-cdn', patterns: ABEMA_REGION_CDN_HOSTS.map(name => `https://${name}/region`), methods: ['GET'], headers: [],

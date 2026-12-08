@@ -37,7 +37,7 @@ async function boot(page: Page, streams: unknown[] = []) {
       catalog(provider) {
         return provider.service === 'twitch' ? { browse: { id: 'live', title: 'Live channels' }, collections: t.collections ?? [{ id: 'following', title: 'Following' },
           { id: 'history', title: 'History', access: 'NOT_VERIFIED' }], initial: 'following', search: true, lookup: t.lookup,
-          children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } } :
+          children: [{ kind: 'broadcaster', intent: 'CHANNEL', label: 'Browse videos', heading: 'Videos from' }] } :
           { browse: { id: 'channels', title: 'Channels' }, collections: [], initial: 'channels', search: true, lookup: true };
       },
       async browse(provider, query, cursor) {
@@ -304,7 +304,7 @@ test('child lists have Android\'s Back header; Back and Escape return through ev
 });
 
 // Catalog paging and navigation follow the shared core (#991), as Android's Find streams.
-const rows = (page: Page) => section(page, 'Find streams').locator('.catalog-row strong');
+const rows =(page: Page) => section(page, 'Find streams').locator('.catalog-row strong');
 const callsSince = async (page: Page, from: number) => (await calls(page)).slice(from).map(call => [call.query, call.cursor ?? null]);
 
 test('reading shows a top progress bar; failures show in the snackbar with Retry catalog', async ({ page }) => {

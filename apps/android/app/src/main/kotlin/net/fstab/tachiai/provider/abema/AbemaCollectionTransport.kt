@@ -1,10 +1,11 @@
 package net.fstab.tachiai.provider.abema
 
 import java.net.URI
-import java.net.URLEncoder
 import java.nio.charset.CharacterCodingException
 import java.util.Collections
+import net.fstab.tachiai.core.AbemaCollection
 import net.fstab.tachiai.core.abemaCollectionContinuationValid
+import net.fstab.tachiai.core.abemaCollectionUrl
 import net.fstab.tachiai.core.abemaResponseLimits
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
@@ -94,19 +95,17 @@ internal interface AbemaCollectionTransport : AutoCloseable {
 internal fun validAbemaCollectionContinuation(value: String): Boolean =
     try { abemaCollectionContinuationValid(value) } catch (_: CharacterCodingException) { false }
 
-// Proven first-party page contract. The routed binding attaches its grant in
-// memory; neither it nor a continuation may enter a log or exception message.
-internal fun abemaMyListRequestUri(next: String? = null): URI {
+// Proven first-party page contract, written by the shared core (#946). The
+// routed binding attaches its grant in memory; neither it nor a continuation
+// may enter a log or exception message.
+private fun abemaCollectionRequest(collection: AbemaCollection, next: String?): URI {
     require(next == null || validAbemaCollectionContinuation(next))
-    val suffix = next?.let { "&next=" + URLEncoder.encode(it, "UTF-8") } ?: ""
-    return URI("https://api.p-c3-e.abema-tv.com/v1/mylist?limit=20&order=updated_at_desc&withDataSet=true&include=liveEvent$suffix")
+    return URI(requireNotNull(abemaCollectionUrl(collection, next)))
 }
 
-internal fun abemaHistoryRequestUri(next: String? = null): URI {
-    require(next == null || validAbemaCollectionContinuation(next))
-    val suffix = next?.let { "&next=" + URLEncoder.encode(it, "UTF-8") } ?: ""
-    return URI("https://api.p-c3-e.abema-tv.com/v1/video/viewing/histories?limit=20&include=liveEvent$suffix")
-}
+internal fun abemaMyListRequestUri(next: String? = null): URI = abemaCollectionRequest(AbemaCollection.MY_LIST, next)
+
+internal fun abemaHistoryRequestUri(next: String? = null): URI = abemaCollectionRequest(AbemaCollection.HISTORY, next)
 
 internal fun abemaCollectionRequestUri(kind: AbemaCollectionKind, next: String? = null): URI = when (kind) {
     AbemaCollectionKind.MY_LIST -> abemaMyListRequestUri(next)

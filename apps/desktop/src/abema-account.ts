@@ -12,7 +12,8 @@ import type {
   AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult, AbemaAccountStatus as CoreAccountStatus,
   AbemaAccountFailure as CoreAccountFailure, AbemaReadinessConfig,
 } from '../../../build/core/node/tachiai_core_web.js';
-import { abemaMyListResponse, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyList, type AbemaMyListCore, type AbemaMyListEntry, type AbemaMyListPage } from './abema-my-list.js';
+import { abemaCollectionUrl, abemaMyListResponse, abemaMyListRetryAt, parseAbemaCollection, type AbemaCollectionKind, type AbemaMyListCore, type AbemaMyListEntry,
+  type AbemaMyListPage } from './abema-my-list.js';
 
 // ABEMA account connection by email sign-in (#882), ported from Android's
 // AbemaAccountConnectionController and AbemaAccountSession. One entry per
@@ -30,7 +31,7 @@ export type AbemaAccountProgress = 'IDLE' | 'READING' | 'PREPARING' | 'CHECKING'
 // renewal is due) and FAILURE (the saved record cannot be renewed).
 export type AbemaRenewalResult = 'SUCCESS' | 'INTERACTION_REQUIRED' | 'CANCELLED' | 'TEMPORARY_FAILURE' | 'STORAGE_FAILURE';
 type AbemaReadiness = AbemaRenewalResult | 'READY' | 'FAILURE';
-// My List's access, Android's CatalogAccess for the collection
+// My List's or History's access, Android's CatalogAccess for the collection
 // (AbemaCollectionAccountBinding.kt). CHECKING is the first page's proof in
 // progress, while Android's capabilities are still loading.
 export type AbemaMyListAccess = 'AVAILABLE' | 'AUTHORIZATION_REQUIRED' | 'RECONNECT_REQUIRED' | 'NOT_VERIFIED' | 'CHECKING';
@@ -50,6 +51,7 @@ export interface AbemaAccountView {
   // A sign-in is in progress, from Connect until it ends.
   canCancel: boolean;
   myList: AbemaMyListAccess;
+  history: AbemaMyListAccess;
   // Finish connection is offered (Android's canContinue, #1249).
   canContinue: boolean;
   // How many times the accounts have returned to the foreground (#1249):
@@ -216,10 +218,12 @@ interface Pending {
   // ABEMA's route when the sign-in began.
   route: string;
 }
-// My List for one validated account, on one route. A new validation, a
-// changed record or route, expiry or Forget ends it (Android's collection
-// lease); its first page proves access and is kept for the first browse.
+// My List or History for one validated account, on one route. A new
+// validation, a changed record or route, expiry or Forget ends it (Android's
+// collection lease); its first page proves access and is kept for the first
+// browse.
 interface MyList {
+  kind: AbemaCollectionKind;
   record: StoredAbemaAccount;
   route: string;
   access: 'PENDING' | 'AVAILABLE' | 'AUTHORIZATION_REQUIRED' | 'NOT_VERIFIED';
@@ -276,7 +280,8 @@ interface Entry {
   abort?: AbortController;
   expiry?: unknown;
   list?: MyList;
-  // My List requests run one at a time, in order.
+  history?: MyList;
+  // My List and History requests run one at a time, in order.
   lists: Promise<unknown>;
   renewal?: Renewal;
   renewed?: Renewed;
@@ -391,7 +396,7 @@ export class AbemaAccounts {
     return {
       status, progress: entry.progress, busy: entry.busy || entry.forgetting, connected: status === 'CONNECTED', saved: entry.record !== null,
       expired: entry.record !== null && this.clock.now() >= entry.record.expiresAtMs, canForget: !entry.forgetting, canCancel: entry.flow,
-      myList: this.myListAccess(entry), canContinue: this.offersFinish(entry), returns: this.returns,
+      myList: this.collectionAccess(entry, 'myList'), history: this.collectionAccess(entry, 'history'), canContinue: this.offersFinish(entry), returns: this.returns,
     };
   }
 
@@ -677,13 +682,13 @@ export class AbemaAccounts {
   }
   // The direct same-account successor, whose profile and email the renewal
   // verified over the current route: the account stays connected and My
-  // List's access follows the new expiry (Android keeps the leases).
+  // List's and History's access follows the new expiry (Android keeps the leases).
   private adoptRenewed(entry: Entry, stored: StoredAbemaAccount) {
-    const previous = entry.record, list = entry.list;
+    const previous = entry.record, lists = [entry.list, entry.history], route = this.host.route();
     entry.record = stored; entry.validated = true;
     entry.status = this.markUsable(entry, stored) ? 'CONNECTED' : 'RECONNECT_REQUIRED';
-    if (list && sameRecord(list.record, previous) && list.route === this.host.route()) list.record = stored;
-    // A check in progress proves My List itself once it has validated.
+    if (lists.every(list => list && sameRecord(list.record, previous) && list.route === route)) for (const list of lists) list!.record = stored;
+    // A check in progress proves the collections itself once it has validated.
     else if (!entry.busy) this.proveMyList(entry.id, entry);
     this.watchExpiry(entry); this.schedule(entry);
     this.publish();
@@ -963,28 +968,31 @@ export class AbemaAccounts {
     }
   }
 
-  // My List (#882), ported from Android's AbemaCollectionAccountBinding and
-  // AbemaAccountCollectionsCatalog. Requests use the validated saved grant,
+  // My List (#882) and History (#946), ported from Android's
+  // AbemaCollectionAccountBinding and AbemaAccountCollectionsCatalog: each
+  // collection has its own binding. Requests use the validated saved grant,
   // over ABEMA's route like the account checks, and only while that
   // validation, record and route are current.
+  private collectionOf(entry: Entry, kind: AbemaCollectionKind) { return kind === 'history' ? entry.history : entry.list; }
   private dropList(entry: Entry) {
-    const list = entry.list;
-    if (!list) return;
-    entry.list = undefined; list.seed = undefined; list.continuation = undefined;
-    list.abort?.abort();
+    for (const list of [entry.list, entry.history]) {
+      if (!list) continue;
+      list.seed = undefined; list.continuation = undefined; list.abort?.abort();
+    }
+    entry.list = entry.history = undefined;
   }
   private listCurrent(entry: Entry, list: MyList): boolean {
-    return entry.list === list && entry.validated && entry.status === 'CONNECTED' && entry.record === list.record &&
+    return this.collectionOf(entry, list.kind) === list && entry.validated && entry.status === 'CONNECTED' && entry.record === list.record &&
       this.wallUsable(entry, list.record) && this.host.route() === list.route;
   }
   // Android's access(): no saved account needs one (AUTHORIZATION_REQUIRED),
   // an expired one reconnection; a validated account's list is AVAILABLE only
   // once its first page has been read, and a refused page needs the account again.
-  private myListAccess(entry: Entry): AbemaMyListAccess {
+  private collectionAccess(entry: Entry, kind: AbemaCollectionKind): AbemaMyListAccess {
     const checking = !entry.loaded || entry.busy && (entry.progress === 'READING' || entry.progress === 'CHECKING');
     if (entry.record && this.clock.now() >= entry.record.expiresAtMs || entry.status === 'RECONNECT_REQUIRED') return 'RECONNECT_REQUIRED';
     if (!entry.record) return checking ? 'CHECKING' : entry.status === 'MISSING' || entry.status === 'PAUSED' ? 'AUTHORIZATION_REQUIRED' : 'NOT_VERIFIED';
-    const list = entry.list;
+    const list = this.collectionOf(entry, kind);
     if (!list || !this.listCurrent(entry, list)) return checking ? 'CHECKING' : 'NOT_VERIFIED';
     return list.access === 'PENDING' ? 'CHECKING' : list.access;
   }
@@ -997,21 +1005,24 @@ export class AbemaAccounts {
     const abort = list.abort = new AbortController();
     const timer = this.clock.setTimeout(() => abort.abort(), MY_LIST_MS);
     try {
-      const reply = await this.host.request(instanceId, abemaMyListUrl(this.core, next), list.record.bearer, abort.signal, this.myListResponse);
+      const reply = await this.host.request(instanceId, abemaCollectionUrl(this.core, list.kind, next), list.record.bearer, abort.signal, this.myListResponse);
       if (abort.signal.aborted) throw new AbemaAccountError('CANCELLED');
       if (!Number.isInteger(reply.status) || reply.status < 100 || reply.status > 599) throw new AbemaAccountError('REFUSED');
-      if (reply.status === 200) return { status: 200, page: parseAbemaMyList(this.core, reply.body ?? '') };
+      if (reply.status === 200) return { status: 200, page: parseAbemaCollection(this.core, list.kind, reply.body ?? '') };
       return reply.status === 429 ? { status: 429, retryAtMs: abemaMyListRetryAt(this.core, reply.retryAfter, this.clock.now()) } : { status: reply.status };
     } finally { this.clock.clearTimeout(timer); if (list.abort === abort) list.abort = undefined; }
   }
-  // A newly validated account proves My List with its first page, which the
-  // first browse then uses (Android's validate() and its seed).
+  // A newly validated account proves My List and History, each with its first
+  // page, which the first browse then uses (Android's validate() and its seed).
   private proveMyList(instanceId: string, entry: Entry) {
     this.dropList(entry);
     const record = entry.record;
     if (!record) return;
-    const list: MyList = { record, route: this.host.route(), access: 'PENDING' };
-    entry.list = list;
+    for (const kind of ['myList', 'history'] as const) this.prove(instanceId, entry, kind, record);
+  }
+  private prove(instanceId: string, entry: Entry, kind: AbemaCollectionKind, record: StoredAbemaAccount) {
+    const list: MyList = { kind, record, route: this.host.route(), access: 'PENDING' };
+    if (kind === 'history') entry.history = list; else entry.list = list;
     void this.queueList(entry, async () => {
       try {
         if (!this.listCurrent(entry, list)) return;
@@ -1028,15 +1039,18 @@ export class AbemaAccounts {
     list.continuation = token === undefined || page.next === undefined ? undefined : { token, next: page.next };
     return { ok: true, entries: structuredClone(page.entries), cursor: token ?? null };
   }
-  // One page of My List (Android's AbemaAccountCollectionsCatalog.browse).
-  // `cursor` is null for the first page, or the previous page's token, which
-  // works once. Browsing never changes ABEMA's list or the saved account.
-  async myList(instanceId: string, cursor: string | null): Promise<AbemaMyListResult> {
+  // One page of My List or History (Android's
+  // AbemaAccountCollectionsCatalog.browse). `cursor` is null for the first
+  // page, or the previous page's token, which works once. Browsing never
+  // changes ABEMA's lists or the saved account.
+  myList(instanceId: string, cursor: string | null): Promise<AbemaMyListResult> { return this.collection(instanceId, 'myList', cursor); }
+  history(instanceId: string, cursor: string | null): Promise<AbemaMyListResult> { return this.collection(instanceId, 'history', cursor); }
+  private async collection(instanceId: string, kind: AbemaCollectionKind, cursor: string | null): Promise<AbemaMyListResult> {
     const entry = this.entry(instanceId);
     await entry.loading;
     const failure = (value: AbemaMyListFailure, retryAtMs: number | null = null): AbemaMyListResult => ({ ok: false, failure: value, retryAtMs });
     return this.queueList(entry, async (): Promise<AbemaMyListResult> => {
-      const list = entry.list;
+      const list = this.collectionOf(entry, kind);
       if (!list || list.access !== 'AVAILABLE' || !this.listCurrent(entry, list)) return failure('ACCESS_REQUIRED');
       let next: string | undefined;
       if (cursor === null) {
@@ -1055,7 +1069,7 @@ export class AbemaAccounts {
         if (!this.listCurrent(entry, list)) return failure('ACCESS_REQUIRED');
         if (response.status === 200 && response.page) return this.page(list, response.page);
         if (response.status === 401 || response.status === 403) {
-          // Android's collectionRefused: the saved grant is kept, but My List needs the account again.
+          // Android's collectionRefused: the saved grant is kept, but the list needs the account again.
           list.access = 'AUTHORIZATION_REQUIRED'; list.seed = undefined; list.continuation = undefined; this.publish();
           return failure('ACCESS_REQUIRED');
         }

@@ -665,7 +665,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const observed = bridge.observe(provider.id);
     const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? abemaUnopenedStatus(core, provider.id) : 'MISSING',
       progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false,
-      myList: observed ? 'NOT_VERIFIED' : 'CHECKING', canContinue: false, returns: 0 };
+      myList: observed ? 'NOT_VERIFIED' : 'CHECKING', history: observed ? 'NOT_VERIFIED' : 'CHECKING', canContinue: false, returns: 0 };
     // The account uses this instance's route, so it needs one.
     const ready = observed !== undefined && observed !== 'failed' && provider.routes.length > 0, enabled = !busy();
     // Android validates the saved account each time this section opens and

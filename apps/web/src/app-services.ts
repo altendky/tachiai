@@ -1,6 +1,8 @@
 import type { AppProvider, AppResource, AppStream } from './app-config';
-export type AppCatalogQuery = { collection: string } | { search: string } | { parent: AppResource };
-export interface AppCatalogPage { entries: Omit<AppStream, 'id'>[]; cursor?: string }
+// A parent's listing may name one of its provider groups (#622).
+export type AppCatalogQuery = { collection: string } | { search: string } | { parent: AppResource; group?: string };
+// A parent's page also carries its provider groups and the one listed.
+export interface AppCatalogPage { entries: Omit<AppStream, 'id'>[]; cursor?: string; groups?: { id: string; title: string }[]; group?: string }
 // Android's CatalogAccess for a collection that needs separate access (ABEMA's
 // My List on desktop). CHECKING: still being checked, like Android's loading
 // capabilities; its tab waits. A collection without one is always browsable.
@@ -13,14 +15,15 @@ export class AppCatalogError extends Error {
 }
 // A list without its own access uses the instance's account access
 // (AppAccounts.access). lookup: whether a link or channel can be looked up
-// (Android's lookup capability), which offers Add link.
+// (Android's lookup capability), which offers Add link. children: Android's
+// childCapabilities, each kind's child listing (its action and heading).
 export interface AppCatalogCapabilities {
   browse: { id: string; title: string; access?: AppCatalogAccess };
   collections: { id: string; title: string; access?: AppCatalogAccess }[];
   initial: string;
   search: boolean;
   lookup?: boolean;
-  children?: { kind: string; label: string; heading: string };
+  children?: { kind: string; intent: AppResource['intent']; label: string; heading: string }[];
 }
 
 // One page of a saved collection's episodes (Android's CatalogPage for a

@@ -125,9 +125,9 @@
 .configured-row .row-copy > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .tachiai-app :is(.configured-row, .settings-row) .icon-button { display: inline-flex; align-items: center; justify-content: center; }
 /* Find streams: a reserved access icon slot on each tab, and Search inside its field. */
-.tab-access { display: inline-block; min-width: 1.2em; text-align: right; color: var(--muted); }
+.tab-access { flex: none; color: var(--muted); }
 .discovery-controls [role="tablist"] { overflow-x: auto; }
-.discovery-controls [role="tab"] { flex: none; min-height: 40px; padding: 0 12px; white-space: nowrap; }
+.discovery-controls [role="tab"] { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; white-space: nowrap; }
 .discovery-controls .search-box { display: flex; align-items: center; border: 1px solid var(--outline); border-radius: 8px; background: var(--background); }
 .discovery-controls .search-box input { flex: 1; min-width: 0; border: 0; background: transparent; }
 .discovery-controls .search-box input:focus-visible { outline: 2px solid var(--gold); }

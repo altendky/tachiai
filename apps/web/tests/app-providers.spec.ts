@@ -37,7 +37,7 @@ async function boot(page: Page, streams: unknown[] = []) {
       catalog(provider) {
         return provider.service === 'twitch' ? { browse: { id: 'live', title: 'Live channels' }, collections: t.collections ?? [{ id: 'following', title: 'Following' },
           { id: 'history', title: 'History', access: 'NOT_VERIFIED' }], initial: 'following', search: true, lookup: t.lookup,
-          children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } } :
+          children: [{ kind: 'broadcaster', intent: 'CHANNEL', label: 'Browse videos', heading: 'Videos from' }] } :
           { browse: { id: 'channels', title: 'Channels' }, collections: [], initial: 'channels', search: true, lookup: true };
       },
       async browse(provider, query, cursor) {
@@ -230,7 +230,10 @@ test('Find streams always shows its tabs with their access, and explains a list 
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure Twitch', exact: true }).click();
   const find = section(page, 'Find streams'), tabs = find.getByRole('tab');
-  await expect(tabs).toHaveText(['Live channels ⓘ', 'Following ⓘ', 'History ⓘ']);
+  await expect(tabs).toHaveText(['Live channels', 'Following', 'History']);
+  // Android's settings_info icon marks each list it cannot read.
+  await expect(tabs.locator('.tab-access')).toHaveCount(3);
+  for (const tab of await tabs.all()) await expect(tab.locator('.tab-access')).toHaveCSS('opacity', '1');
   await expect(tabs.nth(1)).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
   await expect(tabs.nth(2)).toHaveAttribute('aria-description', 'Access to this list has not been verified.');
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
@@ -300,8 +303,35 @@ test('child lists have Android\'s Back header; Back and Escape return through ev
   await expect(page.getByRole('heading', { level: 1, name: 'Providers', exact: true })).toBeVisible();
 });
 
+test('a parent\'s provider groups show as tabs; choosing one replaces its listing without a Back step (#622)', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams');
+  await expect(find.locator('.catalog-row strong')).toHaveText(['Followed sample']);
+  await t(page, `t.pages = query => {
+    const video = (id, title) => ({ resource: { kind: 'video', identity: id, intent: 'VIDEO' }, title, availability: 'AVAILABLE' });
+    const groups = [{ id: 'g1', title: 'Main' }, { id: 'g2', title: 'Extras' }];
+    if (!('parent' in query)) return { entries: [{ resource: { kind: 'broadcaster', identity: '1', intent: 'CHANNEL' }, title: 'Followed sample', availability: 'LIVE' }] };
+    return query.group === 'g2' ? { entries: [video('22', 'Extra video')], groups, group: 'g2' } : { entries: [video('21', 'Main video')], groups, group: 'g1' };
+  }`);
+  await find.getByRole('button', { name: 'Browse Followed sample', exact: true }).click();
+  await expect(find.getByRole('heading', { name: 'Videos from Followed sample', exact: true })).toBeVisible();
+  const groups = find.locator('.child-groups [role="tab"]');
+  await expect(groups).toHaveText(['Main', 'Extras']);
+  await expect(groups.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(find.locator('.catalog-row strong')).toHaveText(['Main video']);
+  await groups.last().click();
+  await expect(find.locator('.catalog-row strong')).toHaveText(['Extra video']);
+  await expect(groups.last()).toHaveAttribute('aria-selected', 'true');
+  expect((await calls(page)).at(-1)).toEqual({ query: { parent: { kind: 'broadcaster', identity: '1', intent: 'CHANNEL' }, group: 'g2' } });
+  // The group's listing keeps the parent's heading and its one Back step.
+  await expect(find.getByRole('heading', { name: 'Videos from Followed sample', exact: true })).toBeVisible();
+  await find.getByRole('button', { name: 'Back to Following', exact: true }).click();
+  await expect(find.locator('.catalog-row strong')).toHaveText(['Followed sample']);
+  await expect(find.locator('.child-groups')).toHaveCount(0);
+});
+
 // Catalog paging and navigation follow the shared core (#991), as Android's Find streams.
-const rows = (page: Page) => section(page, 'Find streams').locator('.catalog-row strong');
+const rows =(page: Page) => section(page, 'Find streams').locator('.catalog-row strong');
 const callsSince = async (page: Page, from: number) => (await calls(page)).slice(from).map(call => [call.query, call.cursor ?? null]);
 
 test('reading shows a top progress bar; failures show in the snackbar with Retry catalog', async ({ page }) => {

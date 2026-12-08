@@ -876,6 +876,10 @@ mechanisms are each platform's own.
   feed's move and burst with its route line, for the pane's automatic attempt
   and what recovery does next; the user's Retry or a waiting check cancels
   the burst (a `manualRetry` run event), as Android's `requestFeedRetry`.
+  Desktop main accepts a reported failure only as the core decodes it
+  (`feed_failure_is_valid`: its closed reason, a status of 100 to 599 and a
+  scheduled start only on a show that isn't live yet), without route names,
+  startup refusals or player details, which are the engine's.
 - **Transport evidence (D6).** Desktop's evidence for a feed failure is the
   provider's latest Chromium network error, mapped by
   `chromium_transport_evidence`: the dispatcher's refusal of a route that is

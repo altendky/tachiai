@@ -98,15 +98,20 @@ test('arguments are bounded before main parses them', () => {
   for (const event of [{ kind: 'feedReady', feed: 0 }, { kind: 'userRetry', feed: 1 }, { kind: 'manualRetry', feed: 0 }, { kind: 'streamRemoved', feed: 0 }, { kind: 'paused', paused: true },
     { kind: 'feedHealthy', feed: 0, sustained: true }, { kind: 'feedsRetired', switch: 3, confirmed: true },
     { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true, playedAgoMs: 120 },
-    { kind: 'feedFailed', feed: 1, failure: { ...failure, reason: 'httpRejected', httpStatus: 503 }, waiting: false, retryable: false, live: false, playedAgoMs: null }])
-    assert.ok(validRunEvent(event), JSON.stringify(event));
+    { kind: 'feedFailed', feed: 1, failure: { ...failure, reason: 'httpRejected', httpStatus: 503 }, waiting: false, retryable: false, live: false, playedAgoMs: null },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'notLiveYet', scheduledStartEpochMs: 1_700_000_000_000 }, waiting: true, retryable: true, live: true, playedAgoMs: null }])
+    assert.ok(validRunEvent(core, event), JSON.stringify(event));
   for (const event of [null, { kind: 'feedReady', feed: 2 }, { kind: 'feedReady' }, { kind: 'other', feed: 0 }, { kind: 'paused', paused: 1 },
     { kind: 'feedFailed', feed: 0, failure: { ...failure, routes: [{ kind: 'imported', title: 'X' }] }, waiting: false, retryable: true, live: true, playedAgoMs: null },
     { kind: 'feedFailed', feed: 0, failure: { ...failure, startup: 'transport' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
     { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'unknownReason' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
     { kind: 'feedFailed', feed: 0, failure: { ...failure, httpStatus: 99 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
+    // The core's record rules: a scheduled start only on notLiveYet, and a whole status.
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, scheduledStartEpochMs: 1_700_000_000_000 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'httpRejected', httpStatus: 503.5 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, transientPreparation: 'no' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
     { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true }, { kind: 'feedReady', feed: 0, extra: 1 }])
-    assert.ok(!validRunEvent(event), JSON.stringify(event));
+    assert.ok(!validRunEvent(core, event), JSON.stringify(event));
 });
 
 test('OS encryption must be real: Linux fixed-key storage is refused unless a test allows it', () => {
@@ -149,7 +154,7 @@ test('the routes bridge answers only the app window top frame, with exact argume
   const sent = [];
   sender.send = (channel, value) => sent.push([channel, value]); sender.isDestroyed = () => false;
   const { ipc, handlers } = fakeIpc();
-  installRouteIpc(ipc, windows, store, routes);
+  installRouteIpc(ipc, windows, store, routes, core);
   assert.deepEqual([...handlers.keys()].sort(), Object.values(ROUTE_CHANNELS).filter(name => ![ROUTE_CHANNELS.changed, ROUTE_CHANNELS.progress, ROUTE_CHANNELS.run].includes(name)).sort());
   const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', instance = 'a0000000-0000-4000-8000-000000000001';
   const app = { sender, senderFrame: frame(`${APP_ENTRY}?x=1#routes`) };

@@ -4,7 +4,7 @@ import type { RouteManager } from './route-manager.js';
 import type { RouteStore } from './route-store.js';
 import {
   appFrameSender, validRouteId, validRouteInstances, validRouteName, validRouteNumber, validRouteProvider, validRouteText, validRunEvent,
-  validRunFeeds, validStartupInstances,
+  validRunFeeds, validStartupInstances, type PageEventCore,
 } from './policy.js';
 
 // The routes bridge's channels. The preload (preload.cts) uses the same names.
@@ -51,7 +51,8 @@ export function fromAppFrame(event: IpcMainInvokeEvent, appWindows: ReadonlySet<
 // route line on the run channel. A window's startups, runs and bindings end
 // when its page navigates or reloads, its renderer is gone, or it is
 // destroyed.
-export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, store: RouteStore, routes: RouteManager): void {
+export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, store: RouteStore, routes: RouteManager,
+  core: PageEventCore): void {
   const watched = new WeakSet<WebContents>();
   const startups = new Map<string, AbortController>();
   const owner = (sender: WebContents) => {
@@ -135,7 +136,7 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
     }));
     return run === undefined ? { ok: false } : { ok: true, run };
   });
-  handle(ROUTE_CHANNELS.event, args => args.length === 2 && validRouteNumber(args[0]) && validRunEvent(args[1]),
+  handle(ROUTE_CHANNELS.event, args => args.length === 2 && validRouteNumber(args[0]) && validRunEvent(core, args[1]),
     async (sender, [run, event]) => ({ ok: routes.event(owner(sender), run, event as RunEvent) }));
   handle(ROUTE_CHANNELS.stop, args => args.length === 1 && validRouteNumber(args[0]),
     async (sender, [run]) => { routes.stopPlayback(owner(sender), run); return { ok: true }; });

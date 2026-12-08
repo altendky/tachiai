@@ -458,25 +458,20 @@ export function validRunFeeds(value: unknown): value is { feed: number; instance
       validRouteProvider(item.service));
 }
 
-// The core's feed failure reasons (FeedFailureReason).
-export const FEED_FAILURE_REASONS = ['loginMissing', 'loginExpired', 'loginUnavailable', 'loginRejected', 'abemaAccountUnavailable',
-  'catalogConnectionRequired', 'catalogUnavailable', 'catalogRateLimited', 'mediaNotFound', 'httpRejected', 'networkFailed',
-  'networkSecurityFailed', 'routeFailed', 'routeSwitching', 'routesExhausted', 'mediaBlocked', 'mediaApprovalRequired', 'unsupportedMedia',
-  'licenseFailed', 'preparationTimeout', 'preparationFailed', 'channelNotAiring', 'channelNotOpen', 'notLiveYet', 'playerFailed', 'replayEnded',
-  'broadcastEnded', 'playbackLimit', 'livePositionFailed', 'liveWindowExpired', 'originalPlayerNotPaused', 'cleanupFailed', 'stopped',
-  'providerRemoved', 'streamRemoved'] as const;
-// A feed's own failure as the page reports it: a closed reason and bounded
-// numbers only. Route names and startup refusals are the engine's, never the page's.
-export function validPageFeedFailure(value: unknown): boolean {
+// The core function that decodes and checks a feed's failure.
+export type PageEventCore = Pick<TachiaiCore, 'feedFailureIsValid'>;
+// A feed's own failure as the page reports it: the core's record, decoded
+// strictly by the core (its closed reason, bounded status and scheduled
+// start), with exactly its keys. Route names, startup refusals and player
+// details are the engine's, never the page's.
+export function validPageFeedFailure(core: PageEventCore, value: unknown): boolean {
   if (!plain(value, ['reason', 'httpStatus', 'player', 'transientPreparation', 'scheduledStartEpochMs', 'routes', 'startup'])) return false;
-  return (FEED_FAILURE_REASONS as readonly unknown[]).includes(value.reason) &&
-    (value.httpStatus === null || count(value.httpStatus, 599) && (value.httpStatus as number) >= 100) && value.player === null &&
-    typeof value.transientPreparation === 'boolean' && (value.scheduledStartEpochMs === null || count(value.scheduledStartEpochMs, 99_999_999_999_000)) &&
-    Array.isArray(value.routes) && value.routes.length === 0 && value.startup === null;
+  if (value.player !== null || !Array.isArray(value.routes) || value.routes.length !== 0 || value.startup !== null) return false;
+  try { return core.feedFailureIsValid(value as unknown as Parameters<PageEventCore['feedFailureIsValid']>[0]); } catch { return false; }
 }
 
 // One playback event from the page (route-engine-host RunEvent).
-export function validRunEvent(value: unknown): boolean {
+export function validRunEvent(core: PageEventCore, value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const event = value as Record<string, unknown>, feed = event.feed === 0 || event.feed === 1;
   switch (event.kind) {
@@ -485,7 +480,7 @@ export function validRunEvent(value: unknown): boolean {
     case 'paused': return plain(event, ['kind', 'paused']) && typeof event.paused === 'boolean';
     case 'feedsRetired': return plain(event, ['kind', 'switch', 'confirmed']) && count(event.switch, Number.MAX_SAFE_INTEGER) && typeof event.confirmed === 'boolean';
     case 'feedFailed': return plain(event, ['kind', 'feed', 'failure', 'waiting', 'retryable', 'live', 'playedAgoMs']) && feed &&
-      validPageFeedFailure(event.failure) && typeof event.waiting === 'boolean' && typeof event.retryable === 'boolean' && typeof event.live === 'boolean' &&
+      validPageFeedFailure(core, event.failure) && typeof event.waiting === 'boolean' && typeof event.retryable === 'boolean' && typeof event.live === 'boolean' &&
       (event.playedAgoMs === null || count(event.playedAgoMs, Number.MAX_SAFE_INTEGER));
     default: return false;
   }

@@ -12,17 +12,18 @@ export class AbemaAppChannelError extends Error {
     super('ABEMA channels unavailable.'); this.name = 'AbemaAppChannelError';
   }
 }
-const endpoint = 'https://api.abema.io/v1/channels';
 const channelId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
 function fail(category: AbemaAppChannelFailure): never { throw new AbemaAppChannelError(category); }
 
 // The channel list is read by the shared core (#991), as on Android, which
-// also decides what its status means, which channels a search lists, the
-// listing's 20-channel pages and a lookup's channel (AbemaChannelCatalog.kt).
+// also builds its request URL (#1300), decides what its status means, which
+// channels a search lists, the listing's 20-channel pages and a lookup's
+// channel (AbemaChannelCatalog.kt).
 // abema-app-series.ts also loads it to classify a refused metadata read.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaChannelCore = Pick<Core, 'abemaChannelLookupId' | 'abemaChannelPage' | 'abemaChannelSearch' | 'abemaChannelStatusPlan' |
-  'abemaChannels' | 'abemaJsonContentType' | 'abemaMetadataReadFailure' | 'abemaRequestLimits' | 'abemaResponseLimits' | 'abemaRetryAtMs' | 'catalogSearchQuery'>;
+  'abemaChannels' | 'abemaJsonContentType' | 'abemaMetadataReadFailure' | 'abemaRequestLimits' | 'abemaRequestUrl' | 'abemaResponseLimits' |
+  'abemaRetryAtMs' | 'catalogSearchQuery'>;
 let loadingCore: Promise<AbemaChannelCore> | undefined, loadedCore: AbemaChannelCore | undefined;
 export function loadAbemaChannelCore(): Promise<AbemaChannelCore> {
   const loading = loadingCore ??= (async () => {
@@ -91,7 +92,8 @@ export class AbemaAppCatalog {
       try {
         // Once loaded, the core is used without waiting, so the request starts as before.
         const core = loadedCore ?? await loadAbemaChannelCore(), maximum = core.abemaResponseLimits().responseBytes;
-        check();
+        const endpoint = core.abemaRequestUrl({ kind: 'channels' });
+        check(); if (endpoint === null) fail('POLICY_REFUSED');
         const response = active.response = await this.fetcher(endpoint, { method: 'GET', credentials: 'omit', redirect: 'error',
           cache: 'no-store', mode: 'cors', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' }, signal: active.controller.signal });
         check();

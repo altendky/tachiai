@@ -1,7 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type CommandResult, type TimingCore } from './player';
 import { viewerMediaKeys } from './viewer-media-keys';
-import { PairFixture, SIDES, TIMING_STEPS, pairBounds, type PairObservation, type Side } from './pair';
+import { PairFixture, SIDES, TIMING_STEPS, pairBounds, type MarkView, type PairObservation, type Side } from './pair';
 import { coreControl, coreRequest, coreTrack, sameRequest, sdkDefaultExplanation, type QualityKind } from './quality';
 import { panelSpace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
   type ViewerOverlayPlan } from './viewer-layout';
@@ -12,10 +12,11 @@ import { feedPane, type FeedPaneRoute } from './feed-pane';
 import { MARK_HOLDING, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
   adjustmentText, markStatus, pauseStatus, playStatus, qualityDetails, statusDetails, statusText, timingStatus } from './viewer-status';
 import { mediaKey, moved, remoteKey } from './viewer-transport';
-import { renderText } from './core-text';
+import { renderText, type Text as CoreText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
-import type { QualityMessage, SkipHoldRefusal, ViewerStatus, ViewerTapState, ViewerTransportAction, ViewerTransportEvent,
-  ViewerTransportMode, ViewerTransportState, ViewerTransportTarget } from '../../../build/core/web/tachiai_core_web.js';
+import type { QualityMessage, SkipHoldRefusal, ViewerControl, ViewerControls, ViewerControlsFeed, ViewerStatus, ViewerTapState,
+  ViewerTransportAction, ViewerTransportEvent, ViewerTransportMode, ViewerTransportState,
+  ViewerTransportTarget } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
 
 
@@ -308,22 +309,24 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     // Timing, the A ↔ B mix, Centre mix, the other slot's mute and Swap.
     const paired = !viewing || pair.paired;
     element('timing').hidden = !paired;
-    for (const id of ['toward-A', 'centre', 'toward-B', 'swap', 'mix-row']) element(id).hidden = !paired;
+    for (const id of ['toward-A', 'centre', 'toward-B', 'mix-row']) element(id).hidden = !paired;
     element('mix-label').hidden = !paired;
-    element('layout-toggle').textContent = paired ? landscape() ? 'Portrait / stacked layout' : 'Landscape / PiP layout' :
-      landscape() ? 'Portrait layout' : 'Landscape layout';
-    element('stop-menu').textContent = paired ? 'Stop both' : 'Stop playback';
-    transport.textContent = state.desiredPlaying ? 'Pause' : 'Play';
-    // Play/Pause waits for a feed that is ready.
-    transport.disabled = state.busy || !SIDES.some((side) => state.feeds[side]?.state === 'ready');
-    renderTransport(state);
+    // What each control shows is the shared core's (#1304), as on Android.
+    const marks = pair.markView(), shownControls = viewerControls(state, marks);
+    renderControl(element('status'), shownControls.playbackStatus);
+    renderControl(element('quality'), shownControls.quality);
+    renderControl(element('layout-toggle'), shownControls.layout);
+    renderControl(element('swap'), shownControls.swap);
+    renderControl(element('stop-menu'), shownControls.stop);
+    // Play/Pause waits for an attached feed.
+    renderControl(transport, shownControls.play);
+    renderTransport(state, shownControls);
     element<HTMLInputElement>('overall').value = String(state.mix.overall);
     element<HTMLInputElement>('balance').value = String(state.mix.balance);
     // Android's Audio readouts and its labels, which name the feeds.
     element('overall-label').textContent = `Overall · ${state.mix.overall}%`;
     element('mix-label').textContent = `Mix A ↔ B · ${state.mix.balance}% toward B (50% = equal)`;
     const labels = { A: label(state, 'A'), B: label(state, 'B') };
-    const marks = pair.markView();
     element('mark-result').textContent = renderText(core.eventMarkNoticeText(marks.notice));
     element('mark-result').setAttribute('aria-label', `Event marks for ${labels.A} and ${labels.B}: ${element('mark-result').textContent}`);
     element('balance').setAttribute('aria-label', `Mix: ${labels.A} to ${labels.B}; centre is equal`);
@@ -356,18 +359,20 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       element(`mute-${side}`).textContent = `${muted ? 'Unmute' : 'Mute'} ${side}`;
       element(`mute-${side}`).setAttribute('aria-label', `${muted ? 'Unmute' : 'Mute'} ${labels[side]}`);
       element(`mute-${side}`).setAttribute('aria-pressed', String(muted));
-      // Android's rows: "Advance <feed>", its steps and Mark (#973).
+      // Android's rows: "Advance <feed>", its steps and Mark (#973). A busy
+      // step stays focusable but dimmed, and ignores presses (#617).
       element(`advance-${side}-label`).textContent = `Advance ${labels[side]}`;
+      const steps = side === 'A' ? shownControls.advanceA : shownControls.advanceB;
       for (const button of element(`advance-${side}`).querySelectorAll<HTMLButtonElement>('button[data-step]')) {
-        button.disabled = state.busy || state.skipping || state.savingQuality || !offer.timing;
+        button.disabled = !steps.enabled;
+        button.classList.toggle('dimmed', steps.dimmed);
+        describe(button, steps.state);
         button.setAttribute('aria-label', `Advance ${labels[side]} by ${button.textContent} relative to ${labels[other]}`);
       }
-      const mark = element<HTMLButtonElement>(`mark-${side}`), marked = marks.marked[side];
-      mark.textContent = marked ? 'Marked' : 'Mark';
+      const mark = element<HTMLButtonElement>(`mark-${side}`);
+      renderControl(mark, side === 'A' ? shownControls.markA : shownControls.markB);
       mark.setAttribute('aria-label', `Mark matching event in feed ${labels[side]}`);
-      mark.setAttribute('aria-pressed', String(marked));
-      mark.setAttribute('aria-description', marked ? 'Event marked; activate to clear both marks' : 'Event not marked');
-      mark.disabled = state.busy || state.skipping || !offer.timing || !(marked || marks.canMark);
+      mark.setAttribute('aria-pressed', String(marks.marked[side]));
       // The Quality panel's message, as Android's (#991), under each field.
       const refused = SIDES.some(side => state.qualityApplication[side] !== undefined && state.qualityApplication[side] !== 'completed');
       const saved = state.qualityMessage?.match(/^(video|audio)-(saved|reset)$/);
@@ -600,7 +605,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   element('bottom-bar').append(positionRow, transportRow);
   // ⋯ More: Start over first; each live feed's own Back to live before Stop.
   const startOverItem = document.createElement('button');
-  startOverItem.id = 'start-over'; startOverItem.setAttribute('role', 'menuitem'); startOverItem.textContent = 'Start over'; startOverItem.hidden = true;
+  startOverItem.id = 'start-over'; startOverItem.setAttribute('role', 'menuitem'); startOverItem.hidden = true;
   startOverItem.onclick = () => { menu = false; reveal(); startOver(); };
   element('more-menu').prepend(startOverItem);
   const backToLiveItems = {} as Record<Side, HTMLButtonElement>;
@@ -613,6 +618,31 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   generated.push(positionRow, transportRow, startOverItem, ...Object.values(backToLiveItems));
 
   const sourceLabel = (state: PairObservation, side: Side) => fixtures.find(source => source.id === state.selected[side])?.label ?? side;
+  // What each control shows (the shared core's rules, Android's): Play stays
+  // enabled while a feed is attached and reads Pause while the pair is held;
+  // a held pair's Advance steps stay focusable but dimmed.
+  const viewerControls = (state: PairObservation, marks: MarkView = pair.markView()): ViewerControls => {
+    const feed = (side: Side): ViewerControlsFeed => ({ ready: state.attached[side],
+      label: pair.paired ? label(state, side) : sourceLabel(state, side), marked: marks.marked[side],
+      backToLiveShown: state.backToLive[side] !== undefined, backToLiveEnabled: state.backToLive[side] === true });
+    return core.viewerControls({ paired: state.mode !== 'viewer' || pair.paired, a: feed('A'), b: feed('B'),
+      requestedPlaying: state.desiredPlaying, busy: pairHeld(state),
+      // The web's pair also refuses a Timing step or Mark while a quality save runs.
+      pairBusy: pairHeld(state) || state.savingQuality,
+      skipHold: transportState?.skipInFlight === true && pairHeld(state),
+      // The web builds no delay (#618 is Android's).
+      delayBuilding: null, canMark: marks.canMark, landscape: landscape(), television: false,
+      startOver: state.startOver !== undefined, quality: true });
+  };
+  const describe = (control: HTMLElement, state: CoreText | null) => {
+    if (state) control.setAttribute('aria-description', renderText(state)); else control.removeAttribute('aria-description');
+  };
+  const renderControl = (control: HTMLElement, shown: ViewerControl) => {
+    control.hidden = !shown.visible;
+    if (control instanceof HTMLButtonElement) control.disabled = !shown.enabled;
+    control.textContent = renderText(shown.label);
+    describe(control, shown.state);
+  };
   const positionText = (ms: number, target: TransportTarget) =>
     renderText(core.transportPositionText(core.transportPosition(ms, target.durationMs, target.live)));
   const positionDescription = (ms: number, target: TransportTarget) =>
@@ -748,7 +778,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   });
   scrub.addEventListener('keyup', (event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') scrubKeyAt = undefined; });
 
-  const renderTransport = (state: PairObservation) => {
+  const renderTransport = (state: PairObservation, shown: ViewerControls) => {
     const target = state.mode === 'viewer' ? state.transport : undefined, previous = shownTarget;
     shownTarget = target;
     positionRow.hidden = !target;
@@ -758,13 +788,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     liveButton.hidden = !state.liveView;
     liveButton.classList.toggle('at-live', state.atLive);
     if (state.atLive) liveButton.setAttribute('aria-description', 'At live'); else liveButton.removeAttribute('aria-description');
-    startOverItem.hidden = !state.startOver;
-    startOverItem.disabled = pairHeld(state);
-    for (const side of SIDES) {
-      const enabled = state.backToLive[side], item = backToLiveItems[side];
-      item.hidden = enabled === undefined; item.disabled = !enabled;
-      item.textContent = pair.paired ? `Back to live ${label(state, side)}` : `Back to live · ${sourceLabel(state, side)}`;
-    }
+    renderControl(startOverItem, shown.startOver);
+    for (const side of SIDES) renderControl(backToLiveItems[side], side === 'A' ? shown.backToLiveA : shown.backToLiveB);
     if (!target) { if (scrubbingMs !== undefined) cancelScrub(); }
     else {
       const title = pair.paired ? label(state, target.side) : sourceLabel(state, target.side);
@@ -815,7 +840,14 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     for (const step of TIMING_STEPS) {
       const button = document.createElement('button');
       button.textContent = `${step / 1000} s`; button.dataset.step = String(step);
-      button.onclick = () => { reveal(); timing(pair.advance(side, step), step); };
+      button.onclick = () => {
+        reveal();
+        // A busy step ignores presses, as on Android (#617), rather than
+        // reporting the pair's refusal.
+        const steps = viewerControls(pair.observe());
+        if ((side === 'A' ? steps.advanceA : steps.advanceB).dimmed) return;
+        timing(pair.advance(side, step), step);
+      };
       generated.push(button); element(`advance-${side}`).append(button);
     }
     const mark = document.createElement('button');
@@ -839,7 +871,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   dialog.onclose = () => { if (!dialog.open) keepWatching(); };
   transport.onclick = () => {
     transportNext({ kind: 'reset' });
-    if (pair.observe().desiredPlaying) pause(); else void play();
+    // While the pair is held, Play/Pause pauses, as on Android.
+    if (viewerControls(pair.observe()).playPauses) pause(); else void play();
     reveal();
   };
   // Media keys use the same transport (viewer-media-keys.ts).

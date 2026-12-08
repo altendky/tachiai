@@ -81,6 +81,8 @@ export interface PairObservation {
   // Which controller runs the transport, from the ready feeds (the core's
   // rule, UX-027), and whether a ready feed's play is requested.
   transportMode: ViewerTransportMode;
+  // Each feed the transport runs over: ready, not failed or waiting.
+  attached: Record<Side, boolean>;
   transportPlaying: boolean;
   // The latest Play the viewer ran itself as a feed joined (its preparation,
   // or a saved offset's restore), as Android's playReadyFeeds; `rejoin`: a
@@ -503,6 +505,7 @@ export class PairFixture {
       ...this.navigation(),
       skipping: this.settling, holding: this.move !== undefined, resuming: { ...this.resuming },
       transportMode: this.core.viewerTransportMode(this.paired, this.attached('A'), this.attached('B')),
+      attached: { A: this.attached('A'), B: this.attached('B') },
       transportPlaying: SIDES.some(side => this.attached(side) && this.slots[side].current?.observe().paused === false),
       ...(this.autoPlay ? { autoPlay: { ...this.autoPlay } } : {}),
     };

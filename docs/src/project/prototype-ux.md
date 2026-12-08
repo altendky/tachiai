@@ -1152,8 +1152,9 @@ the web uses the same labels), and has 0.1 s, 0.25 s, 0.5 s, 1 s and 5 s
 buttons followed by **Mark**.
 A press immediately requests that feed's relative advance; there is no shared
 step selector. Descriptions name both sources and the duration, and directional
-focus follows the rows. All steps are disabled while an adjustment is busy or
-two playable feeds are unavailable. Feedback still reports requested timing,
+focus follows the rows. All steps are disabled while two playable feeds are
+unavailable. While an adjustment is busy they stay focusable but dimmed, say
+"Adjustment in progress" and ignore presses (#617, #1304). Feedback still reports requested timing,
 not measured synchronization. Compact layouts retain scrollable controls and
 48 dp button targets. Cancelling More preserves the open controls and panel;
 video/background taps and Back retain their dismissal behavior.

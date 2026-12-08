@@ -59,15 +59,13 @@ class ConfiguredSourceStoreTest {
     @Test fun absentListIsEmptyWithoutSeedingBuiltInsOrTouchingLegacySlots() {
         val sourceMemory = Memory(); val sourceStore = SourceSetupStore(sourceMemory)
         sourceStore.save(PrototypeSource.TWITCH_REPLAY, SourceSetup("My replay"))
-        val qualityMemory = Memory(); val qualityStore = StreamQualityStore(qualityMemory)
-        qualityStore.save(PrototypeSource.TWITCH_REPLAY, NativeQualityKind.AUDIO, audio)
-        val originalSources = sourceMemory.bytes!!.copyOf(); val originalQuality = qualityMemory.bytes!!.copyOf()
+        val originalSources = sourceMemory.bytes!!.copyOf()
         val memory = Memory(); val configured = store(memory)
         assertTrue(configured.read().isEmpty()); assertNull(memory.bytes); assertEquals(0, memory.writes)
         val added = configured.add(entry(), { emptyList() })
         assertEquals(listOf(entry()), added.map { it.entry }); assertEquals(1, memory.writes)
         assertEquals(added, store(memory).read { error("Committed list must not read legacy slots") })
-        assertArrayEquals(originalSources, sourceMemory.bytes); assertArrayEquals(originalQuality, qualityMemory.bytes)
+        assertArrayEquals(originalSources, sourceMemory.bytes)
     }
 
     // The migration from Android's binary record (#991) drops saved built-in

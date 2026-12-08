@@ -87,7 +87,7 @@ class NativePairViewerFocusTest {
         // #617: a busy step stays enabled, so Android has no reason to move focus.
         fun assertBusy(step: Button) {
             assertTrue(step.isEnabled)
-            assertEquals(TIMING_BUSY, androidx.core.view.ViewCompat.getStateDescription(step)?.toString())
+            assertEquals("Adjustment in progress", androidx.core.view.ViewCompat.getStateDescription(step)?.toString())
         }
     }
 

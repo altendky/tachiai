@@ -63,6 +63,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem; }
 .pair-fixture #transport-row.navigable > button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
 .pair-fixture #transport-row > button[hidden] { display: none; }
 .pair-fixture #live.at-live { opacity: .5; }
+/* A busy Advance step stays focusable, only dimmed (#617). */
+.pair-fixture button.dimmed { opacity: .5; }
 /* ⋯ More opens over the bottom band, as Android's popup menu does. */
 .pair-fixture #more-menu { z-index: 1; }
 .pair-fixture #panel-body { position: absolute; overflow: auto; display: flow-root; padding: 4px 8px; background: #25282c; }

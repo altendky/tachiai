@@ -109,12 +109,12 @@ internal class BoundedNativeDashPlayer(
                 }
             }
         }
-    private val manifests = BoundedMediaRequests(budget, { it == manifestUri }, onMediaEvent, canRequest = manifestLoads::admit, openConnection = { url -> cleanup.allocate(20, { openConnection(url) }) { it.disconnect() } },
+    private val manifests = BoundedMediaRequests(budget, { it == manifestUri }, onMediaEvent, openConnection = { url -> cleanup.allocate(20, { openConnection(url) }) { it.disconnect() } },
         openInput = { request -> cleanup.input { request.inputStream } },
         openErrorInput = { request -> cleanup.optionalInput { request.errorStream } },
         onConnectionReleased = { request -> cleanup.released(request) },
         onFailure = { stage, error -> if (stage == NativeFailureStage.MEDIA_DISCONNECT) cleanup.failed(); observedFailure(stage, error) },
-        transportObserver = transportObserver)
+        transportObserver = transportObserver, admitOpen = manifestLoads::admit)
         .also { owned -> cleanup.own(20) { owned.close() } }
     val player: ExoPlayer
     private val quality = NativePlayerQuality(context,

@@ -201,8 +201,12 @@ test('late attach after close never loads or publishes another player', async ({
   const preparing = page.evaluate(() => (window as any).pairTest.pair.prepare());
   await expect.poll(() => page.evaluate(() => (window as any).pairTest.inspect().players)).toBe(2);
   expect((await page.evaluate(() => (window as any).pairTest.pair.close())).grant).toBe('revoked');
+  // The ungated second player may or may not have loaded before close; nothing
+  // loads after it, and the gated first player never does.
+  const loads = await page.evaluate(() => (window as any).pairTest.inspect().loads);
   await page.evaluate(() => (window as any).pairTest.releaseAttach()); expect(await preparing).toBe('refused');
-  expect(await page.evaluate(() => (window as any).pairTest.inspect())).toMatchObject({ destroyed: [1, 1], domVideos: 0, loads: 1 });
+  expect(await page.evaluate(() => (window as any).pairTest.inspect())).toMatchObject({ destroyed: [1, 1], domVideos: 0, loads });
+  expect(await page.evaluate(() => !!(window as any).pairTest.players[0].loaded)).toBe(false);
 });
 
 test('undelivered preparation timer cannot admit a late attachment or media request', async ({ page }) => {

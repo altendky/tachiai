@@ -106,6 +106,70 @@ pub fn startup_rejection_retryable(rejection: StartupRejection) -> bool {
             && rejection.transport.is_some_and(route_transport_retryable)
 }
 
+/// What a provider's failed startup read answered, as the host normalized
+/// it: Android's ABEMA catalog failure (`CatalogFailure`) or Twitch session
+/// state, the web's ABEMA channel error or Twitch account reason.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StartupReadFailure {
+    /// The provider needs an account action: ABEMA's catalog lost access
+    /// (`ACCESS_REQUIRED`); Twitch's grant is missing or must reconnect.
+    AccessRequired,
+    /// The host superseded or paused the read.
+    Cancelled,
+    /// The provider limited the read's rate.
+    RateLimited,
+    /// The read's input or the provider's answer was refused as malformed:
+    /// ABEMA's `INVALID_INPUT`; Twitch's invalid response or a client, user
+    /// or scope mismatch.
+    Malformed,
+    /// Any other failure, such as a temporary one.
+    Other,
+}
+
+/// A provider's failed startup read over one route.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StartupRead {
+    /// The transport evidence of its failed request, if any.
+    pub transport: Option<RouteTransportEvidence>,
+    pub failure: StartupReadFailure,
+    /// Whether the read saw an HTTP status from the provider.
+    pub http_status_seen: bool,
+    /// Whether the read's resources were confirmed released.
+    pub cleanup_confirmed: bool,
+}
+
+/// Why a provider's failed startup read rejected its route, ported from
+/// Android's `AbemaChannelStartupObservation.rejection` and
+/// `twitchStartupRejection`: unconfirmed cleanup first, then transport
+/// evidence (TLS or other transport, with the evidence), then the read's
+/// failure, then an HTTP status, and otherwise unknown.
+#[export]
+pub fn provider_startup_rejection(read: StartupRead) -> StartupRejection {
+    if !read.cleanup_confirmed {
+        return StartupRejection::of(ProviderStartupFailure::CleanupUnconfirmed);
+    }
+    if let Some(evidence) = read.transport {
+        return StartupRejection {
+            reason: if evidence.failure == TransportFailure::Tls {
+                ProviderStartupFailure::Tls
+            } else {
+                ProviderStartupFailure::Transport
+            },
+            transport: Some(evidence),
+        };
+    }
+    StartupRejection::of(match read.failure {
+        StartupReadFailure::AccessRequired => ProviderStartupFailure::Authentication,
+        StartupReadFailure::Cancelled => ProviderStartupFailure::Cancelled,
+        StartupReadFailure::RateLimited => ProviderStartupFailure::RateLimited,
+        StartupReadFailure::Malformed => ProviderStartupFailure::Malformed,
+        StartupReadFailure::Other if read.http_status_seen => ProviderStartupFailure::Http,
+        StartupReadFailure::Other => ProviderStartupFailure::Unknown,
+    })
+}
+
 /// Desktop's transport evidence for a Chromium network error (D6): its
 /// `net::` name with or without that prefix (`ERR_NAME_NOT_RESOLVED`), or
 /// `ROUTE_REFUSED` for the route dispatcher's refusal of a failed route.

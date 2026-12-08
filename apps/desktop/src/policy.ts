@@ -2,7 +2,7 @@
 // are unit-tested directly and the Electron wiring stays thin.
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 import type { AppRouteKind } from '#shared/app-route-profile';
-import type { TachiaiCore } from './core.js';
+import type { TachiaiCore, TachiaiModel } from './core.js';
 
 export const APP_SCHEME = 'tachiai';
 export const APP_ORIGIN = 'tachiai://app';
@@ -436,14 +436,17 @@ const plain = (value: unknown, keys: readonly string[]): value is Record<string,
   !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
 const count = (value: unknown, maximum: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximum;
 
-// The page's provider instances (Android's limit of 16) with their ordered
-// routes (at most 8 each): 'system' or a saved route's id, each once.
-export const ROUTE_INSTANCE_LIMIT = 16;
+// The data model's limits for provider instances and their routes.
+export type RouteLimitModel = Pick<TachiaiModel, 'modelLimits'>;
+// The page's provider instances (at most the model's, Android's 16) with
+// their ordered routes (at most the model's 8 each): 'system' or a saved
+// route's id, each once.
 export interface RouteInstanceValue { id: string; service: RouteProvider; routes: string[] }
-export function validRouteInstances(value: unknown): value is RouteInstanceValue[] {
-  return Array.isArray(value) && value.length <= ROUTE_INSTANCE_LIMIT && new Set(value.map(item => (item as { id?: unknown })?.id)).size === value.length &&
+export function validRouteInstances(model: RouteLimitModel, value: unknown): value is RouteInstanceValue[] {
+  const { maxProviderInstances, maxProviderRoutes } = model.modelLimits();
+  return Array.isArray(value) && value.length <= maxProviderInstances && new Set(value.map(item => (item as { id?: unknown })?.id)).size === value.length &&
     value.every(item => plain(item, ['id', 'service', 'routes']) && validRouteId(item.id) && validRouteProvider(item.service) &&
-      Array.isArray(item.routes) && item.routes.length <= 8 && new Set(item.routes).size === item.routes.length &&
+      Array.isArray(item.routes) && item.routes.length <= maxProviderRoutes && new Set(item.routes).size === item.routes.length &&
       item.routes.every(route => route === 'system' || validRouteId(route)));
 }
 
@@ -460,25 +463,20 @@ export function validRunFeeds(value: unknown): value is { feed: number; instance
       validRouteProvider(item.service));
 }
 
-// The core's feed failure reasons (FeedFailureReason).
-export const FEED_FAILURE_REASONS = ['loginMissing', 'loginExpired', 'loginUnavailable', 'loginRejected', 'abemaAccountUnavailable',
-  'catalogConnectionRequired', 'catalogUnavailable', 'catalogRateLimited', 'mediaNotFound', 'httpRejected', 'networkFailed',
-  'networkSecurityFailed', 'routeFailed', 'routeSwitching', 'routesExhausted', 'mediaBlocked', 'mediaApprovalRequired', 'unsupportedMedia',
-  'licenseFailed', 'preparationTimeout', 'preparationFailed', 'channelNotAiring', 'channelNotOpen', 'notLiveYet', 'playerFailed', 'replayEnded',
-  'broadcastEnded', 'playbackLimit', 'livePositionFailed', 'liveWindowExpired', 'originalPlayerNotPaused', 'cleanupFailed', 'stopped',
-  'providerRemoved', 'streamRemoved'] as const;
-// A feed's own failure as the page reports it: a closed reason and bounded
-// numbers only. Route names and startup refusals are the engine's, never the page's.
-export function validPageFeedFailure(value: unknown): boolean {
+// The core function that decodes and checks a feed's failure.
+export type PageEventCore = Pick<TachiaiCore, 'feedFailureIsValid'>;
+// A feed's own failure as the page reports it: the core's record, decoded
+// strictly by the core (its closed reason, bounded status and scheduled
+// start), with exactly its keys. Route names, startup refusals and player
+// details are the engine's, never the page's.
+export function validPageFeedFailure(core: PageEventCore, value: unknown): boolean {
   if (!plain(value, ['reason', 'httpStatus', 'player', 'transientPreparation', 'scheduledStartEpochMs', 'routes', 'startup'])) return false;
-  return (FEED_FAILURE_REASONS as readonly unknown[]).includes(value.reason) &&
-    (value.httpStatus === null || count(value.httpStatus, 599) && (value.httpStatus as number) >= 100) && value.player === null &&
-    typeof value.transientPreparation === 'boolean' && (value.scheduledStartEpochMs === null || count(value.scheduledStartEpochMs, 99_999_999_999_000)) &&
-    Array.isArray(value.routes) && value.routes.length === 0 && value.startup === null;
+  if (value.player !== null || !Array.isArray(value.routes) || value.routes.length !== 0 || value.startup !== null) return false;
+  try { return core.feedFailureIsValid(value as unknown as Parameters<PageEventCore['feedFailureIsValid']>[0]); } catch { return false; }
 }
 
 // One playback event from the page (route-engine-host RunEvent).
-export function validRunEvent(value: unknown): boolean {
+export function validRunEvent(core: PageEventCore, value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const event = value as Record<string, unknown>, feed = event.feed === 0 || event.feed === 1;
   switch (event.kind) {
@@ -487,7 +485,7 @@ export function validRunEvent(value: unknown): boolean {
     case 'paused': return plain(event, ['kind', 'paused']) && typeof event.paused === 'boolean';
     case 'feedsRetired': return plain(event, ['kind', 'switch', 'confirmed']) && count(event.switch, Number.MAX_SAFE_INTEGER) && typeof event.confirmed === 'boolean';
     case 'feedFailed': return plain(event, ['kind', 'feed', 'failure', 'waiting', 'retryable', 'live', 'playedAgoMs']) && feed &&
-      validPageFeedFailure(event.failure) && typeof event.waiting === 'boolean' && typeof event.retryable === 'boolean' && typeof event.live === 'boolean' &&
+      validPageFeedFailure(core, event.failure) && typeof event.waiting === 'boolean' && typeof event.retryable === 'boolean' && typeof event.live === 'boolean' &&
       (event.playedAgoMs === null || count(event.playedAgoMs, Number.MAX_SAFE_INTEGER));
     default: return false;
   }

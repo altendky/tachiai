@@ -236,54 +236,6 @@
       }
     },
     {
-      "name": "loadingEpisodes",
-      "input": {
-        "line": {
-          "kind": "loadingEpisodes"
-        }
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "Loading episodes…"
-          }
-        ]
-      }
-    },
-    {
-      "name": "loadingMoreEpisodes",
-      "input": {
-        "line": {
-          "kind": "loadingMoreEpisodes"
-        }
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "Loading more episodes…"
-          }
-        ]
-      }
-    },
-    {
-      "name": "more",
-      "input": {
-        "line": {
-          "kind": "more"
-        }
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "More"
-          }
-        ]
-      }
-    },
-    {
       "name": "stopPlayback",
       "input": {
         "line": {

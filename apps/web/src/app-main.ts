@@ -165,7 +165,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const provider = config?.providers.find(item => item.id === source.instanceId);
     if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
     return accounts.episodes!(provider, source.resource, group, cursor, signal);
-  }, () => render()) : undefined;
+  }, () => render(), () => picker) : undefined;
   // Each Twitch channel's live status (#1223), checked when the picker opens
   // through its instance's account; without one it is unknown.
   const liveProvider = (instanceId: string) => {
@@ -546,12 +546,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     });
     if (state.failure && !state.loading) page.append(node('p', state.failure));
     if (state.loaded && !state.loading && !state.failure && !state.entries.length) page.append(node('p', renderText(picker!.catalogNoticeText('noEpisodes'))));
-    if (state.loading || state.failure || state.more) {
+    // The footer button, by the shared core's rule (#991), as on Android.
+    const footer = picker!.collectionEpisodesFooter(state.loading, !!state.failure, state.more, state.entries.length > 0);
+    if (footer) {
       // One button whose action follows the state; clicks while loading are ignored.
-      const retry = !!state.failure || !state.entries.length;
-      page.append(focusKey(button(state.loading && !state.entries.length ? sayPicker({ kind: 'loadingEpisodes' }) :
-        state.loading ? sayPicker({ kind: 'loadingMoreEpisodes' }) : retry ? say({ kind: 'retry' }) : sayPicker({ kind: 'more' }),
-        () => { if (!episodes!.state(source).loading) episodes!.load(source, !retry); }), 'episodes-footer'));
+      page.append(focusKey(button(renderText(picker!.collectionEpisodesFooterText(footer)),
+        () => { if (footer === 'retry' || footer === 'more') episodes!.load(source, footer === 'more'); }), 'episodes-footer'));
     }
     list.append(page);
   };

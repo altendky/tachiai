@@ -24,7 +24,7 @@ export type TwitchAccountCore = Pick<typeof import('../../../build/core/web/tach
   'twitchDeviceDeadlineMs' | 'twitchDeviceNextIntervalMs' | 'twitchDevicePoll' | 'twitchDeviceWait' | 'twitchTokenResponse' |
   'twitchValidationPlan' | 'twitchValidationResponse' | 'twitchValidationStatus' | 'twitchActivationLink' | 'twitchDeviceCodeValid' |
   'twitchDeviceForm' | 'twitchOauthUrl' | 'twitchSignInRevokes' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
-  'revealTwitchValidateAuthorization' | 'twitchDeviceCodeFailure' | 'twitchDevicePollFailure'>;
+  'revealTwitchValidateAuthorization' | 'twitchDeviceCodeFailure' | 'twitchDevicePollFailure' | 'twitchHelixUrlValid'>;
 let loadingCore: Promise<TwitchAccountCore> | undefined;
 export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
   const loading = loadingCore ??= (async () => {
@@ -154,32 +154,13 @@ function requestLimits(timing: HttpTiming) {
     read() { if (timing.readMs === undefined) return; if (waiting !== undefined) { clearTimeout(waiting); timers.delete(waiting); } waiting = after(timing.readMs); },
     end() { for (const timer of timers) clearTimeout(timer); timers.clear(); } };
 }
-export function admittedTwitchAppApi(url: URL, method: string): boolean {
+// The account's requests: authorization and GraphQL, and exactly the Helix
+// requests the shared core builds (twitch_helix_url_valid, Android's route
+// guard). The core loads first; a request is refused if it cannot.
+export async function admittedTwitchAppApi(url: URL, method: string): Promise<boolean> {
   if (admittedTwitchApi(url, method)) return true;
-  if (url.origin !== 'https://api.twitch.tv' || url.port || url.username || url.password || url.hash || method !== 'GET' || url.href.length > 8192) return false;
-  const keys = [...new Set(url.searchParams.keys())], id = (key: string) => url.searchParams.getAll(key).length === 1 && validTwitchAppUser(url.searchParams.get(key));
-  // Only Android's streams read for several broadcasters repeats a key: up to
-  // twenty distinct user IDs, one page of followed channels.
-  const users = url.searchParams.getAll('user_id');
-  if (url.pathname === '/helix/streams' && users.length > 1)
-    return keys.every(key => ['user_id', 'first', 'after'].includes(key)) && users.length <= 20 && new Set(users).size === users.length &&
-      users.every(validTwitchAppUser) && ['first', 'after'].every(key => url.searchParams.getAll(key).length <= 1) && url.searchParams.get('first') === '20' &&
-      (!url.searchParams.has('after') || /^[\x21-\x7e]{1,2048}$/.test(url.searchParams.get('after')!));
-  if (keys.some(key => url.searchParams.getAll(key).length !== 1)) return false;
-  const only = (allowed: string[]) => keys.every(key => allowed.includes(key));
-  const cursor = () => !url.searchParams.has('after') || /^[\x21-\x7e]{1,2048}$/.test(url.searchParams.get('after')!);
-  const first = () => url.searchParams.get('first') === '20';
-  if (url.pathname === '/helix/users') return keys.length === 1 && (keys[0] === 'id' && id('id') || keys[0] === 'login' && validTwitchAppLogin(url.searchParams.get('login')));
-  if (url.pathname === '/helix/videos') return keys.length === 1 && keys[0] === 'id' && id('id') ||
-    only(['user_id', 'type', 'sort', 'first', 'after']) && id('user_id') && url.searchParams.get('type') === 'all' && url.searchParams.get('sort') === 'time' && first() && cursor();
-  if (url.pathname === '/helix/streams') return only(['user_id', 'first', 'after']) && (!url.searchParams.has('user_id') || id('user_id')) && first() && cursor();
-  // Following is read whole, a full Helix page at a time.
-  if (url.pathname === '/helix/channels/followed' || url.pathname === '/helix/streams/followed')
-    return only(['user_id', 'first', 'after']) && id('user_id') && url.searchParams.get('first') === '100' && cursor();
-  const query = url.searchParams.get('query');
-  return url.pathname === '/helix/search/channels' && only(['query', 'live_only', 'first', 'after']) &&
-    typeof query === 'string' && query.length >= 1 && query.length <= 160 && !/[\p{Cc}\p{Cf}]/u.test(query) &&
-    url.searchParams.get('live_only') === 'false' && first() && cursor();
+  if (method !== 'GET') return false;
+  try { return (await loadTwitchAccountCore()).twitchHelixUrlValid(url.href); } catch { return false; }
 }
 
 // One refresh per stored pair in this page. Web Locks extend the exclusion to
@@ -866,7 +847,7 @@ export class TwitchAppAccount {
       return this.execute('checking', async attempt => {
       let url: URL; try { url = new URL(input); } catch { return failure('invalid-response'); }
       const method = options.method ?? 'GET';
-      if (!admittedTwitchAppApi(url, method) || !['https://gql.twitch.tv', 'https://api.twitch.tv'].includes(url.origin) ||
+      if (!await admittedTwitchAppApi(url, method) || !['https://gql.twitch.tv', 'https://api.twitch.tv'].includes(url.origin) ||
         url.origin === 'https://gql.twitch.tv' && (typeof options.body !== 'string' || options.body.length > 65536) ||
         url.origin === 'https://api.twitch.tv' && options.body !== undefined) failure('invalid-response');
       await this.restoreIn(attempt); this.active(attempt);

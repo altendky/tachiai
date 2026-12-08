@@ -113,6 +113,8 @@ functions! {
     catalog_entry_details_text(details);
     catalog_failure_notice(failure, retry_at_epoch_ms);
     collection_episodes_failure(failure);
+    collection_episodes_apply(state, events);
+    collection_episodes_footer(loading, failed, more, listed);
     catalog_limits();
     catalog_metadata_refresh_text(access);
     catalog_navigation_apply(state, events);
@@ -148,6 +150,7 @@ functions! {
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
     chromium_transport_evidence(error);
+    provider_startup_rejection(read);
     route_engine_apply(capabilities, state, steps);
     route_engine_run(capabilities, steps);
     route_for(state, query);
@@ -543,6 +546,7 @@ texts! {
     catalog_failure_text(CatalogFailureNotice);
     catalog_page_end_text(CatalogPageEnd);
     collection_episodes_failure_text(CollectionEpisodesFailure);
+    collection_episodes_footer_text(CollectionEpisodesFooter);
     feed_failure_text(FeedFailureMessage);
     feed_recovery_action_text(FeedRecoveryAction);
     feed_waiting_text(FeedWaitingMessage, title);

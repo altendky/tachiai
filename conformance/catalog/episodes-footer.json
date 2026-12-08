@@ -1,0 +1,106 @@
+{
+  "function": "collection_episodes_footer",
+  "text": "collection_episodes_footer_text",
+  "description": "The button below a collection's episodes (Android's CollectionEpisodesPage): shown while a page is read, after a failure or while another page follows; Retry when the read failed or listed nothing. `text` is its label.",
+  "cases": [
+    {
+      "name": "first page loading",
+      "input": {
+        "loading": true,
+        "failed": false,
+        "more": false,
+        "listed": false
+      },
+      "expected": "loading",
+      "text": "Loading episodes…"
+    },
+    {
+      "name": "next page loading",
+      "input": {
+        "loading": true,
+        "failed": false,
+        "more": true,
+        "listed": true
+      },
+      "expected": "loadingMore",
+      "text": "Loading more episodes…"
+    },
+    {
+      "name": "a reload with episodes listed",
+      "input": {
+        "loading": true,
+        "failed": false,
+        "more": false,
+        "listed": true
+      },
+      "expected": "loadingMore",
+      "text": "Loading more episodes…"
+    },
+    {
+      "name": "failure without episodes",
+      "input": {
+        "loading": false,
+        "failed": true,
+        "more": false,
+        "listed": false
+      },
+      "expected": "retry",
+      "text": "Retry"
+    },
+    {
+      "name": "failure with episodes",
+      "input": {
+        "loading": false,
+        "failed": true,
+        "more": false,
+        "listed": true
+      },
+      "expected": "retry",
+      "text": "Retry"
+    },
+    {
+      "name": "another page without episodes listed",
+      "input": {
+        "loading": false,
+        "failed": false,
+        "more": true,
+        "listed": false
+      },
+      "expected": "retry",
+      "text": "Retry"
+    },
+    {
+      "name": "another page",
+      "input": {
+        "loading": false,
+        "failed": false,
+        "more": true,
+        "listed": true
+      },
+      "expected": "more",
+      "text": "More"
+    },
+    {
+      "name": "the last page",
+      "input": {
+        "loading": false,
+        "failed": false,
+        "more": false,
+        "listed": true
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "not loaded",
+      "input": {
+        "loading": false,
+        "failed": false,
+        "more": false,
+        "listed": false
+      },
+      "expected": null,
+      "text": null
+    }
+  ]
+}

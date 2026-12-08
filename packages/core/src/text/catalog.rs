@@ -3,7 +3,7 @@
 use super::{Text, TextPart};
 use crate::{
     CatalogDuration, CatalogFailureNotice, CatalogLimits, CatalogPageEnd, CatalogPageFailure,
-    CollectionEpisodesFailure, catalog_limits, export,
+    CollectionEpisodesFailure, CollectionEpisodesFooter, catalog_limits, export,
 };
 
 /// "1h 58m", "45m", "2h", or "40s" under a minute.
@@ -78,5 +78,16 @@ pub fn collection_episodes_failure_text(failure: CollectionEpisodesFailure) -> T
             "Episodes are not available for this collection now. Check its route in Providers."
         }
         CollectionEpisodesFailure::NotLoaded => "Episodes could not be loaded.",
+    })
+}
+
+/// The button below a collection's episodes.
+#[export]
+pub fn collection_episodes_footer_text(footer: CollectionEpisodesFooter) -> Text {
+    Text::from(match footer {
+        CollectionEpisodesFooter::Loading => "Loading episodes…",
+        CollectionEpisodesFooter::LoadingMore => "Loading more episodes…",
+        CollectionEpisodesFooter::Retry => "Retry",
+        CollectionEpisodesFooter::More => "More",
     })
 }

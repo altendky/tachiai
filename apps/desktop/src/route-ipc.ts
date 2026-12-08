@@ -4,7 +4,7 @@ import type { RouteManager } from './route-manager.js';
 import type { RouteStore } from './route-store.js';
 import {
   appFrameSender, validRouteId, validRouteInstances, validRouteNumber, validRouteProvider, validRouteText, validRunEvent,
-  validRunFeeds, validStartupInstances,
+  validRunFeeds, validStartupInstances, type PageEventCore, type RouteLimitModel,
 } from './policy.js';
 
 // The routes bridge's channels. The preload (preload.cts) uses the same names.
@@ -51,7 +51,8 @@ export function fromAppFrame(event: IpcMainInvokeEvent, appWindows: ReadonlySet<
 // route line on the run channel. A window's startups, runs and bindings end
 // when its page navigates or reloads, its renderer is gone, or it is
 // destroyed.
-export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, store: RouteStore, routes: RouteManager): void {
+export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, store: RouteStore, routes: RouteManager,
+  core: PageEventCore, model: () => RouteLimitModel): void {
   const watched = new WeakSet<WebContents>();
   const startups = new Map<string, AbortController>();
   const owner = (sender: WebContents) => {
@@ -79,7 +80,7 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
   handle(ROUTE_CHANNELS.add, args => args.length === 2 && store.validName(args[0]) && validRouteText(args[1]),
     (_sender, [name, text]) => store.add(name, text));
   handle(ROUTE_CHANNELS.remove, args => args.length === 1 && validRouteId(args[0]), (_sender, [id]) => store.remove(id));
-  handle(ROUTE_CHANNELS.settings, args => args.length === 1 && validRouteInstances(args[0]),
+  handle(ROUTE_CHANNELS.settings, args => args.length === 1 && validRouteInstances(model(), args[0]),
     async (_sender, [instances]) => { await routes.settings(instances); return { ok: true }; });
   handle(ROUTE_CHANNELS.ready, args => args.length === 1 && validRouteProvider(args[0]),
     async (_sender, [provider]) => ({ ok: await routes.ready(provider) }));
@@ -135,7 +136,7 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
     }));
     return run === undefined ? { ok: false } : { ok: true, run };
   });
-  handle(ROUTE_CHANNELS.event, args => args.length === 2 && validRouteNumber(args[0]) && validRunEvent(args[1]),
+  handle(ROUTE_CHANNELS.event, args => args.length === 2 && validRouteNumber(args[0]) && validRunEvent(core, args[1]),
     async (sender, [run, event]) => ({ ok: routes.event(owner(sender), run, event as RunEvent) }));
   handle(ROUTE_CHANNELS.stop, args => args.length === 1 && validRouteNumber(args[0]),
     async (sender, [run]) => { routes.stopPlayback(owner(sender), run); return { ok: true }; });

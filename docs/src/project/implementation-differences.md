@@ -691,12 +691,7 @@ mechanisms differ:
   retry intent the same inputs Android does. The actions that end it are
   the core's on both (`feed_retry_burst_cancelled`, #1315); browsers have no
   audio focus to lose, so on the web only Play, Pause and the timing actions
-  end it. On both, an automatic attempt still waiting for the old player's
-  cleanup ends without opening a player and leaves the feed as it failed;
-  the web's viewer ends it itself (`Harness.open`'s cancel signal), as it
-  carries out the attempt. Android's attempt can also wait for an ABEMA
-  account check before it creates the feed; the web checks provider
-  access inside the new player's load, so it has no such step to end.
+  end it.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest

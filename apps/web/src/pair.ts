@@ -28,6 +28,9 @@ export interface PairLifecycle {
   // Play, Pause or a timing action ended every feed's automatic retry
   // burst (Android's cancelRetryPlaybackIntent).
   burstsCancelled?(): void;
+  // That ended this feed's automatic attempt before its media: the feed
+  // stays as it failed, already reported.
+  attemptCancelled?(sourceId: string): void;
   // The route engine's view of a feed: a route switch is moving it, or it
   // found every configured route failed.
   route?(sourceId: string): { moving: boolean; exhausted: boolean } | undefined;
@@ -202,7 +205,7 @@ export class PairFixture {
   private results: Record<Side, CommandResult | undefined> = { A: undefined, B: undefined };
   private positions: Record<Side, number | undefined> = { A: undefined, B: undefined };
   private retrying: Record<Side, boolean> = { A: false, B: false };
-  // Each feed's automatic attempt that has not created its player yet, and
+  // Each feed's automatic attempt that has not started its media yet, and
   // the failed feed it would replace (#1315).
   private automaticAttempts: Record<Side, AutomaticAttempt | undefined> = { A: undefined, B: undefined };
   private feedRuns: Record<Side, number> = { A: 0, B: 0 };
@@ -643,7 +646,7 @@ export class PairFixture {
       await this.stop();
       return 'failed';
     }
-    if (automatic?.abort.signal.aborted && !this.slots[side].current) return this.automaticAttemptCancelled(side, feedRun, automatic);
+    if (outcome === 'cancelled' && automatic?.abort.signal.aborted && !this.slots[side].current) return this.automaticAttemptCancelled(side, feedRun, automatic);
     const player = this.slots[side].current;
     // A waiting feed's show went live: it plays, even after a user pause (#587).
     let wake = false;
@@ -1683,8 +1686,9 @@ export class PairFixture {
   // burst as the core's rule says (feed_retry_burst_cancelled, #1315), as
   // Android's cancelRetryPlaybackIntent: the route engine drops each
   // pending attempt. A skip does not.
-  // An automatic attempt still waiting for its old player's cleanup ends
-  // too, as Android invalidates a requested automatic retry: no player opens.
+  // An automatic attempt still waiting for its old player's cleanup, or
+  // whose new player still checks provider access, ends too, as Android
+  // invalidates a requested automatic retry: no media starts.
   private cancelBursts(action: FeedRetryBurstAction): void {
     if (this.mode !== 'viewer' || !this.core.feedRetryBurstCancelled(action)) return;
     for (const side of SIDES) this.automaticAttempts[side]?.abort.abort();
@@ -1698,6 +1702,8 @@ export class PairFixture {
     this.results[side] = attempt.result; this.prepared[side] = attempt.prepared; this.resumeTimedOut[side] = attempt.resumeTimedOut;
     this.failedRuns[side] = attempt.failedRun === attempt.feedRun ? feedRun : attempt.failedRun;
     this.notAiring[side] = attempt.notAiring && (attempt.notAiring.run === attempt.feedRun ? { ...attempt.notAiring, run: feedRun } : attempt.notAiring);
+    const id = this.selected[side];
+    if (id !== undefined) try { this.lifecycle?.attemptCancelled?.(id); } catch {}
     return 'cancelled';
   }
 

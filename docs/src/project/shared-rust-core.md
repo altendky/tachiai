@@ -493,8 +493,10 @@ with Android's rules:
   burst, dropping its pending attempt and starting its count again. A skip
   keeps the pair's relationship and does not; Live and Start over do only
   when they moved the pair and dropped its offset. An automatic attempt
-  still waiting for its previous session's cleanup ends too: no player
-  opens, and the feed stays as it failed, with its failure and Retry.
+  that has not started its media ends too, while it waits for its previous
+  session's cleanup or still checks provider access (Android's account
+  check; the web's provider access in its new player's load, whose player
+  is retired): the feed stays as it failed, with its failure and Retry.
   Leaving the viewer, also for the background, ends the bursts with its run.
 - **What a failure does.** `feed_failure_plan`: the waiting state takes the
   failure only while the feed can be retried and the viewer is open and in

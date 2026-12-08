@@ -46,10 +46,13 @@ export interface AppPlaybackAccounts {
 // carries its traffic.
 class RoutedSession implements PlayerSession {
   private imposed?: PlaybackFailure;
+  private routed = false;
   constructor(private readonly inner: PlayerSession, private readonly ready: () => Promise<boolean>,
     private readonly changed: () => void, private readonly abort: () => void) {}
   get surface() { return this.inner.surface; }
-  async load() { await this.ready(); return this.imposed ? 'failed' : this.inner.load(); }
+  async load() { await this.ready(); this.routed = true; return this.imposed ? 'failed' : this.inner.load(); }
+  // Waiting for its route is admission too.
+  admitting() { return !this.imposed && (!this.routed || this.inner.admitting?.() === true); }
   observe() { const value = this.inner.observe(); return this.imposed ? { ...value, state: 'failed' as const } : value; }
   failure() { return this.imposed ?? this.inner.failure?.(); }
   // The engine's failure is the feed's one observation; otherwise the
@@ -242,6 +245,12 @@ export class BrowserAppPlayback implements AppPlayback {
       lifecycle: { canWatch: () => current(), retire,
         retried: id => { const entry = routed.get(id); if (entry) run.event({ kind: 'manualRetry', feed: entry.feed }); },
         burstsCancelled: () => run.event({ kind: 'burstsCancelled' }),
+        // A cancelled automatic attempt left its feed as it failed; that
+        // failure was reported, and its retired player has no session.
+        attemptCancelled: id => {
+          const entry = routed.get(id);
+          if (entry) { entry.reported = { attempt: entry.attempt, state: 'failed' }; entry.session = undefined; }
+        },
         // The engine's view of a feed for the core's retry decisions (#1308).
         route: id => {
           const entry = routed.get(id), view = engineView(id);

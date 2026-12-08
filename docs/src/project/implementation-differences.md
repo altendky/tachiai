@@ -806,8 +806,9 @@ whole app (per-service routing, [UX-014](ux-variations.md)); the browser
 build on its page, per instance. The rules are the engine's; these
 mechanisms are each platform's own.
 
-- **Settings.** The page reports every provider instance's ordered routes.
-  Desktop main derives an opaque key for each saved route's configuration,
+- **Settings.** The page reports every provider instance's ordered routes,
+  which desktop main accepts within the data model's limits (`model_limits`:
+  16 instances, 8 routes each), as Android's. Desktop main derives an opaque key for each saved route's configuration,
   an HMAC with a secret that lives only for that run of the app, and marks
   kinds the build cannot run ([UX-016](ux-variations.md)), which the walk
   skips like a missing profile (D4). A browser runs no saved route, so its

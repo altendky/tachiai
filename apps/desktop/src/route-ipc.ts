@@ -4,7 +4,7 @@ import type { RouteManager } from './route-manager.js';
 import type { RouteStore } from './route-store.js';
 import {
   appFrameSender, validRouteId, validRouteInstances, validRouteName, validRouteNumber, validRouteProvider, validRouteText, validRunEvent,
-  validRunFeeds, validStartupInstances, type PageEventCore,
+  validRunFeeds, validStartupInstances, type PageEventCore, type RouteLimitModel,
 } from './policy.js';
 
 // The routes bridge's channels. The preload (preload.cts) uses the same names.
@@ -52,7 +52,7 @@ export function fromAppFrame(event: IpcMainInvokeEvent, appWindows: ReadonlySet<
 // when its page navigates or reloads, its renderer is gone, or it is
 // destroyed.
 export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, store: RouteStore, routes: RouteManager,
-  core: PageEventCore): void {
+  core: PageEventCore, model: () => RouteLimitModel): void {
   const watched = new WeakSet<WebContents>();
   const startups = new Map<string, AbortController>();
   const owner = (sender: WebContents) => {
@@ -80,7 +80,7 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
   handle(ROUTE_CHANNELS.add, args => args.length === 2 && validRouteName(args[0]) && validRouteText(args[1]),
     (_sender, [name, text]) => store.add(name, text));
   handle(ROUTE_CHANNELS.remove, args => args.length === 1 && validRouteId(args[0]), (_sender, [id]) => store.remove(id));
-  handle(ROUTE_CHANNELS.settings, args => args.length === 1 && validRouteInstances(args[0]),
+  handle(ROUTE_CHANNELS.settings, args => args.length === 1 && validRouteInstances(model(), args[0]),
     async (_sender, [instances]) => { await routes.settings(instances); return { ok: true }; });
   handle(ROUTE_CHANNELS.ready, args => args.length === 1 && validRouteProvider(args[0]),
     async (_sender, [provider]) => ({ ok: await routes.ready(provider) }));

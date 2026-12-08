@@ -19,7 +19,7 @@ import { parseRouteKinds, routeEnvironment } from '../dist/route-process.js';
 
 // The route engine's tests (internal/hostmatch) read the same vectors, so
 // main and the dispatcher classify every host alike.
-const core = loadCore();
+const core = loadCore(), model = loadModel();
 const vectors = name => JSON.parse(readFileSync(new URL(`../../../conformance/routes/${name}.json`, import.meta.url), 'utf8')).cases;
 
 test('main classifies hosts exactly as the route engine does, on the shared vectors', () => {
@@ -77,14 +77,14 @@ test('arguments are bounded before main parses them', () => {
   // The page's provider instances and their ordered routes.
   for (const value of [[], [{ id: instance, service: 'abema', routes: ['system', id] }], [{ id: instance, service: 'twitch', routes: [] }],
     Array.from({ length: 16 }, (_, index) => ({ id: `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`, service: 'twitch', routes: ['system'] }))])
-    assert.ok(validRouteInstances(value), JSON.stringify(value));
+    assert.ok(validRouteInstances(model, value), JSON.stringify(value));
   for (const value of [null, {}, [{ id: instance, service: 'abema' }], [{ id: instance, service: 'other', routes: [] }],
     [{ id: instance, service: 'abema', routes: ['direct'] }], [{ id: instance, service: 'abema', routes: [id, id] }],
     [{ id: instance, service: 'abema', routes: Array.from({ length: 9 }, () => 'system') }], [{ id: 'x', service: 'abema', routes: [] }],
     [{ id: instance, service: 'abema', routes: [] }, { id: instance, service: 'twitch', routes: [] }],
     [{ id: instance, service: 'abema', routes: [], extra: 1 }], [Object.assign(Object.create({}), { id: instance, service: 'abema', routes: [] })],
     Array.from({ length: 17 }, (_, index) => ({ id: `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`, service: 'twitch', routes: [] }))])
-    assert.ok(!validRouteInstances(value), JSON.stringify(value));
+    assert.ok(!validRouteInstances(model, value), JSON.stringify(value));
   // Watch's instances and its run's feeds.
   assert.ok(validStartupInstances([{ instanceId: instance, service: 'abema' }]));
   for (const value of [[], [{ instanceId: instance, service: 'abema' }, { instanceId: instance, service: 'twitch' }], [{ instanceId: instance }]])
@@ -154,7 +154,7 @@ test('the routes bridge answers only the app window top frame, with exact argume
   const sent = [];
   sender.send = (channel, value) => sent.push([channel, value]); sender.isDestroyed = () => false;
   const { ipc, handlers } = fakeIpc();
-  installRouteIpc(ipc, windows, store, routes, core);
+  installRouteIpc(ipc, windows, store, routes, core, loadModel);
   assert.deepEqual([...handlers.keys()].sort(), Object.values(ROUTE_CHANNELS).filter(name => ![ROUTE_CHANNELS.changed, ROUTE_CHANNELS.progress, ROUTE_CHANNELS.run].includes(name)).sort());
   const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', instance = 'a0000000-0000-4000-8000-000000000001';
   const app = { sender, senderFrame: frame(`${APP_ENTRY}?x=1#routes`) };

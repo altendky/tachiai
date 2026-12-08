@@ -2,7 +2,7 @@
 // are unit-tested directly and the Electron wiring stays thin.
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 import type { AppRouteKind } from '#shared/app-route-profile';
-import type { TachiaiCore } from './core.js';
+import type { TachiaiCore, TachiaiModel } from './core.js';
 
 export const APP_SCHEME = 'tachiai';
 export const APP_ORIGIN = 'tachiai://app';
@@ -434,14 +434,17 @@ const plain = (value: unknown, keys: readonly string[]): value is Record<string,
   !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
 const count = (value: unknown, maximum: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximum;
 
-// The page's provider instances (Android's limit of 16) with their ordered
-// routes (at most 8 each): 'system' or a saved route's id, each once.
-export const ROUTE_INSTANCE_LIMIT = 16;
+// The data model's limits for provider instances and their routes.
+export type RouteLimitModel = Pick<TachiaiModel, 'modelLimits'>;
+// The page's provider instances (at most the model's, Android's 16) with
+// their ordered routes (at most the model's 8 each): 'system' or a saved
+// route's id, each once.
 export interface RouteInstanceValue { id: string; service: RouteProvider; routes: string[] }
-export function validRouteInstances(value: unknown): value is RouteInstanceValue[] {
-  return Array.isArray(value) && value.length <= ROUTE_INSTANCE_LIMIT && new Set(value.map(item => (item as { id?: unknown })?.id)).size === value.length &&
+export function validRouteInstances(model: RouteLimitModel, value: unknown): value is RouteInstanceValue[] {
+  const { maxProviderInstances, maxProviderRoutes } = model.modelLimits();
+  return Array.isArray(value) && value.length <= maxProviderInstances && new Set(value.map(item => (item as { id?: unknown })?.id)).size === value.length &&
     value.every(item => plain(item, ['id', 'service', 'routes']) && validRouteId(item.id) && validRouteProvider(item.service) &&
-      Array.isArray(item.routes) && item.routes.length <= 8 && new Set(item.routes).size === item.routes.length &&
+      Array.isArray(item.routes) && item.routes.length <= maxProviderRoutes && new Set(item.routes).size === item.routes.length &&
       item.routes.every(route => route === 'system' || validRouteId(route)));
 }
 

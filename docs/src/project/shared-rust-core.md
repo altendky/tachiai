@@ -425,7 +425,7 @@ name and written `REDACTED` otherwise; its vectors are
 `conformance/diagnostics/event-line.json`. Android calls it through
 `diagnosticEventMessage` and `logDiagnosticEvent`.
 
-#1320 moved most of Android's remaining hand-built lines to the core, adding
+Issue #1320 moved most of Android's remaining hand-built lines to the core, adding
 the tags `StoreReads`, `AbemaRenewal`, `PairOffset`, `ViewerMain`,
 `LiveRewind` and the ABEMA metadata runtimes' tags, with keys for their
 fields. A line over 16 fields is split. What changed:

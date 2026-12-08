@@ -13,7 +13,8 @@ import { renderText } from './core-text';
 export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
   'catalogLimits' | 'catalogPageApply' | 'catalogPageTail' | 'catalogPageEndText' | 'catalogNavigationApply' | 'catalogDuration' |
   'catalogDurationText' | 'catalogFailureNotice' | 'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText' |
-  'catalogAccessText' | 'catalogMetadataRefreshText' | 'catalogNoticeText' | 'catalogEntryDetailsText' | 'settingsText'>;
+  'catalogAccessText' | 'catalogMetadataRefreshText' | 'catalogNoticeText' | 'catalogEntryDetailsText' | 'settingsText' |
+  'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish'>;
 export type { CatalogPageFailure, CatalogPageState, CatalogPageTail };
 
 let loading: Promise<CatalogCore> | undefined;

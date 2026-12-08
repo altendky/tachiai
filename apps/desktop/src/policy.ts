@@ -144,7 +144,7 @@ const ABEMA_REGION_CDN_HOSTS: readonly string[] = ['ds-glb-linear-abematv.akamai
 // The shared core's ABEMA request grammar (abema_request_operation, #1300):
 // a rule admits exactly the URLs the core builds for its endpoint, which the
 // web app's ABEMA adapter requests.
-export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaMediaSourceVerdict'>;
+export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaReplayLengthManifest'>;
 type AbemaRequestOperation = NonNullable<ReturnType<TachiaiCore['abemaRequestOperation']>>;
 const abemaRequest = (core: AbemaRequestCore, operation: AbemaRequestOperation) => (url: URL) =>
   core.abemaRequestOperation(url.href) === operation;
@@ -189,12 +189,12 @@ export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
   { name: 'abema-region-cdn', patterns: ABEMA_REGION_CDN_HOSTS.map(name => `https://${name}/region`), methods: ['GET'], headers: [],
     matches: abemaRequest(core, 'regionCheck') },
   // A listed broadcast's selected catch-up manifest, read for its replay
-  // length (#672) as Android's metadata runtime reads it: the core's slot
-  // manifest rule, naming one of its path segments as the slot. The app
-  // binds it to that slot and its media token before the request.
+  // length (#672) as Android's metadata runtime reads it: the core's rule
+  // for it, naming one of its path segments as the slot. The app binds it
+  // to that slot and its media token before the request.
   { name: 'abema-replay-length-manifest', patterns: ['https://*.akamaized.net/*'], methods: ['GET'], headers: [],
     matches: url => url.pathname.split('/').some(segment => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(segment) &&
-      core.abemaMediaSourceVerdict(url.href, { kind: 'slot', channelId: segment, slotId: segment }, null) === 'allowed') },
+      core.abemaReplayLengthManifest(url.href, segment, null)) },
 ];
 
 // ABEMA's ClearKey license exchange (#1256): the one JSON POST the player

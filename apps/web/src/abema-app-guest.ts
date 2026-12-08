@@ -3,7 +3,7 @@ import { abemaAppExact, abemaAppJson, abemaAppToken } from './abema-app-json';
 import { ABEMA_APP_REPLAY, eligibleAbemaAppReplay, validateAbemaAppSelection } from './abema-app-replay';
 import { abemaAppLiveScope, abemaAppReplayScope, type AbemaAppLiveScope, type AbemaAppReplayScope } from './abema-app-scope';
 import { ABEMA_APP_GUEST_ACCESS, AbemaAppLiveRefusal, abemaAppLiveChannel, abemaAppRegion, abemaAppSlotPlan,
-  playlistsOf, validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
+  validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
 import { ABEMA_APP_VERSION } from './abema-bundles';
 import { loadAbemaMediaCore, loadAbemaProviderCore, type AbemaProviderCore } from './abema-media-core';
 import type { FeedFailureReason } from './feed-failure';
@@ -76,12 +76,12 @@ function request(core: AbemaProviderCore, value: Parameters<AbemaProviderCore['a
 }
 
 // What one replay-length run reads (#672): a slot's answer, the provider
-// selector's checked catch-up manifest for its playlists and that
+// selector's checked catch-up manifest for its playback and that
 // manifest's text, each undefined when refused or unreadable. alive throws
 // once the run has ended (its guest closed or out of time).
 export interface AbemaAppReplayLengthReads {
   slot(slot: AbemaAppReplaySlot): Promise<string | undefined>;
-  select(slot: AbemaAppReplaySlot, playlists: AbemaAppLivePlaylists, isDrm: boolean): Promise<string | undefined>;
+  select(slot: AbemaAppReplaySlot, playback: Record<string, unknown>, isDrm: boolean): Promise<string | undefined>;
   manifest(uri: string): Promise<string | undefined>;
   alive(): void;
 }
@@ -97,7 +97,8 @@ export async function abemaAppReplayLengthRun(core: Pick<AbemaProviderCore, 'abe
     const body = await reads.slot(slot);
     const admitted = body === undefined ? undefined : core.abemaReplayLengthSlot(body, slot.channelId, slot.slotId, Date.now());
     if (!admitted) return undefined;
-    const uri = await reads.select(slot, playlistsOf(admitted.playlists), admitted.drm);
+    // The slot's playback object goes to the selector unchanged, as Android's.
+    const uri = await reads.select(slot, JSON.parse(admitted.playback) as Record<string, unknown>, admitted.drm);
     const text = uri === undefined ? undefined : await reads.manifest(uri);
     return text === undefined ? undefined : core.abemaManifestSeconds(text) ?? undefined;
   };
@@ -379,8 +380,8 @@ export class AbemaAppGuest {
   // Finished broadcasts' replay lengths (#672): one run of Android's
   // metadata runtime replayLengths, through playback's own source path:
   // each slot's answer (read by the shared core), the provider's unchanged
-  // selector for its catch-up manifest (checked by the core's slot media
-  // rule), then that manifest alone, whose length the core reads. No
+  // selector for its catch-up manifest (checked by the core as Android's
+  // replayManifest checks it), then that manifest alone, whose length the core reads. No
   // segment, license or player request is made. Five slots at a time,
   // starting nothing LENGTH_START_MS after the media token was requested; a
   // slot refused, unreadable, live or upcoming is omitted and keeps its
@@ -392,22 +393,22 @@ export class AbemaAppGuest {
       !slots.length || slots.length > 20 || slots.some(slot => !id(slot.channelId) || !id(slot.slotId)) ||
       new Set(slots.map(slot => slot.channelId + '/' + slot.slotId)).size !== slots.length) throw refused();
     this.sourceUsed = true;
-    const provider = await loadAbemaProviderCore(), media = await loadAbemaMediaCore(); this.active();
+    const provider = await loadAbemaProviderCore(); this.active();
     const context = this.#context, runtime = this.#runtime, began = this.tokenRequested ?? performance.now();
     const bearer = { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer }, manifestBytes = provider.dashManifestLimits().bytes;
     // The runtime runs one selection at a time.
     let selecting: Promise<unknown> = Promise.resolve();
     return abemaAppReplayLengthRun(provider, slots, began, {
       slot: slot => this.optional(request(provider, { kind: 'slot', slotId: slot.slotId }), bearer, 512 * 1024),
-      select: (slot, playlists, isDrm) => {
+      select: (slot, playback, isDrm) => {
         const nonce = crypto.randomUUID().replaceAll('-', ''), { userAgent, platform, vendor, maxTouchPoints } = this.browser;
-        const run = selecting.then(() => runtime.run('length', { contentId: slot.slotId, playlists, isDrm, mediaToken: context.mediaToken, nonce,
+        const run = selecting.then(() => runtime.run('length', { contentId: slot.slotId, playlists: playback, isDrm, mediaToken: context.mediaToken, nonce,
           navigator: { userAgent, platform, vendor, maxTouchPoints } }));
         selecting = run.catch(() => {});
         return run.then(raw => {
           this.active();
           return abemaAppExact(raw, ['nonce', 'contentId', 'uri']) && raw.nonce === nonce && raw.contentId === slot.slotId && typeof raw.uri === 'string' &&
-            media.abemaMediaSourceVerdict(raw.uri, { kind: 'slot', channelId: slot.channelId, slotId: slot.slotId }, context.mediaToken) === 'allowed' ?
+            provider.abemaReplayLengthManifest(raw.uri, slot.slotId, context.mediaToken) ?
             raw.uri : undefined;
         });
       },

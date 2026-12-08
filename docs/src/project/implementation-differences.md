@@ -1246,17 +1246,24 @@ shared core's rules (`collection_episodes_apply`) and show its footer
 the public setup's A/B choice as an optional `episode` (collection and child
 identities and the title); a choice without one keeps its two-field form.
 
-Episodes' broadcast lengths
+Broadcast replay lengths
 ([#1333](https://github.com/altendky/tachiai/issues/1333)) follow Android's
 `ReplayLengths` (#672) by the shared core's rules (`replay_length_next`,
-`replay_length_accepted`, `replay_length_finish`): the same session cache,
-tries, page of 20, three runs, five reads at a time and 16-second window.
-Android reads each run in its metadata runtime; the web reads it from a
-fresh guest in the app page with the guest bearer and media token, and the
-provider frame's single-use worker runs the pinned selector as Android's
-runtime does. The core reads the slot answer and manifest as that runtime
-does (`abema_replay_length_slot`, `abema_manifest_seconds`), and checks the
-selected manifest by playback's slot source rule before the request.
+`replay_length_accepted`, `replay_length_finish`) in the picker's Episodes
+and Find streams' Browse episodes, and Android's #713 for configured
+broadcasts: the same session cache, tries, page of 20, three runs, five
+reads at a time and 16-second window, and the same saved
+`replayLengthSeconds`. Android reads each run in its metadata runtime; the
+web reads it from a fresh guest in the app page with the guest bearer and
+media token, and the provider frame's single-use worker runs the pinned
+selector with the slot's playback object, as Android's runtime does. The core
+reads the slot answer, checks the selected manifest and reads its length as
+that runtime does (`abema_replay_length_slot`,
+`abema_replay_length_manifest`, `abema_manifest_seconds`). Android keeps
+these reads in `metadata-runtime.js`, where only whole seconds leave the
+runtime, so its Kotlin side cannot apply the core's functions to them.
+Android writes saved lengths through its configured-source store; the web
+through its setup store, without a write when no length is new.
 
 ABEMA account connection by email sign-in
 ([#882](https://github.com/altendky/tachiai/issues/882)) ports Android's

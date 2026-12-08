@@ -217,7 +217,7 @@ test('live selection loads only an inert guest key helper and refuses at SOURCE 
     const hex = async (bytes: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
       .map(value => value.toString(16).padStart(2, '0')).join('');
     const url = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd';
-    const run = async (selector: string, contentType = 'channel', isDrm?: boolean) => {
+    const run = async (selector: string, contentType = 'channel', isDrm?: boolean, playlists: unknown = { dash: url }) => {
       const texts: Record<string, string> = {
         'support.js': chunk(26, '1(){}'),
         'utilities.js': chunk(9328, '2(){}'),
@@ -239,7 +239,7 @@ test('live selection loads only an inert guest key helper and refuses at SOURCE 
           worker.onerror = () => reject(Error('Worker failed'));
           // A replay length's selection (#672) names no content type and passes the slot's DRM mark.
           worker.postMessage({ id: crypto.randomUUID(), phase: isDrm === undefined ? 'live' : 'length', artifacts,
-            input: { ...(isDrm === undefined ? { contentType } : { isDrm }), contentId: 'abema-news', playlists: { dash: url },
+            input: { ...(isDrm === undefined ? { contentType } : { isDrm }), contentId: 'abema-news', playlists,
               mediaToken: 'OWNED_TOKEN', nonce: 'a'.repeat(32), navigator: { userAgent: 'Owned', platform: 'Linux', vendor: '', maxTouchPoints: 0 } } },
           artifacts.map(item => item.bytes));
         });
@@ -258,11 +258,16 @@ test('live selection loads only an inert guest key helper and refuses at SOURCE 
       length: JSON.parse((await run(`${selected}+"&drm="+o.sourceParam.isDrm+"&cff="+o.sourceParam.cffId`, 'slot', true)).wire as string),
       lengthClear: JSON.parse((await run(`${selected}+"&drm="+o.sourceParam.isDrm`, 'slot', false)).wire as string).uri,
       lengthHelper: outcome(await run(`user.register();${selected}`, 'slot', false)),
+      // A replay length passes the slot's playback object unchanged, as Android's; live refuses it.
+      lengthPlayback: JSON.parse((await run('return JSON.stringify(o.sourceParam.playlists)', 'slot', false, { hls: 'x', n: [1] })).wire as string).uri,
+      livePlayback: outcome(await run(selected, 'slot', undefined, { hls: 'x', n: [1] })),
+      lengthArray: outcome(await run(selected, 'slot', false, [url])),
     };
   });
   const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=OWNED_TOKEN';
   expect(result).toEqual({ channel: uri, slot: uri, calledHelper: 'SOURCE', swallowedHelper: 'SOURCE', licenseHelper: 'SOURCE',
-    length: { nonce: 'a'.repeat(32), contentId: 'abema-news', uri: uri + '&drm=true&cff=0' }, lengthClear: uri + '&drm=false', lengthHelper: 'SOURCE' });
+    length: { nonce: 'a'.repeat(32), contentId: 'abema-news', uri: uri + '&drm=true&cff=0' }, lengthClear: uri + '&drm=false', lengthHelper: 'SOURCE',
+    lengthPlayback: '{"hls":"x","n":[1]}', livePlayback: 'GLOBALS', lengthArray: 'GLOBALS' });
 });
 
 test.describe('unchanged actual pinned browser factories, with owned transport only', () => {

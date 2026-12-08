@@ -9,6 +9,8 @@ import { catalogAccessExplanation, catalogFailureClears, catalogFailureExplanati
   type CatalogPageFailure, type CatalogPageState } from './app-catalog-paging';
 import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
+import { ReplayLengthCache, ReplayLengthRequests, type ReplayLengthResult } from './app-collection-episodes';
+import { AppEpisodesError } from './app-services';
 
 type Entry = Omit<AppStream, 'id'>;
 // One listing (Android's DiscoveryFrame): a tab's root, search results or a
@@ -106,14 +108,40 @@ export class AppStreamDiscovery {
   private readonly stale = new WeakSet<Frame>();
   // Reports that the user nears the shown listing's end.
   private nearEnd?: IntersectionObserver;
-  constructor(private readonly accounts: AppAccounts, private readonly add: (provider: AppProvider, entry: Entry) => Promise<boolean>,
+  // Replay lengths (#672), as on the picker's Episodes: a browsed
+  // collection's listed finished broadcasts show their real length when it
+  // arrives in the background. Navigation and every other catalog call come
+  // first; they end a running request, and its broadcasts are asked again
+  // after them. Configured broadcasts without a saved real length (#713) are
+  // asked after the shown listing, once per visit, and the lengths are saved
+  // with their items; a listing reload does not ask them again.
+  private lengths: ReplayLengthRequests;
+  private configuredLengths: ReplayLengthRequests;
+  private lengthsRun = 0;
+  private lengthsActive?: AbortController;
+  // Each visit's own requests; one left ignores their answers.
+  private visit = 0;
+  private lengthsWrite = false;
+  private lengthsWriteAgain = false;
+  private foreground = 0;
+  constructor(private readonly accounts: AppAccounts,
+    // Adds an entry, with a broadcast's real length when known.
+    private readonly add: (provider: AppProvider, entry: Entry, replayLengthSeconds?: number) => Promise<boolean>,
     private readonly changed: () => void,
-    // Saves a refreshed item's title, availability, start and length.
-    private readonly update: (provider: AppProvider, id: string, entry: Entry) => Promise<boolean> = async () => false) {
+    // Saves a refreshed item's title, availability, start and length, and a
+    // broadcast's real length when known.
+    private readonly update: (provider: AppProvider, id: string, entry: Entry, replayLengthSeconds?: number) => Promise<boolean> = async () => false,
+    // Saves real lengths of configured broadcasts lacking one, in the
+    // background (Android's recordReplayLengths).
+    private readonly record: (provider: AppProvider, lengths: { resource: AppResource; seconds: number }[]) => Promise<void> = async () => {},
+    private readonly cache: ReplayLengthCache = ReplayLengthCache.session) {
+    this.lengths = new ReplayLengthRequests(cache); this.configuredLengths = new ReplayLengthRequests(cache);
     loadCatalogCore().then(core => { this.core = core; }, () => { this.coreFailed = true; })
       .finally(() => { if (this.provider) this.changed(); });
   }
   leave() {
+    this.stopLengths(); this.visit++;
+    this.lengths = new ReplayLengthRequests(this.cache); this.configuredLengths = new ReplayLengthRequests(this.cache);
     this.nearEnd?.disconnect(); this.nearEnd = undefined;
     this.serial++; this.request?.abort(); this.request = undefined; this.provider = undefined; this.frame = undefined; this.parents = []; this.roots.clear();
     this.tab = undefined; this.loading = this.saving = false; this.search = this.message = ''; this.failure = this.blocked = this.lastRefresh = this.dismissed = undefined; this.key = '';
@@ -162,8 +190,73 @@ export class AppStreamDiscovery {
   }
   // Every catalog call may discard the continuations of the listings shown
   // and kept, as Android's adapters may; a listed page renews its own.
-  catalogCall() {
+  private staleAll() {
     for (const frame of [this.frame, ...this.parents, ...this.roots.values()]) if (frame) this.stale.add(frame);
+  }
+  // A catalog call (Android's catalogCall): it may discard continuations,
+  // and it ends a running length request first. The returned function ends
+  // the call; replay lengths are then asked again.
+  catalogCall(): () => void {
+    this.staleAll(); this.foreground++; this.stopLengths();
+    let ended = false;
+    return () => { if (ended) return; ended = true; this.foreground--; this.fetchLengths(); };
+  }
+  // Ends a running length request early; its broadcasts can be asked again.
+  private stopLengths() { this.lengthsRun++; this.lengthsActive?.abort(); this.lengthsActive = undefined; }
+  // Browse episodes: a browsed collection's listing, like the picker's Episodes.
+  private episodes(frame?: Frame) { return !!frame && 'parent' in frame.query && frame.query.parent.intent === 'COLLECTION'; }
+  // A broadcast's real length already read this session, if any.
+  knownReplayLength(provider: AppProvider, resource: AppResource) {
+    return resource.intent === 'BROADCAST' ? this.cache.get(provider.service, resource) : undefined;
+  }
+  // One page of the shown episode listing's broadcasts at a time, once it
+  // has loaded and no other catalog call is pending, then configured
+  // broadcasts without a saved length. Known lengths apply at once.
+  private fetchLengths() {
+    const provider = this.provider, core = this.core, frame = this.frame, read = this.accounts.replayLengths;
+    if (!provider || !core || this.foreground > 0 || this.loading) return;
+    const listing = this.episodes(frame), service = provider.service;
+    if (listing) {
+      const shown = frame!.entries.map(entry => this.cache.withLength(service, entry));
+      if (shown.some((entry, index) => entry !== frame!.entries[index])) { frame!.entries = shown; this.changed(); }
+    }
+    this.storeLengths();
+    if (this.lengthsActive || !read) return;
+    const listed = listing ? this.lengths.next(core, service, frame!.entries) : [];
+    const owner = listed.length ? this.lengths : this.configuredLengths;
+    const asked = owner === this.lengths ? listed :
+      this.configuredLengths.next(core, service, provider.streams.filter(stream => stream.replayLengthSeconds === undefined));
+    if (!asked.length) return;
+    const run = ++this.lengthsRun, visit = this.visit, controller = this.lengthsActive = new AbortController();
+    const current = () => this.visit === visit && this.lengthsRun === run;
+    void read.call(this.accounts, provider, asked, controller.signal).then((lengths): ReplayLengthResult => ({ lengths }),
+      (error): ReplayLengthResult => ({ failure: error instanceof AppEpisodesError ? error.failure : 'TEMPORARY' })).then(result => {
+      if (this.lengthsActive === controller) this.lengthsActive = undefined;
+      if (this.visit !== visit) return;
+      const completed = current(), next = owner.finished(core, service, asked, result, completed);
+      if (result && 'lengths' in result && this.episodes(this.frame)) {
+        const shown = this.frame!.entries.map(entry => this.cache.withLength(service, entry));
+        if (shown.some((entry, index) => entry !== this.frame!.entries[index])) { this.frame!.entries = shown; this.changed(); }
+      }
+      if (next || !completed) this.fetchLengths(); else if (result && 'lengths' in result) this.storeLengths();
+    });
+  }
+  // Saves known real lengths of configured broadcasts that lack one, in the
+  // background and without the saving state; one write at a time.
+  private storeLengths() {
+    const provider = this.provider; if (!provider) return;
+    const known = provider.streams.filter(stream => stream.replayLengthSeconds === undefined).flatMap(stream => {
+      const seconds = this.cache.get(provider.service, stream.resource);
+      return seconds === undefined ? [] : [{ resource: structuredClone(stream.resource), seconds }];
+    });
+    if (!known.length) return;
+    if (this.lengthsWrite) { this.lengthsWriteAgain = true; return; }
+    this.lengthsWrite = true;
+    void this.record(provider, known).catch(() => {}).finally(() => {
+      this.lengthsWrite = false;
+      const again = this.lengthsWriteAgain; this.lengthsWriteAgain = false;
+      if (again) this.storeLengths();
+    });
   }
   // Android's clearDiscovery: lost access erases every listing and Back step.
   private clear(failure: AppCatalogFailure, retryAtMs?: number) {
@@ -186,9 +279,9 @@ export class AppStreamDiscovery {
       if ('collection' in query) this.blocked = query.collection;
       this.changed(); return;
     }
-    this.loading = true; this.changed();
+    this.loading = true; this.lengths.reset(); this.changed();
+    const ended = this.catalogCall();
     try {
-      this.catalogCall();
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
       const page: AppCatalogPage = await diagnosed(provider, 'LIST', request.signal, () => this.accounts.browse!(provider, query, undefined, signal), page => page.entries.length);
       if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
@@ -201,7 +294,7 @@ export class AppStreamDiscovery {
       const { failure, retryAtMs } = failureOf(error);
       this.failed(failure, retryAtMs);
     }
-    finally { if (serial === this.serial) { this.loading = false; this.request = undefined; this.changed(); } }
+    finally { if (serial === this.serial) { this.loading = false; this.request = undefined; this.changed(); } ended(); }
   }
   // The next page failed, directly or while its listing was rebuilt
   // (`paging`): the core keeps the shown entries and waits for a retry,
@@ -225,8 +318,8 @@ export class AppStreamDiscovery {
       this.changed(); return;
     }
     this.changed();
+    const ended = this.catalogCall();
     try {
-      this.catalogCall();
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
       const page: AppCatalogPage = await diagnosed(provider, 'PAGE', request.signal, () => this.accounts.browse!(provider, frame.query, cursor, signal), page => page.entries.length);
       if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
@@ -240,7 +333,7 @@ export class AppStreamDiscovery {
       const { failure, retryAtMs } = failureOf(error);
       this.pageFailed(frame, failure, retryAtMs, cursor);
     }
-    finally { if (serial === this.serial) { this.request = undefined; this.changed(); } }
+    finally { if (serial === this.serial) { this.request = undefined; this.changed(); } ended(); }
   }
   // The next page of a listing whose continuation may be discarded: the
   // shown rows stay while the core rebuilds the listing from its first page.
@@ -251,6 +344,7 @@ export class AppStreamDiscovery {
     applyPaging(frame, requested);
     let paging = requested, cursor: string | undefined, rebuilt: Entry[] = [];
     this.changed();
+    const ended = this.catalogCall();
     try {
       for (;;) {
         const access = this.queryAccess(provider, frame.query);
@@ -259,7 +353,7 @@ export class AppStreamDiscovery {
           if ('collection' in frame.query) this.blocked = frame.query.collection;
           return;
         }
-        this.catalogCall();
+        this.staleAll();
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
         const page: AppCatalogPage = await diagnosed(provider, 'REBUILD', request.signal, () => this.accounts.browse!(provider, frame.query, cursor, signal), page => page.entries.length);
         if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
@@ -276,7 +370,7 @@ export class AppStreamDiscovery {
       const { failure, retryAtMs } = failureOf(error);
       this.pageFailed(frame, failure, retryAtMs, cursor, paging);
     }
-    finally { if (serial === this.serial) { this.request = undefined; this.changed(); } }
+    finally { if (serial === this.serial) { this.request = undefined; this.changed(); } ended(); }
   }
   // The user nears the end of the listing, or retries its failed next page
   // (#1179): the shared core decides whether to read the next page now, a
@@ -351,7 +445,8 @@ export class AppStreamDiscovery {
   // Back from a child list, as Android's Back does first. False when none is shown.
   back(): boolean {
     const frame = this.parents.pop(); if (!frame) return false;
-    this.cancel(); this.frame = frame; this.failure = frame.failure; this.message = ''; this.lastRefresh = undefined; this.changed(); return true;
+    this.cancel(); this.frame = frame; this.failure = frame.failure; this.message = ''; this.lastRefresh = undefined; this.changed();
+    this.fetchLengths(); return true;
   }
   // A configured stream's title, availability, start and length (Android's
   // refresh): the listing is cleared while it runs; a failure offers Retry.
@@ -363,13 +458,15 @@ export class AppStreamDiscovery {
     this.parents = []; this.roots.clear(); this.message = ''; this.failure = undefined;
     this.frame = emptyFrame(this.tab !== undefined ? { collection: this.tab } : this.frame?.query ?? { collection: '' });
     const target = { id: stream.id, resource: structuredClone(stream.resource) }; this.lastRefresh = target;
-    this.loading = true; this.catalogCall(); this.changed();
+    this.loading = true; const ended = this.catalogCall(); this.changed();
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
     void diagnosed(provider, 'REFRESH', request.signal, () => this.accounts.refresh!(provider, target.resource, signal), () => undefined).then(async entry => {
       if (request.signal.aborted || serial !== this.serial) return;
       if (!samePublicResource(entry.resource, target.resource)) throw Error('Resource changed');
       this.loading = false; this.saving = true; this.changed();
-      if (!await this.update(provider, target.id, entry)) throw Error('Refresh not saved');
+      // A missing real length is asked again after the refresh.
+      this.configuredLengths.retry(provider.service, entry.resource);
+      if (!await this.update(provider, target.id, entry, this.knownReplayLength(provider, entry.resource))) throw Error('Refresh not saved');
       if (serial === this.serial) this.lastRefresh = undefined;
     }).catch(error => {
       if (request.signal.aborted || serial !== this.serial) return;
@@ -377,7 +474,7 @@ export class AppStreamDiscovery {
       // Lost access clears discovery and drops the refresh, as Android's
       // clearDiscovery drops lastRefreshId: Retry then reloads the listing.
       this.lastRefresh = target; this.failed(failure, retryAtMs);
-    }).finally(() => { if (serial === this.serial) { this.loading = this.saving = false; this.request = undefined; this.changed(); } });
+    }).finally(() => { if (serial === this.serial) { this.loading = this.saving = false; this.request = undefined; this.changed(); } ended(); });
   }
   // A configured-stream write that failed (Android's mutate message).
   saveFailed() { this.message = BEFORE_CORE.streamsSaveFailed; this.dismissed = undefined; this.changed(); }
@@ -386,9 +483,11 @@ export class AppStreamDiscovery {
     if (!provider || this.loading || this.saving) return;
     // Entries are added as listed, as on Android.
     const serial = this.serial; this.saving = true; this.message = ''; this.failure = undefined; this.changed();
-    void this.add(provider, structuredClone(entry)).then(saved => { if (!saved && serial === this.serial) this.message = BEFORE_CORE.streamsSaveFailed; },
-      () => { if (serial === this.serial) this.message = BEFORE_CORE.streamsSaveFailed; })
-      .finally(() => { if (serial === this.serial) { this.saving = false; this.changed(); } });
+    void this.add(provider, structuredClone(entry), this.knownReplayLength(provider, entry.resource))
+      .then(saved => { if (!saved && serial === this.serial) this.message = BEFORE_CORE.streamsSaveFailed; },
+        () => { if (serial === this.serial) this.message = BEFORE_CORE.streamsSaveFailed; })
+      // An added broadcast may still need its real length.
+      .finally(() => { if (serial === this.serial) { this.saving = false; this.changed(); this.fetchLengths(); } });
   }
   private retryWait() { const at = this.failure?.retryAtMs; return at === undefined ? 0 : at - Date.now(); }
   // Android's retry: the refresh a failure interrupted, unless lost access

@@ -1420,7 +1420,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA requests (#1300) | `abema_request_url`, `abema_request_operation`, `abema_request_url_valid` | `native-bootstrap.js`, `metadata-runtime.js` (via `AbemaHelperScripts.kt`) | `abema-app-guest.ts`, `abema-app-series.ts`; desktop main's CORS rules (`policy.ts`) |
 | ABEMA series (#1300) | `abema_series_structure`, `abema_series_sections`, `abema_series_contents` | `metadata-runtime.js` (series operation) | `abema-app-series.ts` |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `native-bootstrap.js` (`prepareChannelSource`, `requireSlotRegion`, `prepareSlotSource`, replay eligibility) | `abema-app-live.ts`, `abema-app-replay.ts` |
-| ABEMA replay lengths (#672) | `abema_replay_length_slot`, `abema_manifest_seconds` | `metadata-runtime.js` (`replayLengths`, `parseManifestSeconds`) | `abema-app-guest.ts` |
+| ABEMA replay lengths (#672) | `abema_replay_length_slot`, `abema_replay_length_manifest`, `abema_manifest_seconds` | `metadata-runtime.js` (`replayLengths`, `replayManifest`, `parseManifestSeconds`) | `abema-app-guest.ts`; desktop main's CORS rules (`policy.ts`) |
 | ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt` | `abema-app-live.ts`, `abema-app-replay.ts`; the provider frame's tested copy in `abema-protected-binding.ts` |
 | ABEMA timeline thumbnails (#673) | `abema_timeline_prefix`, `abema_timeline_geometry`, `abema_timeline_sheet_url`, `abema_timeline_sprite_allowed` | `AbemaTimelineThumbnails.kt` | not read yet |
 
@@ -1515,9 +1515,13 @@ with their tests turned into vectors under `conformance/provider`:
   an empty `#`, as Android's does.
 - **ABEMA replay lengths.** As Android's metadata runtime reads a listed
   broadcast's length (#672): its slot answer must be the requested slot and
-  channel, ended by now, with `flags.timeshift` true and its own playlists
-  (read as a guest source's); a DRM mark is the selector's `isDrm`, not a
-  refusal. The selected catch-up manifest has one static DASH root; its
+  channel, ended by now, with `flags.timeshift` true and a `playback` object,
+  which goes to the provider's selector unchanged (as JSON); a DRM mark is
+  the selector's `isDrm`, not a refusal. The selected manifest must be on the
+  CDN family, name the slot in a plain `.mpd` path and carry exactly the
+  closed legacy query with the media token, each value read as
+  `URLSearchParams` reads it (a host without the token, desktop main, admits
+  any printable one). The selected catch-up manifest has one static DASH root; its
   length is the root's `mediaPresentationDuration`, else the sum of its
   periods' durations, in whole seconds rounded half up, from 1 second to 7
   days. Comments are skipped; a document type, entity or CDATA section

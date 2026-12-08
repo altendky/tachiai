@@ -85,6 +85,8 @@ export class ReplayLengthRequests {
   constructor(readonly cache: ReplayLengthCache) {}
   // A reloaded listing tries its broadcasts again.
   reset() { this.tried.clear(); }
+  // One broadcast is tried again (a refreshed configured item).
+  retry(service: AppService, resource: AppResource) { this.tried.delete(cacheKey(service, resource)); }
   // The next request, marked tried: up to 20 listed broadcasts without a
   // known length (the shared core's choice, #991).
   next(core: LengthsCore, service: AppService, entries: readonly AppEpisodeEntry[]): AppResource[] {

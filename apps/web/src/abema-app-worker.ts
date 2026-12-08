@@ -71,9 +71,12 @@
             (lengthMode ? typeof input.isDrm !== 'boolean' : !['channel', 'slot'].includes(input.contentType)) || typeof input.contentId !== 'string' ||
             !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.contentId) || !bounded(input.mediaToken) || !/^[a-f0-9]{32}$/.test(input.nonce) ||
             !playlists || typeof playlists !== 'object' || Array.isArray(playlists) ||
-            Object.keys(playlists).some(key => !['dash', 'yospace'].includes(key)) || typeof playlists.dash !== 'string' || playlists.dash.length > 2048 ||
+            // A replay length hands the slot's playback object to the selector
+            // unchanged, as Android's metadata runtime does; the host checks
+            // the manifest it selects.
+            !lengthMode && (Object.keys(playlists).some(key => !['dash', 'yospace'].includes(key)) || typeof playlists.dash !== 'string' || playlists.dash.length > 2048 ||
             playlists.yospace !== undefined && (!exact(playlists.yospace, ['dash']) && !exact(playlists.yospace, []) ||
-              playlists.yospace.dash !== undefined && (typeof playlists.yospace.dash !== 'string' || playlists.yospace.dash.length > 2048))) throw Error();
+              playlists.yospace.dash !== undefined && (typeof playlists.yospace.dash !== 'string' || playlists.yospace.dash.length > 2048)))) throw Error();
         const actual = input.navigator;
         if (!exact(actual, ['userAgent', 'platform', 'vendor', 'maxTouchPoints']) ||
             ['userAgent', 'platform', 'vendor'].some(key => typeof actual[key] !== 'string' || actual[key].length > 1024) ||

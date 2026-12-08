@@ -433,12 +433,13 @@ test('an ABEMA replay-length run reads finished catch-up broadcasts five at a ti
     const { loadAbemaProviderCore } = await import('/harness/src/abema-media-core.ts');
     const core = await loadAbemaProviderCore(), now = Date.now() / 1000 | 0;
     // Synthetic slot answers: finished with catch-up unless named otherwise.
-    const answer = (id: string, options: { end?: number; timeshift?: boolean; drm?: boolean } = {}) => JSON.stringify({ slot: { id, channelId: 'sumo',
-      startAt: now - 7200, endAt: options.end ?? now - 60, flags: { timeshift: options.timeshift ?? true }, ...(options.drm ? { mark: { drm: true } } : {}),
-      playback: { dash: `https://vod-abematv.akamaized.net/slot/${id}/playlist.mpd` } } });
+    const answer = (id: string, options: { end?: number; timeshift?: boolean; drm?: boolean; playback?: unknown } = {}) => JSON.stringify({ slot: { id,
+      channelId: 'sumo', startAt: now - 7200, endAt: options.end ?? now - 60, flags: { timeshift: options.timeshift ?? true },
+      ...(options.drm ? { mark: { drm: true } } : {}), playback: options.playback ?? { dash: `https://vod-abematv.akamaized.net/slot/${id}/playlist.mpd` } } });
     const manifest = (duration: string) => `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="${duration}"><Period/></MPD>`;
     const slots: Record<string, string | undefined> = { S1: answer('S1'), S2: answer('S2', { end: now + 600 }), S3: undefined, S4: answer('S4', { timeshift: false }),
-      S5: answer('S5', { drm: true }), S6: answer('S6'), S7: answer('S7'), S8: answer('S8') };
+      // Any playback object goes to the selector unchanged, as Android's.
+      S5: answer('S5', { drm: true }), S6: answer('S6', { playback: { hls: 'x', dash: 1, yospace: [null] } }), S7: answer('S7'), S8: answer('S8') };
     const manifests: Record<string, string | undefined> = { S1: manifest('PT1H58M3S'), S5: manifest('PT45M'), S6: undefined, S7: '<MPD/>', S8: manifest('PT8M') };
     let active = 0, most = 0;
     const selected: unknown[] = [];
@@ -468,7 +469,8 @@ test('an ABEMA replay-length run reads finished catch-up broadcasts five at a ti
   });
   expect(result.run).toEqual({ seconds: [7083, 'span', 'span', 'span', 2700, 'span', 'span', 'span'], unread: 0 });
   expect(result.most).toBe(5);
-  expect(result.selected).toEqual(['S1', 'S5', 'S6', 'S7', 'S8'].map(id => [id, { dash: `https://vod-abematv.akamaized.net/slot/${id}/playlist.mpd` }, id === 'S5']));
+  expect(result.selected).toEqual(['S1', 'S5', 'S6', 'S7', 'S8'].map(id => [id,
+    id === 'S6' ? { hls: 'x', dash: 1, yospace: [null] } : { dash: `https://vod-abematv.akamaized.net/slot/${id}/playlist.mpd` }, id === 'S5']));
   expect(result.late).toEqual({ seconds: ['span', 'span'], unread: 2 });
   expect(result.ended).toBe('ended');
 });

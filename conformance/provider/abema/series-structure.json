@@ -1,0 +1,593 @@
+{
+  "function": "abema_series_structure",
+  "description": "A series' structure (Android's metadata-runtime.js parseSeriesStructure): the season to list and its episode groups.",
+  "cases": [
+    {
+      "name": "the first season with groups and its first group",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"First\"},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"  Highlights  \"}],\"name\":\"Second\"},{\"id\":\"S_s3\",\"episodeGroups\":[{\"id\":\"S_eg3\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s2",
+          "seasonName": "Second",
+          "groups": [
+            {
+              "id": "S_eg1",
+              "name": "Main"
+            },
+            {
+              "id": "S_eg2",
+              "name": "Highlights"
+            }
+          ],
+          "groupId": "S_eg1"
+        }
+      }
+    },
+    {
+      "name": "a requested season",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"First\"},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"  Highlights  \"}],\"name\":\"Second\"},{\"id\":\"S_s3\",\"episodeGroups\":[{\"id\":\"S_eg3\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": "S_s3",
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s3",
+          "seasonName": null,
+          "groups": [
+            {
+              "id": "S_eg3",
+              "name": "Main"
+            }
+          ],
+          "groupId": "S_eg3"
+        }
+      }
+    },
+    {
+      "name": "a requested season without groups",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"First\"},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"  Highlights  \"}],\"name\":\"Second\"},{\"id\":\"S_s3\",\"episodeGroups\":[{\"id\":\"S_eg3\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": "S_s1",
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s1",
+          "seasonName": "First",
+          "groups": [],
+          "groupId": null
+        }
+      }
+    },
+    {
+      "name": "the season holding a requested group",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"First\"},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"  Highlights  \"}],\"name\":\"Second\"},{\"id\":\"S_s3\",\"episodeGroups\":[{\"id\":\"S_eg3\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": "S_eg2"
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s2",
+          "seasonName": "Second",
+          "groups": [
+            {
+              "id": "S_eg1",
+              "name": "Main"
+            },
+            {
+              "id": "S_eg2",
+              "name": "Highlights"
+            }
+          ],
+          "groupId": "S_eg2"
+        }
+      }
+    },
+    {
+      "name": "a requested season and its group",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"First\"},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"  Highlights  \"}],\"name\":\"Second\"},{\"id\":\"S_s3\",\"episodeGroups\":[{\"id\":\"S_eg3\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": "S_s2",
+        "groupId": "S_eg2"
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s2",
+          "seasonName": "Second",
+          "groups": [
+            {
+              "id": "S_eg1",
+              "name": "Main"
+            },
+            {
+              "id": "S_eg2",
+              "name": "Highlights"
+            }
+          ],
+          "groupId": "S_eg2"
+        }
+      }
+    },
+    {
+      "name": "a requested season without the requested group",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"First\"},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"  Highlights  \"}],\"name\":\"Second\"},{\"id\":\"S_s3\",\"episodeGroups\":[{\"id\":\"S_eg3\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": "S_s3",
+        "groupId": "S_eg2"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a requested season that is not there",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"First\"},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"  Highlights  \"}],\"name\":\"Second\"},{\"id\":\"S_s3\",\"episodeGroups\":[{\"id\":\"S_eg3\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": "S_s9",
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a requested group that is not there",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"First\"},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"  Highlights  \"}],\"name\":\"Second\"},{\"id\":\"S_s3\",\"episodeGroups\":[{\"id\":\"S_eg3\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": "S_eg9"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a group held by two seasons",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"}]},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": "S_eg1"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "no season with groups lists the first",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[]},{\"id\":\"S_s2\",\"episodeGroups\":[]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s1",
+          "seasonName": null,
+          "groups": [],
+          "groupId": null
+        }
+      }
+    },
+    {
+      "name": "absent seasons are none",
+      "input": {
+        "bodyText": "{\"id\":\"S\"}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": null,
+          "seasonName": null,
+          "groups": [],
+          "groupId": null
+        }
+      }
+    },
+    {
+      "name": "an empty season name is none",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"}],\"name\":\"\"}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s1",
+          "seasonName": null,
+          "groups": [
+            {
+              "id": "S_eg1",
+              "name": "Main"
+            }
+          ],
+          "groupId": "S_eg1"
+        }
+      }
+    },
+    {
+      "name": "absent groups are none",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"name\":\"相撲\"}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s1",
+          "seasonName": "相撲",
+          "groups": [],
+          "groupId": null
+        }
+      }
+    },
+    {
+      "name": "ignored fields of any kind",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"extra\":[null,1.5,{\"a\":[true]}],\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"}],\"sequence\":1,\"thumb\":{\"x\":null}}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s1",
+          "seasonName": null,
+          "groups": [
+            {
+              "id": "S_eg1",
+              "name": "Main"
+            }
+          ],
+          "groupId": "S_eg1"
+        }
+      }
+    },
+    {
+      "name": "another series",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"First\"},{\"id\":\"S_s2\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"  Highlights  \"}],\"name\":\"Second\"},{\"id\":\"S_s3\",\"episodeGroups\":[{\"id\":\"S_eg3\",\"name\":\"Main\"}]}]}",
+        "seriesId": "T",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null seasons",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":null}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "65 seasons",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s0\",\"episodeGroups\":[]},{\"id\":\"S_s1\",\"episodeGroups\":[]},{\"id\":\"S_s2\",\"episodeGroups\":[]},{\"id\":\"S_s3\",\"episodeGroups\":[]},{\"id\":\"S_s4\",\"episodeGroups\":[]},{\"id\":\"S_s5\",\"episodeGroups\":[]},{\"id\":\"S_s6\",\"episodeGroups\":[]},{\"id\":\"S_s7\",\"episodeGroups\":[]},{\"id\":\"S_s8\",\"episodeGroups\":[]},{\"id\":\"S_s9\",\"episodeGroups\":[]},{\"id\":\"S_s10\",\"episodeGroups\":[]},{\"id\":\"S_s11\",\"episodeGroups\":[]},{\"id\":\"S_s12\",\"episodeGroups\":[]},{\"id\":\"S_s13\",\"episodeGroups\":[]},{\"id\":\"S_s14\",\"episodeGroups\":[]},{\"id\":\"S_s15\",\"episodeGroups\":[]},{\"id\":\"S_s16\",\"episodeGroups\":[]},{\"id\":\"S_s17\",\"episodeGroups\":[]},{\"id\":\"S_s18\",\"episodeGroups\":[]},{\"id\":\"S_s19\",\"episodeGroups\":[]},{\"id\":\"S_s20\",\"episodeGroups\":[]},{\"id\":\"S_s21\",\"episodeGroups\":[]},{\"id\":\"S_s22\",\"episodeGroups\":[]},{\"id\":\"S_s23\",\"episodeGroups\":[]},{\"id\":\"S_s24\",\"episodeGroups\":[]},{\"id\":\"S_s25\",\"episodeGroups\":[]},{\"id\":\"S_s26\",\"episodeGroups\":[]},{\"id\":\"S_s27\",\"episodeGroups\":[]},{\"id\":\"S_s28\",\"episodeGroups\":[]},{\"id\":\"S_s29\",\"episodeGroups\":[]},{\"id\":\"S_s30\",\"episodeGroups\":[]},{\"id\":\"S_s31\",\"episodeGroups\":[]},{\"id\":\"S_s32\",\"episodeGroups\":[]},{\"id\":\"S_s33\",\"episodeGroups\":[]},{\"id\":\"S_s34\",\"episodeGroups\":[]},{\"id\":\"S_s35\",\"episodeGroups\":[]},{\"id\":\"S_s36\",\"episodeGroups\":[]},{\"id\":\"S_s37\",\"episodeGroups\":[]},{\"id\":\"S_s38\",\"episodeGroups\":[]},{\"id\":\"S_s39\",\"episodeGroups\":[]},{\"id\":\"S_s40\",\"episodeGroups\":[]},{\"id\":\"S_s41\",\"episodeGroups\":[]},{\"id\":\"S_s42\",\"episodeGroups\":[]},{\"id\":\"S_s43\",\"episodeGroups\":[]},{\"id\":\"S_s44\",\"episodeGroups\":[]},{\"id\":\"S_s45\",\"episodeGroups\":[]},{\"id\":\"S_s46\",\"episodeGroups\":[]},{\"id\":\"S_s47\",\"episodeGroups\":[]},{\"id\":\"S_s48\",\"episodeGroups\":[]},{\"id\":\"S_s49\",\"episodeGroups\":[]},{\"id\":\"S_s50\",\"episodeGroups\":[]},{\"id\":\"S_s51\",\"episodeGroups\":[]},{\"id\":\"S_s52\",\"episodeGroups\":[]},{\"id\":\"S_s53\",\"episodeGroups\":[]},{\"id\":\"S_s54\",\"episodeGroups\":[]},{\"id\":\"S_s55\",\"episodeGroups\":[]},{\"id\":\"S_s56\",\"episodeGroups\":[]},{\"id\":\"S_s57\",\"episodeGroups\":[]},{\"id\":\"S_s58\",\"episodeGroups\":[]},{\"id\":\"S_s59\",\"episodeGroups\":[]},{\"id\":\"S_s60\",\"episodeGroups\":[]},{\"id\":\"S_s61\",\"episodeGroups\":[]},{\"id\":\"S_s62\",\"episodeGroups\":[]},{\"id\":\"S_s63\",\"episodeGroups\":[]},{\"id\":\"S_s64\",\"episodeGroups\":[]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "responseLimit"
+        }
+      }
+    },
+    {
+      "name": "17 groups",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg0\",\"name\":\"Main\"},{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg2\",\"name\":\"Main\"},{\"id\":\"S_eg3\",\"name\":\"Main\"},{\"id\":\"S_eg4\",\"name\":\"Main\"},{\"id\":\"S_eg5\",\"name\":\"Main\"},{\"id\":\"S_eg6\",\"name\":\"Main\"},{\"id\":\"S_eg7\",\"name\":\"Main\"},{\"id\":\"S_eg8\",\"name\":\"Main\"},{\"id\":\"S_eg9\",\"name\":\"Main\"},{\"id\":\"S_eg10\",\"name\":\"Main\"},{\"id\":\"S_eg11\",\"name\":\"Main\"},{\"id\":\"S_eg12\",\"name\":\"Main\"},{\"id\":\"S_eg13\",\"name\":\"Main\"},{\"id\":\"S_eg14\",\"name\":\"Main\"},{\"id\":\"S_eg15\",\"name\":\"Main\"},{\"id\":\"S_eg16\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "responseLimit"
+        }
+      }
+    },
+    {
+      "name": "a season of another series",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"T_s1\",\"episodeGroups\":[]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a season ID that is only the prefix",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_\",\"episodeGroups\":[]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a group of another series",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"SX_eg1\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a repeated season",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[]},{\"id\":\"S_s1\",\"episodeGroups\":[]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a repeated group",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\"},{\"id\":\"S_eg1\",\"name\":\"Main\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a group name of 65 units",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a group name of 64 units once trimmed",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\" xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": "S_s1",
+          "seasonName": null,
+          "groups": [
+            {
+              "id": "S_eg1",
+              "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          ],
+          "groupId": "S_eg1"
+        }
+      }
+    },
+    {
+      "name": "a blank group name",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"   \"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a group name with a tab is refused before trimming",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Main\\t\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a group name with a format character",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[{\"id\":\"S_eg1\",\"name\":\"Ma​in\"}]}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a null season name",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":null}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a season name of 161 units",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"seasons\":[{\"id\":\"S_s1\",\"episodeGroups\":[],\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an array answer",
+      "input": {
+        "bodyText": "[]",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a repeated key",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"id\":\"S\"}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a lone surrogate",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"x\":\"\\ud800\"}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a number beyond a double in an array",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"x\":[1e400]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "nesting 25 levels",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "error": {
+          "kind": "responseLimit"
+        }
+      }
+    },
+    {
+      "name": "nesting 24 levels",
+      "input": {
+        "bodyText": "{\"id\":\"S\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]}",
+        "seriesId": "S",
+        "seasonId": null,
+        "groupId": null
+      },
+      "expected": {
+        "ok": {
+          "seasonId": null,
+          "seasonName": null,
+          "groups": [],
+          "groupId": null
+        }
+      }
+    }
+  ]
+}

@@ -3,10 +3,15 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  ABEMA_MEDIA_RULE, APP_ENTRY, APP_ORIGIN, PROVIDER_CORS_RULES, admitCors, admitTwitchMedia, contentType, corsUrlPatterns,
+  ABEMA_MEDIA_RULE, APP_ENTRY, APP_ORIGIN, admitCors as admitWith, admitTwitchMedia, contentType, corsUrlPatterns,
   externalOpenAllowed, frameNavigationAllowed, isAppUrl, isTwitchMediaUrl, permissionAllowed, providerFrameOf, providerFrameOrigin,
-  resolveAppAsset, withAllowedOrigin, withoutOrigin,
+  resolveAppAsset, withAllowedOrigin, providerCorsRules, withoutOrigin,
 } from '../dist/policy.js';
+import { loadCore } from '../dist/core.js';
+
+// The provider rules, with the shared core's ABEMA request grammar (#1300).
+const PROVIDER_CORS_RULES = providerCorsRules(loadCore());
+const admitCors = value => admitWith(value, PROVIDER_CORS_RULES);
 
 const root = join('/', 'srv', 'web');
 
@@ -126,6 +131,8 @@ test('ABEMA setup and metadata requests are admitted only in their exact shapes'
   ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);
   // A saved series' episodes (#550): exactly the content-list queries the app builds.
   const list = `${api}/v1/contentlist`, contents = 'seasonId=S_s1&orderType=desc&limit=20&offset=20&includes=liveEvent%2Cslot&viewingTypes=1%2C3';
+  // Android's series requests may also read oldest first.
+  assert.equal(ruleOf(request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('desc', 'asc')}`)), 'abema-contentlist-contents');
   assert.equal(ruleOf(request(`${list}/series/S?includes=liveEvent%2Cslot`)), 'abema-contentlist-series');
   assert.equal(ruleOf(request(`${list}/episodeGroups/S_eg1/sections?seasonId=S_s1&premiumUser=false`)), 'abema-contentlist-sections');
   assert.equal(ruleOf(request(`${list}/episodeGroups/S_eg1/contents?${contents}`)), 'abema-contentlist-contents');
@@ -134,7 +141,10 @@ test('ABEMA setup and metadata requests are admitted only in their exact shapes'
     request(`${list}/series/S`), request(`${list}/series/S?includes=liveEvent%2Cslot&x=1`), request(`${list}/series/-S?includes=liveEvent%2Cslot`),
     request(`${list}/series/S/x?includes=liveEvent%2Cslot`), request(`${list}/series/S?includes=liveEvent%2Cslot`, 'POST'),
     request(`${list}/episodeGroups/S_eg1/sections?seasonId=S_s1&premiumUser=true`), request(`${list}/episodeGroups/S_eg1/sections`),
-    request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('desc', 'asc')}`), request(`${list}/episodeGroups/S_eg1/contents?${contents}&x=1`),
+    request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('desc', 'newest')}`), request(`${list}/episodeGroups/S_eg1/contents?${contents}&x=1`),
+    request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('offset=20', 'offset=30')}`),
+    request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('offset=20', 'offset=10000')}`),
+    request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('1%2C3', '1%2C1')}`),
     request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('limit=20', 'limit=200')}`), request(`${list}/episodeGroups/S_eg1/other?${contents}`),
     request(`${list}/episodeGroups/S_eg1/contents?${contents.replace('1%2C3', '1%2C3%2C4%2C5%2C6')}`),
   ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);

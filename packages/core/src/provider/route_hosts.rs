@@ -149,6 +149,63 @@ pub fn route_provider_hosts(provider: RouteHostProvider) -> Vec<String> {
     }
 }
 
+/// A route host's closed class: what an ordinary log may say about a host
+/// instead of its name (#1342).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RouteHostClass {
+    AbemaProvider,
+    AbemaCdn,
+    TwitchProvider,
+    TwitchCdn,
+    /// Any other host, an IP literal or a name the grammar refuses.
+    Other,
+}
+
+/// The provider-list entries that name a provider's media delivery hosts
+/// rather than its own service hosts.
+const CDN_ENTRIES: [&str; 6] = [
+    ABEMA_CDN_PATTERN,
+    "ttvnw.net",
+    "*.ttvnw.net",
+    "twitchcdn.net",
+    "*.twitchcdn.net",
+    "dgeft87wbj63p.cloudfront.net",
+];
+
+/// The class of `host` under the desktop provider lists, matched exactly as
+/// a route permits it: an exact entry, a `*.` dot suffix or the one-label
+/// `*-abematv.akamaized.net` family. The multi-tenant `d*.cloudfront.net`
+/// storyboard pattern names no provider, so its hosts are [`Other`]
+/// (`dgeft87wbj63p.cloudfront.net`, an exact entry, stays Twitch's).
+///
+/// [`Other`]: RouteHostClass::Other
+#[export]
+pub fn route_host_class(host: String) -> RouteHostClass {
+    let under = |entries: &[&str]| {
+        valid_host(&host)
+            && entries
+                .iter()
+                .any(|entry| *entry != STORYBOARD_PATTERN && permits(entry, &host))
+    };
+    let cdn = under(&CDN_ENTRIES);
+    if under(&ABEMA_PROVIDER) {
+        if cdn {
+            RouteHostClass::AbemaCdn
+        } else {
+            RouteHostClass::AbemaProvider
+        }
+    } else if under(&TWITCH_PROVIDER) {
+        if cdn {
+            RouteHostClass::TwitchCdn
+        } else {
+            RouteHostClass::TwitchProvider
+        }
+    } else {
+        RouteHostClass::Other
+    }
+}
+
 /// How a host falls under a host list.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -291,6 +348,36 @@ mod tests {
             let unique: std::collections::HashSet<_> = hosts.iter().collect();
             assert_eq!(unique.len(), hosts.len());
             assert!(route_host_list_valid(hosts));
+        }
+    }
+
+    #[test]
+    fn every_cdn_entry_is_a_provider_entry() {
+        for entry in CDN_ENTRIES {
+            assert!(
+                ABEMA_PROVIDER.contains(&entry) || TWITCH_PROVIDER.contains(&entry),
+                "{entry}"
+            );
+        }
+    }
+
+    // Every host a lease purpose names has a provider's class, except the
+    // multi-tenant storyboard pattern's.
+    #[test]
+    fn every_purpose_host_has_a_provider_class() {
+        for purpose in PURPOSES {
+            for entry in route_purpose_hosts(purpose) {
+                let host = entry
+                    .replace("d*.", "d12345678.")
+                    .replace("*.", "x.")
+                    .replace("*-", "x-");
+                let class = route_host_class(host);
+                if entry == STORYBOARD_PATTERN {
+                    assert_eq!(class, RouteHostClass::Other);
+                } else {
+                    assert_ne!(class, RouteHostClass::Other, "{entry}");
+                }
+            }
         }
     }
 

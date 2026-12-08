@@ -1,6 +1,7 @@
 package net.fstab.tachiai.platform.network
 
 import java.io.IOException
+import net.fstab.tachiai.core.routeHostClass
 
 // Closed reasons the route bridge reports when it refuses a connection.
 // AUTH_CHALLENGE is the 407 to a CONNECT without credentials, which WebView
@@ -14,15 +15,18 @@ private fun routeRefusalReason(reason: String) =
 
 // One warning per route refusal, or per periodic summary of identical repeats.
 // The bridge passes only a validated host name or IP literal and port; this
-// check again so no path, query, header or credential can reach the log.
+// check again so no path, query, header or credential can reach the log. The
+// line names the host's closed class from the shared core, never the host
+// (#1342): ABEMA_PROVIDER, ABEMA_CDN, TWITCH_PROVIDER, TWITCH_CDN or OTHER,
+// and - when no valid host was given.
 internal fun routeRefusalLine(process: String, purpose: RoutePurpose?, reason: String, host: String,
     port: Long, count: Long, collapsed: Boolean): String {
     val safeReason = routeRefusalReason(reason)
-    val safeHost = host.takeIf { refusalHost.matches(it) } ?: "-"
+    val hostClass = host.takeIf { refusalHost.matches(it) }?.let { routeHostClass(it).name } ?: "-"
     val safePort = port.takeIf { it in 1..65535 }?.toString() ?: "-"
     val event = if (safeReason == RouteRefusalReason.AUTH_CHALLENGE) "ROUTE_CHALLENGED" else "ROUTE_REFUSED"
     return "$event process=$process purpose=${purpose?.name ?: "UNSPECIFIED"} reason=${safeReason.name}" +
-        " host=$safeHost port=$safePort count=${count.coerceAtLeast(1)}" + if (collapsed) " collapsed=true" else ""
+        " hostClass=$hostClass port=$safePort count=${count.coerceAtLeast(1)}" + if (collapsed) " collapsed=true" else ""
 }
 
 // Receives the Go bridge's refusal callbacks for one route. A logging failure

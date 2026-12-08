@@ -109,14 +109,18 @@ engines; an engine event from another process would be a second device.
 Every connection a route's loopback bridge refuses is also logged, as a warning
 under the same tag
 ([#684](https://github.com/altendky/tachiai/issues/684)):
-`ROUTE_REFUSED process=… purpose=… reason=… host=… port=… count=…`. The reason
+`ROUTE_REFUSED process=… purpose=… reason=… hostClass=… port=… count=…`. The reason
 is closed: `NOT_ALLOWED` (host not on the purpose's allow-list), `BAD_PORT`
 (not 443), `MALFORMED` (not a well-formed CONNECT; no host), `AUTH` (missing or
 wrong local route credentials) or `CAPACITY` (the connection cap was full; no
 host). A CONNECT with no credentials at all gets the ordinary 407 challenge,
 which WebView answers; it is logged at info level as `ROUTE_CHALLENGED
 reason=AUTH_CHALLENGE` instead, so the warning stays specific. The host is only the requested DNS name or IP literal, validated by both
-the bridge and the app and otherwise shown as `-`. Paths, queries, headers and
+the bridge and the app and otherwise shown as `-`. The line names only its
+closed class from the shared core's provider host lists
+([#1342](https://github.com/altendky/tachiai/issues/1342)): `ABEMA_PROVIDER`,
+`ABEMA_CDN`, `TWITCH_PROVIDER`, `TWITCH_CDN` or `OTHER` (IP literals and
+unknown hosts). Paths, queries, headers and
 credentials are never logged. The first refusal of a reason, host and port is
 logged at once. Identical repeats are counted into one `collapsed=true` summary
 per 30 seconds and when the route closes, so none is dropped. Routed HTTPS

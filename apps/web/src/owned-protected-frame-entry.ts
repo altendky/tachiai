@@ -80,6 +80,7 @@ const api = Object.freeze<OwnedProtectedFrameBridge>({
   relativePlan: delta => !retired && session && typeof delta === 'bigint' ? session.relativePlan(delta) : { outcome: 'unavailable' },
   seekRelative: (delta, full, accepted) => !retired && session && typeof delta === 'bigint' && (full === undefined || typeof full === 'boolean') ?
     session.seekRelative(delta, full, accepted) : Promise.resolve('unavailable'),
+  seekLiveDefault: () => !retired && session ? session.seekLiveDefault() : Promise.resolve('unavailable'),
   setGain: (volume, muted) => { if (!retired) session?.setGain(volume, muted); },
   setQuality: id => !retired && session ? session.setQuality(id) : 'unavailable',
   setQualityPreferences: wire => {

@@ -45,8 +45,10 @@ function speed(player: PlayerSession): PlaybackSpeed {
 
 // One feed's player as the core's TimingSample. `ready` is the host's
 // READY (media can play and is not seeking). A browser live window's live
-// point is its seek range end, which stands in as the default position; the
-// web reports no continuous live offset and no advertisement (#973).
+// point is its seek range end, which is also its player's own default
+// position (Shaka's goToLive); a live player reporting that default can seek
+// to it (Back to live). The web reports no continuous live offset and no
+// advertisement (#973).
 export function timingSample(player: PlayerSession | undefined, ready: boolean): TimingSample | null {
   if (!player) return null;
   let value: Observation;
@@ -56,8 +58,8 @@ export function timingSample(player: PlayerSession | undefined, ready: boolean):
   return {
     positionMs: position, durationMs: duration, bufferedMs: bufferedMs(player, value),
     liveOffsetMs: null, targetLiveOffsetMs: null,
-    windowStartMs: value.windowStartMs ?? null, defaultPositionMs: live ? duration : null,
-    live, dynamic: live, seekable: value.seekable, canSeekDefault: false, playingAd: false,
+    windowStartMs: value.windowStartMs ?? null, defaultPositionMs: live ? value.defaultPositionMs ?? duration : null,
+    live, dynamic: live, seekable: value.seekable, canSeekDefault: live && value.defaultPositionMs !== undefined, playingAd: false,
     ready, playRequested: !value.paused, playing: ready && !value.paused && !value.seeking, speed: speed(player),
   };
 }

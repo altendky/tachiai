@@ -170,6 +170,7 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
   },
   play: () => !retired && session ? session.play() : Promise.resolve('unavailable'),
   pause: () => { if (!retired) session?.pause(); },
+  seekLiveDefault: () => !retired && session ? session.seekLiveDefault() : Promise.resolve('unavailable'),
   setGain: (volume, muted) => { if (!retired) session?.setGain(volume, muted); },
   setQualityPreferences: wire => {
     if (retired || !session) return 'unavailable';
@@ -198,6 +199,7 @@ serveProviderFrame('abema', {
   initialize: wire => typeof wire === 'string' ? api.initialize(wire, () => publish(true)) : 'invalid',
   play: () => api.play(),
   pause: command(() => api.pause()),
+  seekLiveDefault: () => api.seekLiveDefault(),
   setGain: command(value => {
     if (exact(value, ['volume', 'muted']) && typeof value.volume === 'number' && typeof value.muted === 'boolean') api.setGain(value.volume, value.muted);
   }),

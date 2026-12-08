@@ -106,6 +106,7 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
           surface: owner.surface, load: () => owner.load(), observe: () => owner.observe(), play: () => owner.play(),
           pause: () => owner.pause(), setGain: (volume, muted) => owner.setGain(volume, muted),
           relativePlan: delta => owner.relativePlan(delta), seekRelative: (delta, full, dispatched) => owner.seekRelative(delta, full, dispatched),
+          seekLiveDefault: () => owner.seekLiveDefault(),
           setQuality: id => owner.setQuality(id), setQualityPreferences: value => owner.setQualityPreferences(value),
           failure: () => owner.failure?.(),
           ...(owner.failureObservations ? { failureObservations: () => owner.failureObservations!() } : {}),

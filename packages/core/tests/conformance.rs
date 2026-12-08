@@ -220,6 +220,8 @@ functions! {
     event_mark_notice(marked_a, marked_b, busy, offset_ms, alignment);
     event_marks_apply(state, events);
     held_ready(sample);
+    live_catch_up_next(state, event);
+    live_catch_up_plan(feeds, side);
     live_delay_exceeded(sample, movement_ms);
     live_delay_ms(sample);
     live_delay_room_ms(sample);
@@ -234,6 +236,7 @@ functions! {
     nudge_delay_limited(a, b, delta_ms);
     oldest_resume_notice(plan, pair);
     oldest_resume_plan(feeds);
+    pair_move_next(state, event);
     pair_offset_clock_point(sample, now_ms);
     pair_offset_deviation_apply(state, events);
     pair_offset_deviation_defaults();
@@ -279,6 +282,7 @@ functions! {
     target_settled(sample, target_clock_ms, live_clock, tolerance_ms);
     timing_constants();
     timing_target_problem(sample, target_clock_ms, live_clock, tolerance_ms, allow_buffered_expired);
+    transaction_resume_next(state, event);
     transport_position(position_ms, span_ms, live);
     valid_pair_offset_key(candidate);
     valid_replay_position_key(candidate);

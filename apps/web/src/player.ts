@@ -37,6 +37,10 @@ export interface Observation {
   positionMs?: number;
   durationMs?: number;
   windowStartMs?: number;
+  // A live window's own default position, where its player returns to live
+  // (Shaka's goToLive: the seek range end, which allows the presentation
+  // delay); window-relative.
+  defaultPositionMs?: number;
   paused: boolean;
   seeking: boolean;
   width: number;
@@ -59,6 +63,10 @@ export interface PlayerAdapter {
   play(): Promise<CommandResult>;
   pause(): void;
   seekRelative(deltaMs: bigint, fullStep?: boolean, dispatched?: () => void): Promise<CommandResult>;
+  // Dispatches a live window's seek to its own default position (Shaka's
+  // goToLive, as Android's seekToDefaultPosition), which needs no arbitrary
+  // seeking. Completed means dispatched; the caller confirms it settled.
+  seekLiveDefault(): Promise<CommandResult>;
   setGain(volume: number, muted: boolean): void;
   setQuality(id?: number): CommandResult;
   dispose(): Promise<void>;
@@ -173,6 +181,7 @@ export class BrowserPlayer implements PlayerAdapter, PlayerSession {
       positionMs: ready ? milliseconds(this.video.currentTime - origin) : undefined,
       durationMs: range ? milliseconds(range.end - origin) : undefined,
       windowStartMs: ready ? milliseconds(origin) : undefined,
+      defaultPositionMs: live && range ? milliseconds(range.end - origin) : undefined,
       paused: this.video.paused, seeking: this.video.seeking,
       width: this.video.videoWidth, height: this.video.videoHeight,
       volume: this.video.volume, muted: this.video.muted,
@@ -244,6 +253,12 @@ export class BrowserPlayer implements PlayerAdapter, PlayerSession {
   async seekRelative(deltaMs: bigint, fullStep = false, dispatched?: () => void): Promise<CommandResult> {
     return dispatchRelativeSeek(this.relativePlan(deltaMs), deltaMs, fullStep,
       (seconds, tolerance, accepted) => this.seekTo(seconds, tolerance, accepted), dispatched);
+  }
+
+  seekLiveDefault(): Promise<CommandResult> {
+    if (this.state !== 'ready') return Promise.resolve('unavailable');
+    if (!this.player.isLive()) return Promise.resolve('unsupported');
+    this.player.goToLive(); return Promise.resolve('completed');
   }
 
   private seekTo(seconds: number, toleranceMs: number, dispatched?: () => void): Promise<CommandResult> {

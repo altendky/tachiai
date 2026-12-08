@@ -1121,6 +1121,7 @@ with their tests turned into vectors under `conformance/provider`:
 | Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | Twitch Continue watching | `twitch_continue_watching`, `twitch_continue_watching_request`, `twitch_continue_watching_limits` | `TwitchContinueWatchingProjection.kt`, `TwitchContinueWatchingTransport.kt` | not read yet |
+| Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry` | `TwitchSeekPreviews.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA metadata read failures | `abema_metadata_read_failure` | `AbemaMetadataReadOutcome.kt` (`AbemaSeriesMetadataService`, `AbemaEpisodeMetadataService`) | `abema-app-series.ts` |
@@ -1146,6 +1147,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
 | ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt` | `abema-app-live.ts`, `abema-app-replay.ts`; the provider frame's tested copy in `abema-protected-binding.ts` |
+| ABEMA timeline thumbnails (#673) | `abema_timeline_prefix`, `abema_timeline_geometry`, `abema_timeline_sheet_url`, `abema_timeline_sprite_allowed` | `AbemaTimelineThumbnails.kt` | not read yet |
 
 - **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
   object whose `data` is an array of at most 100 objects. Only the listed
@@ -1234,6 +1236,26 @@ with their tests turned into vectors under `conformance/provider`:
   keeps, in Twitch's order, the videos started, watched within 14 days
   (inclusive) and at most 95% through; a length rounding to 1 second to 7
   days is its display duration.
+- **Seek previews.** Twitch's request is a fixed anonymous GQL body naming
+  the video. Its answer (200, `errors` absent, `null` or empty) names the
+  storyboard: `https://` on a storyboard host (`d` and 8 to 32 lowercase
+  letters or digits, then `.cloudfront.net`, the route table's pattern), no
+  user information, port, query or fragment (an empty port, which Java's URI
+  reads as none, as Android did), and the path
+  `/{1 to 160 of [A-Za-z0-9_-]}/storyboards/{video}-info.json`. The
+  storyboard is an array of 1 to 8 qualities; one missing `images` or an
+  integer field refuses it, and the first usable `high` quality is
+  preferred, else the first usable `low` one: 1 to 1000 of the video's sheet
+  names (`{video}-{quality}-{0 to 9999}.jpg`) in the storyboard's directory,
+  1 to 100,000 tiles, an interval of 1 second to a day, 1 to 64 columns and
+  rows, tiles 16 to 1024 by 9 to 1024. Numbers are read as Java's `int`
+  reads them (fractions truncate, integers wrap); Android's decoder also
+  read numeric strings, which now refuse the storyboard. ABEMA's prefix is
+  `https://image.p-c2-x.abema-tv.com/media/{slots|programs}/{id}/{1 to 64 of
+  [A-Za-z0-9_-]}/timeline` for the selected slot or program; its sheets are
+  10 × 6 tiles of 192 × 108, one per 10 seconds, at `{prefix}/{600·k}.png`
+  through the host's resizer (`?width=1280&quality=50`), at most nine digits
+  of seconds. Hosts fetch only the sheets the allowlists admit.
 - **Catalog search and rate limits.** A search is 1 to 160 units without a
   control or BMP format unit, trimmed of white space as Kotlin trims it. A
   rate limit's retry time is kept within the next day and not before now,

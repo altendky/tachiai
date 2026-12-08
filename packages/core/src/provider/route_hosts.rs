@@ -178,7 +178,9 @@ fn pattern(entry: &str) -> bool {
     entry == ABEMA_CDN_PATTERN || entry == STORYBOARD_PATTERN || SUBDOMAIN_PATTERNS.contains(&entry)
 }
 
-fn storyboard_host(host: &str) -> bool {
+/// A Twitch storyboard host: `d` and 8 to 32 lowercase letters or digits,
+/// then `.cloudfront.net`.
+pub(crate) fn storyboard_host(host: &str) -> bool {
     host.strip_suffix(STORYBOARD_SUFFIX)
         .and_then(|label| label.strip_prefix('d'))
         .is_some_and(|rest| {

@@ -1,0 +1,46 @@
+{
+  "function": "abema_timeline_sheet_url",
+  "description": "An ABEMA timeline sheet's address (Android abemaTimelineSheets): one per 10 minutes, through the host's resizer.",
+  "cases": [
+    {
+      "name": "the first sheet",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "index": 0
+      },
+      "expected": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/0.png?width=1280&quality=50"
+    },
+    {
+      "name": "the eleventh sheet",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "index": 10
+      },
+      "expected": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/6000.png?width=1280&quality=50"
+    },
+    {
+      "name": "the last sheet with nine digits",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "index": 1666666
+      },
+      "expected": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/999999600.png?width=1280&quality=50"
+    },
+    {
+      "name": "past nine digits",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "index": 1666667
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative index",
+      "input": {
+        "prefix": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline",
+        "index": -1
+      },
+      "expected": null
+    }
+  ]
+}

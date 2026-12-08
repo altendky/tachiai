@@ -18,6 +18,7 @@ mod media;
 mod metadata_read;
 mod projection;
 mod subscription;
+mod timeline;
 
 pub use account::*;
 pub use approval::*;
@@ -28,6 +29,7 @@ pub use media::*;
 pub use metadata_read::*;
 pub use projection::*;
 pub use subscription::*;
+pub use timeline::*;
 
 use crate::export;
 use crate::provider::strict::{self, Strict, StrictRefusal};

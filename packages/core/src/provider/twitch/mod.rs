@@ -1,5 +1,5 @@
 //! Twitch's answers, the catalog's Helix requests, the Following
-//! listing's plan and Continue watching.
+//! listing's plan, Continue watching and seek previews.
 
 mod catalog;
 mod continue_watching;
@@ -7,6 +7,7 @@ mod following;
 mod helix;
 mod oauth;
 mod playback;
+mod seek_previews;
 
 pub use catalog::*;
 pub use continue_watching::*;
@@ -14,6 +15,7 @@ pub use following::*;
 pub use helix::*;
 pub use oauth::*;
 pub use playback::*;
+pub use seek_previews::*;
 
 /// Whether `value` is a Twitch login: 1 to 64 ASCII lowercase letters, digits
 /// or underscores. The one rule for every Twitch login the core and the model

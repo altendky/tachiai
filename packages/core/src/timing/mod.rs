@@ -19,6 +19,7 @@ use crate::{
 mod delay_build;
 mod marks;
 mod nudge;
+mod pair_move;
 mod pair_offset;
 mod replay;
 mod settle;
@@ -29,6 +30,7 @@ mod transport;
 pub use delay_build::*;
 pub use marks::*;
 pub use nudge::*;
+pub use pair_move::*;
 pub use pair_offset::*;
 pub use replay::*;
 pub use settle::*;

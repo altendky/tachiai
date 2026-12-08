@@ -41,6 +41,8 @@ const PLUS = 'M11,5H13V11H19V13H13V19H11V13H5V11H11Z', CHECK = 'M9,16.2L4.8,12L3
 const SEARCH = 'M9.5,3a6.5,6.5 0,1 0,3.97 11.65L19.82,21 21,19.82l-6.35,-6.35A6.5,6.5 0,0 0,9.5 3zM5,9.5a4.5,4.5 0,1 1,9 0,4.5 4.5,0 0,1 -9,0z';
 export const CLOSE = 'M6.4,5L12,10.6L17.6,5L19,6.4L13.4,12L19,17.6L17.6,19L12,13.4L6.4,19L5,17.6L10.6,12L5,6.4Z';
 export const REFRESH = 'M18,6L21,3V10H14L16.6,7.4A6,6 0,1 0,18 14H20A8,8 0,1 1,18 6Z', BACK = 'M20,11H7.83L13.42,5.41L12,4L4,12L12,20L13.42,18.59L7.83,13H20Z';
+// Android's settings_info drawable, the tab's access icon (even-odd fill).
+const INFO = 'M12,2A10,10 0,1 0,12 22A10,10 0,1 0,12 2ZM12,4A8,8 0,1 1,12 20A8,8 0,1 1,12 4ZM11,10H13V17H11ZM11,7H13V9H11Z';
 
 // Android's controller refuses a list it cannot access before any request.
 const unavailable = (access: AppCatalogAccess): AppCatalogFailure => access === 'NOT_VERIFIED' || access === 'CHECKING' ? 'NOT_VERIFIED' : 'ACCESS_REQUIRED';
@@ -130,13 +132,17 @@ export class AppStreamDiscovery {
     const capabilities = this.capabilities(provider), account = this.access(provider);
     return [capabilities.browse, ...capabilities.collections].map(({ id, title, access }) => ({ id, title, access: access ?? account }));
   }
+  // Whether the instance's capabilities are still loading (a list's access
+  // is being checked), as Android's null capabilities: every tab and search
+  // wait, and each tab shows its icon as not verified.
+  private checking(provider: AppProvider) { return this.tabs(provider).some(tab => tab.access === 'CHECKING'); }
   private queryAccess(provider: AppProvider, query: AppCatalogQuery): AppCatalogAccess {
     return 'collection' in query ? this.tabs(provider).find(tab => tab.id === query.collection)?.access ?? 'NOT_VERIFIED' : this.access(provider);
   }
   // Android's Find streams help: each list this instance cannot access and why.
   // Both wait for the shared core's English, which loads with the page.
   accessHelp(provider: AppProvider) {
-    const core = this.core; if (!core) return '';
+    const core = this.core; if (!core || this.checking(provider)) return '';
     return this.tabs(provider).filter(tab => tab.access !== 'AVAILABLE').map(tab => `\n\n${tab.title}: ${catalogAccessExplanation(core, tab.access)}`).join('');
   }
   // Android's metadataRefreshExplanation, for the Configured streams help.
@@ -459,21 +465,24 @@ export class AppStreamDiscovery {
       this.tab = capabilities.initial; const query = { collection: capabilities.initial };
       this.frame = emptyFrame(query); queueMicrotask(() => { if (this.provider?.id === provider.id && this.frame?.entries.length === 0 && !this.loading) void this.load(query, this.frame); });
     }
-    const controls = node('div', undefined, 'discovery-controls');
+    const controls = node('div', undefined, 'discovery-controls'), checking = this.checking(provider);
     const tabList = node('div'); tabList.setAttribute('role', 'tablist'); tabList.setAttribute('aria-label', 'Stream collections');
     for (const { id, title, access } of tabs) {
       const tab = button(title, () => this.select(id)); tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', String(id === this.tab));
-      tab.disabled = this.saving || access === 'CHECKING';
-      // Android's tab keeps a slot for its access icon and explains its access.
-      tab.setAttribute('aria-description', catalogAccessExplanation(this.core, access));
-      const mark = node('span', access === 'AVAILABLE' ? '' : ' ⓘ', 'tab-access'); mark.setAttribute('aria-hidden', 'true'); tab.append(mark);
+      tab.disabled = this.saving || checking;
+      // Android's tab keeps a slot for its access icon, shown unless the list
+      // is available, and explains its access.
+      const shownAccess = checking ? 'NOT_VERIFIED' : access;
+      tab.setAttribute('aria-description', catalogAccessExplanation(this.core, shownAccess));
+      const mark = icon(INFO, 16); mark.classList.add('tab-access'); mark.firstElementChild!.setAttribute('fill-rule', 'evenodd'); mark.style.opacity = shownAccess === 'AVAILABLE' ? '0' : '1';
+      const label = node('span', title); tab.textContent = ''; tab.append(label, mark);
       tabList.append(tab);
     }
     controls.append(tabList);
     if (capabilities.search) {
       // Android's search field submits with its trailing icon or the keyboard's Search.
-      const mutable = !this.saving && !this.loading;
+      const mutable = !this.saving && !this.loading && !checking;
       const field = node('div', undefined, 'search-field'), input = node('input'); input.type = 'search'; input.maxLength = 160; input.value = this.search;
       input.disabled = !mutable; input.setAttribute('enterkeyhint', 'search'); input.setAttribute('aria-label', say(core, { kind: 'searchStreams' }));
       const submit = button('', () => this.searchFor(input.value)); submit.className = 'icon-button'; submit.setAttribute('aria-label', say(core, { kind: 'searchStreams' }));

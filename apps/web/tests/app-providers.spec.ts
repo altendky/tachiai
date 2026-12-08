@@ -230,7 +230,10 @@ test('Find streams always shows its tabs with their access, and explains a list 
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure Twitch', exact: true }).click();
   const find = section(page, 'Find streams'), tabs = find.getByRole('tab');
-  await expect(tabs).toHaveText(['Live channels ⓘ', 'Following ⓘ', 'History ⓘ']);
+  await expect(tabs).toHaveText(['Live channels', 'Following', 'History']);
+  // Android's settings_info icon marks each list it cannot read.
+  await expect(tabs.locator('.tab-access')).toHaveCount(3);
+  for (const tab of await tabs.all()) await expect(tab.locator('.tab-access')).toHaveCSS('opacity', '1');
   await expect(tabs.nth(1)).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
   await expect(tabs.nth(2)).toHaveAttribute('aria-description', 'Access to this list has not been verified.');
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');

@@ -254,6 +254,8 @@ test('desktop adds the account\'s My List beside Channels; its entries page on a
   const find = findStreams(page);
   await expect(find.getByRole('tab')).toHaveText(['Channels', 'My List']);
   await expect(find.getByRole('tab', { name: 'My List', exact: true })).toHaveAttribute('aria-description', 'Available');
+  // An available list keeps its icon's slot, hidden.
+  await expect(find.getByRole('tab', { name: 'My List', exact: true }).locator('.tab-access')).toHaveCSS('opacity', '0');
   await find.getByRole('tab', { name: 'My List', exact: true }).click();
   await expect(find.getByRole('tab', { name: 'My List', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode', 'Saved series']);
@@ -283,7 +285,8 @@ test('My List shows Android\'s access and failure explanations, and loses its en
   await expect(find.locator('.settings-row strong')).toHaveCount(0);
   await expect(find.getByText('Catalog account access is required. Your configured streams are retained.', { exact: true })).toBeVisible();
   await expect(find.getByRole('button', { name: 'Retry catalog', exact: true })).toBeVisible();
-  await expect(tab).toHaveText('My List ⓘ');
+  await expect(tab).toHaveText('My List');
+  await expect(tab.locator('.tab-access')).toHaveCSS('opacity', '1');
   await expect(tab).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
   await find.getByRole('button', { name: 'Info about Find streams', exact: true }).click();
   await expect(page.getByText('My List: Connect a catalog account to access this list.', { exact: true })).toBeVisible();
@@ -293,9 +296,15 @@ test('My List shows Android\'s access and failure explanations, and loses its en
   await find.getByRole('button', { name: 'Info about Find streams', exact: true }).click();
   await expect(page.getByText('My List: Reconnect the catalog account to access this list.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
-  // While it is being checked the tab waits; once available it is read again.
+  // While it is being checked the capabilities load, as on Android: every
+  // tab and search wait, each showing its icon as not verified; once
+  // available the list is read again.
   await set(page, { ...connected, myList: 'CHECKING' });
   await expect(tab).toBeDisabled();
+  await expect(find.getByRole('tab', { name: 'Channels', exact: true })).toBeDisabled();
+  await expect(find.getByRole('tab', { name: 'Channels', exact: true })).toHaveAttribute('aria-description', 'Access to this list has not been verified.');
+  await expect(find.getByRole('tab', { name: 'Channels', exact: true }).locator('.tab-access')).toHaveCSS('opacity', '1');
+  await expect(find.getByRole('searchbox', { name: 'Search streams', exact: true })).toBeDisabled();
   const before = (await calls(page)).filter(call => call.startsWith('myList')).length;
   await set(page, connected);
   await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode']);

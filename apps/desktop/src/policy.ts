@@ -403,9 +403,6 @@ export const ROUTE_TEXT_LIMIT = 8192;
 export const validRouteId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 export const validRouteProvider = (value: unknown): value is RouteProvider =>
   typeof value === 'string' && (ROUTE_PROVIDERS as readonly string[]).includes(value);
-// The web app's route name rule (app-route-profile.ts validAppRouteName).
-export const validRouteName = (value: unknown): value is string => typeof value === 'string' && value === value.trim() &&
-  value.length >= 1 && value.length <= 48 && !/[\p{Cc}\p{Cf}]/u.test(value);
 // Imported text is parsed again in main; this only bounds what is accepted.
 export const validRouteText = (value: unknown): value is string => typeof value === 'string' && value.length <= ROUTE_TEXT_LIMIT &&
   Buffer.byteLength(value, 'utf8') <= ROUTE_TEXT_LIMIT && !/\p{Cs}/u.test(value);

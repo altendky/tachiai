@@ -8,12 +8,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   APP_ENTRY, ROUTE_FIXTURE_HOSTS, appFrameSender, parseSidecarRecord, routeAllowedHosts, routeCiphertextUsable,
-  routeEncryptionUsable, routeProviderHosts, routeProviderOf, validRouteId, validRouteInstances, validRouteName, validRouteText, validRunEvent,
+  routeEncryptionUsable, routeProviderHosts, routeProviderOf, validRouteId, validRouteInstances, validRouteText, validRunEvent,
   validRunFeeds, validStartupInstances,
 } from '../dist/policy.js';
 import { ROUTE_CHANNELS, installRouteIpc } from '../dist/route-ipc.js';
 import { RouteStore } from '../dist/route-store.js';
-import { parseAppRoute } from '../dist/shared/app-route-profile.js';
+import { parseAppRoute, validAppRouteName } from '../dist/shared/app-route-profile.js';
 import { loadCore, loadModel } from '../dist/core.js';
 import { parseRouteKinds, routeEnvironment } from '../dist/route-process.js';
 
@@ -67,8 +67,9 @@ test('sidecar records are accepted only in their exact shapes', () => {
 });
 
 test('arguments are bounded before main parses them', () => {
-  assert.ok(validRouteName('Japan route'));
-  for (const name of ['', ' x', 'x ', 'a'.repeat(49), 'a\u0000', 'a‮', 1, null]) assert.ok(!validRouteName(name), String(name));
+  const model = loadModel();
+  assert.ok(validAppRouteName(model, 'Japan route') && validAppRouteName(model, 'あ'.repeat(48)));
+  for (const name of ['', ' x', 'x ', 'a'.repeat(49), 'a\u0000', 'a‮', 1, null]) assert.ok(!validAppRouteName(model, name), String(name));
   assert.ok(validRouteText('http://127.0.0.1:9') && validRouteText('é'.repeat(4096)));
   for (const text of ['x'.repeat(8193), 'é'.repeat(4097), '\ud800', 3, undefined]) assert.ok(!validRouteText(text), String(text).slice(0, 10));
   assert.ok(validRouteId('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'));
@@ -140,7 +141,7 @@ test('the routes bridge answers only the app window top frame, with exact argume
   const sender = Object.assign(new EventEmitter(), { id: 7, mainFrame: { processId: 1, routingId: 1 } }), windows = new Set([sender]);
   const calls = [];
   const store = { list: async () => (calls.push(['list']), { ok: true, value: [] }), add: async (...args) => (calls.push(['add', ...args]), 'added'),
-    remove: async id => (calls.push(['remove', id]), 'removed') };
+    remove: async id => (calls.push(['remove', id]), 'removed'), validName: value => validAppRouteName(loadModel(), value) };
   const routes = { settings: async value => { calls.push(['settings', value]); }, ready: async (...args) => (calls.push(['ready', ...args]), true),
     current: () => ({ abema: null, twitch: null }),
     readEvidence: async (...args) => (calls.push(['evidence', ...args]), { failure: 'dns', phase: 'dns', localCancellation: false }),

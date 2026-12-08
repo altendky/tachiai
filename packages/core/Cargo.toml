@@ -20,7 +20,7 @@ wasm = ["dep:wasm-bindgen", "dep:js-sys", "dep:serde-wasm-bindgen", "dep:tsify"]
 serde = { version = "=1.0.229", features = ["derive"] }
 # SHA-256 of public catalog identities for durable local keys, and route
 # proofs byte for byte with Android's (#991, D7).
-sha2 = { version = "=0.11.1", default-features = false }
+sha2 = { version = "=0.11.3", default-features = false }
 # MD5 only for Java's name-based UUIDs of the former built-in configured
 # streams (Android's configuredLegacyId); not for secrets.
 md-5 = { version = "=0.11.0", default-features = false }

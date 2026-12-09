@@ -99,10 +99,13 @@ import net.fstab.tachiai.core.viewerTransportShownMs
 import net.fstab.tachiai.core.viewerTransportMode
 import net.fstab.tachiai.core.viewerTransportOffer
 import net.fstab.tachiai.core.ViewerControl
+import net.fstab.tachiai.core.ViewerBackInput
+import net.fstab.tachiai.core.ViewerBackStep
 import net.fstab.tachiai.core.ViewerControls
 import net.fstab.tachiai.core.ViewerControlsFeed
 import net.fstab.tachiai.core.ViewerControlsInput
 import net.fstab.tachiai.core.ViewerTimingSteps
+import net.fstab.tachiai.core.viewerBackStep
 import net.fstab.tachiai.core.viewerControls
 import net.fstab.tachiai.core.pairAdjustment
 import net.fstab.tachiai.core.pairAdjustmentText
@@ -1621,18 +1624,17 @@ internal class NativePairViewer(
     // delivery here without invoking any menu action or playback command.
     fun handleBack(): Boolean {
         if (!isAttachedToWindow || visibility != VISIBLE) return false
-        if (activeMenu != null) {
-            dismissMenu(); showControls()
-            return true
+        // The menu, a pending scrub (abandoned without moving the feeds), the
+        // panel, then the controls (core viewer_back_step, #1376).
+        when (viewerBackStep(ViewerBackInput(menu = activeMenu != null, scrubbing = scrubbingMs != null,
+            panel = panel != null, controls = !overlay.isGone))) {
+            ViewerBackStep.CLOSE_MENU -> { dismissMenu(); showControls() }
+            ViewerBackStep.CANCEL_SCRUB -> { cancelScrub(); showControls(); refresh() }
+            ViewerBackStep.CLOSE_PANEL -> panel?.let(::togglePanel)
+            ViewerBackStep.HIDE_CONTROLS -> dismissControls()
+            ViewerBackStep.LEAVE -> return false
         }
-        // Back abandons an uncommitted scrub without moving the feeds.
-        if (scrubbingMs != null) { cancelScrub(); showControls(); refresh(); return true }
-        panel?.let { togglePanel(it); return true }
-        if (!overlay.isGone) {
-            dismissControls()
-            return true
-        }
-        return false
+        return true
     }
     fun open() { visibility = VISIBLE; startFocusPending = panel == null && overlayFocus == null; showControls(); refresh(); restoreRemoteFocus(key = panel?.let(panelFocus::get) ?: overlayFocus) }
     fun endSession() { suspendControls(); closeFrameText(); scrubPreviews?.clear(); clearNotice(); notices.reset(); panelFocus.clear(); overlayFocus = null; suppressedFocusPress = null; stage.unbindPlayers(); observedPair = null; eventMarks.clear(); markGeneration++; pendingMarkAlignment = null; markAlignmentMessage = null; visibility = GONE }

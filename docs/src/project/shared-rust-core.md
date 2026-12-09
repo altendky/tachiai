@@ -1191,11 +1191,12 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | --- | --- | --- | --- |
 | A feed's pane and recovery button | `feed_pane`, `feed_pane_text`, `feed_pane_action_text` | `viewerFeedPane` (`ViewerFeedPane.kt`), from `PrototypeActivity`'s feed state | `feedPane` (`feed-pane.ts`) |
 | The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
-| A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
+| A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text`, `quality_sdk_default_text`, `quality_sdk_default_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
 | The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
 | The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); the status a skip, Live or Start over leaves (`pair.ts`, `moveStatus`) |
 | Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
 | What the transport bar, Live and Start over follow, and the scrub bar's pending choice | `viewer_navigation`, `viewer_scrub_next` | `NativePairViewer` `navigation`, `refreshTransport` and the scrub bar's listeners | `navigationState` (`pair.ts`); the scrub bar's listeners and `renderTransport` (`shared-viewer.ts`) |
+| What Back closes in the viewer, and what it does from Watch | `viewer_back_step`, `viewer_back_action` | `NativePairViewer.handleBack`; `viewerBackAction` (`ViewerBack.kt`) | the Escape key (`shared-viewer.ts`), whose other layers unwind through `viewer-history.ts` |
 | Which controller runs the transport, what it offers and the status a change leaves | `viewer_transport_mode`, `viewer_transport_offer`, `viewer_transport_mode_status`, `viewer_transport_playing` | `PrototypePlaybackController` `setMember` and `play`; `NativePairViewer`'s Timing steps, Mark and adjustment line | `transportMode` and `autoPlay` (`pair.ts`); the status, Timing steps, Mark and adjustment line (`shared-viewer.ts`); `playStatus`, `pauseStatus` (`viewer-status.ts`) |
 | What each control shows: Play/Pause, the Advance steps, Mark and ⋯ More's items | `viewer_controls` | `NativePairViewer` `refresh`, `refreshTimingStep` and `showMore` | `viewerControls`, `render` and `renderTransport` (`shared-viewer.ts`) |
 | The viewer's own labels, accessibility names and lines; the Status panel's layout; the scrub and skip readouts | `viewer_text`, `viewer_timing_steps_ms`, `viewer_status_line_text`, `viewer_status_details_text`, `scrub_target_text`, `skip_flash_text` | `NativePairViewer`; `ViewerTimingStep` (`TwoFeedViewerState.kt`) | `shared-viewer.ts`, which fills the page's blank labels and "Stop playback?" (`picker_text`) when it mounts |
@@ -1214,7 +1215,8 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   other viewer action holds a retry: a retry that replaces a feed held by a
   Timing adjustment ends that adjustment unsettled.
 - **Quality.** A request is Auto or one track with a closed codec and
-  bounded numbers. Among the current content group's supported tracks
+  bounded numbers (the web's stores check a request's shape themselves and
+  a test keeps them equal to `quality_request_valid`). Among the current content group's supported tracks
   within the player's limits, only a track no other track repeats is
   offered or matched, and the first 24 are offered with the rest counted. A
   request is Auto, waiting for tracks, requested (its track is unique and
@@ -1281,6 +1283,13 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   behind live as the window moves, unless a finger holds it. A commit is a
   skip by the distance from the bar's feed's current position. Hosts keep the
   commit timer the core asks for.
+- **Back** (#617, #1376). "Stop playback?" handles its own Back; then Back
+  closes the menu, abandons a pending scrub, closes the panel and hides the
+  controls, in that order (`viewer_back_step`). With nothing open it asks
+  "Stop playback?", also while Watch still checks provider connections; the
+  preparation page stops without asking, and only the idle picker leaves the
+  app (`viewer_back_action`). The web's other layers are browser history
+  entries, a mechanism of its own.
 - **Transport mode.** `viewer_transport_mode` decides which controller runs
   the transport (UX-027): a pair's while both of a pair's feeds are ready,
   otherwise the single-feed controller over the one ready feed, as Android's

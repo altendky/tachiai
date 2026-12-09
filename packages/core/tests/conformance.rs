@@ -612,6 +612,8 @@ functions! {
     quality_choices(readback, control);
     quality_field(input);
     quality_details(input);
+    quality_sdk_default_text(requested, message);
+    quality_sdk_default_details_text(kind, requested);
     skip_hold_refusal(plan);
     marked_alignment_refusal(plan, delta_ms);
     relative_nudge_refusal(outcome, delay_limited);
@@ -626,6 +628,8 @@ functions! {
     viewer_transport_mode_status(mode, playing);
     viewer_transport_playing(mode);
     viewer_controls(input);
+    viewer_back_step(input);
+    viewer_back_action(viewer_handled, viewer_open, viewer_shown, starting);
     viewer_timing_steps_ms();
     viewer_text(line);
     viewer_status_line_text(status, volume_failed);

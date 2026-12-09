@@ -1,0 +1,65 @@
+{
+  "function": "quality_sdk_default_details_text",
+  "description": "Status's quality line for a player that keeps its default selection.",
+  "cases": [
+    {
+      "name": "video at Auto",
+      "input": {
+        "kind": "video",
+        "requested": {
+          "track": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "VIDEO requested: Auto. Default player selection; manual preferences unavailable. No separate quality alternatives exposed; bundled tracks may be coupled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a manual video preference",
+      "input": {
+        "kind": "video",
+        "requested": {
+          "track": {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 3000000,
+            "width": 1280,
+            "height": 720,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "VIDEO requested: 1280×720 AVC 3000 kb/s. Manual preference unavailable; default player selection. No separate quality alternatives exposed; bundled tracks may be coupled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "audio at Auto",
+      "input": {
+        "kind": "audio",
+        "requested": {
+          "track": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "AUDIO requested: Auto. Default player selection; manual preferences unavailable. No separate quality alternatives exposed; bundled tracks may be coupled."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type CommandResult, type TimingCore } from './player';
 import { viewerMediaKeys } from './viewer-media-keys';
 import { PairFixture, SIDES, pairBounds, type MarkView, type PairObservation, type Side } from './pair';
-import { coreControl, coreRequest, coreTrack, sameRequest, sdkDefaultExplanation, type QualityKind } from './quality';
+import { coreControl, coreRequest, coreTrack, sameRequest, type QualityKind } from './quality';
 import { panelSpace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
   type ViewerOverlayPlan } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
@@ -422,11 +422,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
           control: control && !control.selectionPolicy ? coreControl(kind, control) : null, message: qualityMessage,
           busy: state.busy || state.savingQuality || state.qualityStore !== 'ready' });
         element(`${field}-readback`).textContent = renderText(core.qualityFieldReadbackText(view));
-        const sdkDefault = control && sdkDefaultExplanation(control);
-        element(`${field}-capability`).textContent = sdkDefault ?
-          `${sdkDefault}. No separate quality alternatives exposed; bundled tracks may be coupled.` +
-            (qualityMessage ? `\n${renderText(core.qualityMessageText(qualityMessage))}` : '') :
-          renderText(core.qualityFieldCapabilityText(view));
+        element(`${field}-capability`).textContent = renderText(control?.selectionPolicy === 'sdk-default-only' ?
+          core.qualitySdkDefaultText(coreRequest(control.requested), qualityMessage ?? null) : core.qualityFieldCapabilityText(view));
         const enabled = view.enabled;
         select.disabled = !enabled;
         element<HTMLButtonElement>(`${field}-save`).disabled = !enabled;
@@ -1060,9 +1057,16 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   stage.onclick = (event) => { if (event.target === stage) { if (controls) hide(); else reveal(); } };
   window.addEventListener('keydown', (event) => {
     if (dialog.open) return;
-    // Escape abandons a pending scrub before it goes back.
-    if (event.key === 'Escape' && scrubbingMs !== undefined) { event.preventDefault(); cancelScrub(); reveal(); return; }
-    if (event.key === 'Escape') { event.preventDefault(); revealKey = undefined; void back(); return; }
+    // Escape is Back: the core orders the layers (viewer_back_step), as on
+    // Android; a pending scrub is abandoned here and the others unwind
+    // through the history entries.
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (core.viewerBackStep({ menu, scrubbing: scrubbingMs !== undefined, panel: panel !== undefined, controls }) === 'cancelScrub') {
+        cancelScrub(); reveal(); return;
+      }
+      revealKey = undefined; void back(); return;
+    }
     if (pair.observe().mode !== 'viewer') return;
     // Media fast-forward and rewind skip 10 s, once per press.
     const media = core.viewerMediaSkipMs(mediaKey(event));

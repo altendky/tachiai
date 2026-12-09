@@ -261,3 +261,45 @@ pub fn quality_details_text(details: QualityDetails) -> Text {
     }
     Text::from(text)
 }
+
+const SDK_DEFAULT_COUPLED: &str =
+    "No separate quality alternatives exposed; bundled tracks may be coupled.";
+
+fn sdk_default_explanation(requested: &QualityRequest) -> &'static str {
+    if requested.track.is_some() {
+        "Manual preference unavailable; default player selection"
+    } else {
+        "Default player selection; manual preferences unavailable"
+    }
+}
+
+/// A quality field's explanation for a player that keeps its default
+/// selection (a provider's player that admits no manual quality; only the
+/// web has one), then the panel's message.
+#[export]
+pub fn quality_sdk_default_text(
+    requested: QualityRequest,
+    message: Option<QualityMessage>,
+) -> Text {
+    let mut text = format!(
+        "{}. {SDK_DEFAULT_COUPLED}",
+        sdk_default_explanation(&requested)
+    );
+    if let Some(message) = message {
+        text.push('\n');
+        text.push_str(&message_line(message));
+    }
+    Text::from(text)
+}
+
+/// Status's quality line for a player that keeps its default selection:
+/// "VIDEO requested: Auto. Default player selection; …".
+#[export]
+pub fn quality_sdk_default_details_text(kind: QualityKind, requested: QualityRequest) -> Text {
+    Text::from(format!("{} requested: ", title(kind).to_uppercase()))
+        .append(quality_request_text(requested.clone()))
+        .push(&format!(
+            ". {}. {SDK_DEFAULT_COUPLED}",
+            sdk_default_explanation(&requested)
+        ))
+}

@@ -232,3 +232,86 @@ pub fn viewer_controls(input: ViewerControlsInput) -> ViewerControls {
         stop: control(true, true, ControlWords::Stop { paired }),
     }
 }
+
+/// What is open over the viewer, for Back.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViewerBackInput {
+    /// ⋯ More or a television's floating feed menu.
+    pub menu: bool,
+    /// A scrub is pending.
+    pub scrubbing: bool,
+    /// A panel is open.
+    pub panel: bool,
+    /// The controls are shown.
+    pub controls: bool,
+}
+
+/// What Back closes in the viewer.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewerBackStep {
+    CloseMenu,
+    /// Abandons the pending scrub without moving the feeds.
+    CancelScrub,
+    ClosePanel,
+    HideControls,
+    /// Nothing is open: Back leaves the viewer (`viewer_back_action`).
+    Leave,
+}
+
+/// What Back closes in the viewer (#617, #1376): "Stop playback?" handles
+/// its own Back, then the menu, a pending scrub, the panel and the controls,
+/// in that order.
+#[export]
+pub fn viewer_back_step(input: ViewerBackInput) -> ViewerBackStep {
+    if input.menu {
+        ViewerBackStep::CloseMenu
+    } else if input.scrubbing {
+        ViewerBackStep::CancelScrub
+    } else if input.panel {
+        ViewerBackStep::ClosePanel
+    } else if input.controls {
+        ViewerBackStep::HideControls
+    } else {
+        ViewerBackStep::Leave
+    }
+}
+
+/// What Back does from Watch until playback stops.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewerBackAction {
+    /// The viewer closed one of its own layers.
+    Handled,
+    /// Ask "Stop playback?".
+    ConfirmStop,
+    /// Stop without asking.
+    Stop,
+    /// Leave the app.
+    Finish,
+}
+
+/// System Back from Watch until playback stops (#617, #772). The open viewer
+/// unwinds its own layers first (`viewer_back_step`). Then Back asks "Stop
+/// playback?", also while Watch is still checking provider connections and no
+/// viewer exists yet, so Back never leaves during startup. The preparation
+/// page the viewer's Status opens (`viewer_shown` false) stops without
+/// asking. Only the idle picker leaves the app.
+#[export]
+pub fn viewer_back_action(
+    viewer_handled: bool,
+    viewer_open: bool,
+    viewer_shown: bool,
+    starting: bool,
+) -> ViewerBackAction {
+    if viewer_handled {
+        ViewerBackAction::Handled
+    } else if viewer_open && !viewer_shown {
+        ViewerBackAction::Stop
+    } else if viewer_open || starting {
+        ViewerBackAction::ConfirmStop
+    } else {
+        ViewerBackAction::Finish
+    }
+}

@@ -1,0 +1,56 @@
+{
+  "function": "viewer_back_action",
+  "description": "What Back does from Watch until playback stops (#617, #772), as Android's ViewerBackTest.",
+  "cases": [
+    {
+      "name": "the viewer closed one of its layers",
+      "input": {
+        "viewerHandled": true,
+        "viewerOpen": true,
+        "viewerShown": true,
+        "starting": false
+      },
+      "expected": "handled"
+    },
+    {
+      "name": "an open viewer asks Stop playback?",
+      "input": {
+        "viewerHandled": false,
+        "viewerOpen": true,
+        "viewerShown": true,
+        "starting": false
+      },
+      "expected": "confirmStop"
+    },
+    {
+      "name": "the preparation page stops without asking",
+      "input": {
+        "viewerHandled": false,
+        "viewerOpen": true,
+        "viewerShown": false,
+        "starting": false
+      },
+      "expected": "stop"
+    },
+    {
+      "name": "a start still checking connections asks Stop playback?",
+      "input": {
+        "viewerHandled": false,
+        "viewerOpen": false,
+        "viewerShown": false,
+        "starting": true
+      },
+      "expected": "confirmStop"
+    },
+    {
+      "name": "the idle picker leaves the app",
+      "input": {
+        "viewerHandled": false,
+        "viewerOpen": false,
+        "viewerShown": false,
+        "starting": false
+      },
+      "expected": "finish"
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+{
+  "function": "scrub_preview_place",
+  "description": "Where the scrub preview sits (#673): above the position row, centred on the pending position, 8 dp inside the bar.",
+  "cases": [
+    {
+      "name": "centred on the pending position",
+      "input": {
+        "size": {
+          "left": 0,
+          "top": 0,
+          "width": 512,
+          "height": 290
+        },
+        "bar": {
+          "left": 0,
+          "top": 900,
+          "width": 2400,
+          "height": 180
+        },
+        "rowTop": 920,
+        "thumbX": 1200,
+        "density": 2.625
+      },
+      "expected": {
+        "left": 944,
+        "top": 620,
+        "width": 512,
+        "height": 290
+      }
+    },
+    {
+      "name": "kept 8 dp inside the bar's start",
+      "input": {
+        "size": {
+          "left": 0,
+          "top": 0,
+          "width": 512,
+          "height": 290
+        },
+        "bar": {
+          "left": 0,
+          "top": 900,
+          "width": 2400,
+          "height": 180
+        },
+        "rowTop": 920,
+        "thumbX": 40,
+        "density": 2.625
+      },
+      "expected": {
+        "left": 21,
+        "top": 620,
+        "width": 512,
+        "height": 290
+      }
+    },
+    {
+      "name": "kept 8 dp inside the bar's end",
+      "input": {
+        "size": {
+          "left": 0,
+          "top": 0,
+          "width": 512,
+          "height": 290
+        },
+        "bar": {
+          "left": 0,
+          "top": 900,
+          "width": 2400,
+          "height": 180
+        },
+        "rowTop": 920,
+        "thumbX": 2390,
+        "density": 2.625
+      },
+      "expected": {
+        "left": 1867,
+        "top": 620,
+        "width": 512,
+        "height": 290
+      }
+    },
+    {
+      "name": "a bar narrower than the preview starts at its edge",
+      "input": {
+        "size": {
+          "left": 0,
+          "top": 0,
+          "width": 512,
+          "height": 290
+        },
+        "bar": {
+          "left": 0,
+          "top": 900,
+          "width": 400,
+          "height": 180
+        },
+        "rowTop": 920,
+        "thumbX": 200,
+        "density": 2.625
+      },
+      "expected": {
+        "left": 21,
+        "top": 620,
+        "width": 512,
+        "height": 290
+      }
+    },
+    {
+      "name": "never above the viewer's top",
+      "input": {
+        "size": {
+          "left": 0,
+          "top": 0,
+          "width": 512,
+          "height": 290
+        },
+        "bar": {
+          "left": 0,
+          "top": 0,
+          "width": 2400,
+          "height": 180
+        },
+        "rowTop": 100,
+        "thumbX": 1200,
+        "density": 2.625
+      },
+      "expected": {
+        "left": 944,
+        "top": 0,
+        "width": 512,
+        "height": 290
+      }
+    },
+    {
+      "name": "an inset bar in CSS pixels",
+      "input": {
+        "size": {
+          "left": 0,
+          "top": 0,
+          "width": 192,
+          "height": 108
+        },
+        "bar": {
+          "left": 320,
+          "top": 600,
+          "width": 640,
+          "height": 96
+        },
+        "rowTop": 612,
+        "thumbX": 700,
+        "density": 1.0
+      },
+      "expected": {
+        "left": 604,
+        "top": 500,
+        "width": 192,
+        "height": 108
+      }
+    }
+  ]
+}

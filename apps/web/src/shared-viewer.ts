@@ -63,11 +63,12 @@ export const mountedViewerObservation = (): PairObservation | undefined => mount
 // Keys that reveal the hidden overlay without acting, as Android's remote
 // keys: the arrows and Select (Enter). The first press is consumed.
 const REVEAL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']);
-// A double tap's or double click's interval, as Android's default double-tap timeout.
-const DOUBLE_TAP_MS = 300;
 
 export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise<SharedViewer> {
   const core = await loadCore(), fixtures = bootstrap.sources;
+  // The viewer's timings and distances (#1376). The hold, double tap and
+  // slop stand in for Android's system long-press, double-tap and touch slop.
+  const interaction = core.viewerInteraction();
   const events = new AbortController(), generated: HTMLElement[] = [];
   const handlers = ['onclick', 'onchange', 'oninput', 'onpointerdown', 'onpointermove', 'onpointerup', 'onpointercancel', 'onlostpointercapture', 'oncancel', 'onclose'] as const;
   const touched = new Map<HTMLElement, Map<string, unknown>>();
@@ -141,7 +142,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   // Whether this viewer's own move still settles, and whether the pair is held.
   const settling = (state: PairObservation) => transportState?.skipInFlight === true && state.skipping;
   const pairHeld = (state: PairObservation) => state.busy || state.holding;
-  let tapState: ViewerTapState = { windowMs: DOUBLE_TAP_MS, pendingTapMs: null, lastSkipMs: null };
+  let tapState: ViewerTapState = { windowMs: interaction.doubleTapMs, pendingTapMs: null, lastSkipMs: null };
   let tapTimer: number | undefined;
   const landscape = () => layoutOverride ?? true;
   const clearIdle = () => { clearTimeout(idle); idle = undefined; };
@@ -467,8 +468,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (startFocusPending && viewing && controls && !panel && !menu && !confirming && !transport.disabled) {
       startFocusPending = false; if (!keyboardFocus()) transport.focus();
     }
-    if (!controls || panel || menu || confirming || !state.desiredPlaying || !viewing || focusHeld() || scrubbingMs !== undefined) clearIdle();
-    else if (idle === undefined) idle = window.setTimeout(() => { idle = undefined; if (!focusHeld()) hide(); }, 4000);
+    if (!core.viewerControlsAutoHide({ shown: controls && viewing, covered: Boolean(panel) || menu || confirming,
+      playing: state.desiredPlaying, focusHeld: focusHeld(), scrubbing: scrubbingMs !== undefined })) clearIdle();
+    else if (idle === undefined) idle = window.setTimeout(() => { idle = undefined; if (!focusHeld()) hide(); }, interaction.controlsHideMs);
     layout();
   };
 
@@ -930,8 +932,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       repeatOwner = owner;
       held = window.setTimeout(() => {
         if (repeatOwner !== owner) return;
-        owner.repeated = true; nudge(); repeat = window.setInterval(nudge, 150);
-      }, 500);
+        owner.repeated = true; nudge(); repeat = window.setInterval(nudge, interaction.nudgeRepeatMs);
+      }, interaction.nudgeHoldMs);
     };
     button.onpointerup = (event) => stopRepeat(false, event.pointerId);
     for (const event of ['pointercancel', 'pointerleave', 'lostpointercapture']) {
@@ -969,7 +971,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     pane.onpointermove = (event) => {
       if (!current(event) || !gesture || !event.isPrimary) return;
       const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
-      if (Math.hypot(dx, dy) > 8) gesture.moving = true;
+      if (Math.hypot(dx, dy) > interaction.dragSlopDp) gesture.moving = true;
       if (!gesture.moving || !landscape() || !pair.paired || side === pair.observe().primary) return;
       const size = pane.getBoundingClientRect(), top = measuredLayout?.floatingTop ?? 0;
       const tx = (measuredLayout?.floatingRight ?? stage.clientWidth) - size.width;
@@ -1004,7 +1006,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         tapTimer = window.setTimeout(() => {
           tapTimer = undefined; tapState = core.viewerTapApply(tapState, [{ kind: 'deferredDone' }]).state;
           if (controls) hide(); else reveal();
-        }, DOUBLE_TAP_MS);
+        }, interaction.doubleTapMs);
         break;
       case 'skipBack': hiddenSkip(-constants.skipShortMs); break;
       case 'skipForward': hiddenSkip(constants.skipShortMs); break;

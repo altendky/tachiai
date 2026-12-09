@@ -1172,6 +1172,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
 | Which controller runs the transport, what it offers and the status a change leaves | `viewer_transport_mode`, `viewer_transport_offer`, `viewer_transport_mode_status`, `viewer_transport_playing` | `PrototypePlaybackController` `setMember` and `play`; `NativePairViewer`'s Timing steps, Mark and adjustment line | `transportMode` and `autoPlay` (`pair.ts`); the status, Timing steps, Mark and adjustment line (`shared-viewer.ts`); `playStatus`, `pauseStatus` (`viewer-status.ts`) |
 | What each control shows: Play/Pause, the Advance steps, Mark and ⋯ More's items | `viewer_controls` | `NativePairViewer` `refresh`, `refreshTimingStep` and `showMore` | `viewerControls`, `render` and `renderTransport` (`shared-viewer.ts`) |
+| When the controls hide, the viewer's gesture timings, and the scrub preview's size and place | `viewer_interaction`, `viewer_controls_auto_hide`, `scrub_preview_size`, `scrub_preview_place` | `NativePairViewer` `hideControls`, `showControls`, the nudge buttons, `onMeasure` and `placePreview` | `render`, the nudge buttons, the pane gestures and the tap state (`shared-viewer.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -1261,6 +1262,15 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   and Stop both or Stop playback. Hosts pass neutral observations: which
   feeds are attached, the requested play state, playback and pair busy, a
   skip hold, the side a delay builds behind, the marks and their labels.
+  The shown controls hide 4 s after the last press while play is requested
+  and nothing covers them: no panel, menu or "Stop playback?", no focused
+  control and no pending scrub (`viewer_controls_auto_hide`, #1376). A held
+  mix nudge repeats every 150 ms. Android keeps its system long-press,
+  double-tap and touch-slop values; the web uses `viewer_interaction`'s
+  500 ms hold, 300 ms double tap and 8 px slop in their place. The scrub preview is 16:9,
+  192 dp wide or a third of the viewer's width, above the position row,
+  centred on the pending position and 8 dp inside the bar (Android only; the
+  web has no previews).
   Focus, the views, the controls' accessibility names and the items only
   one platform has (a television's floating feed menus, Android's setup
   item and Translate text in video) stay native.

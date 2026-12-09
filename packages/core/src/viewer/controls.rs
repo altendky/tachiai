@@ -225,3 +225,61 @@ pub fn viewer_controls(input: ViewerControlsInput) -> ViewerControls {
         stop: control(true, true, ControlWords::Stop { paired }),
     }
 }
+
+/// The viewer's interaction timings and distances (#1376), Android's.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViewerInteraction {
+    /// The controls hide after this long without a press while playing.
+    pub controls_hide_ms: i64,
+    /// A mix nudge held this long starts repeating. Android uses its
+    /// system long-press timeout instead.
+    pub nudge_hold_ms: i64,
+    /// A held mix nudge repeats this often.
+    pub nudge_repeat_ms: i64,
+    /// A second tap within this long is a double tap. Android uses its
+    /// system double-tap timeout, which is this by default.
+    pub double_tap_ms: i64,
+    /// A press on the floating feed that moves this far (dp, or CSS
+    /// pixels) drags it instead of tapping. Android uses its system touch
+    /// slop, which is this by default.
+    pub drag_slop_dp: i64,
+}
+
+/// The viewer's interaction timings and distances.
+#[export]
+pub fn viewer_interaction() -> ViewerInteraction {
+    ViewerInteraction {
+        controls_hide_ms: 4_000,
+        nudge_hold_ms: 500,
+        nudge_repeat_ms: 150,
+        double_tap_ms: 300,
+        drag_slop_dp: 8,
+    }
+}
+
+/// What decides whether the shown controls hide by themselves.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViewerAutoHideInput {
+    /// The controls are shown.
+    pub shown: bool,
+    /// A panel is open over them, or on the web the ⋯ menu or "Stop
+    /// playback?" (Android's are their own windows, which hold the timer
+    /// while they are open).
+    pub covered: bool,
+    /// Play is requested.
+    pub playing: bool,
+    /// A control has keyboard or remote focus, or waits to get it back.
+    pub focus_held: bool,
+    /// A scrub is pending.
+    pub scrubbing: bool,
+}
+
+/// Whether the controls hide once `controls_hide_ms` passes without a press:
+/// only while playing, with nothing open over them, no focused control and
+/// no pending scrub.
+#[export]
+pub fn viewer_controls_auto_hide(input: ViewerAutoHideInput) -> bool {
+    input.shown && !input.covered && input.playing && !input.focus_held && !input.scrubbing
+}

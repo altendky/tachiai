@@ -78,6 +78,8 @@ import net.fstab.tachiai.presentation.frameTextMainFeed
 import net.fstab.tachiai.presentation.frameTextRun
 import net.fstab.tachiai.presentation.TwoFeedMix
 import net.fstab.tachiai.presentation.ViewerRect
+import net.fstab.tachiai.presentation.scrubPreviewPlace
+import net.fstab.tachiai.presentation.scrubPreviewSize
 import net.fstab.tachiai.presentation.ViewerTimingStep
 import net.fstab.tachiai.presentation.ViewerOverlayPlan
 import net.fstab.tachiai.presentation.ViewerPanelSpace
@@ -94,11 +96,14 @@ import net.fstab.tachiai.core.viewerTransportShownMs
 import net.fstab.tachiai.core.viewerTransportMode
 import net.fstab.tachiai.core.viewerTransportOffer
 import net.fstab.tachiai.core.ViewerControl
+import net.fstab.tachiai.core.ViewerAutoHideInput
 import net.fstab.tachiai.core.ViewerControls
 import net.fstab.tachiai.core.ViewerControlsFeed
 import net.fstab.tachiai.core.ViewerControlsInput
 import net.fstab.tachiai.core.ViewerTimingSteps
 import net.fstab.tachiai.core.viewerControls
+import net.fstab.tachiai.core.viewerControlsAutoHide
+import net.fstab.tachiai.core.viewerInteraction
 import net.fstab.tachiai.core.pairAdjustment
 import net.fstab.tachiai.core.pairAdjustmentText
 import net.fstab.tachiai.core.viewerStatusText
@@ -267,7 +272,9 @@ internal class NativePairViewer(
     private var lastTouchX: Float? = null
     private var startFocusPending = false
     private val hideControls = Runnable {
-        if (panel == null && requestedPlaying && !overlay.hasFocus() && pendingFocus == null && scrubbingMs == null) {
+        if (viewerControlsAutoHide(ViewerAutoHideInput(shown = !overlay.isGone, covered = panel != null,
+                playing = requestedPlaying, focusHeld = overlay.hasFocus() || pendingFocus != null,
+                scrubbing = scrubbingMs != null))) {
             overlay.visibility = GONE; requestLayout()
         }
     }
@@ -1126,7 +1133,7 @@ internal class NativePairViewer(
     }
     private fun showControls() {
         overlay.visibility = VISIBLE; removeCallbacks(hideControls)
-        if (panel == null && requestedPlaying) postDelayed(hideControls, 4_000)
+        if (panel == null && requestedPlaying) postDelayed(hideControls, INTERACTION.controlsHideMs)
         requestLayout()
     }
     private fun cancelRepeats() { repeats.forEach { removeCallbacks(it) }; repeats.clear() }
@@ -1249,7 +1256,7 @@ internal class NativePairViewer(
         val repeat = object : Runnable {
             override fun run() {
                 if (panel != "Audio" || visibility != VISIBLE || selectedMembers().all { it == null }) return
-                changeMix(mix.nudge(delta)); postDelayed(this, 150)
+                changeMix(mix.nudge(delta)); postDelayed(this, INTERACTION.nudgeRepeatMs)
             }
         }
         button.setOnLongClickListener {
@@ -1697,12 +1704,10 @@ internal class NativePairViewer(
         statusNotice.measure(MeasureSpec.makeMeasureSpec(minOf(dp(480), (next.stage.width - dp(32)).coerceAtLeast(0)),
             MeasureSpec.AT_MOST), atMost)
         if (scrubPreview.visibility != GONE) {
-            // 16:9, 192 dp wide, or a third of the width on a narrow view.
-            val previewW = minOf(dp(192), contentW / 3) + scrubPreview.paddingLeft + scrubPreview.paddingRight
-            val previewH = (previewW - scrubPreview.paddingLeft - scrubPreview.paddingRight) * 9 / 16 +
-                scrubPreview.paddingTop + scrubPreview.paddingBottom
-            scrubPreview.measure(MeasureSpec.makeMeasureSpec(previewW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(previewH, MeasureSpec.EXACTLY))
+            val preview = scrubPreviewSize(contentW, density, scrubPreview.paddingLeft + scrubPreview.paddingRight,
+                scrubPreview.paddingTop + scrubPreview.paddingBottom)
+            scrubPreview.measure(MeasureSpec.makeMeasureSpec(preview.width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(preview.height, MeasureSpec.EXACTLY))
         }
         setMeasuredDimension(w, h)
     }
@@ -1739,11 +1744,9 @@ internal class NativePairViewer(
             val track = (scrub.width - scrub.paddingLeft - scrub.paddingRight).coerceAtLeast(0)
             val fraction = if (scrub.max > 0) scrub.progress.toFloat() / scrub.max else 0f
             val thumb = bar.left + positionRow.left + scrub.left + scrub.paddingLeft + (track * fraction).toInt()
-            val w = scrubPreview.measuredWidth; val h = scrubPreview.measuredHeight
-            val minX = bar.left + dp(8)
-            val x = (thumb - w / 2).coerceIn(minX, (bar.left + bar.width - dp(8) - w).coerceAtLeast(minX))
-            val y = (bar.top + positionRow.top - h - dp(4)).coerceAtLeast(0)
-            scrubPreview.layout(x, y, x + w, y + h)
+            val at = scrubPreviewPlace(ViewerRect(0, 0, scrubPreview.measuredWidth, scrubPreview.measuredHeight), bar,
+                bar.top + positionRow.top, thumb, resources.displayMetrics.density)
+            scrubPreview.layout(at.left, at.top, at.left + at.width, at.top + at.height)
         }
     }
 
@@ -2012,6 +2015,9 @@ internal class NativePairViewer(
 }
 
 private const val STOP_KEY = "Stop"
+// Timings the viewer shares with the web (#1376). Long press, double tap and
+// touch slop stay Android's system values.
+private val INTERACTION = viewerInteraction()
 private const val FRAME_TEXT_CHOICE = "Translate text in video"
 private const val FRAME_TEXT_UNAVAILABLE = "unavailable for this feed"
 private const val OVERLAY_SCRIM = 0x99000000.toInt() // Black at 60%.

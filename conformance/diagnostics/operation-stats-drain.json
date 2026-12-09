@@ -1,0 +1,452 @@
+{
+  "function": "operation_stats_drain",
+  "description": "A group's counter lines at a flush (#1380, Android's OperationStats.drain): none until the window has lasted its interval or the flush is forced; then one line per counter, counts, then peaks, then timers, each led by the group field, the window's length and the counter's name.",
+  "cases": [
+    {
+      "name": "nothing recorded",
+      "input": {
+        "window": {
+          "groupKey": "owner",
+          "group": "CHECK_STATS",
+          "intervalMs": 30000,
+          "sinceMs": null,
+          "counts": [],
+          "peaks": [],
+          "timers": []
+        },
+        "nowMs": 90000,
+        "force": true
+      },
+      "expected": null
+    },
+    {
+      "name": "a window shorter than its interval",
+      "input": {
+        "window": {
+          "groupKey": "owner",
+          "group": "CHECK_STATS",
+          "intervalMs": 30000,
+          "sinceMs": 1000,
+          "counts": [
+            {
+              "event": "refused",
+              "count": 2
+            },
+            {
+              "event": "replyHop",
+              "count": 1
+            }
+          ],
+          "peaks": [
+            {
+              "event": "queueDepth",
+              "value": 7
+            }
+          ],
+          "timers": [
+            {
+              "event": "check",
+              "count": 3,
+              "totalMs": 120,
+              "maxMs": 90
+            },
+            {
+              "event": "replyHop",
+              "count": 1,
+              "totalMs": 0,
+              "maxMs": 0
+            }
+          ]
+        },
+        "nowMs": 30999,
+        "force": false
+      },
+      "expected": null
+    },
+    {
+      "name": "a window of exactly its interval",
+      "input": {
+        "window": {
+          "groupKey": "owner",
+          "group": "CHECK_STATS",
+          "intervalMs": 30000,
+          "sinceMs": 1000,
+          "counts": [
+            {
+              "event": "refused",
+              "count": 2
+            },
+            {
+              "event": "replyHop",
+              "count": 1
+            }
+          ],
+          "peaks": [
+            {
+              "event": "queueDepth",
+              "value": 7
+            }
+          ],
+          "timers": [
+            {
+              "event": "check",
+              "count": 3,
+              "totalMs": 120,
+              "maxMs": 90
+            },
+            {
+              "event": "replyHop",
+              "count": 1,
+              "totalMs": 0,
+              "maxMs": 0
+            }
+          ]
+        },
+        "nowMs": 31000,
+        "force": false
+      },
+      "expected": [
+        [
+          {
+            "key": "owner",
+            "value": {
+              "kind": "name",
+              "value": "CHECK_STATS"
+            }
+          },
+          {
+            "key": "windowMs",
+            "value": {
+              "kind": "number",
+              "value": 30000
+            }
+          },
+          {
+            "key": "stat",
+            "value": {
+              "kind": "name",
+              "value": "refused"
+            }
+          },
+          {
+            "key": "count",
+            "value": {
+              "kind": "number",
+              "value": 2
+            }
+          }
+        ],
+        [
+          {
+            "key": "owner",
+            "value": {
+              "kind": "name",
+              "value": "CHECK_STATS"
+            }
+          },
+          {
+            "key": "windowMs",
+            "value": {
+              "kind": "number",
+              "value": 30000
+            }
+          },
+          {
+            "key": "stat",
+            "value": {
+              "kind": "name",
+              "value": "replyHop"
+            }
+          },
+          {
+            "key": "count",
+            "value": {
+              "kind": "number",
+              "value": 1
+            }
+          }
+        ],
+        [
+          {
+            "key": "owner",
+            "value": {
+              "kind": "name",
+              "value": "CHECK_STATS"
+            }
+          },
+          {
+            "key": "windowMs",
+            "value": {
+              "kind": "number",
+              "value": 30000
+            }
+          },
+          {
+            "key": "stat",
+            "value": {
+              "kind": "name",
+              "value": "queueDepth"
+            }
+          },
+          {
+            "key": "peak",
+            "value": {
+              "kind": "number",
+              "value": 7
+            }
+          }
+        ],
+        [
+          {
+            "key": "owner",
+            "value": {
+              "kind": "name",
+              "value": "CHECK_STATS"
+            }
+          },
+          {
+            "key": "windowMs",
+            "value": {
+              "kind": "number",
+              "value": 30000
+            }
+          },
+          {
+            "key": "stat",
+            "value": {
+              "kind": "name",
+              "value": "check"
+            }
+          },
+          {
+            "key": "count",
+            "value": {
+              "kind": "number",
+              "value": 3
+            }
+          },
+          {
+            "key": "totalMs",
+            "value": {
+              "kind": "number",
+              "value": 120
+            }
+          },
+          {
+            "key": "maxMs",
+            "value": {
+              "kind": "number",
+              "value": 90
+            }
+          }
+        ],
+        [
+          {
+            "key": "owner",
+            "value": {
+              "kind": "name",
+              "value": "CHECK_STATS"
+            }
+          },
+          {
+            "key": "windowMs",
+            "value": {
+              "kind": "number",
+              "value": 30000
+            }
+          },
+          {
+            "key": "stat",
+            "value": {
+              "kind": "name",
+              "value": "replyHop"
+            }
+          },
+          {
+            "key": "count",
+            "value": {
+              "kind": "number",
+              "value": 1
+            }
+          },
+          {
+            "key": "totalMs",
+            "value": {
+              "kind": "number",
+              "value": 0
+            }
+          },
+          {
+            "key": "maxMs",
+            "value": {
+              "kind": "number",
+              "value": 0
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "name": "a forced flush of a short window",
+      "input": {
+        "window": {
+          "groupKey": "store",
+          "group": "PROVIDER_INSTANCES",
+          "intervalMs": 10,
+          "sinceMs": 5,
+          "counts": [],
+          "peaks": [],
+          "timers": [
+            {
+              "event": "readWait",
+              "count": 1,
+              "totalMs": 4,
+              "maxMs": 4
+            }
+          ]
+        },
+        "nowMs": 6,
+        "force": true
+      },
+      "expected": [
+        [
+          {
+            "key": "store",
+            "value": {
+              "kind": "name",
+              "value": "PROVIDER_INSTANCES"
+            }
+          },
+          {
+            "key": "windowMs",
+            "value": {
+              "kind": "number",
+              "value": 1
+            }
+          },
+          {
+            "key": "stat",
+            "value": {
+              "kind": "name",
+              "value": "readWait"
+            }
+          },
+          {
+            "key": "count",
+            "value": {
+              "kind": "number",
+              "value": 1
+            }
+          },
+          {
+            "key": "totalMs",
+            "value": {
+              "kind": "number",
+              "value": 4
+            }
+          },
+          {
+            "key": "maxMs",
+            "value": {
+              "kind": "number",
+              "value": 4
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "name": "a custom interval",
+      "input": {
+        "window": {
+          "groupKey": "store",
+          "group": "PROVIDER_INSTANCES",
+          "intervalMs": 10,
+          "sinceMs": 5,
+          "counts": [],
+          "peaks": [],
+          "timers": [
+            {
+              "event": "readWait",
+              "count": 1,
+              "totalMs": 4,
+              "maxMs": 4
+            }
+          ]
+        },
+        "nowMs": 15,
+        "force": false
+      },
+      "expected": [
+        [
+          {
+            "key": "store",
+            "value": {
+              "kind": "name",
+              "value": "PROVIDER_INSTANCES"
+            }
+          },
+          {
+            "key": "windowMs",
+            "value": {
+              "kind": "number",
+              "value": 10
+            }
+          },
+          {
+            "key": "stat",
+            "value": {
+              "kind": "name",
+              "value": "readWait"
+            }
+          },
+          {
+            "key": "count",
+            "value": {
+              "kind": "number",
+              "value": 1
+            }
+          },
+          {
+            "key": "totalMs",
+            "value": {
+              "kind": "number",
+              "value": 4
+            }
+          },
+          {
+            "key": "maxMs",
+            "value": {
+              "kind": "number",
+              "value": 4
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "name": "a clock that went back is not yet due",
+      "input": {
+        "window": {
+          "groupKey": "store",
+          "group": "PROVIDER_INSTANCES",
+          "intervalMs": 10,
+          "sinceMs": 5,
+          "counts": [],
+          "peaks": [],
+          "timers": [
+            {
+              "event": "readWait",
+              "count": 1,
+              "totalMs": 4,
+              "maxMs": 4
+            }
+          ]
+        },
+        "nowMs": 1,
+        "force": false
+      },
+      "expected": null
+    }
+  ]
+}

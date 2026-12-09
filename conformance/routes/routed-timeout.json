@@ -1,0 +1,62 @@
+{
+  "function": "routed_timeout_ms",
+  "description": "A routed request's connect or read timeout for the one it asked for: at most 15 s, and 15 s when it asked for none.",
+  "cases": [
+    {
+      "name": "-1",
+      "input": {
+        "requestedMs": -1
+      },
+      "expected": 15000
+    },
+    {
+      "name": "0",
+      "input": {
+        "requestedMs": 0
+      },
+      "expected": 15000
+    },
+    {
+      "name": "1",
+      "input": {
+        "requestedMs": 1
+      },
+      "expected": 1
+    },
+    {
+      "name": "10000",
+      "input": {
+        "requestedMs": 10000
+      },
+      "expected": 10000
+    },
+    {
+      "name": "14999",
+      "input": {
+        "requestedMs": 14999
+      },
+      "expected": 14999
+    },
+    {
+      "name": "15000",
+      "input": {
+        "requestedMs": 15000
+      },
+      "expected": 15000
+    },
+    {
+      "name": "15001",
+      "input": {
+        "requestedMs": 15001
+      },
+      "expected": 15000
+    },
+    {
+      "name": "60000",
+      "input": {
+        "requestedMs": 60000
+      },
+      "expected": 15000
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "function": "route_setup_url",
+  "description": "The page where a VPN service's route is set up (ConnectionProfilesActivity openProton, openWindscribe).",
+  "cases": [
+    {
+      "name": "proton",
+      "input": {
+        "service": "proton"
+      },
+      "expected": "https://account.protonvpn.com/downloads"
+    },
+    {
+      "name": "windscribe",
+      "input": {
+        "service": "windscribe"
+      },
+      "expected": "https://windscribe.com/myaccount#configgenerator-wireguard"
+    }
+  ]
+}

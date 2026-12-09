@@ -131,3 +131,10 @@ pub fn route_import_unreadable_text() -> Text {
         "Could not read the configuration. Try sharing the downloaded file again, or use Import file.",
     )
 }
+
+/// The message for a route of a kind this desktop build does not run
+/// (UX-016): the import is refused and nothing is saved.
+#[export]
+pub fn route_kind_unavailable_text() -> Text {
+    Text::from("This kind of route is not available on this computer yet. Nothing was saved.")
+}

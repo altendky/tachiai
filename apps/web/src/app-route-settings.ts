@@ -1,4 +1,4 @@
-import { AppRouteError, APP_ROUTE_UNREADABLE, appRouteHelp, appRouteLabel, appRouteRefusal, appRouteTitle, parseAppRoute, validAppRouteName, APP_ROUTE_KINDS,
+import { AppRouteError, APP_ROUTE_UNREADABLE, appRouteHelp, appRouteKindUnavailable, appRouteLabel, appRouteRefusal, appRouteTitle, parseAppRoute, validAppRouteName, APP_ROUTE_KINDS,
   type AppRouteImport, type AppRouteKind } from './app-route-profile';
 import type { TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
@@ -54,7 +54,7 @@ export class AppRouteSettings {
     void loadAppModel().then(model => { if (generation === this.generation) { this.error(appRouteRefusal(model, 'size', offered())); this.changed(); } },
       () => { if (generation === this.generation) { this.message = APP_ROUTE_UNREADABLE; this.changed(); } });
   }
-  private error(error: unknown) { this.message = error instanceof AppRouteError ? error.message : 'Saved routes could not be read or saved. Nothing was replaced.'; }
+  private error(error: AppRouteError) { this.message = error.message; }
   private async read() {
     const generation = ++this.readGeneration;
     try {
@@ -96,9 +96,11 @@ export class AppRouteSettings {
     if (!this.draft) {
       const setup = node('div'); setup.className = 'button-stack';
       // Android's setup buttons open the provider's page, each with its steps in Info.
+      // Their pages are the shared core's (route_setup_url).
+      const core = this.core()!;
       for (const [title, url, info, steps, unavailable] of [
-        [say({ kind: 'setUpProton' }), 'https://account.protonvpn.com/downloads', say({ kind: 'protonSetup' }), say({ kind: 'protonSetupHelp' }), say({ kind: 'protonUnavailable' })],
-        [say({ kind: 'setUpWindscribe' }), 'https://windscribe.com/myaccount#configgenerator-wireguard', say({ kind: 'windscribeSetup' }), say({ kind: 'windscribeSetupHelp' }),
+        [say({ kind: 'setUpProton' }), core.routeSetupUrl('proton'), say({ kind: 'protonSetup' }), say({ kind: 'protonSetupHelp' }), say({ kind: 'protonUnavailable' })],
+        [say({ kind: 'setUpWindscribe' }), core.routeSetupUrl('windscribe'), say({ kind: 'windscribeSetup' }), say({ kind: 'windscribeSetupHelp' }),
           say({ kind: 'windscribeUnavailable' })]]) {
         const row = node('div'); row.className = 'setup-row';
         const open = button(title, () => { if (!window.open(url, '_blank', 'noopener,noreferrer') && !desktopAppRoutes()) { this.message = unavailable; this.changed(); } });
@@ -160,8 +162,10 @@ export class AppRouteSettings {
         this.work = this.store.add(name, draft).then(routes => {
           this.routes = routes; this.draft = undefined; this.name = ''; this.message = say({ kind: 'saved' });
         }).catch(error => {
-          // A kind this desktop build does not run keeps its own message (UX-016).
-          this.message = error instanceof AppRouteError && ['KIND', 'NAME'].includes(error.category) ? error.message : say({ kind: 'saveFailed' });
+          // A kind this desktop build does not run keeps its own message
+          // (UX-016); any other failure is Android's save failure.
+          this.message = error instanceof AppRouteError && error.category === 'KIND' && this.model ? appRouteKindUnavailable(this.model).message
+            : say({ kind: 'saveFailed' });
         }).finally(() => { this.busy = false; this.changed(); });
       }); save.disabled = this.busy || !this.model || !validAppRouteName(this.model, this.name.trim());
       input.oninput = () => { this.name = input.value; save.disabled = this.busy || !this.model || !validAppRouteName(this.model, this.name.trim()); };

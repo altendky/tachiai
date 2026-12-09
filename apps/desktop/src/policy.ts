@@ -391,27 +391,6 @@ export const ROUTE_FIXTURE_HOSTS: RouteHosts = { abema: ['owned-abema.localhost'
 // route-dispatcher).
 export const ROUTE_CREDENTIAL = /^[A-Za-z0-9_-]{16,128}$/;
 
-export type SidecarRecord = { phase: 'starting' } | { phase: 'ready'; port: number } | { phase: 'applied'; revision: number } |
-  { phase: 'closed'; reason: string; cleanup: 'CONFIRMED' | 'UNCONFIRMED' };
-
-// One stdout line from a route process, accepted only in its exact shapes.
-export function parseSidecarRecord(line: string): SidecarRecord | undefined {
-  if (line.length > 256) return undefined;
-  let value: unknown;
-  try { value = JSON.parse(line); } catch { return undefined; }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const record = value as Record<string, unknown>, keys = Object.keys(record).sort().join(',');
-  if (record.phase === 'starting' && keys === 'phase') return { phase: 'starting' };
-  if (record.phase === 'ready' && keys === 'phase,port' && Number.isInteger(record.port) &&
-    (record.port as number) >= 1 && (record.port as number) <= 65535) return { phase: 'ready', port: record.port as number };
-  if (record.phase === 'applied' && keys === 'phase,revision' && Number.isSafeInteger(record.revision) && (record.revision as number) >= 1)
-    return { phase: 'applied', revision: record.revision as number };
-  if (record.phase === 'closed' && keys === 'cleanup,phase,reason' && typeof record.reason === 'string' &&
-    /^[A-Z_]{1,32}$/.test(record.reason) && (record.cleanup === 'CONFIRMED' || record.cleanup === 'UNCONFIRMED'))
-    return { phase: 'closed', reason: record.reason, cleanup: record.cleanup };
-  return undefined;
-}
-
 // The app page itself, whatever its query or fragment.
 export function isAppEntry(value: string): boolean {
   const url = parse(value);
@@ -472,54 +451,43 @@ export function validRouteInstances(model: RouteLimitModel, value: unknown): val
       item.routes.every(route => route === 'system' || validRouteId(route)));
 }
 
-// Watch's selected instances, each once, at most two feeds' worth.
-export function validStartupInstances(value: unknown): value is { instanceId: string; service: RouteProvider }[] {
-  return Array.isArray(value) && value.length >= 1 && value.length <= 2 && new Set(value.map(item => (item as { instanceId?: unknown })?.instanceId)).size === value.length &&
+// The core functions that limit a run's feeds and decode a page's events.
+export type PageEventCore = Pick<TachiaiCore, 'routeRunLimits' | 'pageRunEvent'>;
+
+// Watch's selected instances, each once, at most one per feed (the shared
+// core's route_run_limits).
+export function validStartupInstances(core: PageEventCore, value: unknown): value is { instanceId: string; service: RouteProvider }[] {
+  const { maxFeeds } = core.routeRunLimits();
+  return Array.isArray(value) && value.length >= 1 && value.length <= maxFeeds && new Set(value.map(item => (item as { instanceId?: unknown })?.instanceId)).size === value.length &&
     value.every(item => plain(item, ['instanceId', 'service']) && validRouteId(item.instanceId) && validRouteProvider(item.service));
 }
 
-// A run's feeds: A is 0 and B is 1.
-export function validRunFeeds(value: unknown): value is { feed: number; instanceId: string; service: RouteProvider }[] {
-  return Array.isArray(value) && value.length >= 1 && value.length <= 2 && new Set(value.map(item => (item as { feed?: unknown })?.feed)).size === value.length &&
-    value.every(item => plain(item, ['feed', 'instanceId', 'service']) && (item.feed === 0 || item.feed === 1) && validRouteId(item.instanceId) &&
+// A run's feeds: A is 0 and B is 1, by the shared core's limit.
+export function validRunFeeds(core: PageEventCore, value: unknown): value is { feed: number; instanceId: string; service: RouteProvider }[] {
+  const { maxFeeds } = core.routeRunLimits();
+  return Array.isArray(value) && value.length >= 1 && value.length <= maxFeeds && new Set(value.map(item => (item as { feed?: unknown })?.feed)).size === value.length &&
+    value.every(item => plain(item, ['feed', 'instanceId', 'service']) && count(item.feed, maxFeeds - 1) && validRouteId(item.instanceId) &&
       validRouteProvider(item.service));
 }
 
-// The core function that decodes and checks a feed's failure.
-export type PageEventCore = Pick<TachiaiCore, 'feedFailureIsValid'>;
-// A feed's own failure as the page reports it: the core's record, decoded
-// strictly by the core (its closed reason, bounded status and scheduled
-// start), with exactly its keys. Route names, startup refusals and player
-// details are the engine's, never the page's.
-export function validPageFeedFailure(core: PageEventCore, value: unknown): boolean {
-  if (!plain(value, ['reason', 'httpStatus', 'player', 'transientPreparation', 'scheduledStartEpochMs', 'routes', 'startup'])) return false;
-  if (value.player !== null || !Array.isArray(value.routes) || value.routes.length !== 0 || value.startup !== null) return false;
-  try { return core.feedFailureIsValid(value as unknown as Parameters<PageEventCore['feedFailureIsValid']>[0]); } catch { return false; }
-}
-
-// A feed's player as the page observed it (route-engine-host RunFeedSample).
-function validRunSample(value: unknown): boolean {
-  return plain(value, ['activity', 'playing', 'playWhenReady', 'error', 'clockMs', 'liveClock']) &&
-    ['idle', 'buffering', 'ready', 'ended'].includes(value.activity as string) && typeof value.playing === 'boolean' &&
-    typeof value.playWhenReady === 'boolean' && typeof value.error === 'boolean' &&
-    (value.clockMs === null || count(value.clockMs, Number.MAX_SAFE_INTEGER)) && (value.liveClock === null || typeof value.liveClock === 'boolean');
-}
-
-// One playback event from the page (route-engine-host RunEvent).
+// One playback event from the page (route-engine-host RunEvent), decoded
+// strictly by the shared core (page_run_event): exactly the event's keys, a
+// feed of the run, bounded counts, and a feed failure that is the feed's own
+// (route names, startup refusals and player details are the engine's, never
+// the page's). The value must be plain JSON data, so its text is the value.
 export function validRunEvent(core: PageEventCore, value: unknown): boolean {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const event = value as Record<string, unknown>, feed = event.feed === 0 || event.feed === 1;
-  switch (event.kind) {
-    case 'feedReady': case 'userRetry': case 'manualRetry': case 'streamRemoved': return plain(event, ['kind', 'feed']) && feed;
-    case 'feedObserved': return plain(event, ['kind', 'feed', 'sample', 'blocked']) && feed && typeof event.blocked === 'boolean' &&
-      (event.sample === null || validRunSample(event.sample));
-    case 'paused': return plain(event, ['kind', 'paused']) && typeof event.paused === 'boolean';
-    case 'burstsCancelled': return plain(event, ['kind']);
-    case 'feedsRetired': return plain(event, ['kind', 'switch', 'confirmed']) && count(event.switch, Number.MAX_SAFE_INTEGER) && typeof event.confirmed === 'boolean';
-    case 'feedFailed': return plain(event, ['kind', 'feed', 'failure', 'waiting', 'retryable', 'live']) && feed &&
-      validPageFeedFailure(core, event.failure) && typeof event.waiting === 'boolean' && typeof event.retryable === 'boolean' && typeof event.live === 'boolean';
-    default: return false;
-  }
+  if (!plainJson(value)) return false;
+  try { return core.pageRunEvent(JSON.stringify(value)) !== null; } catch { return false; }
+}
+
+// Plain JSON data, a few levels deep: null, booleans, finite numbers,
+// strings, and plain arrays and objects of them.
+function plainJson(value: unknown, depth = 0): boolean {
+  if (depth > 8) return false;
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (Array.isArray(value)) return Object.getPrototypeOf(value) === Array.prototype && value.every(item => plainJson(item, depth + 1));
+  return typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every(item => plainJson(item, depth + 1));
 }
 
 // Run, startup and binding numbers main hands out.

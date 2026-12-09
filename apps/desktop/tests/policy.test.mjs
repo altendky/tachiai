@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
@@ -284,13 +283,12 @@ test('external opens are limited to https provider pages', () => {
     assert.ok(!externalOpenAllowed(url), url);
 });
 
-// The route settings' setup links open in a new window, which the desktop
-// allows only for these hosts: an unlisted one would do nothing (#877).
-test('every route setup link opens in the browser', async () => {
-  const source = await readFile(new URL('../../web/src/app-route-settings.ts', import.meta.url), 'utf8');
-  const links = [...source.matchAll(/'(https:\/\/[^']+)'/g)].map(match => match[1]);
-  assert.ok(links.length >= 2, 'the setup links moved: update this test');
-  for (const url of links) assert.ok(externalOpenAllowed(url), url);
+// The route settings' setup links (the shared core's route_setup_url) open
+// in a new window, which the desktop allows only for these hosts: an
+// unlisted one would do nothing (#877).
+test('every route setup link opens in the browser', () => {
+  const core = loadCore();
+  for (const service of ['proton', 'windscribe']) assert.ok(externalOpenAllowed(core.routeSetupUrl(service)), service);
 });
 
 test('only fullscreen, media keys and clipboard writes are granted, and only to the app', () => {

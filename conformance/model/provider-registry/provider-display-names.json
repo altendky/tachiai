@@ -1,0 +1,216 @@
+{
+  "function": "provider_display_names",
+  "description": "Android's providerDisplayNames: a blank name shows the service title; a name containing the title (Kotlin ignoreCase) shows alone; any other name shows with the title.",
+  "cases": [
+    {
+      "name": "default name is the title",
+      "input": {
+        "name": "ABEMA",
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "primary": "ABEMA",
+        "service": null
+      }
+    },
+    {
+      "name": "numbered default name contains the title",
+      "input": {
+        "name": "Twitch 2",
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": {
+        "primary": "Twitch 2",
+        "service": null
+      }
+    },
+    {
+      "name": "custom name without the title",
+      "input": {
+        "name": "Sumo",
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "primary": "Sumo",
+        "service": "ABEMA"
+      }
+    },
+    {
+      "name": "title in another case",
+      "input": {
+        "name": "my abema",
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "primary": "my abema",
+        "service": null
+      }
+    },
+    {
+      "name": "title inside a word",
+      "input": {
+        "name": "SuperTwitchy",
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": {
+        "primary": "SuperTwitchy",
+        "service": null
+      }
+    },
+    {
+      "name": "empty name shows the title",
+      "input": {
+        "name": "",
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": {
+        "primary": "Twitch",
+        "service": null
+      }
+    },
+    {
+      "name": "white space only shows the title",
+      "input": {
+        "name": " \t ",
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "primary": "ABEMA",
+        "service": null
+      }
+    },
+    {
+      "name": "ideographic space only shows the title",
+      "input": {
+        "name": "　",
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "primary": "ABEMA",
+        "service": null
+      }
+    },
+    {
+      "name": "no-break space is blank, as Kotlin's isWhitespace",
+      "input": {
+        "name": " ",
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": {
+        "primary": "Twitch",
+        "service": null
+      }
+    },
+    {
+      "name": "U+001F is blank, as Kotlin's isWhitespace",
+      "input": {
+        "name": "\u001f",
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": {
+        "primary": "Twitch",
+        "service": null
+      }
+    },
+    {
+      "name": "U+0085 is not blank, as Kotlin's isWhitespace",
+      "input": {
+        "name": "",
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": {
+        "primary": "",
+        "service": "Twitch"
+      }
+    },
+    {
+      "name": "dotless i matches i (upper case I)",
+      "input": {
+        "name": "Twıtch fan",
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": {
+        "primary": "Twıtch fan",
+        "service": null
+      }
+    },
+    {
+      "name": "Japanese name",
+      "input": {
+        "name": "大相撲",
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "primary": "大相撲",
+        "service": "ABEMA"
+      }
+    },
+    {
+      "name": "partial title is not the title",
+      "input": {
+        "name": "ABEM",
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "primary": "ABEM",
+        "service": "ABEMA"
+      }
+    },
+    {
+      "name": "unsupported service is titled by its token",
+      "input": {
+        "name": "Clips",
+        "service": {
+          "kind": "unsupported",
+          "token": "niconico"
+        }
+      },
+      "expected": {
+        "primary": "Clips",
+        "service": "niconico"
+      }
+    },
+    {
+      "name": "unsupported service blank name",
+      "input": {
+        "name": "",
+        "service": {
+          "kind": "unsupported",
+          "token": "niconico"
+        }
+      },
+      "expected": {
+        "primary": "niconico",
+        "service": null
+      }
+    }
+  ]
+}

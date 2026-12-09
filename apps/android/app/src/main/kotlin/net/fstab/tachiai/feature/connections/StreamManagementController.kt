@@ -15,6 +15,7 @@ import net.fstab.tachiai.core.CatalogPageOutcome
 import net.fstab.tachiai.core.CatalogPageState
 import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.core.catalogNoticeText
+import net.fstab.tachiai.model.linkInput
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.presentation.*
@@ -613,7 +614,7 @@ internal class StreamManagementController(
     fun lookup(input: String) {
         if (closed || state.value.loading || state.value.saving || state.value.configured == null || state.value.storageFailed || state.value.link != null) return
         lastRefreshId = null
-        if (input.length !in 1..2048 || input.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }) {
+        if (!wellFormedUtf16(input) || linkInput(input) == null) {
             publish { it.copy(failure = CatalogResult.Failure(CatalogFailure.INVALID_INPUT)) }; return
         }
         cancelBrowse(); val revision = browseRevision.get()
@@ -669,8 +670,9 @@ internal class StreamManagementController(
         dialog.failure?.retryAtEpochMs?.let { if (clockMs() < it) return@synchronized }
         cancelLink()
         val revision = linkRevision.get()
-        val normalized = input.trim()
-        if (normalized.isEmpty() || input.length !in 1..2048 || input.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }) {
+        // The model's rule: the trimmed input, or null when it is refused.
+        val normalized = if (wellFormedUtf16(input)) linkInput(input) else null
+        if (normalized == null) {
             publishLink(revision) { StreamLinkState(failure = CatalogResult.Failure(CatalogFailure.INVALID_INPUT)) }
             return@synchronized
         }

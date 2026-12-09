@@ -1,0 +1,70 @@
+{
+  "function": "route_startup_stop_replaces",
+  "description": "Whether a startup scope's new stop replaces its current one (ProviderRouteStartup.stopDetached and the engine's scope stop): the first stop sticks, except that an unconfirmed cleanup replaces another stop once.",
+  "cases": [
+    {
+      "name": "a first stop always applies",
+      "input": {
+        "current": null,
+        "next": "deadline"
+      },
+      "expected": true
+    },
+    {
+      "name": "a first unconfirmed cleanup applies",
+      "input": {
+        "current": null,
+        "next": "cleanupUnconfirmed"
+      },
+      "expected": true
+    },
+    {
+      "name": "a later stop never replaces the first",
+      "input": {
+        "current": "cancelled",
+        "next": "deadline"
+      },
+      "expected": false
+    },
+    {
+      "name": "a later provider stop never replaces the first",
+      "input": {
+        "current": "revoked",
+        "next": "transport"
+      },
+      "expected": false
+    },
+    {
+      "name": "an unconfirmed cleanup replaces another stop",
+      "input": {
+        "current": "cancelled",
+        "next": "cleanupUnconfirmed"
+      },
+      "expected": true
+    },
+    {
+      "name": "an unconfirmed cleanup replaces a failure",
+      "input": {
+        "current": "authentication",
+        "next": "cleanupUnconfirmed"
+      },
+      "expected": true
+    },
+    {
+      "name": "a second unconfirmed cleanup changes nothing",
+      "input": {
+        "current": "cleanupUnconfirmed",
+        "next": "cleanupUnconfirmed"
+      },
+      "expected": false
+    },
+    {
+      "name": "nothing replaces an unconfirmed cleanup",
+      "input": {
+        "current": "cleanupUnconfirmed",
+        "next": "cancelled"
+      },
+      "expected": false
+    }
+  ]
+}

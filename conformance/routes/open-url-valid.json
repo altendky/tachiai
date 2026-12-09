@@ -1,0 +1,90 @@
+{
+  "function": "route_open_url_valid",
+  "description": "The one URL shape a route lease opens (RouteSession.open and RoutedHttpsConnection): https, no user info or fragment, and no port but 443.",
+  "cases": [
+    {
+      "name": "https",
+      "input": {
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "explicit 443",
+      "input": {
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": 443,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv:443/"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "another port",
+      "input": {
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": 8443,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv:8443/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "http",
+      "input": {
+        "url": {
+          "scheme": "http",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "http://abema.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "user info",
+      "input": {
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": true,
+          "fragment": false,
+          "url": "https://user@abema.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "fragment",
+      "input": {
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": true,
+          "url": "https://abema.tv/#a"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

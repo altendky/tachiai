@@ -7,6 +7,8 @@ import net.fstab.tachiai.model.ConfiguredStream
 import net.fstab.tachiai.model.EpisodeChoice
 import net.fstab.tachiai.model.ExtraField
 import net.fstab.tachiai.model.FeedChoice
+import net.fstab.tachiai.model.ProviderNameDraft
+import net.fstab.tachiai.model.ProviderRegistry
 import net.fstab.tachiai.model.ProviderTextSettings
 import net.fstab.tachiai.model.QualityPreference
 import net.fstab.tachiai.model.RouteRef
@@ -15,6 +17,7 @@ import net.fstab.tachiai.model.SourceLanguage
 import net.fstab.tachiai.model.VideoCodec
 import net.fstab.tachiai.model.VideoRequest
 import net.fstab.tachiai.model.ViewerSelection
+import net.fstab.tachiai.model.providerNameDraft
 import net.fstab.tachiai.platform.media.NativeQualityCodec
 import net.fstab.tachiai.platform.media.NativeQualityKind
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
@@ -28,6 +31,7 @@ import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.ProviderInstance
 import net.fstab.tachiai.presentation.ProviderSetup
 import net.fstab.tachiai.presentation.ProviderTextTranslationSettings
+import net.fstab.tachiai.presentation.wellFormedUtf16
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.SourceRouteChoice
 import net.fstab.tachiai.presentation.SourceRouteMode
@@ -83,6 +87,14 @@ internal fun net.fstab.tachiai.model.ProviderInstance.android(): ProviderInstanc
 internal fun ProviderInstance.model(extra: List<ExtraField> = emptyList()) = net.fstab.tachiai.model.ProviderInstance(
     id, service.model(), defaultName, customName, setup.routes.map { it.model() }, setup.previousRoutes.map { it.model() }, extra,
 )
+
+// A name typed for `instance` among `instances`, read by the model (#991):
+// trimmed, empty meaning the default name, and valid when it passes the text
+// rule and clashes with no other instance of the service.
+internal fun providerNameDraft(instance: ProviderInstance, instances: List<ProviderInstance>, draft: String): ProviderNameDraft =
+    if (!wellFormedUtf16(draft)) ProviderNameDraft(draft.trim().ifEmpty { null }, false)
+    else providerNameDraft(ProviderRegistry((instances.filter { it.id != instance.id } + instance).map { it.model() }, 0u, emptyList()),
+        instance.id, draft)
 
 // --- Configured streams -----------------------------------------------------
 

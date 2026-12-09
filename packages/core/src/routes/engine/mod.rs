@@ -29,6 +29,7 @@ use super::transport::StartupRejection;
 
 pub use self::core::*;
 pub use query::*;
+pub use scope::{route_startup_stop_replaces, route_startup_terminal_phase};
 
 /// How a service's routes are chosen.
 #[export]

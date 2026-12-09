@@ -13,6 +13,7 @@ import net.fstab.tachiai.core.StartupReadFailure
 import net.fstab.tachiai.core.StartupRejection
 import net.fstab.tachiai.core.TransportFailure
 import net.fstab.tachiai.core.TransportPhase
+import net.fstab.tachiai.core.routeConfigurationNames
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.SourceRouteChoice
 import net.fstab.tachiai.presentation.SourceRouteMode
@@ -43,8 +44,11 @@ internal fun configuredRoute(choice: SourceRouteChoice, key: String?, present: B
         else -> RouteConfig.Key(key)
     }, runnable = choice.mode == SourceRouteMode.SYSTEM || present, name = choice.title)
 
-internal const val MISSING_ROUTE_CONFIGURATION = "MISSING"
-internal const val SYSTEM_ROUTE_CONFIGURATION = "SYSTEM"
+// The shared core's configuration names of a missing saved route and of the
+// System network, as proofs and transport sharing spell them.
+private val ROUTE_CONFIGURATION_NAMES = routeConfigurationNames()
+internal val MISSING_ROUTE_CONFIGURATION: String = ROUTE_CONFIGURATION_NAMES.missing
+internal val SYSTEM_ROUTE_CONFIGURATION: String = ROUTE_CONFIGURATION_NAMES.system
 
 internal fun ProviderTransportEvidence.toRouteCore() = RouteTransportEvidence(TransportFailure.valueOf(failure.name),
     TransportPhase.valueOf(phase.name), localCancellationRequested)
@@ -62,12 +66,6 @@ internal fun providerStartupRejection(transport: ProviderTransportEvidence?, fai
         transport.takeIf { rejection.transport != null })
 }
 
-// Android's progress names its route by the user's display name, or the
-// System network's; both render unchanged.
-internal fun routeLabelName(label: String?): FailureRoute? = label?.let {
-    if (it == SourceRouteChoice.system.title) FailureRoute.SystemNetwork else FailureRoute.Imported(it)
-}
-
 internal fun FailureRoute?.label(): String = when (this) {
     null -> ""
     FailureRoute.SystemNetwork -> SourceRouteChoice.system.title
@@ -75,4 +73,4 @@ internal fun FailureRoute?.label(): String = when (this) {
 }
 
 internal fun ProviderStartupProgress.toCore() = RouteStartupProgress(RouteStartupPhase.valueOf(phase.name), ordinal, count,
-    routeLabelName(label), failure?.toCore(), exhausted)
+    route, failure?.toCore(), exhausted)

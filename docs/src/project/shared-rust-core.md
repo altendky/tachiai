@@ -515,6 +515,27 @@ role is in capitals, as in the route engine's events
 (`ROUTE_REFUSED process=MAIN purpose=PLAYBACK …`), and a missing or invalid
 host class or port is left out instead of written `-`.
 
+Android's debug-only experiments in `apps/android/app/src/debug` followed
+(#1380), keeping their logcat tags as the `Experiment…` tags
+(`TachiaiPrototypeAbema`, `TachiaiAbemaRequest`, `TachiaiAbemaInspect`,
+`TachiaiAbemaBundle`, `TachiaiAbemaGuest`, `TachiaiMixedPair`,
+`TachiaiAbemaTiming`, `TachiaiAbemaBroker`, `TachiaiAbemaWeb`,
+`TachiaiAbemaSource`, `TachiaiAbemaPlayback`), with keys for their fields.
+What changed:
+
+- Timing snapshots and actions use the timing probe's lines: `SAMPLE`,
+  `BEFORE` and `AFTER` with their `_PLAYER` lines, and
+  `REQUEST revision=… action=…` with `requested=…` or a seek plan's
+  `outcome` and `targetMs`. The web player readback's action is
+  `revision=…`.
+- The broker's capture probe is two `PROBE` lines of 11 flags each, both
+  with `installCount`, because a line holds at most 16 fields.
+- A request initialization is the core's initialization fields
+  (`initialization=… periods=… adaptations=…`) instead of
+  `initialization reason=…`, and an absent value is left out rather than
+  written `null`.
+- An oversized license request's size of `-1` is written `REDACTED`.
+
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 
@@ -536,6 +557,19 @@ whether the window is due and returns one line's fields per counter.
 `viewer_main_step_fields` writes `ViewerMainSteps`' line. The vectors are
 `conformance/diagnostics/operation-stats-*.json` and
 `viewer-main-step-fields.json`.
+
+## Playback liveness
+
+`packages/core/src/playback` (#1380) holds Android's native playback
+observations. They report what a sample says, never fault attribution,
+recovery authority or a watchdog. The vectors are under `conformance/playback`
+and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Liveness | `NativePlaybackLivenessState`, `NativePlaybackLivenessSample`, `NativePlaybackLivenessTracker`, `NativePlaybackLivenessObservation`, `native_playback_liveness_tracker`, `native_playback_liveness_observe` | `NativePlaybackLivenessTracker` keeps the core's tracker and passes each `NativePlaybackDiagnosticSnapshot`'s scalars; the state and observation are aliases |
+| Ages | `native_diagnostic_age` | `nativeDiagnosticAge` |
+| Decoder counters | `NativeVideoCounterState`, `NativeVideoDiagnosticCounters`, `native_video_counter_state`, `native_video_counters_observe` | `NativeVideoCounterTracker` compares decoder identities and passes whether it is the same decoder |
 
 ## Failure journal
 
@@ -696,6 +730,10 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
 | Route host allowlists | `route_purpose_hosts`, `route_provider_hosts`, `route_host_list_valid`, `route_host_match` | `RoutePurpose.allowedHosts`; the Go route bridge keeps its own matcher (`internal/hostmatch`), tested against the same vectors in `conformance/routes` |
+| Startup stops (R2) | `route_startup_terminal_phase`, `route_startup_stop_replaces` | `ProviderRouteStartup`'s stops after the engine dropped its scope |
+| Shared effective route (R5) | `shared_route_compatible` | `effectiveRoutePlan`, `planProviderInstanceRoutes`, `compatibleAbemaInstanceRoutes` |
+| Engine sharing | `route_engine_lease`, `route_engine_timings`, `route_configuration_names` | `RouteEngineOwner`; a playing viewer's settings check |
+| A lease's own requests | `route_open_url_valid`, `route_open_allowed`, `route_purpose_isolated` | `RouteSession.open`, `RoutedHttpsConnection` |
 
 ### Engine
 
@@ -758,6 +796,10 @@ the design's `packages/core/tests/vectors/routes`):
 | `startup-status.json`, `status-line.json`, `pane-notice.json` | 12, 8, 9 | `providerStartupStatus`, `FeedRouteRecoveryTest`; each case has `text` |
 | `chromium-transport.json` | 27 | New (D6 candidates) |
 | `engine-apply.json`, `route-for.json` | 3, 7 | The host-kept state and queries |
+| `startup-terminal-phase.json`, `startup-stop-replaces.json` | 16, 8 | `ProviderRouteStartup.terminalPhase`, `stopDetached` |
+| `shared-route-compatible.json` | 9 | `ProviderInstanceRoutePlanTest` (R5) |
+| `engine-lease.json`, `engine-timings.json`, `configuration-names.json` | 15, 1, 1 | `RouteEngineOwnerTest` |
+| `open-url-valid.json`, `open-allowed.json`, `purpose-isolated.json` | 6, 184, 17 | `RouteSession.open` |
 
 The message suites' English, including the approved R12 wordings ("The route
 {name} changed. Reconnecting…", "The route {name} was removed. Trying

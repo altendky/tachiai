@@ -41,6 +41,9 @@ import net.fstab.tachiai.provider.abema.AbemaPublicBundleCache
 import net.fstab.tachiai.provider.abema.AbemaPublicBundleHttp
 import org.json.JSONObject
 import org.json.JSONTokener
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 
 // Additive debug case only. Downloaded provider code is never an APK asset.
 // No provider identity, source, challenge, response, media or CDM enters this host.
@@ -88,9 +91,9 @@ class AbemaCachedHelperActivity : ComponentActivity() {
     private fun current(run: Long): Boolean = resumed.get() && epoch.get() == run && !isFinishing &&
         SystemClock.elapsedRealtime() < deadline
 
-    private fun record(value: String) {
+    private fun record(value: String, vararg fields: Pair<DiagnosticKey, Any?>) {
         status.text = value
-        Log.d("TachiaiAbemaBundle", value)
+        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_BUNDLE, *fields)
     }
 
     private fun begin() {
@@ -100,7 +103,7 @@ class AbemaCachedHelperActivity : ComponentActivity() {
         deadline = started + 45_000
         running = true
         start.isEnabled = false
-        record("phase=PREPARING")
+        record("phase=PREPARING", DiagnosticKey.PHASE to "PREPARING")
         handler.postDelayed({ if (running && epoch.get() == run) stop("TIMEOUT") }, 45_000)
         worker.execute {
             val http = AbemaPublicBundleHttp(canRun = { current(run) })
@@ -118,7 +121,11 @@ class AbemaCachedHelperActivity : ComponentActivity() {
                 )
                 handler.post {
                     if (current(run)) {
-                        record("cache=${prepared.origin.name} bytes=${prepared.bytes.size} elapsedMs=${SystemClock.elapsedRealtime() - started}")
+                        SystemClock.elapsedRealtime().minus(started).let { elapsed ->
+                            record("cache=${prepared.origin.name} bytes=${prepared.bytes.size} elapsedMs=$elapsed",
+                                DiagnosticKey.CACHE to prepared.origin, DiagnosticKey.BYTES to prepared.bytes.size,
+                                DiagnosticKey.ELAPSED_MS to elapsed)
+                        }
                         openRuntime(owned, run, started)
                     }
                 }
@@ -215,7 +222,11 @@ class AbemaCachedHelperActivity : ComponentActivity() {
                     running = false
                     handler.removeCallbacksAndMessages(null)
                     start.isEnabled = true
-                    record("runtime=INTERFACE_READY modules=$modules sourceCharacters=$characters elapsedMs=${SystemClock.elapsedRealtime() - started}")
+                    SystemClock.elapsedRealtime().minus(started).let { elapsed ->
+                        record("runtime=INTERFACE_READY modules=$modules sourceCharacters=$characters elapsedMs=$elapsed",
+                            DiagnosticKey.RUNTIME to "INTERFACE_READY", DiagnosticKey.MODULES to modules,
+                            DiagnosticKey.SOURCE_CHARACTERS to characters, DiagnosticKey.ELAPSED_MS to elapsed)
+                    }
                     // End execution after observing the interface, retaining only public cache.
                     destroyBrowser()
                 }
@@ -242,7 +253,7 @@ class AbemaCachedHelperActivity : ComponentActivity() {
         transport.getAndSet(null)?.close()
         destroyBrowser()
         if (::start.isInitialized) start.isEnabled = true
-        if (category != null && ::status.isInitialized) record("outcome=$category")
+        if (category != null && ::status.isInitialized) record("outcome=$category", DiagnosticKey.OUTCOME to category)
     }
 
     override fun onResume() { super.onResume(); resumed.set(true) }

@@ -1,0 +1,2766 @@
+{
+  "function": "route_open_allowed",
+  "description": "Whether a route lease of a purpose may open a URL itself (RouteSession.open): the URL shape, then the purpose's exact hosts, narrower than its lease host list: continue-watching opens only https://gql.twitch.tv/gql and replay lengths never the CDN. Hosts compare exactly as the parser reports them.",
+  "cases": [
+    {
+      "name": "playback page",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback api",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback channels",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback cdn",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback twitch id",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback twitch api",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback gql",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback gql other path",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback gql query",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback uppercase host",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "playback elsewhere",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "twitchCatalog page",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchCatalog api",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchCatalog channels",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchCatalog cdn",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchCatalog twitch id",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "twitchCatalog twitch api",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "twitchCatalog gql",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchCatalog gql other path",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchCatalog gql query",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchCatalog uppercase host",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchCatalog elsewhere",
+      "input": {
+        "purpose": "twitchCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching page",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching api",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching channels",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching cdn",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching twitch id",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching twitch api",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching gql",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "twitchContinueWatching gql other path",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching gql query",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching uppercase host",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching elsewhere",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog page",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog api",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog channels",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaCatalog cdn",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog twitch id",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog twitch api",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog gql",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog gql other path",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog gql query",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog uppercase host",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog elsewhere",
+      "input": {
+        "purpose": "abemaCatalog",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest page",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuest api",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest channels",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest cdn",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest twitch id",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest twitch api",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest gql",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest gql other path",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest gql query",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest uppercase host",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest elsewhere",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile page",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestProfile api",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestProfile channels",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile cdn",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile twitch id",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile twitch api",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile gql",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile gql other path",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile gql query",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile uppercase host",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile elsewhere",
+      "input": {
+        "purpose": "abemaGuestProfile",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata page",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata api",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaEpisodeMetadata channels",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata cdn",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata twitch id",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata twitch api",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata gql",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata gql other path",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata gql query",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata uppercase host",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata elsewhere",
+      "input": {
+        "purpose": "abemaEpisodeMetadata",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode page",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestEpisode api",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestEpisode channels",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode cdn",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode twitch id",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode twitch api",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode gql",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode gql other path",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode gql query",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode uppercase host",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode elsewhere",
+      "input": {
+        "purpose": "abemaGuestEpisode",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization page",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization api",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization channels",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization cdn",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization twitch id",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization twitch api",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization gql",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization gql other path",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization gql query",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization uppercase host",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization elsewhere",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation page",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation api",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation channels",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation cdn",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation twitch id",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation twitch api",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation gql",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation gql other path",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation gql query",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation uppercase host",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation elsewhere",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection page",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection api",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaAccountCollection channels",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection cdn",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection twitch id",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection twitch api",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection gql",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection gql other path",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection gql query",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection uppercase host",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection elsewhere",
+      "input": {
+        "purpose": "abemaAccountCollection",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap page",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaAccountBootstrap api",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaAccountBootstrap channels",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap cdn",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap twitch id",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap twitch api",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap gql",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap gql other path",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap gql query",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap uppercase host",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap elsewhere",
+      "input": {
+        "purpose": "abemaAccountBootstrap",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession page",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaAccountSession api",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaAccountSession channels",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession cdn",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession twitch id",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession twitch api",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession gql",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession gql other path",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession gql query",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession uppercase host",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession elsewhere",
+      "input": {
+        "purpose": "abemaAccountSession",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries page",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestSeries api",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestSeries channels",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries cdn",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries twitch id",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries twitch api",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries gql",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries gql other path",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries gql query",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries uppercase host",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries elsewhere",
+      "input": {
+        "purpose": "abemaGuestSeries",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot page",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestSlot api",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestSlot channels",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot cdn",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot twitch id",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot twitch api",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot gql",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot gql other path",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot gql query",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot uppercase host",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot elsewhere",
+      "input": {
+        "purpose": "abemaGuestSlot",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength page",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/xa/b.js"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestReplayLength api",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaGuestReplayLength channels",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "api.abema.io",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.abema.io/v1/channels"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength cdn",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "ds-linear-abematv.akamaized.net",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ds-linear-abematv.akamaized.net/a.m3u8"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength twitch id",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "id.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://id.twitch.tv/oauth2/validate"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength twitch api",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "api.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.twitch.tv/helix/users"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength gql",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength gql other path",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql/other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength gql query",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv/gql?x=1"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength uppercase host",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "ABEMA.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://ABEMA.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength elsewhere",
+      "input": {
+        "purpose": "abemaGuestReplayLength",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaApprovalBrowser account page",
+      "input": {
+        "purpose": "abemaApprovalBrowser",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv/account"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaApprovalBrowser provider resource",
+      "input": {
+        "purpose": "abemaApprovalBrowser",
+        "url": {
+          "scheme": "https",
+          "host": "api.p-c3-e.abema-tv.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://api.p-c3-e.abema-tv.com/v1/x"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "abemaApprovalBrowser elsewhere",
+      "input": {
+        "purpose": "abemaApprovalBrowser",
+        "url": {
+          "scheme": "https",
+          "host": "example.com",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://example.com/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "playback refuses another port",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": 8443,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://abema.tv:8443/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "playback refuses http",
+      "input": {
+        "purpose": "playback",
+        "url": {
+          "scheme": "http",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": false,
+          "url": "http://abema.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest refuses user info",
+      "input": {
+        "purpose": "abemaGuest",
+        "url": {
+          "scheme": "https",
+          "host": "abema.tv",
+          "port": null,
+          "userInfo": true,
+          "fragment": false,
+          "url": "https://u@abema.tv/"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching refuses a fragment",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": null,
+          "userInfo": false,
+          "fragment": true,
+          "url": "https://gql.twitch.tv/gql#a"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching accepts explicit 443 only by its exact text",
+      "input": {
+        "purpose": "twitchContinueWatching",
+        "url": {
+          "scheme": "https",
+          "host": "gql.twitch.tv",
+          "port": 443,
+          "userInfo": false,
+          "fragment": false,
+          "url": "https://gql.twitch.tv:443/gql"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

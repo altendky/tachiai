@@ -118,7 +118,7 @@ internal class RoutedHttpsConnection(
     }
 
     init {
-        require(url.protocol == "https" && url.userInfo == null && url.ref == null && url.port in listOf(-1, 443))
+        require(routeOpenUrlAllowed(url))
         instanceFollowRedirects = false
         useCaches = false
         connectTimeout = 10_000

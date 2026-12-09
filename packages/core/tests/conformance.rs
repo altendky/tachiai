@@ -131,6 +131,11 @@ functions! {
     operation_stats_name_valid(kind, name);
     operation_stats_drain(window, now_ms, force);
     viewer_main_step_fields(step, ms);
+    native_playback_liveness_tracker();
+    native_playback_liveness_observe(tracker, sample);
+    native_diagnostic_age(now, began);
+    native_video_counter_state();
+    native_video_counters_observe(state, same_decoder, rendered, dropped, now);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);
@@ -205,6 +210,15 @@ functions! {
     route_walk_order(configured, skip);
     routed_request_limits();
     route_startup_limits();
+    route_startup_terminal_phase(reason);
+    route_startup_stop_replaces(current, next);
+    shared_route_compatible(configurations);
+    route_configuration_names();
+    route_engine_timings();
+    route_engine_lease(held, configuration, job);
+    route_open_url_valid(url);
+    route_open_allowed(purpose, url);
+    route_purpose_isolated(purpose);
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
@@ -212,6 +226,10 @@ functions! {
     picker_text(line);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
+    picker_choice_encode(choice);
+    picker_choice_decode(encoded);
+    picker_legacy_choice_encode(choice);
+    picker_legacy_choice_decode(encoded);
     picker_collection_episodes(resource);
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);

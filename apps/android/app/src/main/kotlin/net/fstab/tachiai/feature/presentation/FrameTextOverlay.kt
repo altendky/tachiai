@@ -37,6 +37,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.frameTextChipTextPx
+import net.fstab.tachiai.core.frameTextDetailBox
+import net.fstab.tachiai.core.frameTextDetailCrop
 import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.translation.MlKitFrameTextRecognizer
 import net.fstab.tachiai.presentation.FrameTextChip
@@ -67,6 +70,8 @@ import net.fstab.tachiai.presentation.frameTextStreamPositionMs
 import net.fstab.tachiai.presentation.frameTextWindowStartKnown
 import net.fstab.tachiai.presentation.mapFrameTextBox
 import net.fstab.tachiai.presentation.placeFrameTextChip
+import net.fstab.tachiai.presentation.toCore
+import net.fstab.tachiai.presentation.toViewer
 import net.fstab.tachiai.presentation.translationTargetLanguage
 
 // Translate text in video (#664): chips over a pane's video, each replacing
@@ -145,7 +150,8 @@ internal class FrameTextLayer(context: Context, private val player: PlayerView) 
             }
             val target = mapFrameTextBox(chip.box, frameWidth, frameHeight, video)
             // Roughly the source's text height, within readable bounds.
-            val size = (chip.lineHeight * video.height.toFloat() / frameHeight * 0.75f).coerceIn(sp(12), sp(32))
+            val size = frameTextChipTextPx(chip.lineHeight, video.height, frameHeight,
+                sp(FrameTextTuning.CHIP_MIN_SP).toDouble(), sp(FrameTextTuning.CHIP_MAX_SP).toDouble()).toFloat()
             if (view.textSize != size) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
             // At least the source block's size, so the chip covers it.
             view.minWidth = target.width.coerceAtMost(clear.width)
@@ -393,21 +399,15 @@ internal class FrameTextRunner(context: Context) {
         }
         override fun recognize() = recognizer().recognize(frame)
         override fun recognizeRegion(region: ViewerRect): List<FrameTextLine>? {
-            if (detail == null || region.width <= 0 || region.height <= 0) return null
-            val scale = detail.width.toFloat() / width
-            val left = (region.left * scale).toInt().coerceIn(0, detail.width - 1)
-            val top = (region.top * scale).toInt().coerceIn(0, detail.height - 1)
-            val w = (region.width * scale).toInt().coerceIn(1, detail.width - left)
-            val h = (region.height * scale).toInt().coerceIn(1, detail.height - top)
+            if (detail == null) return null
             // Enlarged so small readings reach the recognizer's comfortable character size.
-            val zoom = (FrameTextTuning.DETAIL_CROP_HEIGHT.toFloat() / h).coerceIn(1f, FrameTextTuning.DETAIL_MAX_ZOOM)
-            val crop = Bitmap.createBitmap(detail, left, top, w, h, Matrix().apply { setScale(zoom, zoom) }, true)
+            val place = frameTextDetailCrop(region.toCore(), width, detail.width, detail.height) ?: return null
+            val zoom = place.zoom.toFloat()
+            val crop = with(place.crop) {
+                Bitmap.createBitmap(detail, left, top, width, height, Matrix().apply { setScale(zoom, zoom) }, true)
+            }
             try {
-                val toSample = scale * zoom
-                return recognizer().recognizeLines(crop) { box ->
-                    ViewerRect(((left * zoom + box.left) / toSample).toInt(), ((top * zoom + box.top) / toSample).toInt(),
-                        (box.width / toSample).toInt().coerceAtLeast(1), (box.height / toSample).toInt().coerceAtLeast(1))
-                }
+                return recognizer().recognizeLines(crop) { box -> frameTextDetailBox(place, box.toCore()).toViewer() }
             } finally { if (crop !== detail) crop.recycle() }
         }
     }

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from '../src/twitch-proof';
+import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-policy';
 
 // Production native entry with entirely synthetic API/media responses. Routing
 // is fixture-only and cannot establish actual provider CORS/cookie behavior.
@@ -17,7 +17,7 @@ for (const { result, endpoint } of [
     const json = (body: unknown) => route.fulfill({ json: body });
     if (uri.href === 'https://id.twitch.tv/oauth2/device') await json({ device_code: 'synthetic-device', user_code: 'TEST1234',
       verification_uri: 'https://www.twitch.tv/activate', expires_in: 600, interval: 1 });
-    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await json({ access_token: 'synthetic-browser-grant', token_type: 'bearer', expires_in: 3600 });
+    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await json({ access_token: 'synthetic-browser-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: 3600 });
     else if (uri.href === 'https://id.twitch.tv/oauth2/validate') await json({ client_id: TWITCH_PROOF_CLIENT,
       scopes: [TWITCH_PROOF_SCOPE], user_id: '12345', expires_in: 3600 });
     else if (uri.href === 'https://id.twitch.tv/oauth2/revoke') { revocations++; await route.fulfill({ status: 200, body: '' }); }
@@ -36,7 +36,7 @@ for (const { result, endpoint } of [
         unexpected++; await route.abort(); return;
       }
       if (initial) expect(Object.fromEntries(uri.searchParams)).toEqual({ sig: 'synthetic', token: '{}',
-        platform: 'web', allow_source: 'true', allow_audio_only: 'true', player_backend: 'mediaplayer' });
+        platform: 'web', allow_source: 'true', allow_audio_only: 'true', player_backend: 'mediaplayer', fast_bread: 'true' });
       await route.fulfill({ body: await readFile(resolve('build/public/media/a', file)),
         contentType: file.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4' });
     } else { unexpected++; await route.abort(); }

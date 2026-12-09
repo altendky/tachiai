@@ -2,7 +2,7 @@
 // Production installation remains HTTPS-only. No interception or TLS override.
 import { test, expect } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
-import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from '../src/twitch-proof';
+import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-policy';
 
 async function listen(server: Server): Promise<string> {
   await new Promise<void>(yes => server.listen(0, '127.0.0.1', yes));
@@ -331,7 +331,7 @@ test('synthetic host load stall marks the existing thirty-second deadline and pr
     if (uri.hostname === '127.0.0.1') { await route.continue(); return; }
     if (uri.href === 'https://id.twitch.tv/oauth2/device') await route.fulfill({ json: { device_code: 'synthetic-device', user_code: 'TEST1234',
       verification_uri: 'https://www.twitch.tv/activate', expires_in: 600, interval: 1 } });
-    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await route.fulfill({ json: { access_token: 'synthetic-browser-grant', token_type: 'bearer' } });
+    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await route.fulfill({ json: { access_token: 'synthetic-browser-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE] } });
     else if (uri.href === 'https://id.twitch.tv/oauth2/validate') await route.fulfill({ json: { client_id: TWITCH_PROOF_CLIENT,
       scopes: [TWITCH_PROOF_SCOPE], user_id: '12345', expires_in: 0 } });
     else if (uri.href === 'https://gql.twitch.tv/gql') await route.fulfill({ json: { data: { videoPlaybackAccessToken: { signature: 'synthetic', value: '{}' } } } });

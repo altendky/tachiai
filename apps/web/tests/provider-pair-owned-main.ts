@@ -2,9 +2,13 @@
 // the production launcher cannot select this entry or supply dependencies.
 import { bootProviderPair } from '../src/provider-pair-entry';
 import { AbemaProviderFrame } from '../src/abema-provider-frame';
-import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from '../src/twitch-proof';
 
 if (location.origin !== 'http://127.0.0.1:4201') throw Error('Owned origin refused');
+// The shared core's client and scope, which the synthetic validation names.
+const core: typeof import('../../../build/core/web/tachiai_core_web.js') =
+  await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+await core.default();
+const { clientId: TWITCH_PROOF_CLIENT, catalogScope: TWITCH_PROOF_SCOPE } = core.twitchAccountPolicy();
 const nativeFetch = fetch.bind(window);
 const record = { fresh: 0, source: 0, revoked: 0, validated: 0, api: [] as string[] };
 const flags = (window as any).providerOwnedFlags ?? {};
@@ -28,7 +32,7 @@ const syntheticApi = (async (raw: RequestInfo | URL, init: RequestInit = {}) => 
   if (uri.href === 'https://id.twitch.tv/oauth2/token') {
     record.api.push('token');
     if (flags.holdToken) await new Promise<void>(resolve => { (window as any).releaseOwnedToken = resolve; });
-    return json({ access_token: 'PRIVATE_SYNTHETIC_GRANT', token_type: 'bearer', expires_in: 900 });
+    return json({ access_token: 'PRIVATE_SYNTHETIC_GRANT', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: 900 });
   }
   if (uri.href === 'https://id.twitch.tv/oauth2/validate') {
     record.api.push('validate'); record.validated++;

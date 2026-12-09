@@ -1,10 +1,11 @@
 import { admittedTwitchApi, createClosedBrowserFetch } from './twitch-transport';
 import type { TwitchMediaDiagnostic } from './twitch-media-diagnostic';
-import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-app-grant';
+import { validTwitchAppUser } from './twitch-app-grant';
 import { wellFormed } from './app-model';
+import type { TwitchCodeField, TwitchFieldMatch, TwitchLivePermission as CorePermission, TwitchNumberField,
+  TwitchOauthEndpoint } from '../../../build/core/web/tachiai_core_web.js';
 
 // Opt-in, memory-only provider diagnostic. No browser/account persistence API.
-export { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-app-grant';
 export const TWITCH_CASES = {
   'live:virtualjapan': { kind: 'live', resource: 'virtualjapan' },
   'replay:2080217716': { kind: 'replay', resource: '2080217716' },
@@ -19,28 +20,38 @@ const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused();
   return value as Record<string, unknown>;
 };
-const integer = (value: unknown, maximum: number): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= maximum;
-const tokenString = (value: unknown): value is string =>
-  typeof value === 'string' && /^[A-Za-z0-9._~+/=-]{1,4096}$/.test(value);
 
+type TwitchCore = typeof import('../../../build/core/web/tachiai_core_web.js');
 // The shared core's media admission (#1372), as Android's: the ttvnw.net and
 // twitchcdn.net families over https without user information, fragment or a
 // port but 443, and the one observed replay distribution only for a replay.
 // The binding would replace a lone surrogate, so such text is refused here.
-export type TwitchMediaCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'twitchMediaAdmitted'>;
+export type TwitchMediaCore = Pick<TwitchCore, 'twitchMediaAdmitted'>;
 export function allowedTwitchMedia(core: TwitchMediaCore, raw: string, replay: boolean): boolean {
   try { return wellFormed(raw) && core.twitchMediaAdmitted(replay ? 'replay' : 'live', raw); } catch { return false; }
 }
 
 // For a diagnostic page without the core already loaded.
-export async function loadTwitchMediaCore(): Promise<TwitchMediaCore> {
-  const core: TwitchMediaCore & { default(): Promise<unknown> } =
-    await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+async function loadTwitchCore(): Promise<TwitchCore> {
+  const core: TwitchCore = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
   await core.default(); return core;
 }
+export function loadTwitchMediaCore(): Promise<TwitchMediaCore> { return loadTwitchCore(); }
 
-async function boundedJson(response: Response): Promise<Record<string, unknown>> {
+// The session's Twitch rules come from the shared core (#1372), as Android's
+// and the web account's do: the client, scope, endpoints and form bodies, the
+// device challenge, poll pacing and answers, what token and validation
+// answers mean, and the playback access request, answer and usher URI.
+// Tokens and device codes enter it only to be checked or written into a
+// request by its reveal functions.
+export type TwitchProofCore = TwitchMediaCore & Pick<TwitchCore, 'twitchAccountPolicy' | 'twitchDeviceForm' | 'twitchOauthUrl' |
+  'twitchDeviceChallenge' | 'twitchActivationLink' | 'twitchDevicePoll' | 'twitchDeviceDeadlineMs' | 'twitchDeviceWait' |
+  'twitchDeviceNextIntervalMs' | 'revealTwitchDeviceTokenForm' | 'twitchTokenResponse' | 'twitchValidationResponse' |
+  'revealTwitchValidateAuthorization' | 'revealTwitchRevokeForm' | 'twitchAccessTokenValid' | 'twitchRefreshTokenValid' |
+  'twitchDeviceCodeValid' | 'twitchUserCodeValid' | 'twitchPlaybackAccessRequest' | 'twitchPlaybackAccessAnswer' |
+  'revealTwitchPlaybackUri' | 'twitchPublicLoginValid'>;
+
+async function boundedText(response: Response): Promise<string> {
   if (!response.body) throw refused();
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -56,42 +67,50 @@ async function boundedJson(response: Response): Promise<Record<string, unknown>>
     const bytes = new Uint8Array(length);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    return record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
+const boundedJson = async (response: Response) => record(JSON.parse(await boundedText(response)));
+// Response fields as the core reads them (as twitch-app-account.ts passes them).
+function numberField(body: Record<string, unknown>, key: string): TwitchNumberField {
+  if (!Object.hasOwn(body, key)) return { kind: 'omitted' };
+  const value = body[key];
+  return value === null ? { kind: 'null' } : typeof value === 'number' && Number.isSafeInteger(value) ? { kind: 'integer', value } : { kind: 'other' };
+}
+function codeField(body: Record<string, unknown>, key: string): TwitchCodeField {
+  if (!Object.hasOwn(body, key)) return { kind: 'omitted' };
+  const value = body[key];
+  return typeof value === 'string' ? { kind: 'text', value } : { kind: 'other' };
+}
+const errorFields = (body: Record<string, unknown>) => body.error != null || body.message != null;
+const scopeNames = (value: unknown): string[] | null => Array.isArray(value) && value.every(item => typeof item === 'string') ? value : null;
 
 export type PollResult = 'waiting' | 'pending' | 'slow-down' | 'authorized' | 'denied' | 'expired';
 export type TwitchDiagnosticStage = 'idle' | 'device-challenge' | 'token-poll' | 'token-validation' |
   'source-access' | 'player-attach' | 'player-load' | 'player-ready' | 'player-playback' | 'player-cleanup';
-export type TwitchRefusalReason = 'cancelled' | 'deadline' | 'token-type' |
-  'expiry-missing' | 'expiry-zero' | 'expiry-invalid';
+export type TwitchRefusalReason = 'cancelled' | 'deadline';
 export type TwitchLiveReason = 'NONE' | 'UNAUTHORIZED' | 'UNAUTHORIZED_ENTITLEMENTS' |
   'GEOBLOCKED' | 'CHANNEL_RESTRICTED_BANNED_USER' | 'absent' | 'other';
 export interface TwitchLivePermission { status: 'not-forbidden' | 'forbidden' | 'unavailable'; reason: TwitchLiveReason }
 export interface TwitchDiagnostic { stage: TwitchDiagnosticStage; http?: number; reason?: TwitchRefusalReason;
   livePermission?: TwitchLivePermission; media?: TwitchMediaDiagnostic }
-const liveReasons = new Set(['NONE', 'UNAUTHORIZED', 'UNAUTHORIZED_ENTITLEMENTS', 'GEOBLOCKED', 'CHANNEL_RESTRICTED_BANNED_USER']);
-export function livePermission(value: unknown): TwitchLivePermission {
-  if (value === undefined || value === null) return { status: 'unavailable', reason: 'absent' };
-  if (typeof value !== 'object' || Array.isArray(value)) return { status: 'unavailable', reason: 'other' };
-  const authorization = value as Record<string, unknown>, raw = authorization.forbiddenReasonCode;
-  const reason: TwitchLiveReason = raw === undefined || raw === null ? 'absent' :
-    typeof raw === 'string' && liveReasons.has(raw) ? raw as TwitchLiveReason : 'other';
-  return { status: authorization.isForbidden === true ? 'forbidden' :
-    authorization.isForbidden === false && (reason === 'NONE' || reason === 'absent') ? 'not-forbidden' : 'unavailable', reason };
-}
-const expiryRefusal = (body: Record<string, unknown>): TwitchRefusalReason =>
-  !Object.hasOwn(body, 'expires_in') ? 'expiry-missing' : body.expires_in === 0 ? 'expiry-zero' : 'expiry-invalid';
-type Dependencies = { fetch?: typeof fetch; now?: () => number };
+const LIVE_STATUS = { notForbidden: 'not-forbidden', forbidden: 'forbidden', unavailable: 'unavailable' } as const;
+const LIVE_REASON: Record<CorePermission['reason'], TwitchLiveReason> = { noRestriction: 'NONE', unauthorized: 'UNAUTHORIZED',
+  unauthorizedEntitlements: 'UNAUTHORIZED_ENTITLEMENTS', geoblocked: 'GEOBLOCKED',
+  channelRestrictedBannedUser: 'CHANNEL_RESTRICTED_BANNED_USER', absent: 'absent', other: 'other' };
+type Dependencies = { fetch?: typeof fetch; now?: () => number; core?: TwitchProofCore | Promise<TwitchProofCore> };
 
 export class TwitchProofSession {
   private readonly fetcher: typeof fetch;
   private readonly now: () => number;
+  private readonly coreSource: () => TwitchProofCore | Promise<TwitchProofCore>;
+  private core?: TwitchProofCore;
   private readonly lifetime = new AbortController();
   private readonly deadline: number;
   private state: 'new' | 'challenge' | 'authorized' | 'closed' = 'new';
   private deviceCode?: string;
   private challengeDeadline = 0;
+  private challengeExpiresMs = 0;
   private intervalMs = 0;
   private nextPoll = 0;
   private grant?: string;
@@ -108,8 +127,13 @@ export class TwitchProofSession {
   constructor(dependencies: Dependencies = {}) {
     this.fetcher = dependencies.fetch ?? createClosedBrowserFetch(admittedTwitchApi);
     this.now = dependencies.now ?? (() => performance.now());
+    const core = dependencies.core;
+    this.coreSource = core ? () => core : loadTwitchCore;
     this.deadline = this.now() + 15 * 60_000;
   }
+
+  // The core's clock arguments are whole milliseconds.
+  private clock(): number { return Math.floor(this.now()); }
 
   private active(): void {
     if (this.lifetime.signal.aborted || this.now() >= this.deadline) {
@@ -140,18 +164,20 @@ export class TwitchProofSession {
       ? response.status : undefined;
   }
 
-  private async request(path: string, values?: Record<string, string>, authorization?: string,
+  // `form`: the core's form body (POST); `authorization`: the core's header
+  // value for a validation (GET), bounded by the grant's deadline.
+  private async request(core: TwitchProofCore, endpoint: TwitchOauthEndpoint, form?: string, authorization?: string,
     cleanup = false): Promise<Response> {
     if (!cleanup) this.active();
-    const response = await this.fetcher(`https://id.twitch.tv/oauth2/${path}`, {
+    const response = await this.fetcher(core.twitchOauthUrl(endpoint), {
       credentials: 'omit', redirect: 'error', cache: 'no-store',
       signal: cleanup ? AbortSignal.timeout(10_000) :
         AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(Math.max(1,
           Math.floor(Math.min(10_000, this.deadline - this.now(), authorization ? this.grantDeadline - this.now() : Infinity))))]),
-      method: values ? 'POST' : 'GET',
-      headers: values ? { 'Content-Type': 'application/x-www-form-urlencoded' } :
-        authorization ? { Authorization: `OAuth ${authorization}` } : {},
-      body: values ? new URLSearchParams(values) : undefined,
+      method: form !== undefined ? 'POST' : 'GET',
+      headers: form !== undefined ? { 'Content-Type': 'application/x-www-form-urlencoded' } :
+        authorization ? { Authorization: authorization } : {},
+      body: form,
     });
     return response;
   }
@@ -164,75 +190,78 @@ export class TwitchProofSession {
     this.busy = true;
     try {
       this.enter('device-challenge');
-      const response = await this.request('device', { client_id: TWITCH_PROOF_CLIENT, scopes: TWITCH_PROOF_SCOPE });
+      const core = this.core ??= await this.coreSource();
+      const requested = this.clock();
+      const response = await this.request(core, 'device', core.twitchDeviceForm());
       this.observed(response);
       const body = await boundedJson(response);
-      const uri = new URL(String(body.verification_uri));
-      // Accept only the provider's canonical activation destination and its
-      // known public/code query fields. Never navigate to a returned URI.
-      const query = [...uri.searchParams.keys()];
-      if (response.status !== 200 || uri.protocol !== 'https:' || uri.port || uri.username || uri.password || uri.hash ||
-          !['twitch.tv', 'www.twitch.tv'].includes(uri.hostname) || uri.pathname !== '/activate' ||
-          query.some((key) => !['public', 'device-code'].includes(key)) ||
-          uri.searchParams.getAll('public').length > 1 || uri.searchParams.getAll('device-code').length > 1 ||
-          uri.searchParams.has('public') && uri.searchParams.get('public') !== 'true' ||
-          uri.searchParams.has('device-code') && uri.searchParams.get('device-code') !== body.user_code ||
-          !tokenString(body.device_code) || typeof body.user_code !== 'string' || !/^[A-Z0-9]{4,16}$/.test(body.user_code) ||
-          !integer(body.expires_in, 3600) || !integer(body.interval, 60)) throw refused();
+      // The core's challenge lifetime and interval, device and user codes,
+      // and activation destination. Never navigate to a returned URI.
+      const timing = core.twitchDeviceChallenge(numberField(body, 'expires_in'), numberField(body, 'interval'));
+      if (response.status !== 200 || !timing || typeof body.device_code !== 'string' || !core.twitchDeviceCodeValid(body.device_code) ||
+          typeof body.user_code !== 'string' || !core.twitchUserCodeValid(body.user_code) ||
+          typeof body.verification_uri !== 'string' || !core.twitchActivationLink(body.verification_uri, body.user_code)) throw refused();
       this.active();
+      const deadline = core.twitchDeviceDeadlineMs(requested, timing.expiresMs);
+      const first = deadline == null ? undefined : core.twitchDeviceWait(deadline, this.clock(), timing.intervalMs);
+      if (deadline == null || first?.kind !== 'wait') throw refused();
       this.deviceCode = body.device_code;
-      this.intervalMs = body.interval * 1000;
-      this.challengeDeadline = Math.min(this.deadline, this.now() + body.expires_in * 1000);
-      this.nextPoll = this.now() + this.intervalMs;
+      this.intervalMs = timing.intervalMs;
+      this.challengeExpiresMs = timing.expiresMs;
+      this.challengeDeadline = deadline;
+      this.nextPoll = this.now() + first.ms;
       this.state = 'challenge';
-      return { userCode: body.user_code, expiresIn: body.expires_in, interval: body.interval };
+      return { userCode: body.user_code, expiresIn: timing.expiresMs / 1000, interval: timing.intervalMs / 1000 };
     } catch { this.cancel(); throw refused(); }
     finally { this.busy = false; }
   }
 
   async poll(): Promise<PollResult> {
     this.active();
-    if (this.state !== 'challenge' || this.busy || !this.deviceCode) throw refused();
-    if (this.now() >= this.challengeDeadline) { this.deviceCode = undefined; return 'expired'; }
+    const core = this.core;
+    if (this.state !== 'challenge' || this.busy || !this.deviceCode || !core) throw refused();
+    const next = core.twitchDeviceWait(this.challengeDeadline, this.clock(), this.intervalMs);
+    if (next.kind === 'expired') { this.deviceCode = undefined; return 'expired'; }
     if (this.now() < this.nextPoll) return 'waiting';
     this.busy = true;
-    this.nextPoll = this.now() + this.intervalMs;
+    this.nextPoll = this.now() + next.ms;
     try {
       this.enter('token-poll');
       const startedAt = this.now();
-      const response = await this.request('token', { client_id: TWITCH_PROOF_CLIENT, scopes: TWITCH_PROOF_SCOPE,
-        device_code: this.deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
+      const form = core.revealTwitchDeviceTokenForm(this.deviceCode);
+      if (form == null) throw refused();
+      const response = await this.request(core, 'token', form);
       this.observed(response);
       const body = await boundedJson(response);
       // Capture only this newly returned access grant before any subsequent
       // validation can fail, so cleanup can revoke it. Never adopt refresh data.
-      if (response.status === 200 && tokenString(body.access_token)) {
+      if (response.status === 200 && typeof body.access_token === 'string' && core.twitchAccessTokenValid(body.access_token)) {
         this.grant = body.access_token;
         this.grantDeadline = this.deadline;
       }
       this.active();
-      if (response.status === 400) {
-        const code = body.error ?? body.message;
-        if (code === 'authorization_pending') return 'pending';
-        if (code === 'slow_down') { this.intervalMs += 5000; this.nextPoll = this.now() + this.intervalMs; return 'slow-down'; }
-        if (code === 'access_denied' || code === 'expired_token') {
-          this.deviceCode = undefined;
-          return code === 'access_denied' ? 'denied' : 'expired';
-        }
+      const answer = core.twitchDevicePoll(response.status, codeField(body, 'error'), codeField(body, 'message'));
+      if (answer === 'pending') return 'pending';
+      if (answer === 'slowDown') {
+        // Five seconds longer, at most the challenge's lifetime.
+        this.intervalMs = core.twitchDeviceNextIntervalMs(this.intervalMs, this.challengeExpiresMs, 'slowDown');
+        const wait = core.twitchDeviceWait(this.challengeDeadline, this.clock(), this.intervalMs);
+        this.nextPoll = this.now() + (wait.kind === 'wait' ? wait.ms : 0);
+        return 'slow-down';
       }
-      if (response.status !== 200 || !this.grant) throw refused();
-      if (body.token_type !== 'bearer') { this.refusalReason = 'token-type'; throw refused(); }
-      if (Object.hasOwn(body, 'expires_in') && !integer(body.expires_in, 365 * 86400)) {
-        this.refusalReason = expiryRefusal(body);
-        throw refused();
-      }
-      if (integer(body.expires_in, 365 * 86400)) {
-        this.grantDeadline = Math.min(this.grantDeadline, startedAt + body.expires_in * 1000);
-      }
+      if (answer === 'denied' || answer === 'expired') { this.deviceCode = undefined; return answer; }
+      if (answer !== 'granted' || !this.grant) throw refused();
+      // The core's token answer: the refresh token only as whether it is well formed.
+      const token = core.twitchTokenResponse({ status: response.status, errorFields: errorFields(body),
+        tokenType: typeof body.token_type === 'string' ? body.token_type : null, scope: scopeNames(body.scope),
+        credentialsValid: typeof body.refresh_token === 'string' && core.twitchRefreshTokenValid(body.refresh_token),
+        expiresIn: numberField(body, 'expires_in') });
+      if (token.kind === 'failed') throw refused();
+      if (token.lifetimeMs !== null) this.grantDeadline = Math.min(this.grantDeadline, startedAt + token.lifetimeMs);
       if (this.now() >= this.grantDeadline) { this.refusalReason = 'deadline'; throw refused(); }
-      // Omission adds no provider deadline. Validation must establish exact
-      // binding before authorization; the fixed local cap always remains.
-      await this.validate();
+      // No stated lifetime adds no provider deadline. Validation must establish
+      // exact binding before authorization; the fixed local cap always remains.
+      await this.validate(core);
       this.deviceCode = undefined;
       this.state = 'authorized';
       return 'authorized';
@@ -240,27 +269,33 @@ export class TwitchProofSession {
     finally { this.busy = false; }
   }
 
-  private async validate(): Promise<void> {
+  private async validate(core: TwitchProofCore): Promise<void> {
     if (!this.grant) throw refused();
     this.enter('token-validation');
     const startedAt = this.now();
     if (startedAt >= this.grantDeadline) { this.refusalReason = 'deadline'; throw refused(); }
-    const response = await this.request('validate', undefined, this.grant);
+    const authorization = core.revealTwitchValidateAuthorization(this.grant);
+    if (authorization == null) throw refused();
+    const response = await this.request(core, 'validate', undefined, authorization);
     this.observed(response);
     const body = await boundedJson(response);
-    if (response.status !== 200 || body.client_id !== TWITCH_PROOF_CLIENT ||
-        !Array.isArray(body.scopes) || body.scopes.length !== 1 || body.scopes[0] !== TWITCH_PROOF_SCOPE ||
-        typeof body.user_id !== 'string' || !/^[1-9][0-9]{0,31}$/.test(body.user_id) ||
-        this.user !== undefined && this.user !== body.user_id) throw refused();
-    let validationCap = this.deadline;
-    if (integer(body.expires_in, 365 * 86400)) validationCap = startedAt + body.expires_in * 1000;
-    else if (body.expires_in !== 0) { this.refusalReason = expiryRefusal(body); throw refused(); }
-    // The observed numeric zero supplies no provider TTL. It cannot erase an
-    // earlier finite cap or extend this memory-only session's local deadline.
+    // The core's validation answer: the client, and the user against the
+    // first authorized one, only as whether they match.
+    const client: TwitchFieldMatch = typeof body.client_id !== 'string' || !body.client_id.length || body.client_id.length > 64 ? 'invalid' :
+      body.client_id === core.twitchAccountPolicy().clientId ? 'match' : 'mismatch';
+    const user: TwitchFieldMatch = !validTwitchAppUser(body.user_id) ? 'invalid' :
+      this.user !== undefined && this.user !== body.user_id ? 'mismatch' : 'match';
+    const answer = core.twitchValidationResponse({ status: response.status, errorFields: errorFields(body), client, user,
+      scopes: scopeNames(body.scopes), loginValid: body.login === undefined || body.login === null || typeof body.login === 'string' && core.twitchPublicLoginValid(body.login),
+      expiresIn: numberField(body, 'expires_in') });
+    if (answer.kind === 'failed') throw refused();
+    // No stated lifetime supplies no provider TTL. It cannot erase an earlier
+    // finite cap or extend this memory-only session's local deadline.
     this.active();
-    this.grantDeadline = Math.min(this.grantDeadline, this.deadline, validationCap);
+    this.grantDeadline = Math.min(this.grantDeadline, this.deadline,
+      answer.lifetimeMs === null ? this.deadline : startedAt + answer.lifetimeMs);
     if (this.now() >= this.grantDeadline) { this.refusalReason = 'deadline'; throw refused(); }
-    this.user ??= body.user_id;
+    this.user ??= body.user_id as string;
   }
 
   // The signed URL never leaves the browser host. Request/response ownership is
@@ -272,49 +307,46 @@ export class TwitchProofSession {
     // mutate the in-flight owner's evidence.
     if (isTwitchCase(selected) && !this.busy) this.permission = undefined;
     this.active();
-    if (typeof retainOnSourceFailure !== 'boolean' || !isTwitchCase(selected) || this.state !== 'authorized' || this.busy || this.now() >= this.grantDeadline ||
-        this.manifestEndpoint === 'unversioned-live' && selected !== 'live:virtualjapan') throw refused();
+    const core = this.core;
+    if (typeof retainOnSourceFailure !== 'boolean' || !isTwitchCase(selected) || this.state !== 'authorized' || this.busy || !core ||
+        this.now() >= this.grantDeadline || this.manifestEndpoint === 'unversioned-live' && selected !== 'live:virtualjapan') throw refused();
     this.busy = true;
     let validated = false;
     try {
-      await this.validate();
+      await this.validate(core);
       validated = true;
+      // The core's request, answer and usher URI (#1372), as the app's source.
       const { kind, resource } = TWITCH_CASES[selected];
-      const live = kind === 'live';
-      const operationName = live ? 'StreamPlaybackAccessToken' : 'VideoPlaybackAccessToken';
-      const field = live ? 'streamPlaybackAccessToken' : 'videoPlaybackAccessToken';
-      const variable = live ? 'login' : 'id';
-      const argument = live ? 'channelName' : 'id';
-      const type = live ? 'String' : 'ID';
-      const query = `query ${operationName}($${variable}: ${type}!, $platform: String!, $playerType: String!) { ${field}(${argument}: $${variable}, params: { platform: $platform, playerBackend: "mediaplayer", playerType: $playerType }) { signature value${live ? ' authorization { isForbidden forbiddenReasonCode }' : ''} } }`;
+      const request = core.twitchPlaybackAccessRequest(kind, resource);
+      if (!request) throw refused();
       this.enter('source-access');
-      const response = await this.fetcher('https://gql.twitch.tv/gql', {
+      const response = await this.fetcher(request.url, {
         credentials: 'omit', redirect: 'error', cache: 'no-store', method: 'POST',
         signal: AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(Math.max(1,
           Math.floor(Math.min(10_000, this.deadline - this.now(), this.grantDeadline - this.now()))))]),
         // Deliberate parity with Android resolveTwitchPlayback's authenticated
         // blankTwitchClientHeader comparison. No client substitution/retry.
         headers: { 'Content-Type': 'application/json', Authorization: `OAuth ${this.grant}`, 'Client-ID': '' },
-        body: JSON.stringify({ operationName, variables: { [variable]: resource, platform: 'web', playerType: 'site' }, query }),
+        body: request.body,
       });
       this.observed(response);
-      const body = await boundedJson(response);
+      const body = await boundedText(response);
       this.active();
-      if (this.now() >= this.grantDeadline || response.status !== 200 || body.error != null || body.message != null ||
-          body.errors != null && (!Array.isArray(body.errors) || body.errors.length !== 0)) throw refused();
-      const access = record(record(body.data)[field]);
-      if (live) {
-        this.permission = livePermission(access.authorization);
-        if (this.permission.status !== 'not-forbidden') throw refused();
-      }
-      if (typeof access.signature !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(access.signature) ||
-          typeof access.value !== 'string' || access.value.length < 1 || access.value.length > 12000 ||
-          /[\x00-\x1f]/.test(access.value)) throw refused();
-      const livePath = this.manifestEndpoint === 'unversioned-live' ? '/api/channel/hls/' : '/api/v2/channel/hls/';
-      const uri = new URL(`https://usher.ttvnw.net${live ? `${livePath}${resource}.m3u8` : `/vod/v2/${resource}.m3u8`}`);
-      for (const [key, value] of Object.entries({ sig: access.signature, token: access.value,
-        platform: 'web', allow_source: 'true', allow_audio_only: 'true', player_backend: 'mediaplayer' })) uri.searchParams.set(key, value);
-      return uri.href;
+      if (this.now() >= this.grantDeadline || response.status !== 200) throw refused();
+      const answer = core.twitchPlaybackAccessAnswer(kind, body);
+      // A forbidden live answer carries its permission; a usable one is
+      // explicitly not forbidden, without its reason.
+      if (answer.permission) this.permission = { status: LIVE_STATUS[answer.permission.status], reason: LIVE_REASON[answer.permission.reason] };
+      else if (kind === 'live' && answer.outcome === 'usable') this.permission = { status: 'not-forbidden', reason: 'absent' };
+      if (answer.outcome !== 'usable') throw refused();
+      const uri = core.revealTwitchPlaybackUri(kind, resource, body);
+      if (!uri) throw refused();
+      if (this.manifestEndpoint !== 'unversioned-live') return uri;
+      // The explicit live comparison changes only the core URI's path.
+      const unversioned = new URL(uri);
+      if (unversioned.pathname !== `/api/v2/channel/hls/${resource}.m3u8`) throw refused();
+      unversioned.pathname = `/api/channel/hls/${resource}.m3u8`;
+      return unversioned.href;
     } catch {
       // The finite mixed proof may retry a source-specific refusal under the
       // same independently validated account. Existing callers retain their
@@ -334,10 +366,12 @@ export class TwitchProofSession {
         // Wait for any in-flight token response to finish adopting a fresh grant
         // after cancellation, so it cannot escape the revocation attempt.
         while (this.busy) await new Promise((resolve) => setTimeout(resolve, 10));
-        const grant = this.grant;
+        const grant = this.grant, core = this.core;
         try {
           if (!grant) return 'no-grant-held';
-          const response = await this.request('revoke', { client_id: TWITCH_PROOF_CLIENT, token: grant }, undefined, true);
+          const form = core?.revealTwitchRevokeForm(grant);
+          if (!core || form == null) return 'unconfirmed';
+          const response = await this.request(core, 'revoke', form, undefined, true);
           await response.body?.cancel();
           return response.status === 200 ? 'revoked' : 'unconfirmed';
         } catch { return 'unconfirmed'; }

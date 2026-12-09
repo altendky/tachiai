@@ -298,12 +298,17 @@ validation pins the user ID in browser memory; revalidation must preserve exact
 client, user, scope and accepted lifetime shape before each source request. Account IDs
 never leave that runtime. Refresh data is ignored and never retained.
 
+The session's device challenge, poll answers, token and validation answers,
+OAuth requests and playback access request, answer and usher URI are the shared
+core's (#1372), as Android's and the app's Twitch account use them; the session
+keeps only its memory-only lifetime, stages and cleanup.
+
 An issuance response may omit `expires_in`, as the second activated trial below
 observed. Omission permits only immediate validation; authorization still needs
-the exact client/user/scope binding. Validation accepts a finite positive expiry
-of at most 365 days or a present numeric zero under the local policy below.
-Present zero or malformed issuance expiry and missing/malformed validation expiry
-are refused. OAuth permits omitted issuance expiry when expiry is supplied
+the exact client/user/scope binding. Issuance and validation accept a positive
+32-bit count of seconds or a present numeric zero (no stated lifetime) under the
+local policy below. Malformed issuance expiry and missing/malformed validation
+expiry are refused. OAuth permits omitted issuance expiry when expiry is supplied
 another way, and Twitch documents validation as a source of remaining lifetime:
 [OAuth token response](https://www.rfc-editor.org/rfc/rfc6749.html#section-5.1),
 [Twitch validation](https://dev.twitch.tv/docs/authentication/validate-tokens/).
@@ -346,7 +351,8 @@ treated as independently verified source/entitlement evidence.
 
 Both live and replay source queries now declare `playerBackend: "mediaplayer"`.
 The default manifest keeps its existing v2 path and five query fields, adding
-only `player_backend=mediaplayer`. The default probe does not change OAuth client/scope,
+`player_backend=mediaplayer` and, for a live broadcast, the core's
+`fast_bread=true`. The default probe does not change OAuth client/scope,
 the empty GraphQL Client-ID comparison, browser Origin, cookies, integrity,
 redirect/TLS/CORS policy or media admission. It does not import other browser
 metadata or retry another profile. The separate
@@ -364,7 +370,9 @@ internal claims cannot replace this structured field.
 The closed `livePermission` diagnostic distinguishes `not-forbidden`, `forbidden`
 and `unavailable`, with reason `NONE`, `UNAUTHORIZED`, `UNAUTHORIZED_ENTITLEMENTS`,
 `GEOBLOCKED`, `CHANNEL_RESTRICTED_BANNED_USER`, `absent` or `other`. No arbitrary
-provider string or account/source identifier enters this field. It survives
+provider string or account/source identifier enters this field. A permitted live
+answer reports `not-forbidden` with reason `absent`: the core's usable answer
+does not say whether Twitch named `NONE` or no reason. It survives
 subsequent owned-media failure/cleanup, and a new source attempt clears it before
 revalidation so replay or a failed source cannot inherit an old live result.
 The CLI independently validates phase/status/reason associations and snapshots
@@ -587,14 +595,14 @@ Original preparation failure stages survive subsequent cleanup. Provider
 strings, response fields, token shapes and raw player/network errors do not
 enter this diagnostic result.
 
-The token-poll/validation stages also expose only a fixed refusal reason: `cancelled`,
-`deadline`, `token-type`, `expiry-missing`, `expiry-zero` or `expiry-invalid`.
-These identify the existing post-response checks without returning the token
-type, expiry value, access/refresh grant or other response fields. The CLI
-independently allowlists the reason, and cleanup preserves the failed observation.
-The CLI admits `token-type` only at token polling. Lowercase bearer remains
-required; issuance omission and numeric zero validation use only the bounded
-policy above.
+The token-poll/validation stages also expose only a fixed refusal reason:
+`cancelled` or `deadline`. The core's token and validation answers name no finer
+reason, so a refused token type, scope or expiry shows only its stage and
+status; the former `token-type` and `expiry-*` reasons, recorded in the trials
+below, are no longer produced (#1372). No reason returns the token type, expiry
+value, access/refresh grant or other response fields. The CLI independently
+allowlists the reason, and cleanup preserves the failed observation. Issuance
+omission and numeric zero use only the bounded policy above.
 
 Media stages additionally expose a closed `media` snapshot: checkpoint/refusal,
 normalized `manifest`/`segment`/`other` request kind, `GET`/`HEAD`/`OTHER` method,

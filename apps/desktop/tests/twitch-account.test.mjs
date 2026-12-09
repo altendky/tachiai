@@ -9,11 +9,14 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE, clearedTwitchAppDocument, migratedTwitchAppDocument } from '../dist/shared/twitch-app-grant.js';
-import { loadModel } from '../dist/core.js';
+import { clearedTwitchAppDocument, migratedTwitchAppDocument } from '../dist/shared/twitch-app-grant.js';
+import { loadCore, loadModel } from '../dist/core.js';
 import { TWITCH_ACCOUNT_CHANNELS, installTwitchAccountIpc } from '../dist/twitch-account-ipc.js';
 import { TwitchAccountStore } from '../dist/twitch-account-store.js';
 import { APP_ENTRY } from '../dist/policy.js';
+
+// The shared core's client and scope, which a saved grant names.
+const { clientId: TWITCH_PROOF_CLIENT, catalogScope: TWITCH_PROOF_SCOPE } = loadCore().twitchAccountPolicy();
 
 const model = loadModel();
 // A real cipher stands in for safeStorage, so stored bytes are opaque.

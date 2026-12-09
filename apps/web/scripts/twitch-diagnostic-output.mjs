@@ -1,7 +1,7 @@
 // Independent CLI boundary: no application object or arbitrary property spreads.
 const stages = new Set(['idle', 'device-challenge', 'token-poll', 'token-validation', 'source-access',
   'player-attach', 'player-load', 'player-ready', 'player-playback', 'player-cleanup']);
-const reasons = new Set(['cancelled', 'deadline', 'token-type', 'expiry-missing', 'expiry-zero', 'expiry-invalid']);
+const reasons = new Set(['cancelled', 'deadline']);
 const checkpoints = new Set(['sdk', 'request-filter', 'plugin-admission', 'fetch-admission', 'fetch',
   'response', 'body', 'complete', 'load-timeout']);
 const refusals = new Set(['policy', 'fetch-rejected', 'fetch-timeout', 'fetch-aborted', 'http-status',
@@ -17,8 +17,7 @@ export function twitchDiagnosticOutput(value) {
     if (!value || !stages.has(value.stage)) return { stage: 'unavailable' };
     const result = { stage: value.stage };
     if (integer(value.http, 599, 100)) result.http = value.http;
-    if ((value.stage === 'token-poll' || value.stage === 'token-validation') && reasons.has(value.reason) &&
-        (value.reason !== 'token-type' || value.stage === 'token-poll')) result.reason = value.reason;
+    if ((value.stage === 'token-poll' || value.stage === 'token-validation') && reasons.has(value.reason)) result.reason = value.reason;
     if (value.stage === 'source-access' || value.stage.startsWith('player-')) {
       const permission = value.livePermission;
       if (permission !== undefined) {

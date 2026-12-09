@@ -1,0 +1,139 @@
+{
+  "function": "frame_text_normalized",
+  "description": "Recognized text with each line trimmed, white space runs collapsed to one space and blank lines dropped (Android's normalizedFrameText). Synthetic strings.",
+  "cases": [
+    {
+      "expected": "",
+      "input": {
+        "text": ""
+      },
+      "name": "\"\""
+    },
+    {
+      "expected": "",
+      "input": {
+        "text": "  "
+      },
+      "name": "\"  \""
+    },
+    {
+      "expected": "abc",
+      "input": {
+        "text": "abc"
+      },
+      "name": "\"abc\""
+    },
+    {
+      "expected": "a b",
+      "input": {
+        "text": "  a  b  "
+      },
+      "name": "\"  a  b  \""
+    },
+    {
+      "expected": "a\nb",
+      "input": {
+        "text": "a\nb"
+      },
+      "name": "\"a\\nb\""
+    },
+    {
+      "expected": "a\nb",
+      "input": {
+        "text": "a\r\nb"
+      },
+      "name": "\"a\\r\\nb\""
+    },
+    {
+      "expected": "a\nb",
+      "input": {
+        "text": "a\rb"
+      },
+      "name": "\"a\\rb\""
+    },
+    {
+      "expected": "a\nb",
+      "input": {
+        "text": "a\n\n b \n"
+      },
+      "name": "\"a\\n\\n b \\n\""
+    },
+    {
+      "expected": "line one two",
+      "input": {
+        "text": "line one\t\ttwo"
+      },
+      "name": "\"line one\\t\\ttwo\""
+    },
+    {
+      "expected": "やま かわ",
+      "input": {
+        "text": "やま　かわ"
+      },
+      "name": "\"やま\\u{3000}かわ\""
+    },
+    {
+      "expected": "x y",
+      "input": {
+        "text": "x  y"
+      },
+      "name": "\"x\\u{a0}\\u{a0}y\""
+    },
+    {
+      "expected": "先頭",
+      "input": {
+        "text": "　先頭"
+      },
+      "name": "\"\\u{3000}先頭\""
+    },
+    {
+      "expected": "a\u000bb",
+      "input": {
+        "text": "a\u000bb"
+      },
+      "name": "\"a\\u{b}b\""
+    },
+    {
+      "expected": "a",
+      "input": {
+        "text": "\u001fa\u001f"
+      },
+      "name": "\"\\u{1f}a\\u{1f}\""
+    },
+    {
+      "expected": "ab",
+      "input": {
+        "text": "ab"
+      },
+      "name": "\"a\\u{85}b\""
+    },
+    {
+      "expected": "a b",
+      "input": {
+        "text": "a b"
+      },
+      "name": "\"a\\u{2028}b\""
+    },
+    {
+      "expected": "a\nb",
+      "input": {
+        "text": "a \n\r\n b"
+      },
+      "name": "\"a \\n\\r\\n b\""
+    },
+    {
+      "expected": "記録 5-2",
+      "input": {
+        "text": "記録 5-2"
+      },
+      "name": "\"記録 5-2\""
+    },
+    {
+      "expected": "第3位\n山川",
+      "input": {
+        "text": "  第3位  \n  山川  "
+      },
+      "name": "\"  第3位  \\n  山川  \""
+    }
+  ]
+}

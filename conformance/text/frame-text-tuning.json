@@ -1,0 +1,31 @@
+{
+  "function": "frame_text_tuning",
+  "description": "Android's FrameTextTuning values.",
+  "cases": [
+    {
+      "name": "Android's tuning",
+      "input": {},
+      "expected": {
+        "sampleIntervalMs": 2000,
+        "sampleLongEdge": 960,
+        "detailLongEdge": 1920,
+        "detailCropHeight": 160,
+        "detailMaxZoom": 3.0,
+        "minLineHeightFraction": 0.03,
+        "sameBoxOverlap": 0.5,
+        "replaceOverlap": 0.3,
+        "jumpToleranceMs": 3000,
+        "missesToDrop": 2,
+        "maxHeld": 8,
+        "cacheEntries": 128,
+        "signatureColumns": 32,
+        "signatureRows": 18,
+        "signatureStride": 4,
+        "signatureTolerance": 2,
+        "chipTextScale": 0.75,
+        "chipMinSp": 12,
+        "chipMaxSp": 32
+      }
+    }
+  ]
+}

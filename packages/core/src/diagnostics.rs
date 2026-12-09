@@ -1433,6 +1433,23 @@ pub fn diagnostic_event_line(
     line
 }
 
+/// The tags the interface page may write through the desktop app's
+/// diagnostics bridge (#1380): the viewer's, playback's, accounts', the
+/// catalog's and the route engine's. Android's own tags are not among them.
+#[export]
+pub fn diagnostic_page_tags() -> Vec<DiagnosticTag> {
+    use DiagnosticTag as T;
+    vec![
+        T::Viewer,
+        T::AbemaPlayback,
+        T::TwitchPlayback,
+        T::AbemaAccount,
+        T::TwitchAccount,
+        T::Catalog,
+        T::RouteEngine,
+    ]
+}
+
 fn push_fields(line: &mut String, fields: &[DiagnosticField]) {
     for field in fields.iter().take(MAX_FIELDS) {
         line.push(' ');

@@ -309,7 +309,7 @@ export class TwitchProviderPlayer implements PlayerSession {
   private fail(cause: PlaybackFailure = { stage: 'unknown', phase: this.phase }): void {
     if (this.state === 'disposed' || this.state === 'failed') return;
     playbackFailureDiagnostic('twitchPlayback', 'resource' in this.options ? this.options.resource.kind : undefined, cause);
-    this.failed = cause; this.observations.push(failureObservation(cause));
+    this.failed = cause; this.observations.push(failureObservation(this.core, cause));
     try { this.frozen = this.sample(); } catch {}
     this.state = 'failed'; this.wantsPlaying = false; ++this.playIntent;
     this.lifetime.abort(); this.route?.retire(); clearTimeout(this.prepareTimer);

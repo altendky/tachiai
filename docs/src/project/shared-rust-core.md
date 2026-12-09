@@ -317,9 +317,10 @@ states, Mark, the pair offset session's status line, the picker's selection and
 status lines and its live status labels, a catalog item's listed length (`catalog_duration_text`), the
 catalog and episode listing failures and the Episodes footer, the [viewer](#viewer)'s feed panes and
 pair offset controls, Find streams' and Episodes' other lines
-(`catalog_notices.rs`), and the picker's lines about starting, stopping and
+(`catalog_notices.rs`), the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
-including why the route engine stopped the viewer). The settings screens
+including why the route engine stopped the viewer), and the desktop app's
+startup failure dialogs (`desktop_startup_failure_text`, #1380). The settings screens
 (Providers, a provider's Connection, name, account and stream sections, Find
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
@@ -417,6 +418,10 @@ Android's alone. Converting kept each line's tag, keys and values, except:
   writing `NONE`.
 - A native release time from an unavailable clock is left out instead of
   written `-1`.
+
+`diagnostic_page_tags` (#1380) lists the tags the interface page may write
+through the desktop app's diagnostics bridge (`installDiagnosticIpc`, checked
+by the web's `validDiagnosticEvent`); Android's own tags are not among them.
 
 `diagnostic_event_line` (#1320) writes a line that leads with a bare event
 name, `tag EVENT key=value …`, as Android's renewal lines do
@@ -528,6 +533,7 @@ from Android's presentation rules with their tests turned into vectors under
 | Media responses (#1234) | `provider_media_response_event` | `BoundedMediaDataSource` (which response status is an HTTP refusal); the web's `twitchRequestReason` and `abemaMediaRequestReason` (#1263) |
 | Schedule lookups (#560) | `feed_airing_apply` | `FeedAiringLookup` (keeps titles) |
 | Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |
+| Web session failures (#1380) | `PlaybackFailureStage`, `PlaybackFailureObservation`, `playback_failure_reason`, `playback_failure_observation` | Android's sessions name their reason; the web's `feedFailureOf` and `failureObservation` take the adapter's reason or the core's fallback for the failed step, and enter the latch as Android's `fail(value)` |
 | Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |
 | Retry intent | `viewer_retry_intent_apply` | `ViewerRetryIntentPolicy` |
 | A viewer's recovery decisions (#1308) | `FeedRetryAvailability`, `feed_retry_available`, `FeedRetryOrigin`, `FeedRetryRequest`, `FeedRetryPlan`, `feed_retry_plan`, `FeedRetryBurstAction`, `feed_retry_burst_cancelled`, `FeedFailurePlanInput`, `FeedFailurePlan`, `feed_failure_plan`, `FeedViewerFeed`, `FeedViewerInput`, `FeedViewerPlan`, `feed_viewer_plan` | `PrototypeActivity`: `canRetryFeed`, `requestFeedRetry` (with `onRecoverFeed` and `processWaitingChecks`), `cancelRetryPlaybackIntent`, `failFeed` |

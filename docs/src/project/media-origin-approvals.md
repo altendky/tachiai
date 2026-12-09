@@ -143,8 +143,9 @@ profile and strictly validated challenge. The endpoint and unchanged four-field
 request DTO are static first-party bundle findings. A distinct route purpose,
 owned policy and CSP admit this sequence once; existing purposes are unchanged.
 No new host, browser navigation, cookie use, polling/retry, renewal or media
-destination is admitted. Only bounded refusal-schema and reviewed recovery
-vocabulary categories can leave the runtime, after confirmed cleanup. An
+destination is admitted. Kotlin and the core read a refusal body into bounded
+refusal-schema and reviewed recovery-vocabulary categories, which the operation
+reports after confirmed cleanup. An
 unexpected success body is never opened or adopted. See
 [the observation boundary](abema-metadata-runtime.md#optional-pre-approval-device-token-observation).
 Actual response acceptance is recorded separately and cannot qualify unobserved
@@ -315,8 +316,8 @@ headers. The manifest must pass playback's selected-slot source policy: the
 slot's own path, `.mpd` and the closed legacy query. No segment, license,
 image, region or other destination is admitted, and no new origin is added.
 Its route purpose adds the approved CDN family to the series hosts. Manifest
-URLs and tokens are never logged or persisted; only whole seconds leave the
-isolated process. Under the user's 2026-12-08 decision on
+URLs and tokens are never logged or persisted, and the operation returns whole
+seconds. Under the user's 2026-12-08 decision on
 [#1300](https://github.com/altendky/tachiai/issues/1300) (the shared core is the
 application; information passing into it is not a concern), the token, slot
 answers and manifests now pass from the page to Kotlin and the core in memory

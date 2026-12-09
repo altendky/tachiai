@@ -98,21 +98,28 @@ test('arguments are bounded before main parses them', () => {
   const failure = { reason: 'networkFailed', httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null };
   for (const event of [{ kind: 'feedReady', feed: 0 }, { kind: 'userRetry', feed: 1 }, { kind: 'manualRetry', feed: 0 }, { kind: 'streamRemoved', feed: 0 }, { kind: 'paused', paused: true },
     { kind: 'burstsCancelled' },
-    { kind: 'feedHealthy', feed: 0, sustained: true }, { kind: 'feedsRetired', switch: 3, confirmed: true },
-    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true, playedAgoMs: 120 },
-    { kind: 'feedFailed', feed: 1, failure: { ...failure, reason: 'httpRejected', httpStatus: 503 }, waiting: false, retryable: false, live: false, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'notLiveYet', scheduledStartEpochMs: 1_700_000_000_000 }, waiting: true, retryable: true, live: true, playedAgoMs: null }])
+    { kind: 'feedObserved', feed: 0, sample: null, blocked: false }, { kind: 'feedsRetired', switch: 3, confirmed: true },
+    { kind: 'feedObserved', feed: 1, sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 120, liveClock: true }, blocked: true },
+    { kind: 'feedObserved', feed: 0, sample: { activity: 'idle', playing: false, playWhenReady: true, error: true, clockMs: null, liveClock: null }, blocked: false },
+    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 1, failure: { ...failure, reason: 'httpRejected', httpStatus: 503 }, waiting: false, retryable: false, live: false },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'notLiveYet', scheduledStartEpochMs: 1_700_000_000_000 }, waiting: true, retryable: true, live: true }])
     assert.ok(validRunEvent(core, event), JSON.stringify(event));
   for (const event of [null, { kind: 'feedReady', feed: 2 }, { kind: 'feedReady' }, { kind: 'other', feed: 0 }, { kind: 'paused', paused: 1 }, { kind: 'burstsCancelled', feed: 0 },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, routes: [{ kind: 'imported', title: 'X' }] }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, startup: 'transport' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'unknownReason' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, httpStatus: 99 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, routes: [{ kind: 'imported', title: 'X' }] }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, startup: 'transport' }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'unknownReason' }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, httpStatus: 99 }, waiting: false, retryable: true, live: true },
     // The core's record rules: a scheduled start only on notLiveYet, and a whole status.
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, scheduledStartEpochMs: 1_700_000_000_000 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'httpRejected', httpStatus: 503.5 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, transientPreparation: 'no' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true }, { kind: 'feedReady', feed: 0, extra: 1 }])
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, scheduledStartEpochMs: 1_700_000_000_000 }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'httpRejected', httpStatus: 503.5 }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, transientPreparation: 'no' }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true }, { kind: 'feedReady', feed: 0, extra: 1 },
+    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true, playedAgoMs: 120 },
+    { kind: 'feedHealthy', feed: 0, sustained: true }, { kind: 'feedObserved', feed: 0, sample: null },
+    { kind: 'feedObserved', feed: 0, sample: { activity: 'playing', playing: true, playWhenReady: true, error: false, clockMs: 0, liveClock: null }, blocked: false },
+    { kind: 'feedObserved', feed: 0, sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: -1, liveClock: null }, blocked: false },
+    { kind: 'feedObserved', feed: 0, sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 0, liveClock: null, extra: 1 }, blocked: false }])
     assert.ok(!validRunEvent(core, event), JSON.stringify(event));
 });
 

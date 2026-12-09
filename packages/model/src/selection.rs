@@ -515,3 +515,10 @@ pub fn episode_choice_problem(choice: EpisodeChoice) -> Option<ModelError> {
 pub fn decode_android_episode_choice(encoded: String) -> Option<EpisodeChoice> {
     decode_android_episode(&encoded)
 }
+
+/// Android's saved episode string for a choice (`e1|…`/`e2|…`, Android's
+/// `ConfiguredEpisodeChoice.encode`).
+#[export]
+pub fn encode_android_episode_choice(choice: EpisodeChoice) -> String {
+    encode_android_episode(&choice)
+}

@@ -13,8 +13,8 @@ export type ReplayPositionResult<T> = { ok: true; value: T } | { ok: false; cate
 // The shared model's replay-position document (#991); the former schema-1
 // file is migrated from once (core-data-model.md "Migration").
 const FILE = 'model-replay-positions.bin', FORMER = 'replay-positions.bin';
-// The model's largest replay-position document; the former file had the same bound.
-const LIMIT = 32 * 1024;
+// The former file's bound; the document's is the model's (document_byte_limits).
+const FORMER_LIMIT = 32 * 1024;
 type Positions = ReturnType<TachiaiModel['replayPositionsFromJson']>;
 type Entry = { key: string; positionMs: number };
 const EMPTY = (): Positions => ({ entries: [], schemaMinor: 0, extra: [] });
@@ -43,12 +43,12 @@ export class ReplayPositionStore {
     this.queue = next;
     return next;
   }
-  private async load(file: string): Promise<string | undefined> {
+  private async load(file: string, limit: number): Promise<string | undefined> {
     let raw: Buffer;
     try { raw = await readFile(file); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error; }
     const plaintext = await this.encryption.decrypt(raw);
-    if (Buffer.byteLength(plaintext, 'utf8') > LIMIT) throw Error('Too large');
+    if (Buffer.byteLength(plaintext, 'utf8') > limit) throw Error('Too large');
     return plaintext;
   }
   // A former file is migrated once: the document is written and verified
@@ -57,12 +57,12 @@ export class ReplayPositionStore {
   private async readNow(model: TachiaiModel): Promise<Positions> {
     try {
       if (!await this.encryption.available()) return EMPTY();
-      const text = await this.load(this.file);
+      const text = await this.load(this.file, model.documentByteLimits().replayPositions);
       if (text !== undefined) return model.replayPositionsFromJson(text);
     } catch { return EMPTY(); }
     let positions: Positions;
     try {
-      const former = await this.load(this.former);
+      const former = await this.load(this.former, FORMER_LIMIT);
       if (former === undefined) return EMPTY();
       positions = model.migrateFromWebReplayPositions(former);
     } catch { return EMPTY(); }
@@ -78,7 +78,7 @@ export class ReplayPositionStore {
       text = model.replayPositionsToJson(positions);
       if (model.replayPositionsToJson(model.replayPositionsFromJson(text)) !== text) fail('STORAGE');
     } catch { return fail('STORAGE'); }
-    if (Buffer.byteLength(text, 'utf8') > LIMIT) fail('STORAGE');
+    if (Buffer.byteLength(text, 'utf8') > model.documentByteLimits().replayPositions) fail('STORAGE');
     if (!await this.encryption.available()) fail('STORAGE');
     const partial = `${this.file}.${randomUUID()}.tmp`;
     try {

@@ -1,0 +1,44 @@
+{
+  "function": "transport_record_evidence",
+  "description": "A transport record's decision-making part: its failure, phase and local cancellation; diagnostic detail is dropped.",
+  "cases": [
+    {
+      "name": "dns",
+      "input": {
+        "record": {
+          "failure": "dns",
+          "phase": "dns",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "dns",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        }
+      },
+      "expected": {
+        "failure": "dns",
+        "phase": "dns",
+        "localCancellation": false
+      }
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "response",
+          "localCancellation": true,
+          "exceptionKind": "io",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": false
+        }
+      },
+      "expected": {
+        "failure": "cancelled",
+        "phase": "response",
+        "localCancellation": true
+      }
+    }
+  ]
+}

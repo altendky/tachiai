@@ -1,0 +1,61 @@
+{
+  "function": "picker_legacy_choice_decode",
+  "description": "A former feed choice Android saved: a built-in source name and a canonical instance UUID (Android's decodePrototypeFeedChoice).",
+  "cases": [
+    {
+      "name": "each built-in source",
+      "input": {
+        "encoded": "TWITCH_VIRTUAL_JAPAN_LIVE|00000000-0000-0000-0000-000000000002"
+      },
+      "expected": {
+        "source": "TWITCH_VIRTUAL_JAPAN_LIVE",
+        "instance": "00000000-0000-0000-0000-000000000002"
+      }
+    },
+    {
+      "name": "a configured instance",
+      "input": {
+        "encoded": "TWITCH_CHILLHOP_LIVE|0b9e3c7a-5d21-4e8f-8c34-7a6b5c4d3e2f"
+      },
+      "expected": {
+        "source": "TWITCH_CHILLHOP_LIVE",
+        "instance": "0b9e3c7a-5d21-4e8f-8c34-7a6b5c4d3e2f"
+      }
+    },
+    {
+      "name": "a v2 choice",
+      "input": {
+        "encoded": "v2|6f1c1a52-0d43-4c47-9a57-2a1b2c3d4e5f|0b9e3c7a-5d21-4e8f-8c34-7a6b5c4d3e2f"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown source",
+      "input": {
+        "encoded": "YOUTUBE_LIVE|00000000-0000-0000-0000-000000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "an uppercase instance",
+      "input": {
+        "encoded": "ABEMA_LIVE|0B9E3C7A-5D21-4E8F-8C34-7A6B5C4D3E2F"
+      },
+      "expected": null
+    },
+    {
+      "name": "an extra field",
+      "input": {
+        "encoded": "ABEMA_LIVE|00000000-0000-0000-0000-000000000001|"
+      },
+      "expected": null
+    },
+    {
+      "name": "no instance",
+      "input": {
+        "encoded": "ABEMA_LIVE"
+      },
+      "expected": null
+    }
+  ]
+}

@@ -33,7 +33,7 @@ internal class AbemaCatalogRouteOwner private constructor(val instance: Provider
     init { require(candidateProof == null || candidateProof.matches(Regex("[a-f0-9]{64}"))) }
     private val choice = checkNotNull(instance.setup.route)
     private val fingerprint = "${instance.id}|${instance.service.name}|${choice.mode.name}|${choice.connectionId ?: ""}|" +
-        (profile?.let(::routeConfigurationKey) ?: "SYSTEM")
+        net.fstab.tachiai.platform.network.routeConfiguration(profile)
     fun sameOwnership(other: AbemaCatalogRouteOwner) = proof() == other.proof() && fingerprint == other.fingerprint
     // The route as the shared core's engine compares owners (R12): its choice
     // and opaque configuration, never the profile itself.

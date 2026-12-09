@@ -4,7 +4,7 @@ import type { AppRouteKind } from '#shared/app-route-profile';
 import { diagnosticFields, routeDiagnosticFields, routeProgressFields, type DiagnosticField, type DiagnosticTag } from '#shared/diagnostic-fields';
 import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
 import type {
-  ConfiguredRoute, FailureRoute, InstanceRoutes, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
+  ConfiguredRoute, FailureRoute, InstanceRoutes, RouteChoice, RouteConfigurationNames, RouteDispatchLimits, RouteSidecarRecord, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
   CleanupRecoveryPolicy, RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupLimits, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
 } from '../../../build/core/node/tachiai_core_web.js';
 import type { RouteResult, SavedRoute } from './route-store.js';
@@ -12,16 +12,10 @@ import { RouteProcess, freshCredentials, routeKinds, type ProxyCredentials } fro
 import { probeRoute, ROUTE_CANCELLED, ROUTE_REFUSED } from './route-probe.js';
 import { ROUTE_PROVIDERS, routeAllowedHosts, routeProviderHosts, routeProviderOf, type RouteHostCore, type RouteHosts, type RouteProvider } from './policy.js';
 
-const DISPATCHER_RESTARTS = 3;
-// One attempt's longest wait for its route's tunnel.
-const PROBE_LIMIT_MS = 15000;
-// How long a request failure stays the provider's latest transport evidence;
-// the engine itself only uses evidence up to 5 s old.
-const EVIDENCE_MS = 60000;
-// How long a page's read waits for its failed request's network error, which
-// main may hear just after the page, and how many errors each provider keeps.
-const READ_EVIDENCE_WAIT_MS = 500;
-const READ_EVIDENCE_KEPT = 16;
+// The dispatcher's restarts, an attempt's longest wait for its route's
+// tunnel, how long a request failure stays the provider's latest transport
+// evidence, and a page read's wait for its network error among those kept:
+// the shared core's (route_dispatch_limits).
 
 // The part of an Electron session the manager drives.
 export type ProxySession = Pick<Session, 'setProxy' | 'closeAllConnections'>;
@@ -33,6 +27,11 @@ export interface RouteManagerCore extends RouteCore, RouteHostCore {
   chromiumTransportEvidence(error: string): RouteTransportEvidence | null;
   cleanupRecoveryPolicy(): CleanupRecoveryPolicy;
   routeStartupLimits(): RouteStartupLimits;
+  routeDispatchLimits(): RouteDispatchLimits;
+  routeStartupStatusFinal(status: RouteStartupStatus): boolean;
+  routeDisplayName(choice: RouteChoice, savedName: string | null): string;
+  routeSidecarRecord(line: string): RouteSidecarRecord | null;
+  routeConfigurationNames(): RouteConfigurationNames;
 }
 
 // One provider instance's configured routes as the page reports them, in
@@ -62,10 +61,8 @@ interface Walk {
 }
 type Entry = { state: 'direct' } | { state: 'ready'; port: number; credentials: ProxyCredentials } | { state: 'starting' | 'failed' };
 
-const SYSTEM = 'SYSTEM';
 // What the dispatcher does with a provider: direct, refused, or which route port.
 const carried = (entry: Entry) => entry.state === 'ready' ? `ready:${entry.port}` : entry.state;
-const TERMINAL = new Set<RouteStartupStatus['kind']>(['using', 'usingSignIn', 'cancelled', 'timedOut', 'routesChanged', 'cleanupUnconfirmed', 'allFailed', 'stopped']);
 const basic = (credentials: ProxyCredentials) => `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`;
 
 // Routes provider traffic with the shared core's route engine, as Android
@@ -131,6 +128,12 @@ export class RouteManager {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
   private restarts = 0;
+  private readonly limits: RouteDispatchLimits;
+  // The System network's and a missing saved route's configurations (the
+  // shared core's route_configuration_names).
+  private readonly configurations: RouteConfigurationNames;
+  // A route process's stdout line, by the shared core's rule.
+  private readonly sidecarRecord = (line: string) => this.core.routeSidecarRecord(line);
   private closing = false;
   // Playback routes whose sidecar stop is still running. Watch waits for
   // them, as Android's picker does while a previous route is stopping.
@@ -160,6 +163,8 @@ export class RouteManager {
     // The diagnostics file (diagnostic-log.ts): route walks, attempts,
     // switches and route processes, by ordinal and kind, never by name.
     private readonly diagnostic: (tag: DiagnosticTag, fields: DiagnosticField[]) => void = () => {}) {
+    this.limits = core.routeDispatchLimits();
+    this.configurations = core.routeConfigurationNames();
     this.host = new RouteEngineHost(core, PER_SERVICE, effect => this.effect(effect), () => this.drained());
     this.runs = new RouteRuns(() => this.host, core, service => this.latestEvidence(service),
       diagnostic => this.log(routeDiagnosticFields(diagnostic)));
@@ -183,7 +188,7 @@ export class RouteManager {
   // The configurations the provider's instances configure now.
   private configured(service: RouteProvider): Set<string> {
     return this.answers().configured[service] ??= new Set((this.engine.settings?.instances ?? []).filter(instance => instance.service === service)
-      .flatMap(instance => instance.routes.map(route => route.choice.kind === 'systemNetwork' ? SYSTEM : route.config.kind === 'key' ? route.config.key : 'MISSING')));
+      .flatMap(instance => instance.routes.map(route => route.choice.kind === 'systemNetwork' ? this.configurations.system : route.config.kind === 'key' ? route.config.key : this.configurations.missing)));
   }
   private post(...events: RouteEvent[]): void { this.host.post(...events); }
 
@@ -239,10 +244,12 @@ export class RouteManager {
     }
     return { instances: this.instances.map(instance => ({ instanceId: instance.id, service: instance.service,
       routes: instance.routes.map((route): ConfiguredRoute => {
-        if (route === 'system') return { choice: { kind: 'systemNetwork' }, config: { kind: 'systemNetwork' }, runnable: true, name: 'System network' };
+        // Each route's name is the shared core's (route_display_name).
+        if (route === 'system') return { choice: { kind: 'systemNetwork' }, config: { kind: 'systemNetwork' }, runnable: true,
+          name: this.core.routeDisplayName({ kind: 'systemNetwork' }, null) };
         const entry = this.saved.get(route);
         return { choice: { kind: 'saved', routeId: route }, config: entry ? { kind: 'key', key: entry.key } : { kind: 'missing' },
-          runnable: !entry || this.offered.includes(entry.kind), name: entry?.name ?? this.names.get(route) ?? 'Saved route' };
+          runnable: !entry || this.offered.includes(entry.kind), name: this.core.routeDisplayName({ kind: 'saved', routeId: route }, entry?.name ?? this.names.get(route) ?? null) };
       }) })) };
   }
 
@@ -265,7 +272,7 @@ export class RouteManager {
         if (!walk || walk.cancelled || !instanceId) return;
         const status = this.core.routeStartupStatus(effect.progress);
         this.log(routeProgressFields(walk.service, effect.progress));
-        walk.progress?.(status, TERMINAL.has(status.kind));
+        walk.progress?.(status, this.core.routeStartupStatusFinal(status));
         this.walked[walk.service] = { instanceId, status, progress: ++this.walkProgress };
         this.changed();
         return;
@@ -316,7 +323,7 @@ export class RouteManager {
       this.post({ kind: 'attemptResult', scope, attempt, read: { kind: 'unchanged' },
         outcome: admitted ? { kind: 'admitted' } : { kind: 'rejected', rejection: { reason, transport: evidence ?? null } } });
     };
-    if (configuration === SYSTEM) { queueMicrotask(() => reply(undefined)); return; }
+    if (configuration === this.configurations.system) { queueMicrotask(() => reply(undefined)); return; }
     const service = this.serviceOf(instanceId), transport = this.transport(configuration);
     if (!service) { queueMicrotask(() => reply(undefined, 'configurationUnavailable')); return; }
     if (!transport) { queueMicrotask(() => reply(ROUTE_REFUSED)); return; }
@@ -327,7 +334,7 @@ export class RouteManager {
       let evidence: RouteTransportEvidence | undefined;
       try {
         const started = await transport.started;
-        const limit = Math.min(PROBE_LIMIT_MS, deadlineMs === null ? PROBE_LIMIT_MS : deadlineMs - this.host.now());
+        const probeMs = this.limits.probeMs, limit = Math.min(probeMs, deadlineMs === null ? probeMs : deadlineMs - this.host.now());
         evidence = controller.signal.aborted ? ROUTE_CANCELLED : !started || !transport.process?.port || !transport.credentials ? ROUTE_REFUSED
           : await probeRoute(transport.process.port, basic(transport.credentials), `${this.hosts[service][0]}:443`, limit, controller.signal);
       } catch { evidence = ROUTE_REFUSED; }
@@ -365,7 +372,8 @@ export class RouteManager {
     // providers' hosts, and the dispatcher sends it only the hosts of the
     // providers it carries.
     process = await RouteProcess.start(path, { kind: transport.kind, profile: transport.configuration, ...credentials,
-      allowedHosts: ROUTE_PROVIDERS.map(provider => routeAllowedHosts(provider, this.hosts)).join(',') }, () => this.sidecarEnded(transport, process));
+      allowedHosts: ROUTE_PROVIDERS.map(provider => routeAllowedHosts(provider, this.hosts)).join(',') }, () => this.sidecarEnded(transport, process),
+      this.sidecarRecord);
     if (!process || process.exited || this.closing || this.transports.get(transport.key) !== transport) {
       this.log(diagnosticFields([['process', 'SIDECAR'], ['kind', transport.kind], ['event', process ? 'STOPPED' : 'START_FAILED']]));
       await process?.stop(); transport.state = 'failed'; this.queueTable(); return false;
@@ -433,7 +441,7 @@ export class RouteManager {
 
   private startRoute(route: string): void {
     const ok = (value: boolean) => queueMicrotask(() => this.post({ kind: 'routeStarted', route, ok: value }));
-    if (route === SYSTEM) { ok(true); return; }
+    if (route === this.configurations.system) { ok(true); return; }
     const transport = this.transport(route);
     if (!transport) { ok(false); return; }
     transport.held = true; transport.playback = true;
@@ -443,7 +451,7 @@ export class RouteManager {
   private stopRoute(route: string): void {
     const stopped = (confirmed = true) => queueMicrotask(() => this.post({ kind: 'routeStopped', route, confirmed }));
     const transport = this.transports.get(route);
-    if (route === SYSTEM || !transport) { stopped(); return; }
+    if (route === this.configurations.system || !transport) { stopped(); return; }
     transport.held = false;
     if (transport.attempts > 0) { stopped(); return; }
     this.transports.delete(route);
@@ -463,7 +471,7 @@ export class RouteManager {
     // A playing selection outlives its route's removal until its switch moves
     // it; meanwhile a route no instance configures carries nothing.
     if (!this.configured(provider).has(answer.candidate.configuration)) return { state: 'failed' };
-    if (answer.candidate.configuration === SYSTEM) return { state: 'direct' };
+    if (answer.candidate.configuration === this.configurations.system) return { state: 'direct' };
     const transport = this.transports.get(answer.candidate.configuration);
     if (transport?.state === 'ready' && transport.process?.port && transport.credentials)
       return { state: 'ready', port: transport.process.port, credentials: transport.credentials };
@@ -509,7 +517,7 @@ export class RouteManager {
     if (this.closing || this.dispatcher) return !!this.dispatcher;
     const credentials = freshCredentials();
     let started: RouteProcess | undefined;
-    started = await RouteProcess.start(this.paths.dispatcher(), credentials, () => this.dispatcherEnded(started));
+    started = await RouteProcess.start(this.paths.dispatcher(), credentials, () => this.dispatcherEnded(started), this.sidecarRecord);
     const dispatcherEvent = (event: string) => this.log(diagnosticFields([['process', 'DISPATCHER'], ['event', event]]));
     if (!started || this.closing || !await this.pushTable(started)) {
       dispatcherEvent(started ? 'TABLE_FAILED' : 'START_FAILED'); await started?.stop(); await this.unproxied(); return false;
@@ -572,7 +580,7 @@ export class RouteManager {
     this.changed();
     void this.serial(async () => {
       if (this.closing) return;
-      if (++this.restarts > DISPATCHER_RESTARTS || !await this.startDispatcher()) await this.unproxied();
+      if (++this.restarts > this.limits.dispatcherRestarts || !await this.startDispatcher()) await this.unproxied();
     });
   }
 
@@ -608,7 +616,7 @@ export class RouteManager {
     if (answer.kind === 'refuse') return;
     if (answer.kind === 'use') {
       const configuration = answer.candidate.configuration, transport = this.transports.get(configuration);
-      if (configuration === SYSTEM || transport && transport.state !== 'failed' || this.held(service)) return;
+      if (configuration === this.configurations.system || transport && transport.state !== 'failed' || this.held(service)) return;
     }
     const walk: Walk = { owner: '', service, scopes: [], waiters: new Map(), cancelled: false, background: true };
     void this.walk(walk, first.id).then(() => this.closeWalk(walk));
@@ -851,7 +859,7 @@ export class RouteManager {
     this.evidence.set(provider, { evidence, at: this.host.now() });
     const kept = this.failures[provider];
     kept.push({ evidence, at: Date.now() });
-    if (kept.length > READ_EVIDENCE_KEPT) kept.splice(0, kept.length - READ_EVIDENCE_KEPT);
+    if (kept.length > this.limits.readEvidenceKept) kept.splice(0, kept.length - this.limits.readEvidenceKept);
     for (const waiter of [...this.failureWaiters]) waiter();
   }
 
@@ -865,7 +873,7 @@ export class RouteManager {
     return new Promise(resolve => {
       const done = () => { clearTimeout(timer); this.failureWaiters.delete(check); resolve(found()); };
       const check = () => { if (found()) done(); };
-      const timer = setTimeout(done, READ_EVIDENCE_WAIT_MS);
+      const timer = setTimeout(done, this.limits.readEvidenceWaitMs);
       this.failureWaiters.add(check);
     });
   }
@@ -892,7 +900,7 @@ export class RouteManager {
 
   private latestEvidence(provider: RouteProvider): RouteFeedTransport | undefined {
     const latest = this.evidence.get(provider), age = latest && this.host.now() - latest.at;
-    return latest && age !== undefined && age <= EVIDENCE_MS ? { evidence: latest.evidence, ageMs: age } : undefined;
+    return latest && age !== undefined && age <= this.limits.evidenceMs ? { evidence: latest.evidence, ageMs: age } : undefined;
   }
 
   // ---- Request guard and lifecycle

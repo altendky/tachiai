@@ -193,6 +193,10 @@ functions! {
     picker_text(line);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
+    picker_choice_encode(choice);
+    picker_choice_decode(encoded);
+    picker_legacy_choice_encode(choice);
+    picker_legacy_choice_decode(encoded);
     picker_collection_episodes(resource);
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);

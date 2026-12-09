@@ -232,6 +232,7 @@ functions! {
     route_engine_apply(capabilities, state, steps);
     route_engine_run(capabilities, steps);
     route_for(state, query);
+    route_feed_moving(run, feed);
     route_host_class(host);
     route_host_list_valid(hosts);
     route_host_match(hosts, host);

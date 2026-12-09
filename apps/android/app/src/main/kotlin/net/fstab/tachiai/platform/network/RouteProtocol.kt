@@ -138,7 +138,7 @@ internal class RouteSessionRegistry(private val create: (ConnectionProfile?) -> 
     private val conflicts = mutableMapOf<String, String>()
 
     fun acquire(profile: ConnectionProfile?): RouteSession {
-        val key = profile?.let(::routeConfigurationKey) ?: "SYSTEM"
+        val key = routeConfiguration(profile)
         profile?.let(::routeConflictKey)?.let { conflict ->
             val previous = conflicts.putIfAbsent(conflict, key)
             check(previous == null || previous == key)

@@ -122,7 +122,6 @@ class TwitchPreparationTransportTest {
         val resource = CatalogResource(ProviderId("twitch"), "broadcaster", "123", CatalogIntent.CHANNEL)
         val feed = configuredTwitchBroadcasterSession(android.content.ContextWrapper(null), resource, { true }, {},
             liveIdentityResolverFactory = { catalog }, diagnostics = diagnostics,
-            authorization = TwitchSavedAuthorization(Memory(), profile = TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL),
             preparationFactory = { object : TwitchPlaybackPreparation {
                 override val acceptanceDeadlineMs = 0L
                 override fun canContinue() = true

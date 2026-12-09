@@ -999,8 +999,9 @@ Not migrated:
 
 - `stream-quality` is no longer read or written: its store was removed
   (#1303). Leftover data is left in place, not deleted.
-- The historical Twitch token slots (`twitch-provider-*-authorization`,
-  `A/provider/twitch/TwitchSavedAuthorization.kt`) belong to diagnostics.
+- The historical Twitch token slots (`twitch-provider-*-authorization`)
+  belonged to diagnostics removed in #1372. Nothing reads them now; leftover
+  data is left in place.
 - `abema-renewal-jobs-v1.bin` is Phase 3.
 - Transient state stays native: Activity saved state (`v2|item|instance` and
   episode strings) and the plaintext recovery checkpoint

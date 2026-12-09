@@ -46,7 +46,7 @@ class AbemaNativePairCaseTest {
         assertTrue(mode.prewarm)
         assertFalse(mode.replay)
         assertEquals(0L, mode.preparationDelayMs)
-        assertEquals(listOf(mode, AbemaNativePairCase.LIVE_RELATIVE, AbemaNativePairCase.LIVE_REPLAY_RELATIVE),
+        assertEquals(listOf(mode, AbemaNativePairCase.LIVE_RELATIVE),
             AbemaNativePairCase.entries.filter { it.prewarm })
         assertFalse(mode.relativeControls)
     }
@@ -57,28 +57,11 @@ class AbemaNativePairCaseTest {
         assertFalse(live.replay)
         assertTrue(replay.relativeControls); assertTrue(replay.replay)
         assertFalse(replay.transitions); assertFalse(replay.alignedHelper); assertFalse(replay.prewarm)
-        assertEquals(listOf(live, replay, AbemaNativePairCase.LIVE_REPLAY_RELATIVE, AbemaNativePairCase.REPLAY_LIVE_RELATIVE),
-            AbemaNativePairCase.entries.filter { it.relativeControls })
-    }
-    @Test fun `older cases preserve matching source types`() {
-        for (mode in AbemaNativePairCase.entries.filter { it !in setOf(
-            AbemaNativePairCase.LIVE_REPLAY_RELATIVE, AbemaNativePairCase.REPLAY_LIVE_RELATIVE) })
-            assertEquals(mode.replay, mode.twitchReplay)
-    }
-    @Test fun `mixed relative cases independently bind source types and ABEMA policy`() {
-        val liveReplay = checkNotNull(abemaNativePairCase("LIVE_REPLAY_RELATIVE"))
-        assertFalse(liveReplay.replay); assertTrue(liveReplay.twitchReplay)
-        assertTrue(liveReplay.transitions); assertTrue(liveReplay.alignedHelper); assertTrue(liveReplay.prewarm)
-        val replayLive = checkNotNull(abemaNativePairCase("REPLAY_LIVE_RELATIVE"))
-        assertTrue(replayLive.replay); assertFalse(replayLive.twitchReplay)
-        assertFalse(replayLive.transitions); assertFalse(replayLive.alignedHelper); assertFalse(replayLive.prewarm)
-        for (mode in listOf(liveReplay, replayLive)) {
-            assertTrue(mode.relativeControls)
-            assertEquals(0L, mode.preparationDelayMs)
-        }
+        assertEquals(listOf(live, replay), AbemaNativePairCase.entries.filter { it.relativeControls })
     }
     @Test fun `unknown lowercased arbitrary delay and replay variants refuse`() {
         for (name in listOf("", "live", "LIVE_TRANSITIONS_ALIGNED ", "REPLAY_ALIGNED",
-            "LIVE_TRANSITIONS_ALIGNED_999999", "https://abema.tv/")) assertNull(abemaNativePairCase(name))
+            "LIVE_TRANSITIONS_ALIGNED_999999", "LIVE_REPLAY_RELATIVE", "REPLAY_LIVE_RELATIVE",
+            "https://abema.tv/")) assertNull(abemaNativePairCase(name))
     }
 }

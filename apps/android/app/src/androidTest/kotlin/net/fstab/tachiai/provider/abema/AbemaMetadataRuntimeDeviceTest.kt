@@ -223,11 +223,10 @@ class AbemaMetadataRuntimeDeviceTest {
             assertTrue(done.await(5, TimeUnit.SECONDS))
             return raw.get()
         }
-        // What Kotlin does for a discovery operation (#1300): fetch each
-        // core-built URL through the page and read the body back in chunks.
-        fun read(url: String): String {
-            val handle = checkNotNull(evaluateRaw("window.__tachiaiGuest_$nonce.fetch(${JSONObject.quote(url)}, ${512 * 1024}, " +
-                "$ABEMA_REQUEST_MS, false, true)")).toInt()
+        // What Kotlin does (#1300): start each request through the page and
+        // read its answer back in chunks, with the page's reply object.
+        fun answer(start: String): Pair<JSONObject, String> {
+            val handle = checkNotNull(evaluateRaw("window.__tachiaiGuest_$nonce.$start")).toInt()
             var reply = JSONObject(checkNotNull(evaluate("window.__tachiaiGuest_$nonce.reply($handle)")))
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while (reply.getString("state") == "PENDING" && System.nanoTime() < deadline) {
@@ -238,20 +237,25 @@ class AbemaMetadataRuntimeDeviceTest {
             while (text.length < reply.getInt("length")) text.append(checkNotNull(evaluate("window.__tachiaiGuest_$nonce.body($handle, ${text.length})")))
             assertEquals(reply.getInt("length"), text.length)
             evaluateRaw("window.__tachiaiGuest_$nonce.release($handle)")
-            return text.toString()
+            return reply to text.toString()
         }
+        fun read(url: String) = answer("fetch(${JSONObject.quote(url)}, ${512 * 1024}, $ABEMA_REQUEST_MS, false, true)").second
         try {
             var status: JSONObject? = null
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
             while (System.nanoTime() < deadline) {
                 status = evaluate("window.__tachiaiGuest_$nonce?.status() || null")?.let(::JSONObject)
-                if (status?.optString("state") in setOf("READY", "PREPARED", "GUEST_PROFILE_BOUND", "EXACT_EPISODE_METADATA", "EXACT_SERIES_PAGE", "EXACT_SLOT_METADATA", "SCHEDULE_SNAPSHOT", "CHALLENGE_VALIDATED_AND_DISCARDED",
-                    "ACCOUNT_LINK_READY", "ACCOUNT_VALIDATION_READY", AbemaDeviceTokenObservation.STATE, "REFUSED")) break
+                if (status?.optString("state") in setOf("READY", "REFUSED")) break
                 Thread.sleep(50)
             }
+            assertEquals("READY", status?.optString("state")); assertEquals("NONE", status?.optString("failure"))
+            // Every operation signs a guest in first; the core reads its answer.
+            val guest = checkNotNull(abemaGuestRead(answer("guest()").second))
+            assertEquals("FIXTURE_USER", guest.userId); assertFalse(guest.toString().contains("FIXTURE"))
+            assertEquals("true", evaluateRaw("window.__tachiaiGuest_$nonce.bind(${JSONObject.quote(guest.userId)}, " +
+                "${JSONObject.quote(guest.bearer)})"))
             val fetching = AbemaMetadataRuntimePolicy.FETCHING.keys.any { it.name == operation }
             val bodies = if (!fetching) emptyList() else {
-                assertEquals("READY", status?.optString("state")); assertEquals("NONE", status?.optString("failure"))
                 val urls = when (operation) {
                     "VERIFY_EPISODE", "FETCH_EPISODE" -> listOf(AbemaMetadataRuntimePolicy.episodeUrl(requested))
                     "FETCH_SERIES" -> seriesChain
@@ -260,40 +264,56 @@ class AbemaMetadataRuntimeDeviceTest {
                     "FETCH_SEARCH" -> listOf(checkNotNull(searchRequest).url())
                     else -> error("Unexpected fixture operation")
                 }
-                urls.map(::read).also {
-                    assertEquals("true", evaluateRaw("window.__tachiaiGuest_$nonce.complete()"))
-                    status = evaluate("window.__tachiaiGuest_$nonce.status()")?.let(::JSONObject)
+                urls.map(::read)
+            }
+            var challenge: net.fstab.tachiai.provider.abema.account.AbemaAccountChallenge? = null
+            var tokenCategory: String? = null
+            if (operation in setOf("VERIFY_PROFILE", "VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN", "PREPARE_ACCOUNT_LINK",
+                    "PREPARE_ACCOUNT_VALIDATION")) {
+                val profile = abemaGuestProfileRead(read(AbemaMetadataRuntimePolicy.profileUrl(guest.userId)))
+                assertEquals(guest.userId, profile)
+                if (operation in setOf("VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN", "PREPARE_ACCOUNT_LINK")) {
+                    val body = checkNotNull(evaluate("window.__tachiaiGuest_$nonce.challengeBody(${JSONObject.quote(guest.userId)})"))
+                    assertTrue(abemaChallengeBodyRead(body, guest.userId))
+                    val device = checkNotNull(abemaDeviceChallengeRead(answer("challenge()").second))
+                    assertEquals("PRIVATE_DEVICE_CODE", device.deviceCode); assertEquals(300L, device.expiresIn)
+                    assertFalse(device.toString().contains("PRIVATE"))
+                    if (operation != "VERIFY_DEVICE_AUTHORIZATION") {
+                        val tokenBody = checkNotNull(evaluate("window.__tachiaiGuest_$nonce.tokenBody(" +
+                            "${JSONObject.quote(device.deviceCode)}, ${device.expiresIn})"))
+                        assertTrue(net.fstab.tachiai.provider.abema.account.validAbemaTokenBody(tokenBody, guest.userId, device.deviceCode))
+                        if (operation == "PREPARE_ACCOUNT_LINK") challenge = net.fstab.tachiai.provider.abema.account.abemaAccountChallenge(
+                            guest.userId, guest.bearer, guest.userId, device.deviceCode, tokenBody, device.verificationUri,
+                            device.expiresIn, 1000, 1001)
+                        else {
+                            val (reply, text) = answer("deviceToken()")
+                            tokenCategory = abemaDeviceTokenRead(reply.getString("http"), reply.optString("schema").ifEmpty { null }, text)
+                            assertFalse(reply.toString().contains("PRIVATE"))
+                        }
+                    }
                 }
             }
+            assertEquals("true", evaluateRaw("window.__tachiaiGuest_$nonce.complete()"))
+            status = evaluate("window.__tachiaiGuest_$nonce.status()")?.let(::JSONObject)
             assertEquals(expected, status?.optString("state")); assertEquals("NONE", status?.optString("failure"))
-            assertEquals(if (operation == "OBSERVE_DEVICE_TOKEN") 6 else 2, status?.length())
+            assertEquals(2, status?.length())
+            assertFalse(status.toString().contains("PRIVATE")); assertFalse(status.toString().contains("FIXTURE"))
             if (operation == "PREPARE_ACCOUNT_LINK") {
-                val privateProjection = evaluate("window.__tachiaiGuest_$nonce?.accountLink() || null") ?: error("Private fixture projection absent")
-                val challenge = net.fstab.tachiai.provider.abema.account.decodeAbemaAccountChallenge(privateProjection, 1000, 1001)
-                assertEquals("FIXTURE_USER", challenge.guestId); assertEquals(challenge.guestId, challenge.clientId)
-                assertEquals("PRIVATE_DEVICE_CODE", challenge.deviceCode)
-                assertFalse(status.toString().contains("PRIVATE")); assertFalse(status.toString().contains("FIXTURE"))
-                assertFalse(challenge.toString().contains("PRIVATE"))
+                val link = checkNotNull(challenge)
+                assertEquals("FIXTURE_USER", link.guestId); assertEquals(link.guestId, link.clientId)
+                assertEquals("PRIVATE_DEVICE_CODE", link.deviceCode); assertEquals(301_000L, link.deadlineElapsedMs)
+                assertFalse(link.toString().contains("PRIVATE"))
             }
-            val privateValidation = evaluate("window.__tachiaiGuest_$nonce.accountValidation?.() || null")
             if (operation == "PREPARE_ACCOUNT_VALIDATION") {
-                val context = net.fstab.tachiai.provider.abema.account.decodeAbemaAccountValidationContext(
-                    checkNotNull(privateValidation), 46000, 1001)
+                val context = net.fstab.tachiai.provider.abema.account.abemaAccountValidationContext(guest.userId, guest.bearer, 46000, 1001)
                 assertEquals("FIXTURE_USER", context.guestId); assertEquals("FIXTURE_ACCESS", context.guestBearer)
                 assertEquals(46000L, context.deadlineElapsedMs)
-                assertEquals(2, JSONObject(privateValidation).length())
-                assertFalse(status.toString().contains("PRIVATE")); assertFalse(status.toString().contains("FIXTURE"))
                 assertFalse(context.toString().contains("FIXTURE"))
-                assertNull(evaluate("window.__tachiaiGuest_$nonce.accountLink?.() || null"))
-            } else assertNull(privateValidation)
-            if (operation == "OBSERVE_DEVICE_TOKEN") {
-                assertNotNull(AbemaDeviceTokenObservation.category(checkNotNull(status)))
-                assertEquals(if (tokenStatus == 200) "HTTP_2XX_UNEXPECTED" else "HTTP_400", status?.optString("http"))
-                assertEquals(if (tokenStatus == 200) "NOT_READ" else "FLAT_CODE_MESSAGE_REASON", status?.optString("schema"))
-                assertEquals(if (tokenStatus == 200) "NOT_OBSERVED" else "AUTHORIZATION_PENDING", status?.optString("code"))
-                assertEquals(if (tokenStatus == 200) "NOT_OBSERVED" else "ERROR_REASON_UNSPECIFIED", status?.optString("reason"))
-                assertFalse(status.toString().contains("PRIVATE_")); assertFalse(status.toString().contains("FIXTURE_"))
             }
+            if (operation == "OBSERVE_DEVICE_TOKEN") assertEquals(if (tokenStatus == 200)
+                "TOKEN_OBSERVATION_HTTP_2XX_UNEXPECTED_NOT_READ_CODE_NOT_OBSERVED_REASON_NOT_OBSERVED"
+                else "TOKEN_OBSERVATION_HTTP_400_FLAT_CODE_MESSAGE_REASON_CODE_AUTHORIZATION_PENDING_REASON_ERROR_REASON_UNSPECIFIED",
+                tokenCategory)
             val publicShape = evaluate("""JSON.stringify({count:requests.length, names:Object.keys(window.__tachiaiGuest_$nonce),
                 omit:requests.every(request=>request.options.credentials==='omit'),
                 profile:(requests.length===2 || requests.length===3 || requests.length===4) && requests[1].url==='https://api.p-c3-e.abema-tv.com/v1/users/FIXTURE_USER' &&
@@ -348,14 +368,13 @@ class AbemaMetadataRuntimeDeviceTest {
             assertEquals(operation == "FETCH_SEARCH", observed.getBoolean("search"))
             assertEquals(operation in setOf("VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN", "PREPARE_ACCOUNT_LINK"), observed.getBoolean("challenge"))
             assertEquals(operation == "OBSERVE_DEVICE_TOKEN", observed.getBoolean("token"))
-            assertEquals(when (operation) {
-                "VERIFY_EPISODE", "FETCH_EPISODE", "FETCH_SERIES", "FETCH_SLOT", "FETCH_SCHEDULE", "FETCH_SEARCH" ->
-                    "[\"status\",\"stop\",\"fetch\",\"reply\",\"body\",\"release\",\"complete\"]"
-                "PREPARE_ACCOUNT_LINK" -> "[\"status\",\"stop\",\"accountLink\"]"
-                "PREPARE_ACCOUNT_VALIDATION" -> "[\"status\",\"stop\",\"accountValidation\"]"
-                else -> "[\"status\",\"stop\"]"
-            },
-                observed.getJSONArray("names").toString())
+            assertEquals("[\"status\",\"stop\",\"guest\",\"bind\"" + when (operation) {
+                "GUEST_ONLY" -> ""
+                "VERIFY_DEVICE_AUTHORIZATION" -> ",\"fetch\",\"challengeBody\",\"challenge\""
+                "PREPARE_ACCOUNT_LINK" -> ",\"fetch\",\"challengeBody\",\"challenge\",\"tokenBody\""
+                "OBSERVE_DEVICE_TOKEN" -> ",\"fetch\",\"challengeBody\",\"challenge\",\"tokenBody\",\"deviceToken\""
+                else -> ",\"fetch\""
+            } + ",\"reply\",\"body\",\"release\",\"complete\"]", observed.getJSONArray("names").toString())
             assertFalse(publicShape.contains("FIXTURE_ACCESS")); assertFalse(publicShape.contains("FIXTURE_USER"))
             assertFalse(publicShape.contains("PRIVATE_NAME"))
             assertFalse(publicShape.contains("PRIVATE_DEVICE_CODE")); assertFalse(publicShape.contains("PRIVATE_USER_CODE"))
@@ -396,8 +415,7 @@ class AbemaMetadataRuntimeDeviceTest {
                 assertEquals("STOPPED", JSONObject(it).getString("state"))
             }
             assertNull(evaluate("window.__tachiaiGuest_$nonce.reply?.(1) || null"))
-            assertNull(evaluate("window.__tachiaiGuest_$nonce.accountLink?.() || null"))
-            assertNull(evaluate("window.__tachiaiGuest_$nonce.accountValidation?.() || null"))
+            assertNull(evaluate("window.__tachiaiGuest_$nonce.guest?.() || null"))
         } finally {
             instrumentation.runOnMainSync { browser.get().stopLoading(); browser.get().destroy() }
         }

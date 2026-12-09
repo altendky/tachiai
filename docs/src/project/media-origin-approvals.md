@@ -209,6 +209,12 @@ an HTTP200 alone nor the saved route establishes region eligibility. Other paths
 queries, redirects, navigation and episode/channel contexts remain refused.
 The initial native policy admitted only the global endpoint despite the second
 endpoint already being verified for account setup.
+Under the user's 2026-12-08 decision on
+[#1300](https://github.com/altendky/tachiai/issues/1300), the bootstrap's region
+page, slot, channel list, program and media token answers now pass from the
+page to Kotlin and the shared core in memory, which read them and choose the
+CDN check; the page still sends only the requests its policy and CSP admit.
+The destinations, their order and their admission are unchanged.
 
 The approval browser uses its own process and persistent WebView profile,
 provider-controlled pages, normal TLS and the instance's captured route proof

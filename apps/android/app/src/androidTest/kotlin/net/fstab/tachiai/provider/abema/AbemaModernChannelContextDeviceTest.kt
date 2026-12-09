@@ -105,6 +105,7 @@ class AbemaModernChannelContextDeviceTest {
         val stopped = CountDownLatch(1)
         val destroyed = CountDownLatch(1)
         val cleanupFailed = AtomicBoolean()
+        val drivers = mutableListOf<AbemaBootstrapTestDriver>()
         retained.add(owner)
         val nonce = "0123456789abcdef0123456789abcdef"
         val runtime = "window.__tachiaiNative_$nonce"
@@ -210,11 +211,16 @@ class AbemaModernChannelContextDeviceTest {
                 check(callback.await(3, TimeUnit.SECONDS))
                 return result.get()?.let { JSONTokener(it).nextValue() as? String }
             }
+            // Kotlin reads each answer with the shared core and drives the page (#1300).
+            val bootstrap = AbemaBootstrapTestDriver(instrumentation, { view.get() }, nonce,
+                AbemaBootstrapSource.Channel("fixture-channel", true, true, modern))
+            drivers.add(bootstrap)
             val deadline = SystemClock.elapsedRealtime() + 15_000
             var state: String? = null
             do {
                 state = evaluate("$runtime?.status()")
                 if (state in setOf("READY", "FAILED")) break
+                bootstrap.poll()
                 Thread.sleep(25)
             } while (SystemClock.elapsedRealtime() < deadline)
             val startup = evaluate("JSON.stringify({setup:typeof fixture==='object',control:typeof window.__tachiaiStartNativeBootstrap==='function',runtime:typeof $runtime==='object',chunks:window.__LOADABLE_LOADED_CHUNKS__?.length??0,scripts:document.scripts.length,page:document.body?.textContent==='Owned synthetic fixture',length:document.documentElement?.outerHTML.length??0})")
@@ -247,6 +253,7 @@ class AbemaModernChannelContextDeviceTest {
             assertNull(evaluate("$runtime.channelBinding()"))
             if (modern) assertEquals("0,0", evaluate("String(localStorage.length)+','+String(sessionStorage.length)"))
         } finally {
+            drivers.forEach { it.close() }
             // A bounded stop callback precedes destruction on every path. Failure keeps
             // the real WebView reachable; it cannot become an accepted cleanup.
             check(Handler(Looper.getMainLooper()).post {

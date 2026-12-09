@@ -1,0 +1,94 @@
+{
+  "function": "abema_challenge_body_valid",
+  "description": "Whether the device-authorization request body the metadata runtime page built from ABEMA's model is exactly this client's (before #1300 the page checked it).",
+  "cases": [
+    {
+      "name": "the client ID",
+      "input": {
+        "body": "{\"client_id\":\"FIXTURE_USER\"}",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": true
+    },
+    {
+      "name": "another client ID",
+      "input": {
+        "body": "{\"client_id\":\"OTHER\"}",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": false
+    },
+    {
+      "name": "an extra field",
+      "input": {
+        "body": "{\"client_id\":\"FIXTURE_USER\",\"extra\":true}",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": false
+    },
+    {
+      "name": "no field",
+      "input": {
+        "body": "{}",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": false
+    },
+    {
+      "name": "a repeated key",
+      "input": {
+        "body": "{\"client_id\":\"FIXTURE_USER\",\"client_id\":\"FIXTURE_USER\"}",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped key",
+      "input": {
+        "body": "{\"\\u0063lient_id\":\"FIXTURE_USER\"}",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": true
+    },
+    {
+      "name": "a numeric client ID",
+      "input": {
+        "body": "{\"client_id\":12}",
+        "clientId": "12"
+      },
+      "expected": false
+    },
+    {
+      "name": "an array",
+      "input": {
+        "body": "[{\"client_id\":\"FIXTURE_USER\"}]",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": false
+    },
+    {
+      "name": "trailing data",
+      "input": {
+        "body": "{\"client_id\":\"FIXTURE_USER\"}{}",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": false
+    },
+    {
+      "name": "exactly 1 KiB",
+      "input": {
+        "body": "{\"client_id\":\"FIXTURE_USER\"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    ",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": true
+    },
+    {
+      "name": "longer than 1 KiB",
+      "input": {
+        "body": "{\"client_id\":\"FIXTURE_USER\"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     ",
+        "clientId": "FIXTURE_USER"
+      },
+      "expected": false
+    }
+  ]
+}

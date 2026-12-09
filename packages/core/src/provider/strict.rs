@@ -57,6 +57,17 @@ pub(crate) struct Bounds {
 
 /// [`parse`] within `bounds`.
 pub(crate) fn parse_within(body: &str, bounds: Bounds) -> Result<Strict, StrictRefusal> {
+    scan(body, bounds, false)
+}
+
+/// [`parse_within`], except that an escaped surrogate need not pair, as
+/// JavaScript's `JSON.parse` reads one: keys are told apart by their UTF-16
+/// units, and an unpaired unit reads as U+FFFD.
+pub(crate) fn parse_unpaired(body: &str, bounds: Bounds) -> Result<Strict, StrictRefusal> {
+    scan(body, bounds, true)
+}
+
+fn scan(body: &str, bounds: Bounds, unpaired: bool) -> Result<Strict, StrictRefusal> {
     let mut scan = Scan {
         text: body.as_bytes(),
         source: body,
@@ -69,6 +80,7 @@ pub(crate) fn parse_within(body: &str, bounds: Bounds) -> Result<Strict, StrictR
         max_string_units: bounds.string_units,
         max_number_chars: bounds.number_chars,
         infinite_member: false,
+        unpaired,
     };
     let value = scan.value(0)?;
     scan.whitespace();
@@ -146,6 +158,8 @@ struct Scan<'a> {
     max_string_units: usize,
     max_number_chars: usize,
     infinite_member: bool,
+    /// Whether an escaped surrogate may stand alone.
+    unpaired: bool,
 }
 
 impl Scan<'_> {
@@ -198,10 +212,11 @@ impl Scan<'_> {
             if self.peek() != Some(b'"') {
                 return Err(StrictRefusal::Invalid);
             }
-            let key = self.string()?;
-            if !keys.insert(key.clone()) {
+            let units = self.units()?;
+            if !keys.insert(units.clone()) {
                 return Err(StrictRefusal::Invalid);
             }
+            let key = self.decoded(&units)?;
             self.whitespace();
             if !self.take(b':') {
                 return Err(StrictRefusal::Invalid);
@@ -243,9 +258,24 @@ impl Scan<'_> {
         }
     }
 
-    /// The decoded string; escaped surrogates must pair. Past the unit limit
-    /// it is a limit at once, before the rest of the string is read.
+    /// The decoded string; escaped surrogates must pair unless unpaired ones
+    /// are allowed. Past the unit limit it is a limit at once, before the
+    /// rest of the string is read.
     fn string(&mut self) -> Result<String, StrictRefusal> {
+        let units = self.units()?;
+        self.decoded(&units)
+    }
+
+    fn decoded(&self, units: &[u16]) -> Result<String, StrictRefusal> {
+        if self.unpaired {
+            Ok(String::from_utf16_lossy(units))
+        } else {
+            String::from_utf16(units).map_err(|_| StrictRefusal::Invalid)
+        }
+    }
+
+    /// A string's UTF-16 units, escapes decoded.
+    fn units(&mut self) -> Result<Vec<u16>, StrictRefusal> {
         self.offset += 1;
         let mut units = Vec::new();
         loop {
@@ -255,7 +285,7 @@ impl Scan<'_> {
             match byte {
                 b'"' => {
                     self.offset += 1;
-                    return String::from_utf16(&units).map_err(|_| StrictRefusal::Invalid);
+                    return Ok(units);
                 }
                 0..=31 => return Err(StrictRefusal::Invalid),
                 b'\\' => {

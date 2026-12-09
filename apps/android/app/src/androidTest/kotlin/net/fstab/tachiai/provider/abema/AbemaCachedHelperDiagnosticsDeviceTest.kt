@@ -75,9 +75,14 @@ class AbemaCachedHelperDiagnosticsDeviceTest {
                 assertTrue("Owned callback must complete", complete.await(5, TimeUnit.SECONDS))
                 return raw.get()
             }
+            // Kotlin's driver (#1300) has no step to take before the run's identity.
+            val bootstrap = AbemaBootstrapTestDriver(instrumentation, { view.get() }, nonce,
+                AbemaBootstrapSource.Channel("abema-news", false, false, false))
             try {
                 val deadline = SystemClock.elapsedRealtime() + 10_000
-                while (evaluate("window.fixtureRequests") != "1" && SystemClock.elapsedRealtime() < deadline) Thread.sleep(50)
+                while (evaluate("window.fixtureRequests") != "1" && SystemClock.elapsedRealtime() < deadline) {
+                    bootstrap.poll(); Thread.sleep(50)
+                }
                 assertEquals("1", evaluate("window.fixtureRequests"))
                 if (timed) evaluate("window.fixtureTimer()")
                 val failure = checkNotNull(parseAbemaCachedHelperMetadataCallback(evaluate("window.__tachiaiNative_$nonce.metadata()")))
@@ -91,7 +96,10 @@ class AbemaCachedHelperDiagnosticsDeviceTest {
                 assertEquals(failure.failure, late.failure); assertEquals(0, late.http)
                 assertEquals("1", evaluate("window.fixtureRequests")); assertEquals("0", evaluate("window.fixtureReads"))
                 assertEquals("null", evaluate("window.__tachiaiNative_$nonce.selectedSource()"))
-            } finally { instrumentation.runOnMainSync { view.get().stopLoading(); view.get().destroy() } }
+                bootstrap.poll()
+                assertEquals("null", evaluate("window.__tachiaiNative_$nonce.step()"))
+                assertEquals("1", evaluate("window.fixtureRequests"))
+            } finally { bootstrap.close(); instrumentation.runOnMainSync { view.get().stopLoading(); view.get().destroy() } }
         }
     }
 }

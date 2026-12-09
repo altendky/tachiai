@@ -9,6 +9,15 @@ import net.fstab.tachiai.presentation.PaneId
 import net.fstab.tachiai.provider.BrowserCommand
 import net.fstab.tachiai.provider.ProviderAdapter
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.BrowserPaneStatus
+import net.fstab.tachiai.core.browserCommandPoll
+import net.fstab.tachiai.core.browserPaneStatusText
+import net.fstab.tachiai.core.render
+
+// The pane's status lines and acknowledgment wait, as the shared core words and
+// times them (#1382).
+private fun BrowserPaneStatus.text(): String = browserPaneStatusText(this).render()
+private val COMMAND_POLL = browserCommandPoll()
 
 class BrowserPaneController internal constructor(
     private val adapter: ProviderAdapter,
@@ -22,7 +31,7 @@ class BrowserPaneController internal constructor(
     private val pending = mutableMapOf<PaneId?, Long>()
     private var paneStatuses by mutableStateOf<Map<PaneId, String>>(emptyMap())
 
-    var status by mutableStateOf("Loading provider page")
+    var status by mutableStateOf(BrowserPaneStatus.Loading.text())
         private set
 
     internal var latestPopupEvent by mutableStateOf<PopupDiagnosticEvent?>(null)
@@ -61,21 +70,21 @@ class BrowserPaneController internal constructor(
     }
 
     internal fun pageReady() {
-        status = "Ready for user interaction"
+        status = BrowserPaneStatus.Ready.text()
     }
 
     internal fun pageLoading() {
         invalidateCommands()
-        status = "Loading provider page"
+        status = BrowserPaneStatus.Loading.text()
     }
 
     internal fun pageFailed(detail: String) {
         invalidateCommands()
-        status = "Provider page failed to load ($detail)"
+        status = BrowserPaneStatus.Failed(detail).text()
     }
 
     internal fun rendererGone() {
-        status = "Browser renderer stopped; recreating the pane"
+        status = BrowserPaneStatus.RendererGone.text()
     }
 
     internal fun pause() = webView?.onPause()
@@ -110,28 +119,28 @@ class BrowserPaneController internal constructor(
         val requestId = ++nextRequestId
         pending[pane] = requestId
         val view = webView ?: run {
-            updateStatus(pane, "Browser surface is unavailable")
+            updateStatus(pane, BrowserPaneStatus.SurfaceUnavailable.text())
             return
         }
         val uri = view.url?.let(::parseUri) ?: run {
-            updateStatus(pane, "Provider controls are unavailable on this page")
+            updateStatus(pane, BrowserPaneStatus.ControlsUnavailable.text())
             return
         }
         val requested = requestedUri ?: run {
-            updateStatus(pane, "Provider controls are unavailable on this page")
+            updateStatus(pane, BrowserPaneStatus.ControlsUnavailable.text())
             return
         }
         val targeted = pane?.let { adapter.scriptForPane(it, command, requestId, requested, uri) }
         val script = if (pane == null) adapter.scriptFor(command, requested, uri) else targeted?.send
         if (script == null) {
-            updateStatus(pane, "Provider controls are unavailable on this page")
+            updateStatus(pane, BrowserPaneStatus.ControlsUnavailable.text())
             return
         }
         view.evaluateJavascript(script) { result ->
             if (this.webView !== view || pending[pane] != requestId) return@evaluateJavascript
             if (result == "\"pending\"" && targeted?.poll != null) {
-                updateStatus(pane, "Waiting for player acknowledgment")
-                pollResult(view, pane, requestId, targeted.poll, 15)
+                updateStatus(pane, BrowserPaneStatus.AwaitingAcknowledgment.text())
+                pollResult(view, pane, requestId, targeted.poll, COMMAND_POLL.attempts.toInt())
                 return@evaluateJavascript
             }
             val outcome = result?.trim('"')
@@ -146,12 +155,12 @@ class BrowserPaneController internal constructor(
                 if (this.webView !== view || pending[pane] != requestId) return@evaluateJavascript
                 if (result == null || result == "null") {
                     if (remaining > 1) pollResult(view, pane, requestId, script, remaining - 1)
-                    else updateStatus(pane, "Player did not acknowledge the command; use its own controls")
+                    else updateStatus(pane, BrowserPaneStatus.NotAcknowledged.text())
                 } else {
                     updateStatus(pane, describeOutcome(result.trim('"')))
                 }
             }
-        }, 200L)
+        }, COMMAND_POLL.intervalMs.toLong())
     }
 
     private fun updateStatus(pane: PaneId?, value: String) {
@@ -164,27 +173,12 @@ class BrowserPaneController internal constructor(
         paneStatuses = emptyMap()
     }
 
-    private fun describeOutcome(outcome: String?): String = when {
-        outcome == null || outcome == "null" -> "Command sent; outcome unknown"
-        outcome == "not ready" -> "Player is not ready; use its Start control"
-        outcome == "failed" -> "Player command failed"
-        outcome.contains("unavailable") -> "The provider player is not currently visible"
-        outcome.contains("blocked") -> "Playback requires interaction with the provider player"
-        outcome == "paused" -> "Paused"
-        outcome == "muted" -> "Muted"
-        outcome == "unmuted" -> "Unmuted"
-        outcome.startsWith("volume ") -> "Provider ${outcome.replaceFirstChar(Char::uppercase)}"
-        outcome == "play requested" || outcome == "playing" -> "Play requested"
-        outcome == "pause requested" -> "Pause requested"
-        outcome == "mute requested" -> "Mute requested"
-        outcome == "unmute requested" -> "Sound requested"
-        else -> "Command sent"
-    }
+    private fun describeOutcome(outcome: String?): String = BrowserPaneStatus.Outcome(outcome).text()
 
     fun recover() {
         invalidateCommands()
         webView?.reload() ?: recreate?.invoke()
-        status = "Reloading provider page"
+        status = BrowserPaneStatus.Reloading.text()
     }
 
     private fun parseUri(value: String): URI? = runCatching { URI(value) }.getOrNull()

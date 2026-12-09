@@ -15,7 +15,8 @@ import { AppRouteSettings } from './app-route-settings';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
-import type { PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, WatchBackground, WatchLine, WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
+import type { LicenseFile, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, WatchBackground, WatchLine,
+  WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
 import { abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
@@ -84,32 +85,28 @@ const licensePath = (encoded: string) => {
   let path: string; try { path = decodeURIComponent(encoded); } catch { return undefined; }
   return path.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !/[\\\p{Cc}]/u.test(part)) ? path : undefined;
 };
-const LICENSES_TITLE = 'Open-source licenses';
-const OWN_LICENSES = ['tachiai-core-licenses/tachiai/LICENSE-MIT', 'tachiai-core-licenses/tachiai/LICENSE-APACHE'];
 // Shipped notice files (#879): the web build's generated index, plus the
 // desktop package's own notices when the desktop app serves them.
 interface LicenseGroup { name: string; files: Array<{ path: string; label: string }> }
 // A numbered build links the exact commit it was built from as its
-// corresponding source; other builds name none.
+// corresponding source; other builds name none. The shared core decides that
+// and orders the notices (#1382).
 async function loadLicenses(): Promise<{ groups: LicenseGroup[]; source?: string }> {
+  const core = await loadPickerCore();
   const list = async (url: string) => {
     const response = await fetch(url, { cache: 'no-cache' }); if (!response.ok) throw Error('Unavailable');
     const value = await response.json() as { files?: unknown; release?: unknown; commit?: unknown };
     if (!Array.isArray(value.files) || value.files.some(file => typeof file !== 'string' || licensePath(encodeURIComponent(file)) === undefined)) throw Error('Invalid');
-    const numbered = Number.isSafeInteger(value.release) && value.release as number > 0;
-    const commit = typeof value.commit === 'string' && /^[0-9a-f]{40}$/.test(value.commit) ? value.commit : undefined;
-    return { files: value.files as string[], source: numbered && commit ? `https://github.com/altendky/tachiai/tree/${commit}` : undefined };
+    const source = core.correspondingSourceUrl(Number.isSafeInteger(value.release) ? value.release as number : 0,
+      typeof value.commit === 'string' ? value.commit : '');
+    return { files: value.files as string[], source: source ?? undefined };
   };
   const { files: web } = await list('./licenses/index.json');
   const { files: desktop, source } = await list('./licenses/desktop/index.json').catch(() => ({ files: [] as string[], source: undefined }));
-  const groups = new Map<string, LicenseGroup>();
-  const add = (name: string, path: string, label: string) => {
-    if (!groups.has(name)) groups.set(name, { name, files: [] }); groups.get(name)!.files.push({ path, label });
-  };
-  for (const file of web) { const [root, ...rest] = file.split('/'); add(root, file, rest.join('/') || root); }
-  for (const file of desktop) { const [root, ...rest] = file.split('/'); add(root === 'native' ? 'native-licenses' : root, 'desktop/' + file, rest.join('/')); }
-  for (const group of groups.values()) group.files.sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
-  return { groups: [...groups.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0), source };
+  const files: LicenseFile[] = [];
+  for (const file of web) { const [root, ...rest] = file.split('/'); files.push({ group: root, path: file, label: rest.join('/') || root }); }
+  for (const file of desktop) { const [root, ...rest] = file.split('/'); files.push({ group: root === 'native' ? 'native-licenses' : root, path: 'desktop/' + file, label: rest.join('/') }); }
+  return { groups: core.licenseGroups(files).map(({ name, files }) => ({ name, files: files.map(({ path, label }) => ({ path, label })) })), source };
 }
 const licenseUrl = (path: string) => './licenses/' + path.split('/').map(encodeURIComponent).join('/');
 
@@ -903,28 +900,30 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   };
   // Open-source licenses (#879): Tachiai's own license, where the source is,
   // and every notice file this build ships. Entries open their full text.
-  const licenseLabel = (path: string) => OWN_LICENSES.includes(path) ? path.split('/').at(-1)! :
+  const sayLicenses = (line: LicensesLine) => renderText(picker!.licensesText(line));
+  const ownLicenses = () => picker!.licenseSource().own;
+  const licenseLabel = (path: string) => ownLicenses().includes(path) ? path.split('/').at(-1)! :
     path.startsWith('desktop/') ? path.split('/').slice(2).join('/') : path.split('/').slice(1).join('/') || path;
   const licenseEntry = (path: string) => button(licenseLabel(path), () => { void navigate(`licenses/${encodeURIComponent(path)}`); }, undefined, 'license-entry');
   const awaitLicenses = (container: HTMLElement, show: (value: { groups: LicenseGroup[]; source?: string }) => void) => {
     const version = navigationVersion; licenses ??= loadLicenses(); const pending = licenses;
-    container.append(node('p', 'Loading…', 'muted'));
+    container.append(node('p', sayLicenses({ kind: 'loading' }), 'muted'));
     void pending.then(value => { if (version === navigationVersion) { container.replaceChildren(); show(value); } }, () => {
       if (pending === licenses) licenses = undefined;
-      if (version === navigationVersion) container.replaceChildren(node('p', 'The third-party notices could not be read.', 'muted'));
+      if (version === navigationVersion) container.replaceChildren(node('p', sayLicenses({ kind: 'noticesUnreadable' }), 'muted'));
     });
   };
   const renderLicenses = (container: HTMLElement) => {
-    const own = node('section', undefined, 'settings-section'); own.append(node('h2', 'Tachiai'), node('p', 'Tachiai is licensed under MIT OR Apache-2.0, at your option.'));
-    for (const path of OWN_LICENSES) own.append(licenseEntry(path));
+    const own = node('section', undefined, 'settings-section'); own.append(node('h2', sayLicenses({ kind: 'tachiai' })), node('p', sayLicenses({ kind: 'tachiaiLicensed' })));
+    for (const path of ownLicenses()) own.append(licenseEntry(path));
     const source = node('section', undefined, 'settings-section'), sourceBody = node('div');
-    source.append(node('h2', 'Source code'), sourceBody);
+    source.append(node('h2', sayLicenses({ kind: 'sourceCode' })), sourceBody);
     const notices = node('section', undefined, 'settings-section'), noticeBody = node('div');
-    notices.append(node('h2', 'Third-party notices'), noticeBody);
+    notices.append(node('h2', sayLicenses({ kind: 'thirdPartyNotices' })), noticeBody);
     container.append(own, source, notices);
     awaitLicenses(noticeBody, ({ groups, source }) => {
-      sourceBody.append(node('p', 'Source code: https://github.com/altendky/tachiai'));
-      if (source !== undefined) sourceBody.append(node('p', `Corresponding source for this build, including its native components: ${source}`));
+      sourceBody.append(node('p', sayLicenses({ kind: 'sourceCodeAt', url: picker!.licenseSource().url })));
+      if (source !== undefined) sourceBody.append(node('p', sayLicenses({ kind: 'correspondingSource', url: source })));
       for (const group of groups) {
         noticeBody.append(node('h3', group.name));
         for (const file of group.files) noticeBody.append(licenseEntry(file.path));
@@ -934,11 +933,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const renderLicense = (container: HTMLElement, path: string) => {
     const body = node('div'); container.append(body);
     awaitLicenses(body, ({ groups }) => {
-      if (!OWN_LICENSES.includes(path) && !groups.some(group => group.files.some(file => file.path === path))) { body.append(node('p', 'This notice is not part of this build.', 'muted')); return; }
-      const version = navigationVersion, text = node('pre', undefined, 'license-text'); text.textContent = 'Loading…'; body.append(text);
+      if (!ownLicenses().includes(path) && !groups.some(group => group.files.some(file => file.path === path))) { body.append(node('p', sayLicenses({ kind: 'noticeNotShipped' }), 'muted')); return; }
+      const version = navigationVersion, text = node('pre', undefined, 'license-text'); text.textContent = sayLicenses({ kind: 'loading' }); body.append(text);
       void fetch(licenseUrl(path), { cache: 'no-cache' }).then(response => { if (!response.ok) throw Error('Unavailable'); return response.arrayBuffer(); })
         .then(bytes => { if (version === navigationVersion) text.textContent = new TextDecoder().decode(bytes); },
-          () => { if (version === navigationVersion) text.textContent = 'This notice could not be read.'; });
+          () => { if (version === navigationVersion) text.textContent = sayLicenses({ kind: 'noticeUnreadable' }); });
     });
   };
   // Android's "Stop playback?" while Watch still starts (#772); Keep watching
@@ -997,10 +996,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // The heading's words wait for the core; the page starts with the picker's.
     if (picker) {
       element('app-title').textContent = picking(screen) ? sayPicker({ kind: 'tachiai' }) : screen === 'providers' ? say({ kind: 'providers' }) :
-        screen === 'routes' ? say({ kind: 'routes' }) : screen === 'licenses' ? LICENSES_TITLE : license !== undefined ? licenseLabel(license) :
+        screen === 'routes' ? say({ kind: 'routes' }) : screen === 'licenses' ? sayLicenses({ kind: 'title' }) : license !== undefined ? licenseLabel(license) :
           detail ? providerNames(detail).primary : 'Provider unavailable';
       element('app-back').setAttribute('aria-label', screen === 'routes' ? say({ kind: 'back' }) : screen.startsWith('provider/') ? say({ kind: 'backToProviders' }) :
-        license !== undefined ? 'Back to ' + LICENSES_TITLE.toLowerCase() : say({ kind: 'backToStreams' }));
+        license !== undefined ? sayLicenses({ kind: 'backToLicenses' }) : say({ kind: 'backToStreams' }));
       // Android's page help is named for its page (SettingsPageHeader).
       element('app-help').setAttribute('aria-label', say({ kind: 'infoAbout', title: say({ kind: screen === 'routes' ? 'routes' : 'providers' }) }));
     }
@@ -1027,7 +1026,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       routes.render(settings);
     }
     // Kept across renders, so a notice is fetched once and keeps its place.
-    if (screen === 'licenses' || license !== undefined) {
+    if (picker && (screen === 'licenses' || license !== undefined)) {
       if (licenseView?.screen !== screen) {
         const value = node('div'); licenseView = { screen, value };
         if (license !== undefined) renderLicense(value, license); else renderLicenses(value);

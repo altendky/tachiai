@@ -361,6 +361,15 @@ functions! {
     abema_account_readiness_text(readiness);
     provider_cleanup_notice(wait);
     provider_cleanup_restart_failed_text();
+    licenses_text(line);
+    license_source();
+    corresponding_source_url(release_number, commit);
+    license_groups(files);
+    browser_pane_status_text(status);
+    browser_command_poll();
+    browser_user_agent(identity, default_user_agent);
+    browser_popup_can_open(has_hosts, user_gesture, already_open);
+    browser_popup_start(state, address);
     abema_account_status_text(status);
     abema_account_wall_usable(accepted_wall_ms, expires_wall_ms, last_wall_ms, now_wall_ms);
     abema_approval_text(line);

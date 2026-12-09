@@ -323,9 +323,11 @@ pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
 including why the route engine stopped the viewer), and the desktop app's
-startup failure dialogs (`desktop_startup_failure_text`, #1380), and the
+startup failure dialogs (`desktop_startup_failure_text`, #1380), the
 cleanup notice provider details and Manage streams show
-(`provider_cleanup_notice`, #1382). The settings screens
+(`provider_cleanup_notice`, #1382), the open-source licenses page
+(`licenses_text`, #1382) and Android's provider browser pane status lines
+(`browser_pane_status_text`, #1382). The settings screens
 (Providers, a provider's Connection, name, account and stream sections, Find
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
@@ -2007,6 +2009,23 @@ other platform observations for its current callers. Its adapter sends only
 the portable subset to Rust and translates the returned plan. Media3 state
 numbers, `Prototype` identities, routes and provider session data do not enter
 the shared API.
+
+The open-source licenses page's rules are the core's too (#879, #1382):
+where the source is and Tachiai's own license files (`license_source`), a
+numbered build's corresponding source (`corresponding_source_url`: a release
+number above zero and a full lowercase commit hash) and the order of the
+shipped notices (`license_groups`: groups by name and files by label, in
+Unicode code-point order). Each host finds its own notice files: Android's
+assets, the web build's index and the desktop package's.
+
+Android's provider browser pane (`platform/web`) keeps the WebView, the
+provider adapter's scripts and address parsing native. The core decides the
+rest (#1382): how long a command's acknowledgment is awaited
+(`browser_command_poll`, 15 reads 200 ms apart), the user agent each
+`BrowserAgentIdentity` presents (`browser_user_agent`) and the popup policy
+(`browser_popup_can_open`, `browser_popup_start`: once refused, every
+navigation is; the initial blank page loads only before any allowed page, and
+is never displayed; otherwise only an allowed HTTPS page loads).
 
 ## Compatibility choices
 

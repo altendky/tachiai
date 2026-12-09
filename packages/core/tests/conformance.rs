@@ -125,6 +125,7 @@ functions! {
     replay_length_finish(outcome, current);
     replay_length_next(candidates);
     diagnostic_event_line(tag, event, fields);
+    diagnostic_page_tags();
     diagnostic_line(tag, fields);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
@@ -164,6 +165,8 @@ functions! {
     media_retry_table();
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
+    playback_failure_reason(stage, reason);
+    playback_failure_observation(stage, reason);
     provider_startup_failure_reason(provider, startup);
     twitch_preparation_failure_reason(step, http_status, access_reached);
     provider_startup_feed_failure(provider, startup, route);
@@ -330,6 +333,7 @@ functions! {
     abema_account_status_text(status);
     abema_account_wall_usable(accepted_wall_ms, expires_wall_ms, last_wall_ms, now_wall_ms);
     abema_approval_text(line);
+    desktop_startup_failure_text(failure);
     abema_readiness_apply(config, memo, events);
     abema_readiness_config();
     abema_account_limits();

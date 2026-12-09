@@ -133,6 +133,12 @@ internal object AbemaMetadataRuntimePolicy {
         return if (accountBound) policy.replace("connect-src $GUEST ", "connect-src ") else policy
     }
 
+    // The guest's own profile (#1300), which only an account ID names.
+    fun profileUrl(userId: String): String {
+        require(userId.matches(Regex("[A-Za-z0-9_-]{1,256}")))
+        return "$PROFILE_ORIGIN/v1/users/$userId"
+    }
+
     fun isEpisode(uri: URI, episodeId: String = EPISODE_ID) = validEpisodeId(episodeId) && uri.toString() == episodeUrl(episodeId)
 
     fun isProfile(uri: URI): Boolean = uri.scheme == "https" && uri.host == "api.p-c3-e.abema-tv.com" &&

@@ -162,7 +162,9 @@ algorithm review.
 
 What follows is the native bootstrap (`native-bootstrap.js`). Arrows are
 sequential awaits in the app-owned orchestration. Square brackets mark Kotlin
-work that precedes the WebView.
+work that precedes the WebView. Since #1300 Kotlin (`AbemaBootstrapDriver.kt`)
+drives the chain after the guest identity: the page fetches each answer below
+and Kotlin reads it with the shared core before asking for the next step.
 
 ```text
 [saved-account acquire IPC (account mode)] → [4 × cache read + SHA-256] → [WebView load, parse 2.33 MB]
@@ -176,7 +178,7 @@ work that precedes the WebView.
            → legacy selector (21470) + legacy license URL (78307)
   modern channel: → region page → CDN region → deviceTypeId GET (44680)
            → channels GET api…/v1/channels (≤1 MiB) → legacy selector
-  → READY (Kotlin polls status() every 100 ms)
+  → READY (Kotlin polls status() every 100 ms; each driven step polls its reply every 20 ms)
   → native MPD / CDM request → begin(): license POST → helper 14405 → take()
 ```
 

@@ -1,7 +1,5 @@
 package net.fstab.tachiai.provider.abema
 
-import org.json.JSONObject
-
 // App-owned closed vocabulary boundary only. These observed recovery enums do
 // not establish device-token polling/terminal semantics or an account grant.
 internal object AbemaDeviceTokenObservation {
@@ -20,12 +18,8 @@ internal object AbemaDeviceTokenObservation {
         "FLAT_CODE_REASON" to setOf("code", "reason"), "FLAT_MESSAGE_REASON" to setOf("message", "reason"),
         "FLAT_CODE_MESSAGE_REASON" to setOf("code", "message", "reason"), "EMPTY" to emptySet())
 
-    fun category(value: JSONObject): String? {
-        if (value.length() != 6 || value.opt("state") != STATE || value.opt("failure") != "NONE") return null
-        val status = value.opt("http") as? String ?: return null
-        val schema = value.opt("schema") as? String ?: return null
-        val code = value.opt("code") as? String ?: return null
-        val reason = value.opt("reason") as? String ?: return null
+    // The page's HTTP category with the shared core's reading of the body (#1300).
+    fun category(status: String, schema: String, code: String, reason: String): String? {
         if (status !in http) return null
         if (status in setOf("HTTP_2XX_UNEXPECTED", "HTTP_3XX", "HTTP_OTHER")) {
             if (schema != "NOT_READ" || code != "NOT_OBSERVED" || reason != "NOT_OBSERVED") return null

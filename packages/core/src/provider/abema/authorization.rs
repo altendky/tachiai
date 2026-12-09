@@ -27,7 +27,7 @@ const MAX_VALIDATION_MS: i64 = 45_000;
 const DEVICE_CODE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 /// Exactly these keys, each once.
-fn exact_keys(value: &Strict, names: &[&str]) -> bool {
+pub(super) fn exact_keys(value: &Strict, names: &[&str]) -> bool {
     let keys = value.keys();
     keys.len() == names.len() && names.iter().all(|name| keys.contains(name))
 }

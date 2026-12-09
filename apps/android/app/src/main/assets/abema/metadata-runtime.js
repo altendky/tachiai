@@ -13,13 +13,18 @@
   let guest;
   let accountExpires;
   let accountWall;
-  // Discovery replies held for Kotlin to read back (fetchApi).
+  // Replies held for Kotlin to read back (fetchApi).
   const replies = new Map();
   let challengeStarted;
   let budgetFailure = 'CHALLENGE_TIMEOUT';
-  let tokenObservation;
-  let accountLink;
-  let accountValidation;
+  // The guest chain's steps so far (#1300): Kotlin asks for each one and the
+  // shared core reads every answer; the page only builds request bodies with
+  // the provider's own models and sends them.
+  const reached = new Set();
+  let challengeBody;
+  let challengeRequestedAt;
+  let challengeDeadline;
+  let tokenBody;
   window.__LOADABLE_LOADED_CHUNKS__ = [];
   const stop = (category = 'NONE') => {
     stopped = true;
@@ -29,9 +34,8 @@
     accountExpires = undefined;
     accountWall = undefined;
     replies.clear();
-    tokenObservation = undefined;
-    accountLink = undefined;
-    accountValidation = undefined;
+    challengeBody = undefined;
+    tokenBody = undefined;
     for (const controller of controllers) controller.abort();
     controllers.clear();
   };
@@ -56,149 +60,6 @@
   // Unchanged module factories may not make their own network requests. This
   // closure alone owns the bounded guest and optional metadata/challenge requests.
   window.fetch = () => { stop('POLICY'); return Promise.reject(new Error()); };
-  // The verified guest DTO is a flat string object. Refuse duplicates (including
-  // escaped key spellings), nested/unknown fields and trailing data rather than
-  // accepting JSON.parse's last-field-wins interpretation of authorization.
-  function parseGuestText(text) {
-    let at = 0;
-    const whitespace = () => { while (/[\x20\t\r\n]/.test(text[at] || '') && at < text.length) at++; };
-    const character = expected => { whitespace(); if (text[at++] !== expected) throw new Error(); };
-    const string = () => {
-      whitespace();
-      const match = /^"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/.exec(text.slice(at));
-      if (!match) throw new Error();
-      at += match[0].length;
-      return parse(match[0]);
-    };
-    character('{'); whitespace();
-    const value = Object.create(null);
-    if (text[at] !== '}') for (;;) {
-      const key = string();
-      if (!['user_id', 'access_token', 'refresh_token'].includes(key) || Object.hasOwn(value, key)) throw new Error();
-      character(':'); value[key] = string(); whitespace();
-      if (text[at] !== ',') break;
-      at++;
-    }
-    character('}'); whitespace();
-    if (at !== text.length) throw new Error();
-    return value;
-  }
-  // Validate the entire bounded JSON structure, including escaped duplicate
-  // keys, before projecting only profile.userId.
-  // Unrelated values are never adopted into the session/UI. This is app-owned
-  // parsing, not a copied
-  // provider helper or identity/entitlement algorithm.
-  function parseBoundedJsonText(text, unicode = false, limits = { depth: 16, nodes: 4096, array: 1000 }) {
-    let at = 0, nodes = 0;
-    const whitespace = () => { while (at < text.length && /[\x20\t\r\n]/.test(text[at])) at++; };
-    const string = () => {
-      const match = /^"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/.exec(text.slice(at));
-      if (!match) throw new Error();
-      at += match[0].length;
-      const result = parse(match[0]);
-      if (unicode) for (let index = 0; index < result.length; index++) {
-        const code = result.charCodeAt(index);
-        if (code >= 0xd800 && code <= 0xdbff) {
-          const low = result.charCodeAt(++index);
-          if (!(low >= 0xdc00 && low <= 0xdfff)) throw new Error();
-        } else if (code >= 0xdc00 && code <= 0xdfff) throw new Error();
-      }
-      return result;
-    };
-    const value = depth => {
-      whitespace();
-      if (depth > limits.depth || ++nodes > limits.nodes) throw new Error();
-      if (text[at] === '"') return string();
-      if (text[at] === '{' || text[at] === '[') {
-        const object = text[at++] === '{', end = object ? '}' : ']';
-        const result = object ? Object.create(null) : [];
-        whitespace();
-        if (text[at] !== end) for (;;) {
-          whitespace();
-          let key;
-          if (object) {
-            key = string(); whitespace();
-            if (Object.hasOwn(result, key) || text[at++] !== ':') throw new Error();
-          } else if (result.length >= limits.array) throw new Error();
-          const item = value(depth + 1);
-          if (object) result[key] = item; else result.push(item);
-          whitespace();
-          if (text[at] !== ',') break;
-          at++;
-        }
-        if (text[at++] !== end) throw new Error();
-        return result;
-      }
-      const match = /^(?:true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)/.exec(text.slice(at));
-      if (!match) throw new Error();
-      at += match[0].length;
-      const result = parse(match[0]);
-      if (typeof result === 'number' && !Number.isFinite(result)) throw new Error();
-      return result;
-    };
-    const reply = value(0); whitespace();
-    if (at !== text.length) throw new Error();
-    return reply;
-  }
-  function parseProfileText(text) {
-    const reply = parseBoundedJsonText(text);
-    if (!reply || Array.isArray(reply) || typeof reply !== 'object' ||
-      !reply.profile || Array.isArray(reply.profile) || typeof reply.profile !== 'object' ||
-      typeof reply.profile.userId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(reply.profile.userId)) throw new Error();
-    return reply.profile.userId;
-  }
-  function validChallengeUri(value) {
-    if (typeof value !== 'string' || !/^[\x21-\x7e]{1,2048}$/.test(value) || value.includes('#') || value.includes('\\')) return false;
-    try {
-      const decoded = decodeURIComponent(value);
-      if (/[\p{Cc}\p{Cf}\\]/u.test(decoded)) return false;
-      const uri = new URL(value);
-      // A conservative local restriction, not an established provider path or
-      // navigation schema. Nothing fetches, launches or exports these URIs.
-      return uri.href === value && uri.origin === 'https://abema.tv' && uri.protocol === 'https:' &&
-        uri.hostname === 'abema.tv' && uri.port === '' && uri.username === '' && uri.password === '' && uri.hash === '';
-    } catch { return false; }
-  }
-  function parseChallengeText(text, retainDeviceCode = false) {
-    const reply = parseBoundedJsonText(text, true);
-    const fields = ['device_code', 'user_code', 'verification_uri', 'verification_uri_complete', 'expires_in'];
-    if (!reply || Array.isArray(reply) || typeof reply !== 'object' || Object.keys(reply).length !== fields.length ||
-      !fields.every(key => Object.hasOwn(reply, key)) ||
-      typeof reply.device_code !== 'string' || !/^[\x21-\x7e]{1,2048}$/.test(reply.device_code) ||
-      typeof reply.user_code !== 'string' || !/^[\x21-\x7e]{1,64}$/.test(reply.user_code) ||
-      !validChallengeUri(reply.verification_uri) || !validChallengeUri(reply.verification_uri_complete) ||
-      !Number.isSafeInteger(reply.expires_in) || reply.expires_in < 1 || reply.expires_in > 3600) throw new Error();
-    // The observation operation alone retains these two fields in its private
-    // stack until one request completes. No URI, user code or code crosses JS.
-    // This local lifetime ceiling never extends the original attempt budget.
-    if (retainDeviceCode) return Object.freeze({ deviceCode: reply.device_code, expiresIn: reply.expires_in,
-      verificationUri: reply.verification_uri_complete });
-  }
-  // Static recovery vocabulary is only an allowlist for observation. It does
-  // not establish device-token pending/terminal semantics, including HTTP 400.
-  const tokenCodes = Object.freeze(['UNSPECIFIED', 'NOT_FOUND', 'CONFLICT', 'INVALID_ARGUMENT', 'DATABASE',
-    'UNEXPECTED', 'EXPIRED', 'ALREADY_EXIST', 'FORBIDDEN', 'ALREADY_HAS_AUTHORITY', 'UNAUTHORIZED', 'INTERNAL',
-    'DEVICE_AUTHORIZATION_EXPIRED', 'SYNC_CODE_FLOW_EXPIRED', 'RESOURCE_EXHAUSTED', 'TOKEN_REVOKED', 'AUTHORIZATION_PENDING']);
-  const tokenReasons = Object.freeze(['ERROR_REASON_UNSPECIFIED', 'ERROR_REASON_ACCOUNT_DELETED', 'ERROR_REASON_LOGGED_OUT']);
-  const vocabulary = (value, values) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value < values.length ?
-    values[value] : typeof value === 'string' && values.includes(value) ? value : 'UNRECOGNIZED';
-  function observeTokenRefusal(text) {
-    let reply;
-    try { reply = parseBoundedJsonText(text, true); }
-    catch { return { schema: 'MALFORMED', code: 'UNVERIFIED', reason: 'UNVERIFIED' }; }
-    if (!reply || Array.isArray(reply) || typeof reply !== 'object')
-      return { schema: 'UNVERIFIED', code: 'UNVERIFIED', reason: 'UNVERIFIED' };
-    const fields = ['code', 'message', 'reason'].filter(key => Object.hasOwn(reply, key));
-    // Message content and unknown fields are never interpreted. Only the
-    // reviewed field-set/types and exact code/reason allowlists survive.
-    if (Object.keys(reply).length !== fields.length ||
-      fields.some(key => key === 'message' ? typeof reply[key] !== 'string' :
-        !(typeof reply[key] === 'string' || typeof reply[key] === 'number' && Number.isSafeInteger(reply[key]))))
-      return { schema: 'UNVERIFIED', code: 'UNVERIFIED', reason: 'UNVERIFIED' };
-    return { schema: fields.length ? 'FLAT_' + fields.map(key => key.toUpperCase()).join('_') : 'EMPTY',
-      code: Object.hasOwn(reply, 'code') ? vocabulary(reply.code, tokenCodes) : 'ABSENT',
-      reason: Object.hasOwn(reply, 'reason') ? vocabulary(reply.reason, tokenReasons) : 'ABSENT' };
-  }
   function loadModules() {
     const chunks = window.__LOADABLE_LOADED_CHUNKS__;
     if (!Array.isArray(chunks) || chunks.length !== 4) throw new Error();
@@ -307,8 +168,9 @@
     }
   }
   // Separate from boundedReply: only this explicit one-response observation
-  // can inspect a refusal body. Success bodies are never opened or decoded.
-  async function tokenReply(url, options, challengeDeadline) {
+  // can read a refusal body, which the shared core reads (#1300). Success
+  // bodies are never opened or decoded.
+  async function tokenReply(url, options) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), __ABEMA_REQUEST_MS__);
     controllers.add(controller);
@@ -339,7 +201,7 @@
       if (status < 400) {
         // Abort without even touching reply.body: no grant can be adopted.
         controller.abort();
-        return Object.freeze({ http, schema: 'NOT_READ', code: 'NOT_OBSERVED', reason: 'NOT_OBSERVED' });
+        return { http, schema: 'NOT_READ', text: '' };
       }
       if (!reply.body) throw new Error();
       reader = reply.body.getReader();
@@ -352,17 +214,15 @@
         parts.push(next.value);
         if (size > 65536) {
           controller.abort();
-          return Object.freeze({ http, schema: 'OVERSIZED', code: 'UNVERIFIED', reason: 'UNVERIFIED' });
+          return { http, schema: 'OVERSIZED', text: '' };
         }
       }
       const bytes = new Uint8Array(size);
       let at = 0;
       for (const part of parts) { bytes.set(part, at); at += part.byteLength; }
       try {
-        let text;
-        try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-        catch { return Object.freeze({ http, schema: 'INVALID_UTF8', code: 'UNVERIFIED', reason: 'UNVERIFIED' }); }
-        return Object.freeze({ http, ...observeTokenRefusal(text) });
+        try { return { http, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) }; }
+        catch { return { http, schema: 'INVALID_UTF8', text: '' }; }
       } finally { bytes.fill(0); }
     } catch {
       if (!stopped && ![budgetFailure, 'TOKEN_CHALLENGE_EXPIRED'].includes(failure))
@@ -375,15 +235,24 @@
       clearTimeout(timer); controllers.delete(controller);
     }
   }
-  // Discovery operations are a fetch wrapper (#1300): Kotlin builds each URL
-  // with the shared core, this page fetches it with the guest's bearer and
-  // Kotlin reads the body back in chunks for the core to parse. Kotlin
-  // admission still gates every request.
+  // Every operation is a fetch wrapper (#1300): Kotlin builds each URL with
+  // the shared core, this page fetches it with the guest's bearer and Kotlin
+  // reads the body back in chunks for the core to parse. Kotlin admission
+  // still gates every request.
   const fetchOperations = Object.freeze({ VERIFY_EPISODE: 'EPISODE_', FETCH_EPISODE: 'EPISODE_', FETCH_SERIES: 'SERIES_',
     FETCH_SLOT: 'SLOT_', FETCH_SCHEDULE: 'SCHEDULE_', FETCH_SEARCH: 'SEARCH_', FETCH_REPLAY_LENGTHS: 'REPLAY_' });
+  // The guest's own profile is the only request Kotlin builds for these.
+  const profileOperations = Object.freeze(['VERIFY_PROFILE', 'VERIFY_DEVICE_AUTHORIZATION', 'OBSERVE_DEVICE_TOKEN',
+    'PREPARE_ACCOUNT_LINK', 'PREPARE_ACCOUNT_VALIDATION']);
   const fetchResults = Object.freeze({ VERIFY_EPISODE: 'EXACT_EPISODE_METADATA', FETCH_EPISODE: 'EXACT_EPISODE_METADATA',
     FETCH_SERIES: 'EXACT_SERIES_PAGE', FETCH_SLOT: 'EXACT_SLOT_METADATA', FETCH_SCHEDULE: 'SCHEDULE_SNAPSHOT',
-    FETCH_SEARCH: 'SEARCH_PAGE', FETCH_REPLAY_LENGTHS: 'REPLAY_LENGTHS' });
+    FETCH_SEARCH: 'SEARCH_PAGE', FETCH_REPLAY_LENGTHS: 'REPLAY_LENGTHS', GUEST_ONLY: 'PREPARED',
+    VERIFY_PROFILE: 'GUEST_PROFILE_BOUND', PREPARE_ACCOUNT_VALIDATION: 'ACCOUNT_VALIDATION_READY',
+    VERIFY_DEVICE_AUTHORIZATION: 'CHALLENGE_VALIDATED_AND_DISCARDED', PREPARE_ACCOUNT_LINK: 'ACCOUNT_LINK_READY',
+    OBSERVE_DEVICE_TOKEN: 'TOKEN_RESPONSE_OBSERVED_AND_DISCARDED' });
+  // The last step each operation needs before it may complete.
+  const finalSteps = Object.freeze({ GUEST_ONLY: 'GUEST', VERIFY_PROFILE: 'PROFILE', PREPARE_ACCOUNT_VALIDATION: 'PROFILE',
+    VERIFY_DEVICE_AUTHORIZATION: 'CHALLENGE', PREPARE_ACCOUNT_LINK: 'TOKEN_BODY', OBSERVE_DEVICE_TOKEN: 'TOKEN' });
   // The longest body (a timetable, or a manifest at the core's manifest byte
   // limit, #1276) and one chunk of it read back, in UTF-16 units.
   const fetchMaximum = Math.max(8 * 1024 * 1024, __DASH_MANIFEST_BYTES__);
@@ -392,27 +261,17 @@
   let fetchOperation;
   let fetchLoad;
   let fetchOrigin;
+  let challengeEndpoint;
+  let tokenEndpoint;
   const end = () => { if (!stopped) stop(failure === 'NONE' ? 'RUNTIME' : failure); };
-  // One GET of a Kotlin-built URL: an operation request (its refusal ends the
-  // operation with a closed category) or one item of a replay-length run (its
-  // refusal is Kotlin's to skip). The bearer is sent unless a manifest.
-  function startFetch(url, maximum, timeout, item, bearer) {
-    if (failure !== 'NONE') { end(); return null; }
-    if (stopped || state !== 'READY' || typeof url !== 'string' || url.length < 1 || url.length > 4096 ||
-      !Number.isSafeInteger(maximum) || maximum < 1 || maximum > fetchMaximum || !Number.isSafeInteger(timeout) || timeout < 1 ||
-      timeout > __ABEMA_REQUEST_MS__ || typeof item !== 'boolean' || typeof bearer !== 'boolean' ||
-      item && fetchOperation !== 'FETCH_REPLAY_LENGTHS') return null;
-    // The bearer goes only to the API origin, and every API request carries it.
-    let origin;
-    try { origin = new URL(url).origin; } catch { return null; }
-    if (bearer !== (origin === fetchOrigin)) return null;
-    try { alive(); } catch { end(); return null; }
+  // Hold one request's answer under a new handle for Kotlin to read. A
+  // refusal ends the operation with its closed category unless the request
+  // is an optional item, whose refusal Kotlin skips.
+  function hold(request, item = false, done = () => {}) {
     const handle = ++nextReply;
     replies.set(handle, Object.freeze({ state: 'PENDING' }));
-    boundedReply(url, { method: 'GET', mode: 'cors',
-      ...(bearer ? { headers: { accept: 'application/json', authorization: 'Bearer ' + guest.accessToken } } : {}) },
-    text => text, item ? null : fetchOperations[fetchOperation], maximum, timeout).then(text => {
-      if (replies.has(handle) && !stopped) replies.set(handle, Object.freeze({ state: 'DONE', text }));
+    request().then(({ text, ...detail }) => {
+      if (replies.has(handle) && !stopped) { replies.set(handle, Object.freeze({ state: 'DONE', text, ...detail })); done(); }
     }, () => {
       if (stopped) return;
       if (item && failure === 'NONE') { if (replies.has(handle)) replies.set(handle, Object.freeze({ state: 'FAILED' })); }
@@ -420,11 +279,143 @@
     });
     return handle;
   }
-  function fetchApi(operation) {
+  // One GET of a Kotlin-built URL: an operation request (its refusal ends the
+  // operation with a closed category) or one item of a replay-length run (its
+  // refusal is Kotlin's to skip). The bearer is sent unless a manifest.
+  function startFetch(url, maximum, timeout, item, bearer) {
+    if (failure !== 'NONE') { end(); return null; }
+    if (stopped || state !== 'READY' || !guest || typeof url !== 'string' || url.length < 1 || url.length > 4096 ||
+      !Number.isSafeInteger(maximum) || maximum < 1 || maximum > fetchMaximum || !Number.isSafeInteger(timeout) || timeout < 1 ||
+      timeout > __ABEMA_REQUEST_MS__ || typeof item !== 'boolean' || typeof bearer !== 'boolean' ||
+      item && fetchOperation !== 'FETCH_REPLAY_LENGTHS') return null;
+    // The bearer goes only to the API origin, and every API request carries it.
+    let origin;
+    try { origin = new URL(url).origin; } catch { return null; }
+    if (bearer !== (origin === fetchOrigin)) return null;
+    // A guest operation's one GET is the guest's own profile.
+    const profile = profileOperations.includes(fetchOperation);
+    if (profile && (reached.has('PROFILE_REQUESTED') || url !== fetchOrigin + '/v1/users/' + guest.userId)) return null;
+    try { alive(); } catch { end(); return null; }
+    if (profile) reached.add('PROFILE_REQUESTED');
+    const prefix = item ? null : profile ? 'PROFILE_' : fetchOperations[fetchOperation];
+    return hold(() => boundedReply(url, { method: 'GET', mode: 'cors',
+      ...(bearer ? { headers: { accept: 'application/json', authorization: 'Bearer ' + guest.accessToken } } : {}) },
+    text => ({ text }), prefix, maximum, timeout), item, () => { if (profile) reached.add('PROFILE'); });
+  }
+  // The guest login: one fresh device ID, the unchanged application key
+  // helper and the provider's own request model. The core reads the answer.
+  function startGuest() {
+    if (failure !== 'NONE') { end(); return null; }
+    if (stopped || state !== 'READY' || guest || reached.has('GUEST_REQUESTED')) return null;
+    try { alive(); } catch { end(); return null; }
+    reached.add('GUEST_REQUESTED');
+    const load = fetchLoad;
+    return hold(async () => {
+      const deviceId = crypto.randomUUID();
+      if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(deviceId)) throw new Error();
+      const helper = load(2833);
+      const applicationKeySecret = await helper.b2(deviceId, helper.B9());
+      alive();
+      if (typeof applicationKeySecret !== 'string' || !applicationKeySecret || applicationKeySecret.length > 8192) throw new Error();
+      const endpoint = new URL(load(24968).T.LOGIN_GUEST, location.origin);
+      if (endpoint.href !== 'https://abema.tv/api/auth/login/guest') { failure = 'POLICY'; throw new Error(); }
+      const body = stringify(load(5304).rM.toJSON({ deviceType: load(50052).bq.DEVICE_TYPE_WEB,
+        applicationKeySecret, deviceId }));
+      if (typeof body !== 'string' || new TextEncoder().encode(body).byteLength > 16384) throw new Error();
+      return boundedReply(endpoint.href, { method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json' }, body }, text => ({ text }));
+    }, false, () => reached.add('GUEST_REPLY'));
+  }
+  // The core has read the guest's ID and bearer; the provider's own user
+  // model must agree before any request carries the bearer.
+  function bindGuest(userId, accessToken) {
+    if (stopped || state !== 'READY' || failure !== 'NONE' || guest || !reached.has('GUEST_REPLY')) return false;
+    try {
+      alive();
+      failure = 'RESPONSE';
+      if (typeof userId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(userId) ||
+        typeof accessToken !== 'string' || !/^[\x21-\x7e]{1,8192}$/.test(accessToken)) throw new Error();
+      const load = fetchLoad;
+      const user = load(5304).V8.fromJSON({ user_id: userId, access_token: accessToken });
+      if (user.userId !== userId || user.accessToken !== accessToken) throw new Error();
+      guest = Object.freeze({ userId: user.userId, accessToken: user.accessToken });
+      failure = 'NONE'; reached.add('GUEST');
+      return true;
+    } catch { end(); return false; }
+  }
+  // The device-authorization request body from the provider's own model,
+  // bound to the profile Kotlin matched to this guest. Kotlin checks the
+  // serialized body with the core before asking for it to be sent.
+  function buildChallengeBody(clientId) {
+    if (stopped || state !== 'READY' || failure !== 'NONE' || !reached.has('PROFILE') || challengeBody !== undefined) return null;
+    try {
+      alive();
+      failure = 'CHALLENGE_POLICY';
+      if (clientId !== guest.userId) throw new Error();
+      const load = fetchLoad;
+      const payload = load(2953).pG.toJSON({ clientId });
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+        Object.keys(payload).length !== 1 || !Object.hasOwn(payload, 'client_id') || payload.client_id !== clientId) throw new Error();
+      const body = stringify(payload);
+      if (typeof body !== 'string' || new TextEncoder().encode(body).byteLength > 1024) throw new Error();
+      alive(); failure = 'NONE';
+      guest = Object.freeze({ ...guest, clientId });
+      challengeBody = body;
+      return body;
+    } catch { end(); return null; }
+  }
+  function startChallenge() {
+    if (failure !== 'NONE') { end(); return null; }
+    if (stopped || state !== 'READY' || typeof challengeBody !== 'string' || reached.has('CHALLENGE_REQUESTED')) return null;
+    try { alive(); } catch { end(); return null; }
+    reached.add('CHALLENGE_REQUESTED');
+    challengeRequestedAt = performance.now();
+    return hold(() => boundedReply(challengeEndpoint, { method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json', authorization: 'Bearer ' + guest.accessToken },
+      body: challengeBody }, text => ({ text }), 'CHALLENGE_'), false, () => reached.add('CHALLENGE'));
+  }
+  // The token request body from the provider's own model for the challenge
+  // the core read. Its lifetime starts when the challenge was requested and
+  // never extends the operation's original budget.
+  function buildTokenBody(deviceCode, expiresIn) {
+    if (stopped || state !== 'READY' || failure !== 'NONE' || !reached.has('CHALLENGE') || tokenBody !== undefined) return null;
+    try {
+      alive();
+      failure = fetchOperation === 'OBSERVE_DEVICE_TOKEN' ? 'TOKEN_POLICY' : 'CHALLENGE_POLICY';
+      if (typeof deviceCode !== 'string' || !/^[\x21-\x7e]{1,2048}$/.test(deviceCode) ||
+        !Number.isSafeInteger(expiresIn) || expiresIn < 1 || expiresIn > 3600) throw new Error();
+      const load = fetchLoad;
+      const payload = load(2953).dK.toJSON({ deviceCode, clientId: guest.clientId,
+        deviceType: load(50052).bq.DEVICE_TYPE_WEB, grantType: 'urn:ietf:params:oauth:grant-type:device_code' });
+      const fields = ['client_id', 'device_code', 'grant_type', 'device_type'];
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+        Object.keys(payload).length !== 4 || !fields.every(key => Object.hasOwn(payload, key)) ||
+        payload.client_id !== guest.clientId || payload.device_code !== deviceCode ||
+        payload.grant_type !== 'urn:ietf:params:oauth:grant-type:device_code' || payload.device_type !== 3) throw new Error();
+      const body = stringify(payload);
+      if (typeof body !== 'string' || new TextEncoder().encode(body).byteLength > 8192) throw new Error();
+      alive(); failure = 'NONE';
+      challengeDeadline = challengeRequestedAt + expiresIn * 1000;
+      tokenBody = body; reached.add('TOKEN_BODY');
+      return body;
+    } catch { end(); return null; }
+  }
+  function startDeviceToken() {
+    if (failure !== 'NONE') { end(); return null; }
+    if (stopped || state !== 'READY' || typeof tokenBody !== 'string' || reached.has('TOKEN_REQUESTED')) return null;
+    reached.add('TOKEN_REQUESTED');
+    return hold(() => tokenReply(tokenEndpoint, { method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json', authorization: 'Bearer ' + guest.accessToken },
+      body: tokenBody }), false, () => reached.add('TOKEN'));
+  }
+  function fetchApi(operation, accountBound) {
     fetchOperation = operation;
     const replay = operation === 'FETCH_REPLAY_LENGTHS';
+    const device = ['VERIFY_DEVICE_AUTHORIZATION', 'OBSERVE_DEVICE_TOKEN', 'PREPARE_ACCOUNT_LINK'].includes(operation);
+    const token = operation === 'OBSERVE_DEVICE_TOKEN' || operation === 'PREPARE_ACCOUNT_LINK';
     return {
-      fetch: (url, maximum, timeout, item, bearer) => startFetch(url, maximum, timeout, item, bearer),
+      ...(accountBound ? {} : { guest: () => startGuest(), bind: (userId, accessToken) => bindGuest(userId, accessToken) }),
+      ...(operation === 'GUEST_ONLY' ? {} : { fetch: (url, maximum, timeout, item, bearer) => startFetch(url, maximum, timeout, item, bearer) }),
       // Playback's media-token query names the WebView's own language and time zone.
       ...(replay ? { token: () => {
         const url = new URL('https://api.p-c3-e.abema-tv.com/v1/media/token');
@@ -432,10 +423,16 @@
           osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone, appVersion: 'v26.1126.0' })) url.searchParams.set(key, value);
         return startFetch(url.href, 65536, 7000, false, true);
       } } : {}),
+      ...(device ? { challengeBody: clientId => buildChallengeBody(clientId), challenge: () => startChallenge() } : {}),
+      ...(token ? { tokenBody: (deviceCode, expiresIn) => buildTokenBody(deviceCode, expiresIn) } : {}),
+      ...(operation === 'OBSERVE_DEVICE_TOKEN' ? { deviceToken: () => startDeviceToken() } : {}),
+      // A device-token reply also names its closed HTTP category and, when
+      // its body was not read, why.
       reply: handle => {
         const entry = !stopped && replies.get(handle);
         if (!entry) return null;
-        return stringify({ state: entry.state, ...(entry.state === 'DONE' ? { length: entry.text.length } : {}) });
+        return stringify({ state: entry.state, ...(entry.state === 'DONE' ? { length: entry.text.length,
+          ...(entry.http ? { http: entry.http } : {}), ...(entry.schema ? { schema: entry.schema } : {}) } : {}) });
       },
       // A chunk never ends between the halves of a surrogate pair.
       body: (handle, offset) => {
@@ -474,9 +471,21 @@
         }
         return stringify({ uri: typeof selected === 'string' ? selected : null });
       } } : {}),
+      // Kotlin completes the operation once the core has read every answer:
+      // the page's last account, budget and challenge-lifetime check.
       complete: () => {
-        if (stopped || state !== 'READY' || failure !== 'NONE') return false;
-        try { alive(); } catch { end(); return false; }
+        if (stopped || state !== 'READY' || failure !== 'NONE' || !guest ||
+          Object.hasOwn(finalSteps, operation) && !reached.has(finalSteps[operation])) return false;
+        try {
+          if (operation === 'OBSERVE_DEVICE_TOKEN' && performance.now() >= challengeDeadline) {
+            failure = 'TOKEN_CHALLENGE_EXPIRED'; throw new Error();
+          }
+          alive();
+          if (operation === 'PREPARE_ACCOUNT_LINK' && performance.now() >= challengeDeadline) {
+            failure = 'CHALLENGE_TIMEOUT'; throw new Error();
+          }
+        } catch { end(); return false; }
+        challengeBody = undefined; tokenBody = undefined;
         replies.clear(); guest = undefined; state = fetchResults[operation];
         return true;
       },
@@ -502,40 +511,28 @@
       accountContext = undefined;
     } catch { stop('RUNTIME'); return; }
     started = true;
-    const fetching = Object.hasOwn(fetchOperations, operation);
     Object.defineProperty(window, '__tachiaiGuest_' + nonce, { configurable: true, value: Object.freeze({
-      status: () => stringify({ state, failure, ...(tokenObservation || {}) }), stop: () => stop(),
-      ...(fetching ? fetchApi(operation) : {}),
-      ...(operation === 'PREPARE_ACCOUNT_LINK' ? { accountLink: () => !stopped && state === 'ACCOUNT_LINK_READY' && failure === 'NONE' ?
-        stringify(accountLink) : null } : {}),
-      ...(operation === 'PREPARE_ACCOUNT_VALIDATION' ? { accountValidation: () => {
-        if (stopped || state !== 'ACCOUNT_VALIDATION_READY' || failure !== 'NONE') return null;
-        try { alive(); return stringify(accountValidation); }
-        catch { stop(failure === 'NONE' ? 'RUNTIME' : failure); return null; }
-      } } : {}),
+      status: () => stringify({ state, failure }), stop: () => stop(),
+      ...fetchApi(operation, accountBound),
     }) });
     (async () => {
       try {
         state = 'MODULES';
         const observeToken = operation === 'OBSERVE_DEVICE_TOKEN';
-        const prepareAccount = operation === 'PREPARE_ACCOUNT_LINK';
         const prepareValidation = operation === 'PREPARE_ACCOUNT_VALIDATION';
-        const deviceAuthorization = operation === 'VERIFY_DEVICE_AUTHORIZATION' || observeToken || prepareAccount;
+        const deviceAuthorization = operation === 'VERIFY_DEVICE_AUTHORIZATION' || observeToken || operation === 'PREPARE_ACCOUNT_LINK';
         if (deviceAuthorization || prepareValidation) {
           budgetFailure = prepareValidation ? 'PROFILE_TIMEOUT' : observeToken ? 'TOKEN_TIMEOUT' : 'CHALLENGE_TIMEOUT';
           challengeStarted = performance.now(); alive();
         }
         // The operation's elapsed budget covers every request Kotlin asks for.
-        if (fetching && operation !== 'VERIFY_EPISODE' && operation !== 'FETCH_EPISODE') {
+        if (Object.hasOwn(fetchOperations, operation) && operation !== 'VERIFY_EPISODE' && operation !== 'FETCH_EPISODE') {
           budgetFailure = fetchOperations[operation] + 'TIMEOUT'; challengeStarted = performance.now(); alive();
         }
         const load = loadModules();
         fetchLoad = load;
-        let apiOrigin;
-        let challengeEndpoint;
-        let tokenEndpoint;
         if (operation !== 'GUEST_ONLY') {
-          apiOrigin = load(74284).FH?.apiOrigin;
+          const apiOrigin = load(74284).FH?.apiOrigin;
           if (apiOrigin !== 'https://api.p-c3-e.abema-tv.com') { failure = 'POLICY'; throw new Error(); }
           fetchOrigin = apiOrigin;
         }
@@ -549,104 +546,12 @@
             if (tokenEndpoint !== 'https://abema.tv/api/auth/oauth/device/token') { failure = 'TOKEN_POLICY'; throw new Error(); }
           }
         }
-        if (!accountBound) {
-          const deviceId = crypto.randomUUID();
-          if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(deviceId)) throw new Error();
-          const helper = load(2833);
-          const applicationKeySecret = await helper.b2(deviceId, helper.B9());
-          alive();
-          if (typeof applicationKeySecret !== 'string' || !applicationKeySecret || applicationKeySecret.length > 8192) throw new Error();
-          const endpoint = new URL(load(24968).T.LOGIN_GUEST, location.origin);
-          if (endpoint.href !== 'https://abema.tv/api/auth/login/guest') { failure = 'POLICY'; throw new Error(); }
-          const body = stringify(load(5304).rM.toJSON({ deviceType: load(50052).bq.DEVICE_TYPE_WEB,
-            applicationKeySecret, deviceId }));
-          if (typeof body !== 'string' || new TextEncoder().encode(body).byteLength > 16384) throw new Error();
-          state = 'GUEST';
-          const reply = await boundedReply(endpoint.href, { method: 'POST',
-            headers: { accept: 'application/json', 'content-type': 'application/json' }, body }, parseGuestText);
-          alive();
-          failure = 'RESPONSE';
-          if (!reply || typeof reply !== 'object' || Array.isArray(reply) ||
-            typeof reply.user_id !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(reply.user_id) ||
-            typeof reply.access_token !== 'string' || !/^[\x21-\x7e]{1,8192}$/.test(reply.access_token) ||
-            (reply.refresh_token !== undefined && !/^[\x21-\x7e]{0,8192}$/.test(reply.refresh_token))) throw new Error();
-          const user = load(5304).V8.fromJSON(reply);
-          if (user.userId !== reply.user_id || user.accessToken !== reply.access_token) throw new Error();
-          guest = Object.freeze({ userId: user.userId, accessToken: user.accessToken, deviceId });
-          failure = 'NONE';
-        }
-        if (operation === 'VERIFY_PROFILE' || deviceAuthorization || prepareValidation) {
-          state = 'PROFILE';
-          const profileId = await boundedReply(apiOrigin + '/v1/users/' + guest.userId,
-            { method: 'GET', mode: 'cors', headers: { accept: 'application/json', authorization: 'Bearer ' + guest.accessToken } },
-            parseProfileText, 'PROFILE_');
-          alive();
-          failure = 'PROFILE_RESPONSE';
-          if (profileId !== guest.userId) throw new Error();
-          // Same server profile is the future client binding, still a guest.
-          guest = Object.freeze({ ...guest, clientId: profileId });
-          failure = 'NONE';
-          if (deviceAuthorization) {
-            state = 'CHALLENGE'; failure = 'CHALLENGE_POLICY';
-            const payload = load(2953).pG.toJSON({ clientId: guest.clientId });
-            if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
-              Object.keys(payload).length !== 1 || !Object.hasOwn(payload, 'client_id') || payload.client_id !== guest.clientId) throw new Error();
-            const challengeBody = stringify(payload);
-            if (typeof challengeBody !== 'string' || new TextEncoder().encode(challengeBody).byteLength > 1024) throw new Error();
-            const wire = parseBoundedJsonText(challengeBody, true);
-            if (!wire || Array.isArray(wire) || typeof wire !== 'object' || Object.keys(wire).length !== 1 ||
-              !Object.hasOwn(wire, 'client_id') || wire.client_id !== guest.clientId) throw new Error();
-            alive(); failure = 'NONE';
-            const challengeRequestedAt = performance.now();
-            const challenge = await boundedReply(challengeEndpoint, { method: 'POST',
-              headers: { accept: 'application/json', 'content-type': 'application/json', authorization: 'Bearer ' + guest.accessToken },
-              body: challengeBody }, text => parseChallengeText(text, observeToken || prepareAccount), 'CHALLENGE_');
-            alive();
-            if (observeToken || prepareAccount) {
-              if (observeToken) state = 'TOKEN';
-              failure = observeToken ? 'TOKEN_POLICY' : 'CHALLENGE_POLICY';
-              const tokenPayload = load(2953).dK.toJSON({ deviceCode: challenge.deviceCode, clientId: guest.clientId,
-                deviceType: load(50052).bq.DEVICE_TYPE_WEB, grantType: 'urn:ietf:params:oauth:grant-type:device_code' });
-              const fields = ['client_id', 'device_code', 'grant_type', 'device_type'];
-              const validBody = value => value && typeof value === 'object' && !Array.isArray(value) &&
-                Object.keys(value).length === 4 && fields.every(key => Object.hasOwn(value, key)) &&
-                value.client_id === guest.clientId && value.device_code === challenge.deviceCode &&
-                value.grant_type === 'urn:ietf:params:oauth:grant-type:device_code' && value.device_type === 3;
-              if (!validBody(tokenPayload)) throw new Error();
-              const tokenBody = stringify(tokenPayload);
-              if (typeof tokenBody !== 'string' || new TextEncoder().encode(tokenBody).byteLength > 8192 ||
-                !validBody(parseBoundedJsonText(tokenBody, true))) throw new Error();
-              alive(); failure = 'NONE';
-              const challengeDeadline = challengeRequestedAt + challenge.expiresIn * 1000;
-              if (prepareAccount) {
-                if (performance.now() >= challengeDeadline) { failure = 'CHALLENGE_TIMEOUT'; throw new Error(); }
-                accountLink = Object.freeze({ guestId: guest.userId, guestBearer: guest.accessToken, clientId: guest.clientId,
-                  deviceCode: challenge.deviceCode, tokenBody, verificationUri: challenge.verificationUri, expiresIn: challenge.expiresIn });
-                guest = undefined; failure = 'NONE'; state = 'ACCOUNT_LINK_READY';
-              } else {
-                tokenObservation = await tokenReply(tokenEndpoint, { method: 'POST',
-                headers: { accept: 'application/json', 'content-type': 'application/json', authorization: 'Bearer ' + guest.accessToken },
-                body: tokenBody }, challengeDeadline);
-              if (performance.now() >= challengeDeadline) { failure = 'TOKEN_CHALLENGE_EXPIRED'; throw new Error(); }
-              alive(); guest = undefined;
-              failure = 'NONE'; state = 'TOKEN_RESPONSE_OBSERVED_AND_DISCARDED';
-              }
-            } else {
-              guest = undefined; failure = 'NONE'; state = 'CHALLENGE_VALIDATED_AND_DISCARDED';
-            }
-          } else if (prepareValidation) {
-            accountValidation = Object.freeze({ guestId: guest.userId, guestBearer: guest.accessToken });
-            guest = undefined; state = 'ACCOUNT_VALIDATION_READY';
-          } else state = 'GUEST_PROFILE_BOUND';
-        } else if (fetching) {
-          // Kotlin now asks for each request (fetchApi) and completes the operation.
-          state = 'READY';
-        } else state = 'PREPARED';
+        // Kotlin now asks for each request (fetchApi) and completes the operation.
+        state = 'READY';
         // Identity/grant remain closure-owned until stop discards them. Account
         // context is supplied by the native owner only for configured discovery;
         // this helper does not read storage, connect or renew an account. Metadata
-        // is not playback/entitlement proof. Immutable strings are not wipeable;
-        // challenge responses and identities are never projected.
+        // is not playback/entitlement proof. Immutable strings are not wipeable.
       } catch { if (!stopped) stop(failure === 'NONE' ? 'RUNTIME' : failure); }
     })();
   };

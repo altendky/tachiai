@@ -12,7 +12,7 @@
 //! carry nothing from the body.
 
 use super::reply::{self, Reach};
-use super::{AbemaResponseError, abema_cdn_host, valid_id};
+use super::{AbemaBootstrapReadError, AbemaResponseError, abema_cdn_host, valid_id};
 use crate::export;
 use crate::provider::strict::Strict;
 
@@ -67,6 +67,26 @@ impl From<AbemaResponseError> for AbemaSourceRefusal {
 const INVALID: AbemaSourceRefusal = AbemaSourceRefusal::InvalidResponse;
 const INELIGIBLE: AbemaSourceRefusal = AbemaSourceRefusal::Ineligible;
 
+/// One refusal as both readers name it: the web's coarse category and
+/// Android's bootstrap phase (`abema_bootstrap_*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Refused {
+    pub(super) coarse: AbemaSourceRefusal,
+    pub(super) bootstrap: AbemaBootstrapReadError,
+}
+
+const fn refused(coarse: AbemaSourceRefusal, bootstrap: AbemaBootstrapReadError) -> Refused {
+    Refused { coarse, bootstrap }
+}
+
+impl From<AbemaResponseError> for Refused {
+    fn from(error: AbemaResponseError) -> Self {
+        refused(error.into(), AbemaBootstrapReadError::Validation)
+    }
+}
+
+use AbemaBootstrapReadError as Bootstrap;
+
 /// An optional alternate playlist set.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -86,7 +106,7 @@ pub struct AbemaLivePlaylists {
 }
 
 /// Which content a playlist must belong to.
-enum Owner<'a> {
+pub(super) enum Owner<'a> {
     Channel(&'a str),
     Slot(&'a str),
 }
@@ -105,7 +125,7 @@ fn plain_playlist(value: &str, slot: bool) -> bool {
 /// `..` segments, ending `.mpd` and in the channel's `/channel/{id}/` or
 /// naming the slot as a segment; any query; for a channel, at most an empty
 /// fragment.
-fn usable_playlist(value: &str, owner: &Owner) -> bool {
+pub(super) fn usable_playlist(value: &str, owner: &Owner) -> bool {
     let slot = matches!(owner, Owner::Slot(_));
     if !(1..=MAX_PLAYLIST).contains(&value.encode_utf16().count()) || !plain_playlist(value, slot) {
         return false;
@@ -186,41 +206,68 @@ pub fn abema_live_channel(
     channel_id: String,
 ) -> Result<AbemaLivePlaylists, AbemaSourceRefusal> {
     let root = reply::parse(&body_text, ANSWER)?;
+    let channel = configured_channel(&root, &channel_id, true).map_err(|refusal| refusal.coarse)?;
+    playlists(channel.get("playback"), &Owner::Channel(&channel_id)).ok_or(INVALID)
+}
+
+/// [`abema_live_channel`]'s rules on a parsed list, in Android's order,
+/// returning the selected channel object. `open` asks for
+/// `viewingOpened: true`, which Android's modern channel context does not.
+pub(super) fn configured_channel<'a>(
+    root: &'a Strict,
+    channel_id: &str,
+    open: bool,
+) -> Result<&'a Strict, Refused> {
+    let envelope = refused(INVALID, Bootstrap::ChannelEnvelope);
     let channels = root
         .get("channels")
         .and_then(Strict::as_array)
         .filter(|channels| root.is_object() && channels.len() <= MAX_CHANNELS)
-        .ok_or(INVALID)?;
-    if !valid_id(&channel_id, 64)
-        || channels
-            .iter()
-            .any(|channel| !channel.is_object() || reply::id(channel.get("id"), 64).is_none())
+        .ok_or(envelope)?;
+    if !valid_id(channel_id, 64) {
+        return Err(refused(INVALID, Bootstrap::Refused));
+    }
+    if channels
+        .iter()
+        .any(|channel| !channel.is_object() || reply::id(channel.get("id"), 64).is_none())
     {
-        return Err(INVALID);
+        return Err(envelope);
     }
     let mut matching = channels
         .iter()
-        .filter(|channel| reply::string(channel.get("id")) == Some(channel_id.as_str()));
+        .filter(|channel| reply::string(channel.get("id")) == Some(channel_id));
     let channel = match (matching.next(), matching.next()) {
         (Some(channel), None) => channel,
-        _ => return Err(INVALID),
+        _ => return Err(refused(INVALID, Bootstrap::ChannelSelection)),
     };
-    if !reply::is_true(channel.get("viewingOpened")) {
-        return Err(AbemaSourceRefusal::ChannelClosed);
+    if open && !reply::is_true(channel.get("viewingOpened")) {
+        return Err(refused(
+            AbemaSourceRefusal::ChannelClosed,
+            Bootstrap::ChannelUnavailable,
+        ));
     }
     let playback = channel.get("playback");
     if reply::string(reply::record(playback).and_then(|playback| playback.get("dash"))).is_none() {
-        return Err(INVALID);
+        return Err(refused(INVALID, Bootstrap::ChannelPlaylist));
     }
+    let drm_refused = refused(AbemaSourceRefusal::ChannelDrm, Bootstrap::ChannelDrm);
     let status = channel.get("status");
     let drm = reply::record(status).and_then(|status| status.get("drm"));
     if drm.is_some_and(|drm| !matches!(drm, Strict::Bool(_))) {
-        return Err(AbemaSourceRefusal::ChannelDrm);
+        return Err(drm_refused);
     }
     if (reply::given(status) && reply::record(status).is_none()) || reply::is_true(drm) {
-        return Err(AbemaSourceRefusal::ChannelDrm);
+        return Err(drm_refused);
     }
-    playlists(playback, &Owner::Channel(&channel_id)).ok_or(INVALID)
+    let owner = Owner::Channel(channel_id);
+    let dash = reply::record(playback).and_then(|playback| reply::string(playback.get("dash")));
+    if !dash.is_some_and(|dash| usable_playlist(dash, &owner)) {
+        return Err(refused(INVALID, Bootstrap::ChannelPlaylist));
+    }
+    if playlists(playback, &owner).is_none() {
+        return Err(refused(INVALID, Bootstrap::ChannelAlternate));
+    }
+    Ok(channel)
 }
 
 /// Where the region page puts the viewer.
@@ -291,20 +338,44 @@ fn region_object(page: &str) -> Option<&str> {
 /// is.
 #[export]
 pub fn abema_region(page_text: String) -> Result<AbemaRegion, AbemaSourceRefusal> {
+    let region = region(&page_text).map_err(|refusal| refusal.coarse)?;
+    Ok(AbemaRegion {
+        status: region.status,
+        cdn_url: region.cdn_url.to_owned(),
+    })
+}
+
+/// The region page as [`abema_region`] reads it, with the assigned object's
+/// text exactly as written.
+pub(super) struct RegionRead<'a> {
+    pub(super) status: bool,
+    pub(super) cdn_url: &'a str,
+    pub(super) object: &'a str,
+}
+
+/// [`abema_region`]'s rules. Android refuses a sorry page or a region it
+/// does not allow by rule, and a page without one readable region object
+/// as a malformed answer.
+pub(super) fn region(page_text: &str) -> Result<RegionRead<'_>, Refused> {
     if page_text.len() > REGION_PAGE_BYTES {
-        return Err(AbemaSourceRefusal::ResponseLimit);
+        return Err(refused(
+            AbemaSourceRefusal::ResponseLimit,
+            Bootstrap::Validation,
+        ));
     }
+    let wrong = refused(INVALID, Bootstrap::Refused);
     if page_text.contains("com-application-SorryPage") {
-        return Err(INVALID);
+        return Err(wrong);
     }
-    let object = region_object(&page_text).ok_or(INVALID)?;
+    let object = region_object(page_text).ok_or(refused(INVALID, Bootstrap::Validation))?;
     let region = reply::parse(object, ANSWER)?;
-    let cdn_url = reply::string(region.get("cdnURL"))
-        .filter(|url| REGION_CDNS.contains(url))
-        .ok_or(INVALID)?;
+    let cdn_url = REGION_CDNS
+        .into_iter()
+        .find(|url| reply::string(region.get("cdnURL")) == Some(*url))
+        .ok_or(wrong)?;
     let status = match region.get("status") {
         Some(Strict::Bool(status)) => *status,
-        _ => return Err(INVALID),
+        _ => return Err(wrong),
     };
     let timezone = match region.get("timezone") {
         None => true,
@@ -316,11 +387,12 @@ pub fn abema_region(page_text: String) -> Result<AbemaRegion, AbemaSourceRefusal
         || !reply::is_number(region.get("divisionCode"), 0.0)
         || !timezone
     {
-        return Err(INVALID);
+        return Err(wrong);
     }
-    Ok(AbemaRegion {
+    Ok(RegionRead {
         status,
-        cdn_url: cdn_url.to_owned(),
+        cdn_url,
+        object,
     })
 }
 
@@ -416,15 +488,83 @@ pub fn abema_slot_plan(
     now_ms: i64,
 ) -> Result<AbemaSlotPlan, AbemaSourceRefusal> {
     let root = reply::parse(&body_text, ANSWER)?;
-    if !valid_id(&channel_id, 64) || !valid_id(&slot_id, 64) || !root.is_object() {
-        return Err(INVALID);
+    let read = slot_plan(
+        &root,
+        &channel_id,
+        &slot_id,
+        access,
+        chase_authority_ids.as_deref(),
+        false,
+        now_ms,
+    )
+    .map_err(|refusal| refusal.coarse)?;
+    Ok(match read {
+        SlotRead::NotStarted { start_ms } => AbemaSlotPlan::NotStarted { start_ms },
+        SlotRead::Linear => AbemaSlotPlan::Linear,
+        SlotRead::CatchUp {
+            playlists,
+            expires_at_ms,
+            ..
+        } => AbemaSlotPlan::CatchUp {
+            playlists,
+            expires_at_ms,
+        },
+        SlotRead::Chase {
+            playlists,
+            expires_at_ms,
+            ..
+        } => AbemaSlotPlan::Chase {
+            playlists,
+            expires_at_ms,
+        },
+    })
+}
+
+/// [`abema_slot_plan`] on a parsed answer, with the slot object and the
+/// advertised playlist object the plan plays.
+pub(super) enum SlotRead<'a> {
+    NotStarted {
+        start_ms: i64,
+    },
+    Linear,
+    CatchUp {
+        slot: &'a Strict,
+        advertised: &'a Strict,
+        playlists: AbemaLivePlaylists,
+        expires_at_ms: i64,
+    },
+    Chase {
+        advertised: &'a Strict,
+        playlists: AbemaLivePlaylists,
+        expires_at_ms: i64,
+    },
+}
+
+/// [`abema_slot_plan`]'s rules, in Android's order: the answer's envelope
+/// and identities, its times, then the `SLOT_FREE`, `SLOT_RESTRICTIONS`,
+/// `SLOT_WINDOW` and `SOURCE` phases.
+pub(super) fn slot_plan<'a>(
+    root: &'a Strict,
+    channel_id: &str,
+    slot_id: &str,
+    access: AbemaSlotAccess,
+    chase_authority_ids: Option<&[String]>,
+    premium_lapsed: bool,
+    now_ms: i64,
+) -> Result<SlotRead<'a>, Refused> {
+    let malformed = refused(INVALID, Bootstrap::Validation);
+    if !valid_id(channel_id, 64) || !valid_id(slot_id, 64) || !root.is_object() {
+        return Err(malformed);
     }
-    let slot = reply::record(root.get("slot")).ok_or(INVALID)?;
-    if reply::string(slot.get("id")) != Some(slot_id.as_str())
-        || reply::string(slot.get("channelId")) != Some(channel_id.as_str())
+    let slot = reply::record(root.get("slot")).ok_or(malformed)?;
+    if reply::string(slot.get("id")) != Some(slot_id)
+        || reply::string(slot.get("channelId")) != Some(channel_id)
     {
-        return Err(INVALID);
+        return Err(malformed);
     }
+    let free_refused = refused(INELIGIBLE, Bootstrap::SlotFree);
+    let restricted = refused(INELIGIBLE, Bootstrap::SlotRestrictions);
+    let window_refused = refused(INELIGIBLE, Bootstrap::SlotWindow);
     let seconds = |value: Option<&Strict>| {
         reply::safe_integer(value).filter(|seconds| (1..MAX_SECONDS).contains(seconds))
     };
@@ -432,13 +572,13 @@ pub fn abema_slot_plan(
         |value: Option<&Strict>| seconds(value).is_some_and(|seconds| seconds * 1000 > now_ms);
     let (Some(start), Some(end)) = (seconds(slot.get("startAt")), seconds(slot.get("endAt")))
     else {
-        return Err(INVALID);
+        return Err(refused(INVALID, Bootstrap::Refused));
     };
     if start >= end {
-        return Err(INVALID);
+        return Err(refused(INVALID, Bootstrap::Refused));
     }
     if start * 1000 > now_ms {
-        return Ok(AbemaSlotPlan::NotStarted {
+        return Ok(SlotRead::NotStarted {
             start_ms: start * 1000,
         });
     }
@@ -457,11 +597,15 @@ pub fn abema_slot_plan(
     if chase && access.continuous {
         let flags_refuse = flags.is_some_and(|flags| !flags.is_object() || paused(flags));
         if flags_refuse || paid || !policy("linear") {
-            return Err(INELIGIBLE);
+            return Err(restricted);
         }
-        return Ok(AbemaSlotPlan::Linear);
+        return Ok(SlotRead::Linear);
     }
-    let flags = reply::record(flags).ok_or(INELIGIBLE)?;
+    // Android activates a continuous run's Premium only past live playback.
+    if premium_lapsed {
+        return Err(refused(INELIGIBLE, Bootstrap::PremiumLapsed));
+    }
+    let flags = reply::record(flags).ok_or(free_refused)?;
     let entitled = if chase {
         reply::is_true(flags.get("chasePlay"))
     } else {
@@ -469,7 +613,7 @@ pub fn abema_slot_plan(
             && (access.premium || reply::is_true(flags.get("timeshiftFree")))
     };
     if !entitled {
-        return Err(INELIGIBLE);
+        return Err(free_refused);
     }
     let mark = slot.get("mark");
     let marked = mark.is_some_and(|mark| {
@@ -479,12 +623,12 @@ pub fn abema_slot_plan(
                 .is_some_and(|drm| !matches!(drm, Strict::Bool(false)))
     });
     if paused(flags) || marked || paid || !policy("timeshift") || (chase && !policy("linear")) {
-        return Err(INELIGIBLE);
+        return Err(restricted);
     }
     let timeshift_end = slot.get("timeshiftEndAt");
     let free_end = slot.get("timeshiftFreeEndAt");
     let expires_at_ms = if chase {
-        let held = chase_authority_ids.as_deref().unwrap_or_default();
+        let held = chase_authority_ids.unwrap_or_default();
         let window = if access.premium {
             timeshift_end
         } else {
@@ -493,30 +637,36 @@ pub fn abema_slot_plan(
         let claimed = authority_ids(slot.get("chasePlayFeatureAuthorityIds"))
             .is_some_and(|ids| ids.iter().any(|id| held.iter().any(|held| held == id)));
         if !claimed || !future(window) {
-            return Err(INELIGIBLE);
+            return Err(window_refused);
         }
-        seconds(window).ok_or(INELIGIBLE)? * 1000
+        seconds(window).ok_or(window_refused)? * 1000
     } else {
         let free = !access.premium && free_end.is_some() && !reply::is_number(free_end, 0.0);
         if !future(timeshift_end) || (free && !future(free_end)) {
-            return Err(INELIGIBLE);
+            return Err(window_refused);
         }
-        let mut expiry = seconds(timeshift_end).ok_or(INELIGIBLE)?;
+        let mut expiry = seconds(timeshift_end).ok_or(window_refused)?;
         if free {
-            expiry = expiry.min(seconds(free_end).ok_or(INELIGIBLE)?);
+            expiry = expiry.min(seconds(free_end).ok_or(window_refused)?);
         }
         expiry * 1000
     };
-    let owner = Owner::Slot(&slot_id);
-    let advertised = slot.get(if chase { "chasePlayback" } else { "playback" });
-    let playlists = playlists(advertised, &owner).ok_or(INVALID)?;
+    let owner = Owner::Slot(slot_id);
+    let unusable = refused(INVALID, Bootstrap::SlotSource);
+    let advertised = slot
+        .get(if chase { "chasePlayback" } else { "playback" })
+        .ok_or(unusable)?;
+    let playlists = playlists(Some(advertised), &owner).ok_or(unusable)?;
     Ok(if chase {
-        AbemaSlotPlan::Chase {
+        SlotRead::Chase {
+            advertised,
             playlists,
             expires_at_ms,
         }
     } else {
-        AbemaSlotPlan::CatchUp {
+        SlotRead::CatchUp {
+            slot,
+            advertised,
             playlists,
             expires_at_ms,
         }
@@ -579,8 +729,21 @@ pub fn abema_replay_eligibility(
     now_ms: i64,
 ) -> Result<AbemaReplayEligibility, AbemaSourceRefusal> {
     let program = reply::parse(&body_text, ANSWER)?;
-    if !program.is_object() || !valid_id(&episode_id, 128) {
-        return Err(INVALID);
+    replay_eligibility(&program, &episode_id, configured, now_ms).map_err(|refusal| refusal.coarse)
+}
+
+/// [`abema_replay_eligibility`]'s rules on a parsed program, in Android's
+/// order of `REPLAY_*` phases. A malformed `arin` is refused in Android's
+/// following `CONTENT` phase.
+pub(super) fn replay_eligibility(
+    program: &Strict,
+    episode_id: &str,
+    configured: bool,
+    now_ms: i64,
+) -> Result<AbemaReplayEligibility, Refused> {
+    let phase = |bootstrap: AbemaBootstrapReadError| refused(INELIGIBLE, bootstrap);
+    if !program.is_object() || !valid_id(episode_id, 128) {
+        return Err(refused(INVALID, Bootstrap::ReplayFree));
     }
     let future = |value: Option<&Strict>| {
         reply::safe_integer(value)
@@ -598,23 +761,23 @@ pub fn abema_replay_eligibility(
                     .get("downloadOnlyDrm")
                     .is_some_and(|drm| !reply::is_false(Some(drm)))
         });
-    if reply::string(get("id")) != Some(episode_id.as_str())
-        || !reply::is_true(label)
-        || status_refused
-    {
-        return Err(INELIGIBLE);
+    if reply::string(get("id")) != Some(episode_id) || !reply::is_true(label) || status_refused {
+        return Err(phase(Bootstrap::ReplayFree));
     }
-    let free_end = future(get("freeEndAt")).ok_or(INELIGIBLE)?;
+    let free_end = future(get("freeEndAt")).ok_or(phase(Bootstrap::ReplayWindow))?;
     let end = if configured {
         None
     } else {
-        Some(future(get("endAt")).ok_or(INELIGIBLE)?)
+        Some(future(get("endAt")).ok_or(phase(Bootstrap::ReplayWindow))?)
     };
-    if ["rentalInfo", "precedenceTerm", "deviceRestriction"]
-        .iter()
-        .any(|key| reply::given(get(key)))
-    {
-        return Err(INELIGIBLE);
+    for (key, bootstrap) in [
+        ("rentalInfo", Bootstrap::ReplayRental),
+        ("precedenceTerm", Bootstrap::ReplayPrecedence),
+        ("deviceRestriction", Bootstrap::ReplayDevice),
+    ] {
+        if reply::given(get(key)) {
+            return Err(phase(bootstrap));
+        }
     }
     let trial = get("trialWatching");
     if reply::given(trial)
@@ -625,17 +788,17 @@ pub fn abema_replay_eligibility(
                     .is_some_and(|enabled| !reply::is_false(Some(enabled)))
         })
     {
-        return Err(INELIGIBLE);
+        return Err(phase(Bootstrap::ReplayTrial));
     }
     let partner = get("partnerService");
     if reply::given(partner)
         && !partner.is_some_and(|partner| empty_strings(partner, &["id", "name", "logoUrl"], &[]))
     {
-        return Err(INELIGIBLE);
+        return Err(phase(Bootstrap::ReplayPartner));
     }
     let external = get("externalContent");
     if reply::given(external) && !external.is_some_and(external_content_allowed) {
-        return Err(INELIGIBLE);
+        return Err(phase(Bootstrap::ReplayExternalContent));
     }
     let provider = get("externalProvider");
     let provider_allowed = |provider: &Strict| {
@@ -653,13 +816,14 @@ pub fn abema_replay_eligibility(
             }
     };
     if reply::given(provider) && !provider.is_some_and(provider_allowed) {
-        return Err(INELIGIBLE);
+        return Err(phase(Bootstrap::ReplayExternalProvider));
     }
     if get("partnerContentViewingAuthorities")
         .is_some_and(|authorities| authorities.as_array().is_none_or(|items| !items.is_empty()))
     {
-        return Err(INELIGIBLE);
+        return Err(phase(Bootstrap::ReplayAuthorities));
     }
+    let terms_refused = phase(Bootstrap::ReplayTerms);
     let terms = get("terms");
     if configured {
         let exact = |term: &Strict| {
@@ -672,7 +836,7 @@ pub fn abema_replay_eligibility(
             .and_then(Strict::as_array)
             .is_some_and(|items| (1..=MAX_TERMS).contains(&items.len()) && items.iter().all(exact));
         if !stated {
-            return Err(INELIGIBLE);
+            return Err(terms_refused);
         }
     }
     let mut expiry = free_end;
@@ -680,14 +844,14 @@ pub fn abema_replay_eligibility(
         expiry = expiry.min(end);
     }
     if let Some(terms) = terms {
-        let items = terms.as_array().ok_or(INELIGIBLE)?;
+        let items = terms.as_array().ok_or(terms_refused)?;
         for term in items {
             let kind = term.get("onDemandType");
             let advertising = reply::is_number(kind, 3.0)
                 || reply::string(kind) == Some("VIDEO_ON_DEMAND_TYPE_ADVERTISING");
             let term_end = future(term.get("endAt"))
                 .filter(|_| advertising)
-                .ok_or(INELIGIBLE)?;
+                .ok_or(terms_refused)?;
             expiry = expiry.min(term_end);
         }
     }
@@ -701,7 +865,7 @@ pub fn abema_replay_eligibility(
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || b"_:.~-".contains(&byte))
         })
-        .ok_or(INVALID)?;
+        .ok_or(refused(INVALID, Bootstrap::Refused))?;
     Ok(AbemaReplayEligibility {
         arin: arin.to_owned(),
         expires_at_ms: expiry * 1000,

@@ -12,7 +12,8 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-// Owned JS with synthetic modules/responses and actual Android JSON admission.
+// Owned JS with synthetic modules/responses, Kotlin's core-reading driver
+// (#1300) and actual Android JSON admission.
 // Networking is blocked; no real provider/account/license/player/store action.
 class AbemaConfiguredSlotPlaybackDeviceTest {
     @Test fun ownedSlotSourceBindingAndRegionalRefusalExecuteWithNetworkingBlocked() {
@@ -79,11 +80,14 @@ class AbemaConfiguredSlotPlaybackDeviceTest {
                 assertTrue("Owned callback must complete", complete.await(5, TimeUnit.SECONDS))
                 return value.get()
             }
+            val bootstrap = AbemaBootstrapTestDriver(instrumentation, { view.get() }, nonce,
+                AbemaBootstrapSource.Slot("fixture-channel", "fixture-slot", false))
             try {
                 val deadline = SystemClock.elapsedRealtime() + 10_000
                 val expected = if (accepted) "\"READY\"" else "\"FAILED\""
-                while (evaluate("window.__tachiaiNative_$nonce?.status()") != expected && SystemClock.elapsedRealtime() < deadline)
-                    Thread.sleep(50)
+                while (evaluate("window.__tachiaiNative_$nonce?.status()") != expected && SystemClock.elapsedRealtime() < deadline) {
+                    bootstrap.poll(); Thread.sleep(50)
+                }
                 assertEquals(expected, evaluate("window.__tachiaiNative_$nonce.status()"))
                 assertEquals(if (allowed) "4" else "3", evaluate("window.fixtureRequests"))
                 assertEquals(if (accepted) "1" else "0", evaluate("window.fixtureSelections"))
@@ -97,13 +101,13 @@ class AbemaConfiguredSlotPlaybackDeviceTest {
                     assertNull(parseAbemaSlotSourceBinding(binding, "other-channel", "fixture-slot"))
                     assertNull(parseAbemaSlotSourceBinding(binding, "fixture-channel", "other-slot"))
                 } else {
-                    assertEquals(if (allowed) "CONTENT" else "SLOT_REGION", metadata.phase)
+                    assertEquals(if (allowed) "CONTENT" else "SLOT_REGION_PAGE", metadata.phase)
                     assertEquals("null", evaluate("window.__tachiaiNative_$nonce.slotBinding()"))
                 }
                 evaluate("window.__tachiaiNative_$nonce.stop()")
                 assertEquals("null", evaluate("window.__tachiaiNative_$nonce.slotBinding()"))
                 assertEquals(if (allowed) "4" else "3", evaluate("window.fixtureRequests"))
-            } finally { instrumentation.runOnMainSync { view.get().stopLoading(); view.get().destroy() } }
+            } finally { bootstrap.close(); instrumentation.runOnMainSync { view.get().stopLoading(); view.get().destroy() } }
         }
     }
 }

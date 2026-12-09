@@ -99,7 +99,7 @@ pub fn reveal_abema_media_token(body_text: String) -> Option<String> {
 
 /// A parsed value as JSON text that parses back to the same value: numbers
 /// keep their text and fields their order.
-fn json(value: &Strict, out: &mut String) {
+pub(super) fn json(value: &Strict, out: &mut String) {
     match value {
         Strict::Null => out.push_str("null"),
         Strict::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
@@ -147,7 +147,7 @@ fn json_string(text: &str, out: &mut String) {
 
 /// A URL query value as JavaScript's `URLSearchParams` reads it, in bytes:
 /// `+` is a space and each `%` with two hex digits one byte.
-fn form_bytes(value: &str) -> Vec<u8> {
+pub(super) fn form_bytes(value: &str) -> Vec<u8> {
     let bytes = value.as_bytes();
     let hex = |byte: u8| char::from(byte).to_digit(16);
     let mut out = Vec::with_capacity(bytes.len());
@@ -194,7 +194,7 @@ pub fn abema_replay_length_manifest(
     replay_manifest(&value, &slot_id, media_token.as_deref())
 }
 
-fn replay_manifest(value: &str, slot_id: &str, token: Option<&str>) -> bool {
+pub(super) fn replay_manifest(value: &str, slot_id: &str, token: Option<&str>) -> bool {
     if !(1..=2048).contains(&value.encode_utf16().count())
         || value.chars().any(|c| c <= ' ' || c == '\\' || c == '#')
     {

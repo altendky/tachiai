@@ -101,6 +101,20 @@ class CollectorTests(unittest.TestCase):
         with self.assertRaises(module.InvalidJournal):
             module.validate(self.journal([self.row(**{"12": "httpRejected"})]))
 
+    def test_core_vocabulary_vector_is_read_exactly_and_fails_closed(self):
+        words = {"header": module.HEADER, **{key: ["NAME_" + key.upper()] for key, _ in module.COLUMNS}}
+        vector = {"function": "failure_journal_vocabulary", "cases": [{"name": "v1", "input": {}, "expected": words}]}
+        result = module.core_vocabulary(module.json.dumps(vector))
+        self.assertEqual(result["FailureStage"], {"NAME_STAGES"})
+        self.assertEqual(set(result), {name for _, name in module.COLUMNS})
+        for changed in ({"header": "tachiai-failure-diagnostics-v2"}, {"stages": []}, {"stages": ["routeCreate"]},
+                        {"stages": ["A", "A"]}, {"slots": None}, {"categories": ["IO,SECURITY"]}):
+            broken = {**vector, "cases": [{**vector["cases"][0], "expected": {**words, **changed}}]}
+            with self.assertRaises(module.InvalidJournal):
+                module.core_vocabulary(module.json.dumps(broken))
+        with self.assertRaises(module.InvalidJournal):
+            module.core_vocabulary(module.json.dumps({**vector, "function": "failure_journal_limits"}))
+
     def test_unknown_provider_category_is_rejected_without_echoing_input(self):
         for category in ("ABEMA_CHANNEL_UNKNOWN", "TWITCH_CATALOG_NETWORK_private_secret", "ABEMA_CACHED_private_secret"):
             data = self.journal([self.row(**{"9": category})])

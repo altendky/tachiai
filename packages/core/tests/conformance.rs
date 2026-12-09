@@ -153,6 +153,12 @@ functions! {
     text_may_be_in_language(text, language);
     feed_failure_limits();
     feed_failure_reasons();
+    failure_journal_vocabulary();
+    failure_journal_limits();
+    failure_journal_frames(elements);
+    failure_journal_decode(text) -> Result;
+    failure_journal_encode(records) -> Result;
+    failure_journal_apply(records, observations, new_ids) -> Result;
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
     media_retry_table();

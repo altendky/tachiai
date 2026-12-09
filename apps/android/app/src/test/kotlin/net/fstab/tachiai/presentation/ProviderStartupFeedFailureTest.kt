@@ -8,6 +8,8 @@ import net.fstab.tachiai.platform.diagnostics.FailureSlot
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.diagnostics.FailureThread
 import net.fstab.tachiai.platform.diagnostics.SafeFailure
+import net.fstab.tachiai.platform.diagnostics.safeFailure
+import net.fstab.tachiai.platform.diagnostics.startup
 import net.fstab.tachiai.platform.network.ProviderStartupFailure
 import net.fstab.tachiai.platform.network.ProviderStartupFailure.*
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
@@ -69,9 +71,9 @@ class ProviderStartupFeedFailureTest {
 
     @Test fun `the journal records the startup reason and its transport category without names`() {
         val transport = ProviderStartupRejection(TRANSPORT, ProviderTransportEvidence(ProviderTransportFailure.DNS))
-        assertEquals(SafeFailure(FailureCategory.STARTUP_TRANSPORT, listOf(FailureCategory.TRANSPORT_DNS)),
+        assertEquals(safeFailure(FailureCategory.STARTUP_TRANSPORT, listOf(FailureCategory.TRANSPORT_DNS)),
             SafeFailure.startup(transport))
-        assertEquals(SafeFailure(FailureCategory.STARTUP_AUTHENTICATION), SafeFailure.startup(rejection(AUTHENTICATION)))
+        assertEquals(safeFailure(FailureCategory.STARTUP_AUTHENTICATION), SafeFailure.startup(rejection(AUTHENTICATION)))
         for (reason in ProviderStartupFailure.entries)
             assertEquals("STARTUP_${reason.name}", SafeFailure.startup(rejection(reason)).category.name)
         val failure = providerStartupFeedFailure(PrototypeService.TWITCH, transport, tokyo)

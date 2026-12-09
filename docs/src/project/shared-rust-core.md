@@ -327,7 +327,10 @@ startup failure dialogs (`desktop_startup_failure_text`, #1380), the
 cleanup notice provider details and Manage streams show
 (`provider_cleanup_notice`, #1382), the open-source licenses page
 (`licenses_text`, #1382) and Android's provider browser pane status lines
-(`browser_pane_status_text`, #1382). The settings screens
+(`browser_pane_status_text`, #1382). The web and desktop app's own lines
+(`app_shell_text`: states only that host has, such as a page without account,
+discovery or playback support) and the desktop app's Check for updates dialogs
+(`desktop_update_text`) come from the core too. The settings screens
 (Providers, a provider's Connection, name, account and stream sections, Find
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
@@ -1002,7 +1005,11 @@ turned into vectors under `conformance/catalog`:
   not be read, and Retry catalog after the shown listing's temporary,
   rate-limited or access failure, or a refused input before the catalog's
   lists were read. Add by link names an already configured stream first,
-  then the stream limit, then another provider's stream.
+  then the stream limit, then another provider's stream; the stream limit
+  shows before a link is resolved too, while no other message or failure
+  does. A refused link reads as the catalog's invalid input, with or
+  without a connected account, and a Twitch video imported without one
+  takes `twitch_unchecked_video_title`.
 
 Hosts keep the entries, frames and requests. Each call passes the keys of the
 shown listing (Android builds the state from its snapshot each time); a

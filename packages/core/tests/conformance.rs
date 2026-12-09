@@ -362,6 +362,8 @@ functions! {
     provider_cleanup_notice(wait);
     provider_cleanup_restart_failed_text();
     licenses_text(line);
+    app_shell_text(line);
+    desktop_update_text(line);
     license_source();
     corresponding_source_url(release_number, commit);
     license_groups(files);

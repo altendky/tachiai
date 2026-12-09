@@ -15,7 +15,7 @@ export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_co
   'catalogDurationText' | 'catalogFailureNotice' | 'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText' |
   'catalogAccessText' | 'catalogMetadataRefreshText' | 'catalogNoticeText' | 'catalogEntryDetailsText' | 'settingsText' |
   'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits' | 'twitchCatalogLabels' |
-  'catalogListingKind' | 'catalogBackLine' | 'catalogChildHeadingText' | 'catalogRetryLine'>;
+  'catalogListingKind' | 'catalogBackLine' | 'catalogChildHeadingText' | 'catalogRetryLine' | 'twitchUncheckedVideoTitle'>;
 export type { CatalogPageFailure, CatalogPageState, CatalogPageTail };
 
 let loading: Promise<CatalogCore> | undefined;

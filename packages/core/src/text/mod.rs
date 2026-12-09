@@ -15,6 +15,7 @@
 use crate::export;
 
 mod accounts;
+mod app_shell;
 mod catalog;
 mod catalog_notices;
 mod controls;
@@ -33,6 +34,7 @@ mod timing;
 mod viewer;
 
 pub use accounts::*;
+pub use app_shell::*;
 pub use catalog::*;
 pub use catalog_notices::*;
 pub(crate) use controls::*;

@@ -15,7 +15,7 @@ import { AppRouteSettings } from './app-route-settings';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
-import type { LicenseFile, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, WatchBackground, WatchLine,
+import type { AppShellLine, DesktopUpdateLine, LicenseFile, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, WatchBackground, WatchLine,
   WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
@@ -124,6 +124,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // on Android; what shows it waits for the core.
   const say = (line: SettingsLine) => renderText(picker!.settingsText(line));
   const sayPicker = (line: PickerLine) => renderText(picker!.pickerText(line));
+  const sayShell = (line: AppShellLine) => renderText(picker!.appShellText(line));
+  const sayUpdate = (line: DesktopUpdateLine) => renderText(picker!.desktopUpdateText(line));
   let config: AppConfig | undefined, screen = decodeScreen(), writes = 0, watching = false, error = '';
   // The last setup read, shown when a later read fails, as Android keeps its
   // lists; nothing is read yet when both are unset.
@@ -461,7 +463,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         { kind: 'closeToRetry', message: say({ kind: 'changesNotSavedRetry' }) }); });
     };
     const actions = node('div', undefined, 'dialog-actions'); actions.append(button(say({ kind: 'done' }), () => {
-      void store.read().then(() => dialog.close(), () => { hint.textContent = 'Changes could not be read. Try again.'; });
+      void store.read().then(() => dialog.close(), () => { hint.textContent = sayShell('changesUnreadable'); });
     })); content.append(field, hint, actions); input.focus();
   };
   const addLink = (provider: AppProvider) => {
@@ -472,6 +474,14 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     let resolved: Awaited<ReturnType<typeof localPublicLink>>, saving = false, committing = false;
     const lifetime = new AbortController(); dialog.addEventListener('close', () => lifetime.abort(), { once: true });
     dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); }, { signal: lifetime.signal });
+    // Android's notice when nothing else shows: a duplicate once resolved, or
+    // the stream limit, even before resolving.
+    const linkNotice = () => {
+      const current = config?.providers.find(item => item.id === provider.id);
+      const notice = picker!.catalogLinkNotice(!!resolved && !!current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)),
+        (current?.streams.length ?? appLimits().streams) >= appLimits().streams);
+      return notice ? renderText(picker!.catalogNoticeText(notice)) : '';
+    };
     const submit = button(say({ kind: 'add' }), () => {
       if (saving) return;
       if (!resolved) {
@@ -489,7 +499,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             if (provider.service === 'abema' && !await localPublicLink('abema', text) && picker!.abemaChannelLookupId(text, null) === null) {
               if (lifetime.signal.aborted) return;
               // A lookup refuses it as Android's does; the local parser keeps its own guidance.
-              input.disabled = false; feedback.textContent = metadata ? catalogFailureExplanation(picker!, 'INVALID_INPUT') : 'Enter a supported public ABEMA URL.'; return;
+              input.disabled = false; feedback.textContent = catalogFailureExplanation(picker!, 'INVALID_INPUT'); return;
             }
             if (lifetime.signal.aborted) return;
             feedback.textContent = say({ kind: 'resolvingStream' });
@@ -499,18 +509,15 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             if (lifetime.signal.aborted) return;
             if (!resolved) throw new AppCatalogError('INVALID_INPUT');
             preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
-            preview.append(button(say({ kind: 'editLink' }), () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = ''; submit.disabled = false; input.focus(); }));
-            const current = config?.providers.find(item => item.id === provider.id);
-            const notice = picker!.catalogLinkNotice(!!current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)),
-              (current?.streams.length ?? appLimits().streams) >= appLimits().streams);
-            feedback.textContent = notice ? renderText(picker!.catalogNoticeText(notice)) : '';
+            preview.append(button(say({ kind: 'editLink' }), () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = linkNotice(); submit.disabled = false; input.focus(); }));
+            feedback.textContent = linkNotice();
           } catch (error) {
             if (lifetime.signal.aborted) return;
             resolved = undefined; input.disabled = false;
-            // A lookup's failure reads as Android's (catalogFailureExplanation).
-            feedback.textContent = metadata ? catalogFailureExplanation(picker!, error instanceof AppCatalogError ? error.failure : 'TEMPORARY',
-              error instanceof AppCatalogError ? error.retryAtMs : undefined) : provider.service === 'twitch' ?
-              'Enter a public Twitch video URL. Channel lookup requires a connected account.' : 'Enter a supported public ABEMA URL.';
+            // A failure reads as Android's (catalogFailureExplanation), the
+            // local import's included.
+            feedback.textContent = catalogFailureExplanation(picker!, error instanceof AppCatalogError ? error.failure : 'TEMPORARY',
+              error instanceof AppCatalogError ? error.retryAtMs : undefined);
           } finally { lookupEnded?.(); saving = false; if (!lifetime.signal.aborted) submit.disabled = !!resolved && !!feedback.textContent; }
         })(); return;
       }
@@ -522,7 +529,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     });
     const cancel = button(say({ kind: 'cancel' }), () => { if (!committing) dialog.close(); });
     input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); submit.click(); } };
-    feedback.setAttribute('role', 'status'); actions.append(cancel, submit); content.append(field, preview, feedback, actions); input.focus();
+    feedback.setAttribute('role', 'status'); feedback.textContent = linkNotice(); actions.append(cancel, submit); content.append(field, preview, feedback, actions); input.focus();
   };
   const focusKey = (control: HTMLElement, key: string) => { control.dataset.focus = key; return control; };
   // A saved collection's Episodes page (Android's CollectionEpisodesPage):
@@ -805,7 +812,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         button(say({ kind: 'retry' }), () => { void read(); }));
       return;
     }
-    const account = section(say({ kind: provider.service === 'twitch' ? 'twitchAccount' : 'abemaAccount' }), provider.service === 'twitch' ? say({ kind: 'twitchAccountHelp' }) : 'Connect this provider for stream discovery and playback. Each provider instance keeps its own account. Approval happens on the provider’s own page; Tachiai never collects your password. Forget disconnects this provider while keeping configured streams, routes and other instances.');
+    const account = section(say({ kind: provider.service === 'twitch' ? 'twitchAccount' : 'abemaAccount' }), provider.service === 'twitch' ? say({ kind: 'twitchAccountHelp' }) : sayShell('abemaAccountHelp'));
     const accountState = accounts?.observe(provider);
     // The setup is read only once the core has loaded, so it is here.
     if (provider.service === 'abema' && abemaAccounts && picker) {
@@ -818,7 +825,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     } else if (accountState && accounts) {
       const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
       const actions = node('div', undefined, 'account-actions');
-      const run = (action: () => Promise<void>) => { void action().catch(() => { error = 'Provider account action could not finish. Review its status and retry.'; notice(); }); };
+      const run = (action: () => Promise<void>) => { void action().catch(() => { error = sayShell('accountActionFailed'); notice(); }); };
       // Keyboard focus moves to Cancel with the activation, as remote focus does on Android.
       const connect = button(say({ kind: accountState.saved ? 'reconnectTwitch' : 'connectTwitch' }), () => {
         twitchReveal = { id: provider.id, focus: connect.matches(':focus-visible') }; run(() => accounts.connect(provider));
@@ -849,7 +856,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (accountState.message) account.value.append(node('p', accountState.message));
     } else {
       const accountRow = node('div', undefined, 'settings-row'), connect = button(say({ kind: provider.service === 'abema' ? 'connectByEmail' : 'connectTwitch' }), () => {}); connect.disabled = true;
-      accountRow.append(node('span', 'Not connected', 'row-copy'), connect); account.value.append(accountRow, node('p', 'Account connection is not available yet.', 'muted'));
+      accountRow.append(node('span', sayShell('notConnected'), 'row-copy'), connect); account.value.append(accountRow, node('p', sayShell('accountsUnavailable'), 'muted'));
     }
     // Configured streams wait while Find streams reads or saves, as on Android.
     const streamsBusy = () => busy() || !!discovery?.pending;
@@ -861,7 +868,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (capabilities?.lookup !== false) {
       const addLabel = say({ kind: 'addLink' });
       const add = button('', () => addLink(provider), addLabel, 'text-button compact-action'); add.append(icon(LINK, 18), node('span', addLabel));
-      add.disabled = streamsBusy() || provider.streams.length >= appLimits().streams; streams.heading.insertBefore(add, streams.heading.lastElementChild);
+      // Open at the stream limit too, as on Android: the dialog names it.
+      add.disabled = streamsBusy(); streams.heading.insertBefore(add, streams.heading.lastElementChild);
     }
     const streamList = node('div'), streamIds = provider.streams.map(stream => stream.id);
     const reorderStreams = (next: string[]) => { void saveStreams(edit => edit.reorderStreams(provider.id, next)); };
@@ -895,7 +903,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // As on Android, the help names each list this instance cannot access and why.
     const find = section(say({ kind: 'findStreams' }), say({ kind: 'findStreamsHelp' }) + (discovery?.accessHelp(provider) ?? ''));
     if (discovery) discovery.render(find.value, provider);
-    else find.value.append(node('p', 'Stream discovery is not available yet.', 'muted'));
+    else find.value.append(node('p', sayShell('discoveryUnavailable'), 'muted'));
     container.append(account.value, streams.value, find.value);
   };
   // Open-source licenses (#879): Tachiai's own license, where the source is,
@@ -997,7 +1005,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (picker) {
       element('app-title').textContent = picking(screen) ? sayPicker({ kind: 'tachiai' }) : screen === 'providers' ? say({ kind: 'providers' }) :
         screen === 'routes' ? say({ kind: 'routes' }) : screen === 'licenses' ? sayLicenses({ kind: 'title' }) : license !== undefined ? licenseLabel(license) :
-          detail ? providerNames(detail).primary : 'Provider unavailable';
+          detail ? providerNames(detail).primary : sayShell('providerUnavailable');
       element('app-back').setAttribute('aria-label', screen === 'routes' ? say({ kind: 'back' }) : screen.startsWith('provider/') ? say({ kind: 'backToProviders' }) :
         license !== undefined ? sayLicenses({ kind: 'backToLicenses' }) : say({ kind: 'backToStreams' }));
       // Android's page help is named for its page (SettingsPageHeader).
@@ -1053,7 +1061,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       !code && !closing && writes === 0 && !routes.pending);
     const lines = state ? pickerStatusLines(picker!, state) : !setupFailed ? [] :
       picker ? pickerStatusLines(picker, picker.pickerStatus(null, true, false, false)) : [BEFORE_CORE.setupUnread];
-    if (state && !state.selection && !playback) lines.unshift('Playback is not connected yet.');
+    if (state && !state.selection && !playback) lines.unshift(sayShell('playbackUnavailable'));
     element('app-selection-status').textContent = lines.join('\n');
     element<HTMLButtonElement>('watch').disabled = !playback || !state?.watch; notice();
     if (code && !viewing && picking(screen)) showRecovery(false);
@@ -1081,33 +1089,32 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const current = () => updateDialog === flow && dialog.open;
     const actions = (...items: HTMLButtonElement[]) => { const row = node('div', undefined, 'dialog-actions'); row.append(...items); content.append(row); };
     const ready = (version: string) => {
-      openDialog('Update ready', `Version ${version} installs when Tachiai restarts.`);
-      actions(button('On next launch', () => dialog.close()), button('Restart now', () => {
-        void updates.restart().then(ok => { if (!ok && current()) info('Update ready', 'Tachiai could not restart. The update installs when you next quit.'); });
+      openDialog(sayUpdate({ kind: 'updateReady' }), sayUpdate({ kind: 'installsOnRestart', version }));
+      actions(button(sayUpdate({ kind: 'onNextLaunch' }), () => dialog.close()), button(sayUpdate({ kind: 'restartNow' }), () => {
+        void updates.restart().then(ok => { if (!ok && current()) info(sayUpdate({ kind: 'updateReady' }), sayUpdate({ kind: 'restartFailed' })); });
       }));
     };
-    openDialog('Check for updates', 'Checking for a newer version…');
+    openDialog(sayUpdate({ kind: 'checkForUpdates' }), sayUpdate({ kind: 'checking' }));
     void updates.check().then(result => {
       if (!current()) return;
-      if (!result) { info('Check for updates', 'Updates could not be checked. Try again later.'); return; }
-      if (result.status === 'current') { info('Check for updates', `Tachiai is up to date (${result.version}).`); return; }
+      if (!result) { info(sayUpdate({ kind: 'checkForUpdates' }), sayUpdate({ kind: 'uncheckable' })); return; }
+      if (result.status === 'current') { info(sayUpdate({ kind: 'checkForUpdates' }), sayUpdate({ kind: 'upToDate', version: result.version })); return; }
       if (result.status === 'ready') { ready(result.version); return; }
       if (result.install === 'system') {
-        info('Update available', `Version ${result.version} is available through your system's software updates. You have ${result.current}.`);
+        info(sayUpdate({ kind: 'updateAvailable' }), sayUpdate({ kind: 'availableFromSystem', version: result.version, current: result.current }));
         return;
       }
-      openDialog('Update available', `Version ${result.version} is available. You have ${result.current}.`);
-      actions(button('Later', () => dialog.close()), button('Update', () => {
+      openDialog(sayUpdate({ kind: 'updateAvailable' }), sayUpdate({ kind: 'available', version: result.version, current: result.current }));
+      actions(button(sayUpdate({ kind: 'later' }), () => dialog.close()), button(sayUpdate({ kind: 'update' }), () => {
         if (result.install === 'download-page') {
-          void updates.download().then(ok => { if (current()) info('Update available', ok
-            ? 'The download page opened in your browser. Install the new version from there.'
-            : 'The download page could not be opened. Try again later.'); });
+          void updates.download().then(ok => { if (current()) info(sayUpdate({ kind: 'updateAvailable' }),
+            sayUpdate({ kind: ok ? 'downloadPageOpened' : 'downloadPageFailed' })); });
           return;
         }
-        openDialog('Updating', `Downloading version ${result.version}…`);
+        openDialog(sayUpdate({ kind: 'updating' }), sayUpdate({ kind: 'downloading', version: result.version }));
         void updates.download().then(ok => {
           if (!current()) return;
-          if (!ok) { info('Updating', 'The update could not be downloaded. Try again later.'); return; }
+          if (!ok) { info(sayUpdate({ kind: 'updating' }), sayUpdate({ kind: 'downloadFailed' })); return; }
           ready(result.version);
         });
       }));
@@ -1120,11 +1127,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   }, () => {});
   developer.append(licensesItem);
   const desktopUpdates = desktopAppUpdates();
-  if (desktopUpdates) void desktopUpdates.supported().then(supported => {
+  // The item waits for the core, which names it.
+  if (desktopUpdates) void Promise.all([desktopUpdates.supported(), pickerLoad]).then(([supported, core]) => {
     if (!supported) return;
-    const item = button('Check for updates', () => { closeMenus(); checkForUpdates(desktopUpdates); }); item.setAttribute('role', 'menuitem');
+    const item = button(renderText(core.desktopUpdateText({ kind: 'checkForUpdates' })), () => { closeMenus(); checkForUpdates(desktopUpdates); }); item.setAttribute('role', 'menuitem');
     developer.insertBefore(item, licensesItem);
-  });
+  }, () => {});
   element('app-more').onclick = () => { const show = developer.hidden; closeMenus(); developer.hidden = !show; element('app-more').setAttribute('aria-expanded', String(show)); };
   element('watch').onclick = () => {
     // A second Watch while one starts does nothing, as on Android.
@@ -1165,7 +1173,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (abandoned === controller) abandoned = undefined;
       watching = viewing = stopping = false; playMessage = backgroundLine ?? message ?? playMessage; backgroundLine = undefined; syncLive(); render();
     };
-    const failed = () => ended(controller.signal.aborted ? undefined : final ?? 'Playback could not start. Review the selected provider connection.');
+    const failed = () => ended(controller.signal.aborted ? undefined : final ?? sayShell('playbackStartFailed'));
     // A route engine stop names its reason, as Android's viewerStopMessage.
     try { void playback.watch({ A: choice('A', resolved.a), B: choice('B', resolved.b) }, sources, startup)
       .then(stopped => ended(stopped ?? (controller.signal.aborted ? undefined : '')), failed); }

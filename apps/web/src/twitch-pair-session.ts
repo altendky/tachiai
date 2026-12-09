@@ -1,5 +1,5 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
-import { TwitchProofSession, allowedTwitchMedia, isTwitchCase, TWITCH_CASES, type TwitchCase,
+import { TwitchProofSession, allowedTwitchMedia, isTwitchCase, loadTwitchMediaCore, TWITCH_CASES, type TwitchCase,
   type PollResult, type TwitchDiagnostic, type TwitchLivePermission } from './twitch-proof';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
@@ -123,7 +123,8 @@ export class TwitchPairSession {
             const selected = this.selected![side];
             sources[side] = await this.account!.source(selected);
             this.armDeadline();
-            if (!ready() || !allowedTwitchMedia(sources[side], TWITCH_CASES[selected].kind === 'replay')) throw refused();
+            const media = await loadTwitchMediaCore();
+            if (!ready() || !allowedTwitchMedia(media, sources[side], TWITCH_CASES[selected].kind === 'replay')) throw refused();
             const diagnostic = this.account!.diagnostic();
             feed.stage = { ...diagnostic };
             feed.permission = diagnostic.livePermission ? { ...diagnostic.livePermission } : undefined;
@@ -172,7 +173,8 @@ export class TwitchPairSession {
       feed.mount.append(video);
       const player = feed.player = this.dependencies.createPlayer?.() ?? new shaka.Player();
       const current = () => this.current(feed, generation, player) && (this.prepared || ready());
-      const route = feed.route = new TwitchMediaRoute(current, await loadMediaRequestTiming(), replay, await loadMediaRetry());
+      const media = await loadTwitchMediaCore();
+      const route = feed.route = new TwitchMediaRoute(current, await loadMediaRequestTiming(), media, replay, await loadMediaRetry());
       if (!ready() || !current()) throw refused();
       player.addEventListener('error', event => {
         if (!this.current(feed, generation, player)) return;
@@ -198,7 +200,7 @@ export class TwitchPairSession {
         route.bind(request, observe);
         observe({ checkpoint: 'request-filter', ...identity });
         if (!this.current(feed, generation, player) || !request.uris.length ||
-            request.uris.some(raw => !allowedTwitchMedia(raw, replay))) {
+            request.uris.some(raw => !allowedTwitchMedia(media, raw, replay))) {
           observe({ checkpoint: 'request-filter', refusal: 'policy', ...identity });
           throw refused();
         }

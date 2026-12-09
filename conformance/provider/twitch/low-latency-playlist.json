@@ -1,0 +1,125 @@
+{
+  "function": "twitch_low_latency_playlist",
+  "description": "A live media playlist with Twitch's trailing low-latency prefetch hints as ordinary segments (Android twitchLowLatencyPlaylist); unexpected shapes are unchanged.",
+  "cases": [
+    {
+      "name": "trailing hints become segments with the last duration",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/103.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n\n#EXTINF:2.002,\nhttps://video-edge.example/v1/segment/102.ts\n#EXTINF:2.002,\nhttps://video-edge.example/v1/segment/103.ts\n"
+    },
+    {
+      "name": "carriage returns are line ends",
+      "input": {
+        "text": "#EXTM3U\r\n#EXT-X-VERSION:3\r\n#EXT-X-TARGETDURATION:6\r\n#EXT-X-MEDIA-SEQUENCE:100\r\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\r\n#EXTINF:2.000,live\r\nhttps://video-edge.example/v1/segment/100.ts\r\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\r\n#EXTINF:2.002,live\r\nhttps://video-edge.example/v1/segment/101.ts\r\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts\r\n"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXTINF:2.002,\nhttps://video-edge.example/v1/segment/102.ts\n"
+    },
+    {
+      "name": "a hint's surrounding spaces are trimmed",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:  https://video-edge.example/v1/segment/102.ts \t"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXTINF:2.002,\nhttps://video-edge.example/v1/segment/102.ts\n"
+    },
+    {
+      "name": "a duration without a comma",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002\nhttps://video-edge.example/v1/segment/101.ts\n#EXTINF:2.002,\nhttps://video-edge.example/v1/segment/102.ts\n"
+    },
+    {
+      "name": "no hints",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts"
+    },
+    {
+      "name": "an ended playlist",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-ENDLIST\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-ENDLIST\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+    },
+    {
+      "name": "a hint before a real segment",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/103.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/103.ts"
+    },
+    {
+      "name": "an empty hint",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:"
+    },
+    {
+      "name": "a hint with a space",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/a b.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/a b.ts"
+    },
+    {
+      "name": "a hint with a control character",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/a\u0001b.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/a\u0001b.ts"
+    },
+    {
+      "name": "a tag-like hint",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:#EXT-X-ENDLIST"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:#EXT-X-ENDLIST"
+    },
+    {
+      "name": "an over-long hint",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://e.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://e.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "the longest hint",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://e.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXTINF:2.002,\nhttps://e.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+      "name": "no segment before the hints",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+    },
+    {
+      "name": "an unreadable duration",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:abc,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:abc,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+    },
+    {
+      "name": "a four-digit duration",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:1000,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:1000,live\nhttps://video-edge.example/v1/segment/101.ts\n#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+    },
+    {
+      "name": "the tag only inside a line",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\nx#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+      },
+      "expected": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:00.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/v1/segment/100.ts\n#EXT-X-PROGRAM-DATE-TIME:2026-11-22T03:00:02.000Z\n#EXTINF:2.002,live\nhttps://video-edge.example/v1/segment/101.ts\nx#EXT-X-TWITCH-PREFETCH:https://video-edge.example/v1/segment/102.ts"
+    }
+  ]
+}

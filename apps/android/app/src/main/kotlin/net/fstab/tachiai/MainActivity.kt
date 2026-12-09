@@ -18,7 +18,6 @@ import net.fstab.tachiai.feature.diagnostic.validAlignmentVideo
 import net.fstab.tachiai.feature.diagnostic.ProviderTimingAdapter
 import net.fstab.tachiai.feature.diagnostic.ProviderTimingProbeScreen
 import net.fstab.tachiai.feature.diagnostic.TwitchSignInProbeScreen
-import net.fstab.tachiai.feature.diagnostic.TwitchDeviceAuthProbeScreen
 import net.fstab.tachiai.feature.diagnostic.NativeAccessProbeScreen
 import net.fstab.tachiai.feature.diagnostic.initialTwitchSessionStage
 import net.fstab.tachiai.feature.diagnostic.DebugLaunchState
@@ -51,7 +50,6 @@ private const val EXTRA_TWITCH_VIDEO = "net.fstab.tachiai.extra.TWITCH_VIDEO"
 private const val EXTRA_TIMING_PROBE = "net.fstab.tachiai.extra.TIMING_PROBE"
 private const val EXTRA_TWITCH_SIGN_IN = "net.fstab.tachiai.extra.TWITCH_SIGN_IN"
 private const val EXTRA_TWITCH_WEB_MODE = "net.fstab.tachiai.extra.TWITCH_WEB_MODE"
-private const val EXTRA_TWITCH_DEVICE_AUTH = "net.fstab.tachiai.extra.TWITCH_DEVICE_AUTH"
 private const val EXTRA_NATIVE_ACCESS_PROBE = "net.fstab.tachiai.extra.NATIVE_ACCESS_PROBE"
 
 class MainActivity : ComponentActivity() {
@@ -99,7 +97,6 @@ class MainActivity : ComponentActivity() {
             when {
                 showStreamPicker() -> DebugLaunchRoute.STREAM_PICKER
                 showNativeAccessMenu() -> DebugLaunchRoute.NATIVE_ACCESS
-                BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TWITCH_DEVICE_AUTH, false) -> DebugLaunchRoute.TWITCH_DEVICE_AUTH
                 BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TWITCH_SIGN_IN, false) -> DebugLaunchRoute.TWITCH_SESSION
                 else -> DebugLaunchRoute.OTHER
             },
@@ -124,10 +121,6 @@ class MainActivity : ComponentActivity() {
             DebugLaunchTheme(debugLaunch.revision) {
                 if (showNativeAccessMenu()) {
                     NativeAccessProbeScreen(Modifier.safeDrawingPadding())
-                    return@DebugLaunchTheme
-                }
-                if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TWITCH_DEVICE_AUTH, false)) {
-                    TwitchDeviceAuthProbeScreen(Modifier.safeDrawingPadding(), inspectSmartTvLifetime = true)
                     return@DebugLaunchTheme
                 }
                 if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TWITCH_SIGN_IN, false)) {

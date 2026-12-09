@@ -38,26 +38,11 @@ import net.fstab.tachiai.platform.net.AccessProbeResult
 import net.fstab.tachiai.provider.abema.probeAbemaNativeAccess
 import net.fstab.tachiai.provider.abema.probeAbemaNativeHlsAccess
 import net.fstab.tachiai.provider.abema.abemaDashFormatClassification
-import net.fstab.tachiai.provider.twitch.TwitchAccessCase
-import net.fstab.tachiai.provider.twitch.TwitchAuthorizationProfile
 
-internal enum class NativeAccessCase { ABEMA_ANONYMOUS, TWITCH_PROVIDER_AUTHORIZE_SAVE, TWITCH_PROVIDER_LIVE, TWITCH_PROVIDER_REPLAY, TWITCH_SMART_TV_AUTHORIZE_SAVE, TWITCH_SMART_TV_LIVE, TWITCH_SMART_TV_REPLAY, TWITCH_SMART_TV_LIFETIME_INSPECTION, TWITCH_SMART_TV_LOCAL_SAVE, TWITCH_SMART_TV_LOCAL_LIVE, TWITCH_SMART_TV_LOCAL_REPLAY, TWITCH_NATIVE_LIVE, TWITCH_NATIVE_REPLAY, TWITCH_NATIVE_REPLAY_OBSERVED_CDN, TWITCH_NATIVE_LIVE_TIMING, TWITCH_NATIVE_REPLAY_TIMING, TWITCH_NATIVE_REPLAY_PAIR, TWITCH_SMART_TV_LOCAL_EXTEND, ABEMA_DASH_FORMAT, ABEMA_ANONYMOUS_HLS, ABEMA_HLS_VARIANT }
+internal enum class NativeAccessCase { ABEMA_ANONYMOUS, ABEMA_DASH_FORMAT, ABEMA_ANONYMOUS_HLS, ABEMA_HLS_VARIANT }
 internal fun initialAccessEndpoint(case: NativeAccessCase): AccessProbeEndpoint = when (case) {
     NativeAccessCase.ABEMA_ANONYMOUS, NativeAccessCase.ABEMA_DASH_FORMAT,
     NativeAccessCase.ABEMA_ANONYMOUS_HLS, NativeAccessCase.ABEMA_HLS_VARIANT -> AccessProbeEndpoint.ABEMA_CHANNELS
-    else -> AccessProbeEndpoint.TWITCH_ACCESS
-}
-internal fun nativeAuthorizationProfile(case: NativeAccessCase): TwitchAuthorizationProfile = when (case) {
-    NativeAccessCase.TWITCH_PROVIDER_AUTHORIZE_SAVE, NativeAccessCase.TWITCH_PROVIDER_LIVE,
-    NativeAccessCase.TWITCH_PROVIDER_REPLAY -> TwitchAuthorizationProfile.PROVIDER_PLAYBACK
-    NativeAccessCase.TWITCH_SMART_TV_AUTHORIZE_SAVE, NativeAccessCase.TWITCH_SMART_TV_LIVE,
-    NativeAccessCase.TWITCH_SMART_TV_REPLAY, NativeAccessCase.TWITCH_SMART_TV_LIFETIME_INSPECTION -> TwitchAuthorizationProfile.PROVIDER_SMART_TV
-    NativeAccessCase.TWITCH_SMART_TV_LOCAL_SAVE, NativeAccessCase.TWITCH_SMART_TV_LOCAL_LIVE,
-    NativeAccessCase.TWITCH_SMART_TV_LOCAL_REPLAY, NativeAccessCase.TWITCH_NATIVE_LIVE,
-    NativeAccessCase.TWITCH_NATIVE_REPLAY, NativeAccessCase.TWITCH_NATIVE_REPLAY_OBSERVED_CDN,
-    NativeAccessCase.TWITCH_NATIVE_LIVE_TIMING, NativeAccessCase.TWITCH_NATIVE_REPLAY_TIMING,
-    NativeAccessCase.TWITCH_NATIVE_REPLAY_PAIR, NativeAccessCase.TWITCH_SMART_TV_LOCAL_EXTEND -> TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL
-    else -> TwitchAuthorizationProfile.PROVIDER_SMART_TV
 }
 internal fun accessProbeSummary(result: AccessProbeResult) =
     "${result.endpoint.name} / ${result.outcome.name} / HTTP ${result.http}"
@@ -79,54 +64,6 @@ internal fun NativeAccessProbeScreen(modifier: Modifier = Modifier) {
     if (!BuildConfig.DEBUG) return
     val context = LocalContext.current
     var selected by remember { mutableStateOf<NativeAccessCase?>(null) }
-    if (selected == NativeAccessCase.TWITCH_SMART_TV_LOCAL_EXTEND) {
-        Column(modifier) {
-            net.fstab.tachiai.feature.presentation.PageHeading(checkNotNull(selected).name.replace('_', ' '), { selected = null }, "Back to access cases")
-            TwitchLocalRetentionProbeScreen()
-        }
-        return
-    }
-    if (selected == NativeAccessCase.TWITCH_NATIVE_REPLAY_PAIR) {
-        Column(modifier) {
-            net.fstab.tachiai.feature.presentation.PageHeading(checkNotNull(selected).name.replace('_', ' '), { selected = null }, "Back to access cases")
-            TwitchNativeReplayPairProbeScreen()
-        }
-        return
-    }
-    if (selected in setOf(NativeAccessCase.TWITCH_NATIVE_LIVE, NativeAccessCase.TWITCH_NATIVE_REPLAY,
-        NativeAccessCase.TWITCH_NATIVE_REPLAY_OBSERVED_CDN, NativeAccessCase.TWITCH_NATIVE_LIVE_TIMING,
-        NativeAccessCase.TWITCH_NATIVE_REPLAY_TIMING)) {
-        Column(modifier) {
-            net.fstab.tachiai.feature.presentation.PageHeading(checkNotNull(selected).name.replace('_', ' '), { selected = null }, "Back to access cases")
-            TwitchNativePlaybackProbeScreen(if (selected in setOf(NativeAccessCase.TWITCH_NATIVE_LIVE,
-                NativeAccessCase.TWITCH_NATIVE_LIVE_TIMING))
-                TwitchAccessCase.LIVE else TwitchAccessCase.REPLAY,
-                observedReplayCdn = selected in setOf(NativeAccessCase.TWITCH_NATIVE_REPLAY_OBSERVED_CDN,
-                    NativeAccessCase.TWITCH_NATIVE_REPLAY_TIMING),
-                timingControls = selected in setOf(NativeAccessCase.TWITCH_NATIVE_LIVE_TIMING,
-                    NativeAccessCase.TWITCH_NATIVE_REPLAY_TIMING))
-        }
-        return
-    }
-    if (selected in setOf(NativeAccessCase.TWITCH_PROVIDER_AUTHORIZE_SAVE, NativeAccessCase.TWITCH_PROVIDER_LIVE, NativeAccessCase.TWITCH_PROVIDER_REPLAY,
-        NativeAccessCase.TWITCH_SMART_TV_AUTHORIZE_SAVE, NativeAccessCase.TWITCH_SMART_TV_LIVE, NativeAccessCase.TWITCH_SMART_TV_REPLAY,
-        NativeAccessCase.TWITCH_SMART_TV_LIFETIME_INSPECTION, NativeAccessCase.TWITCH_SMART_TV_LOCAL_SAVE,
-        NativeAccessCase.TWITCH_SMART_TV_LOCAL_LIVE, NativeAccessCase.TWITCH_SMART_TV_LOCAL_REPLAY)) {
-        val profile = nativeAuthorizationProfile(checkNotNull(selected))
-        Column(modifier) {
-            net.fstab.tachiai.feature.presentation.PageHeading(checkNotNull(selected).name.replace('_', ' '), { selected = null }, "Back to access cases")
-            if (selected == NativeAccessCase.TWITCH_SMART_TV_LIFETIME_INSPECTION)
-                TwitchDeviceAuthProbeScreen(profile = profile, inspectSmartTvLifetime = true)
-            else if (selected in setOf(NativeAccessCase.TWITCH_PROVIDER_AUTHORIZE_SAVE,
-                NativeAccessCase.TWITCH_SMART_TV_AUTHORIZE_SAVE, NativeAccessCase.TWITCH_SMART_TV_LOCAL_SAVE))
-                TwitchDeviceAuthProbeScreen(retainValidatedToken = true, profile = profile)
-            else SavedTwitchAccessProbeScreen(if (selected in setOf(NativeAccessCase.TWITCH_PROVIDER_LIVE, NativeAccessCase.TWITCH_SMART_TV_LIVE,
-                NativeAccessCase.TWITCH_SMART_TV_LOCAL_LIVE))
-                TwitchAccessCase.LIVE else TwitchAccessCase.REPLAY,
-                inspectErrors = true, blankClientHeader = true, profile = profile)
-        }
-        return
-    }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var worker by remember { mutableStateOf<Job?>(null) }
@@ -162,8 +99,8 @@ internal fun NativeAccessProbeScreen(modifier: Modifier = Modifier) {
             context.startActivity(Intent().setClassName(context, "net.fstab.tachiai.feature.diagnostic.AbemaCachedHelperActivity"))
         }) { Text("ABEMA cached helper · download and initialize") }
         Text("Native playback access gates · debug examples")
-        Text("Preliminary native two-feed viewer · fixed sources, five-minute foreground test. Enable your usual ABEMA playback connection first; prepare using Start, then joint Play. For the floating-video layout, choose More → Landscape / PiP layout in the viewer. Earlier diagnostics remain available.")
-        listOf("LIVE_RELATIVE", "REPLAY_RELATIVE", "LIVE_REPLAY_RELATIVE", "REPLAY_LIVE_RELATIVE").forEach { mode ->
+        Text("Preliminary native ABEMA viewer · fixed sources, five-minute foreground test. Enable your usual ABEMA playback connection first, then prepare using Start. Earlier diagnostics remain available.")
+        listOf("LIVE_RELATIVE", "REPLAY_RELATIVE").forEach { mode ->
             Button(onClick = {
                 context.startActivity(Intent().setClassName(context, "net.fstab.tachiai.feature.diagnostic.NativePairViewerActivity")
                     .putExtra("net.fstab.tachiai.extra.ABEMA_NATIVE_PAIR", mode))
@@ -174,20 +111,11 @@ internal fun NativeAccessProbeScreen(modifier: Modifier = Modifier) {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra("net.fstab.tachiai.extra.NATIVE_ACCESS_PROBE", false))
         }) { Text("Earlier browser presentation") }
-        Text("Earlier access-only cases discard Twitch fields and request no media. NATIVE cases explicitly resolve playlists and play unencrypted media for at most two minutes. REPLAY PAIR adds two same-replay copies under one cap. ABEMA remains metadata/manifest-only: HLS VARIANT reads at most one advertised child playlist, never segments, keys or licenses. Format markers do not prove playback. No case proves Turbo or provider permission.")
+        Text("ABEMA access cases are metadata/manifest-only: HLS VARIANT reads at most one advertised child playlist, never segments, keys or licenses. Format markers do not prove playback. No case proves provider permission.")
         NativeAccessCase.entries.forEach { case ->
             Button(enabled = worker == null, onClick = {
                 selected = case
                 result = null
-                if (case in setOf(NativeAccessCase.TWITCH_PROVIDER_AUTHORIZE_SAVE, NativeAccessCase.TWITCH_PROVIDER_LIVE,
-                    NativeAccessCase.TWITCH_PROVIDER_REPLAY, NativeAccessCase.TWITCH_SMART_TV_AUTHORIZE_SAVE,
-                    NativeAccessCase.TWITCH_SMART_TV_LIVE, NativeAccessCase.TWITCH_SMART_TV_REPLAY,
-                    NativeAccessCase.TWITCH_SMART_TV_LIFETIME_INSPECTION, NativeAccessCase.TWITCH_SMART_TV_LOCAL_SAVE,
-                    NativeAccessCase.TWITCH_SMART_TV_LOCAL_LIVE, NativeAccessCase.TWITCH_SMART_TV_LOCAL_REPLAY,
-                    NativeAccessCase.TWITCH_NATIVE_LIVE, NativeAccessCase.TWITCH_NATIVE_REPLAY,
-                    NativeAccessCase.TWITCH_NATIVE_REPLAY_OBSERVED_CDN, NativeAccessCase.TWITCH_NATIVE_LIVE_TIMING,
-                    NativeAccessCase.TWITCH_NATIVE_REPLAY_TIMING, NativeAccessCase.TWITCH_NATIVE_REPLAY_PAIR,
-                    NativeAccessCase.TWITCH_SMART_TV_LOCAL_EXTEND)) return@Button
                 val request = AccessProbeHttp(canRequest = {
                     lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 })
@@ -201,7 +129,6 @@ internal fun NativeAccessProbeScreen(modifier: Modifier = Modifier) {
                                     NativeAccessCase.ABEMA_DASH_FORMAT -> probeAbemaNativeAccess(request, ::abemaDashFormatClassification)
                                     NativeAccessCase.ABEMA_ANONYMOUS_HLS -> probeAbemaNativeHlsAccess(request)
                                     NativeAccessCase.ABEMA_HLS_VARIANT -> probeAbemaNativeHlsAccess(request, inspectVariant = true)
-                                    else -> error("Twitch cases use their explicit provider authorization screen")
                                 }
                             } catch (error: CancellationException) { throw error }
                             catch (_: Exception) { AccessProbeResult(initialAccessEndpoint(case), AccessProbeOutcome.NETWORK_FAILED) }
@@ -215,7 +142,7 @@ internal fun NativeAccessProbeScreen(modifier: Modifier = Modifier) {
                 }
             }) { Text(case.name.replace('_', ' ')) }
         }
-        Text(if (worker != null) "Checking ${selected?.name}…" else "Select a case. Earlier browser and OAuth-only probes remain available.")
+        Text(if (worker != null) "Checking ${selected?.name}…" else "Select a case. Earlier browser probes remain available.")
         result?.let { Text(accessProbeSummary(it)) }
     }
 }

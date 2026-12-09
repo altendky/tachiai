@@ -208,15 +208,15 @@ export class BrowserAppPlayback implements AppPlayback {
     const current = () => !lifetime.signal.aborted;
     // Settings changed during playback (R12): the route engine moves a feed
     // whose route was edited or removed, and stops one whose provider was
-    // removed. A removed stream, or a stream now naming another resource,
-    // stops its feed here; an unreadable setup cannot grant IO.
+    // removed. The core decides, as on Android, which feeds' streams were
+    // deleted (#1381): only those stop here. An edited link keeps playing
+    // what its feed already has, and an unreadable setup is ignored.
     this.configurationChanged = (updated, providers) => {
+      const instances = updated === undefined ? null : (providers ?? []).map(instanceId => ({ instanceId,
+        streamIds: updated.filter(source => source.instanceId === instanceId).map(source => source.id) }));
       for (const { id, base } of feeds) {
-        const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(base)), entry = routed.get(id)!;
-        if (updated === undefined) { entry.controller.abort(); continue; }
-        if (replacement && JSON.stringify(replacement.resource) === JSON.stringify(base.resource)) continue;
-        if (providers && !providers.includes(base.instanceId)) continue;
-        run.event({ kind: 'streamRemoved', feed: entry.feed });
+        if (!core.configuredStreamRemoved(base.instanceId, base.id, instances)) continue;
+        run.event({ kind: 'streamRemoved', feed: routed.get(id)!.feed });
       }
     };
     const retire = async () => { lifetime.abort(); this.configurationChanged = undefined; for (const off of subscriptions.splice(0)) off(); run.stop(); };

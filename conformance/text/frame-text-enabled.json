@@ -1,0 +1,162 @@
+{
+  "function": "frame_text_enabled",
+  "description": "Whether text in video is on for a feed (Android's frameTextEnabled): the in-stream choice over the provider default.",
+  "cases": [
+    {
+      "name": "no feed, no override",
+      "input": {
+        "feed": null,
+        "overrideOn": null
+      },
+      "expected": false
+    },
+    {
+      "name": "no feed, turned off",
+      "input": {
+        "feed": null,
+        "overrideOn": false
+      },
+      "expected": false
+    },
+    {
+      "name": "no feed, turned on",
+      "input": {
+        "feed": null,
+        "overrideOn": true
+      },
+      "expected": false
+    },
+    {
+      "name": "off by default, frames unreadable, no override",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": null
+      },
+      "expected": false
+    },
+    {
+      "name": "off by default, frames unreadable, turned off",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": false
+      },
+      "expected": false
+    },
+    {
+      "name": "off by default, frames unreadable, turned on",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": true
+      },
+      "expected": true
+    },
+    {
+      "name": "off by default, frames readable, no override",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": null
+      },
+      "expected": false
+    },
+    {
+      "name": "off by default, frames readable, turned off",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": false
+      },
+      "expected": false
+    },
+    {
+      "name": "off by default, frames readable, turned on",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": true
+      },
+      "expected": true
+    },
+    {
+      "name": "on by default, frames unreadable, no override",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": null
+      },
+      "expected": true
+    },
+    {
+      "name": "on by default, frames unreadable, turned off",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": false
+      },
+      "expected": false
+    },
+    {
+      "name": "on by default, frames unreadable, turned on",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": true
+      },
+      "expected": true
+    },
+    {
+      "name": "on by default, frames readable, no override",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": null
+      },
+      "expected": true
+    },
+    {
+      "name": "on by default, frames readable, turned off",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": false
+      },
+      "expected": false
+    },
+    {
+      "name": "on by default, frames readable, turned on",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": true
+      },
+      "expected": true
+    }
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "function": "frame_text_discontinuity_resets",
+  "description": "Whether a discontinuity drops held text (Android's frameTextDiscontinuityResets): always on reset, on a position check only when it jumped.",
+  "cases": [
+    {
+      "name": "reset with no measurement",
+      "input": {
+        "action": "reset",
+        "check": null
+      },
+      "expected": true
+    },
+    {
+      "name": "reset with a jump",
+      "input": {
+        "action": "reset",
+        "check": {
+          "previousPositionMs": 10000,
+          "positionMs": 20000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "deltaMs": 8000,
+          "jumped": true,
+          "movedMs": 10000
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "reset with no jump",
+      "input": {
+        "action": "reset",
+        "check": {
+          "previousPositionMs": 10000,
+          "positionMs": 12000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "deltaMs": 0,
+          "jumped": false,
+          "movedMs": 2000
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "checkPosition with no measurement",
+      "input": {
+        "action": "checkPosition",
+        "check": null
+      },
+      "expected": false
+    },
+    {
+      "name": "checkPosition with a jump",
+      "input": {
+        "action": "checkPosition",
+        "check": {
+          "previousPositionMs": 10000,
+          "positionMs": 20000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "deltaMs": 8000,
+          "jumped": true,
+          "movedMs": 10000
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "checkPosition with no jump",
+      "input": {
+        "action": "checkPosition",
+        "check": {
+          "previousPositionMs": 10000,
+          "positionMs": 12000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "deltaMs": 0,
+          "jumped": false,
+          "movedMs": 2000
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "rebase with no measurement",
+      "input": {
+        "action": "rebase",
+        "check": null
+      },
+      "expected": false
+    },
+    {
+      "name": "rebase with a jump",
+      "input": {
+        "action": "rebase",
+        "check": {
+          "previousPositionMs": 10000,
+          "positionMs": 20000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "deltaMs": 8000,
+          "jumped": true,
+          "movedMs": 10000
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "rebase with no jump",
+      "input": {
+        "action": "rebase",
+        "check": {
+          "previousPositionMs": 10000,
+          "positionMs": 12000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "deltaMs": 0,
+          "jumped": false,
+          "movedMs": 2000
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "ignore with no measurement",
+      "input": {
+        "action": "ignore",
+        "check": null
+      },
+      "expected": false
+    },
+    {
+      "name": "ignore with a jump",
+      "input": {
+        "action": "ignore",
+        "check": {
+          "previousPositionMs": 10000,
+          "positionMs": 20000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "deltaMs": 8000,
+          "jumped": true,
+          "movedMs": 10000
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "ignore with no jump",
+      "input": {
+        "action": "ignore",
+        "check": {
+          "previousPositionMs": 10000,
+          "positionMs": 12000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "deltaMs": 0,
+          "jumped": false,
+          "movedMs": 2000
+        }
+      },
+      "expected": false
+    }
+  ]
+}

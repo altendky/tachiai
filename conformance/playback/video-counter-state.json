@@ -1,0 +1,18 @@
+{
+  "function": "native_video_counter_state",
+  "description": "Fresh video counters (#1380).",
+  "cases": [
+    {
+      "name": "fresh",
+      "input": {},
+      "expected": {
+        "rendered": 0,
+        "dropped": 0,
+        "totalRendered": 0,
+        "totalDropped": 0,
+        "generation": 0,
+        "lastRenderProgressMs": null
+      }
+    }
+  ]
+}

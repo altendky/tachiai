@@ -46,6 +46,7 @@ crate::functions! {
     viewer_selection_assign_episode(plain selection, plain slot, plain stream, plain instance, plain episode, plain checked) -> plain;
     viewer_selection_resolved_in(plain selection, plain registry, plain lists) -> plain;
     decode_android_episode_choice(plain encoded) -> plain;
+    encode_android_episode_choice(plain choice) -> plain;
     episode_choice_problem(plain choice) -> plain;
     text_settings_from_json(bytes json) -> plain or error;
     text_settings_to_json(plain settings) -> bytes or error;

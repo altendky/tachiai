@@ -1,0 +1,363 @@
+{
+  "function": "page_run_event",
+  "description": "A page's playback event as the desktop main process accepts it (desktop policy.ts validRunEvent): exactly the event's keys, a feed of 0 or 1, safe non-negative counts, and a feed failure that is the feed's own (no player, routes or startup refusal) and valid.",
+  "cases": [
+    {
+      "name": "feed ready",
+      "input": {
+        "text": "{\"kind\":\"feedReady\",\"feed\":0}"
+      },
+      "expected": {
+        "kind": "feedReady",
+        "feed": 0
+      }
+    },
+    {
+      "name": "user retry of B",
+      "input": {
+        "text": "{\"kind\":\"userRetry\",\"feed\":1}"
+      },
+      "expected": {
+        "kind": "userRetry",
+        "feed": 1
+      }
+    },
+    {
+      "name": "manual retry",
+      "input": {
+        "text": "{\"kind\":\"manualRetry\",\"feed\":0}"
+      },
+      "expected": {
+        "kind": "manualRetry",
+        "feed": 0
+      }
+    },
+    {
+      "name": "stream removed",
+      "input": {
+        "text": "{\"kind\":\"streamRemoved\",\"feed\":1}"
+      },
+      "expected": {
+        "kind": "streamRemoved",
+        "feed": 1
+      }
+    },
+    {
+      "name": "a third feed",
+      "input": {
+        "text": "{\"kind\":\"feedReady\",\"feed\":2}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative feed",
+      "input": {
+        "text": "{\"kind\":\"feedReady\",\"feed\":-1}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a fractional feed",
+      "input": {
+        "text": "{\"kind\":\"feedReady\",\"feed\":0.5}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a string feed",
+      "input": {
+        "text": "{\"kind\":\"feedReady\",\"feed\":\"0\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a missing feed",
+      "input": {
+        "text": "{\"kind\":\"feedReady\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an extra key",
+      "input": {
+        "text": "{\"kind\":\"feedReady\",\"feed\":0,\"extra\":1}"
+      },
+      "expected": null
+    },
+    {
+      "name": "paused",
+      "input": {
+        "text": "{\"kind\":\"paused\",\"paused\":true}"
+      },
+      "expected": {
+        "kind": "paused",
+        "paused": true
+      }
+    },
+    {
+      "name": "paused as a number",
+      "input": {
+        "text": "{\"kind\":\"paused\",\"paused\":1}"
+      },
+      "expected": null
+    },
+    {
+      "name": "bursts cancelled",
+      "input": {
+        "text": "{\"kind\":\"burstsCancelled\"}"
+      },
+      "expected": {
+        "kind": "burstsCancelled"
+      }
+    },
+    {
+      "name": "bursts cancelled with a feed",
+      "input": {
+        "text": "{\"kind\":\"burstsCancelled\",\"feed\":0}"
+      },
+      "expected": null
+    },
+    {
+      "name": "feeds retired",
+      "input": {
+        "text": "{\"kind\":\"feedsRetired\",\"switch\":3,\"confirmed\":true}"
+      },
+      "expected": {
+        "kind": "feedsRetired",
+        "switch": 3,
+        "confirmed": true
+      }
+    },
+    {
+      "name": "feeds retired at the largest safe switch",
+      "input": {
+        "text": "{\"kind\":\"feedsRetired\",\"switch\":9007199254740991,\"confirmed\":false}"
+      },
+      "expected": {
+        "kind": "feedsRetired",
+        "switch": 9007199254740991,
+        "confirmed": false
+      }
+    },
+    {
+      "name": "feeds retired above the largest safe switch",
+      "input": {
+        "text": "{\"kind\":\"feedsRetired\",\"switch\":9007199254740993,\"confirmed\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "feeds retired with a negative switch",
+      "input": {
+        "text": "{\"kind\":\"feedsRetired\",\"switch\":-1,\"confirmed\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "observed with a sample",
+      "input": {
+        "text": "{\"kind\":\"feedObserved\",\"feed\":0,\"sample\":{\"activity\":\"ready\",\"playing\":true,\"playWhenReady\":true,\"error\":false,\"clockMs\":1234,\"liveClock\":null},\"blocked\":false}"
+      },
+      "expected": {
+        "kind": "feedObserved",
+        "feed": 0,
+        "sample": {
+          "activity": "ready",
+          "playing": true,
+          "playWhenReady": true,
+          "error": false,
+          "clockMs": 1234,
+          "liveClock": null
+        },
+        "blocked": false
+      }
+    },
+    {
+      "name": "observed without a player",
+      "input": {
+        "text": "{\"kind\":\"feedObserved\",\"feed\":1,\"sample\":null,\"blocked\":true}"
+      },
+      "expected": {
+        "kind": "feedObserved",
+        "feed": 1,
+        "sample": null,
+        "blocked": true
+      }
+    },
+    {
+      "name": "observed with a live clock and no position",
+      "input": {
+        "text": "{\"kind\":\"feedObserved\",\"feed\":0,\"sample\":{\"activity\":\"buffering\",\"playing\":true,\"playWhenReady\":true,\"error\":false,\"clockMs\":null,\"liveClock\":true},\"blocked\":false}"
+      },
+      "expected": {
+        "kind": "feedObserved",
+        "feed": 0,
+        "sample": {
+          "activity": "buffering",
+          "playing": true,
+          "playWhenReady": true,
+          "error": false,
+          "clockMs": null,
+          "liveClock": true
+        },
+        "blocked": false
+      }
+    },
+    {
+      "name": "observed with an unknown activity",
+      "input": {
+        "text": "{\"kind\":\"feedObserved\",\"feed\":0,\"sample\":{\"activity\":\"paused\",\"playing\":true,\"playWhenReady\":true,\"error\":false,\"clockMs\":1234,\"liveClock\":null},\"blocked\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "observed with a negative clock",
+      "input": {
+        "text": "{\"kind\":\"feedObserved\",\"feed\":0,\"sample\":{\"activity\":\"ready\",\"playing\":true,\"playWhenReady\":true,\"error\":false,\"clockMs\":-1,\"liveClock\":null},\"blocked\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "observed with an extra sample key",
+      "input": {
+        "text": "{\"kind\":\"feedObserved\",\"feed\":0,\"sample\":{\"activity\":\"ready\",\"playing\":true,\"playWhenReady\":true,\"error\":false,\"clockMs\":1234,\"liveClock\":null,\"released\":false},\"blocked\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "observed without blocked",
+      "input": {
+        "text": "{\"kind\":\"feedObserved\",\"feed\":0,\"sample\":null}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"networkFailed\",\"httpStatus\":null,\"player\":null,\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true}"
+      },
+      "expected": {
+        "kind": "feedFailed",
+        "feed": 0,
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "waiting": false,
+        "retryable": true,
+        "live": true
+      }
+    },
+    {
+      "name": "failed with an HTTP status",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":1,\"failure\":{\"reason\":\"httpRejected\",\"httpStatus\":404,\"player\":null,\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":true,\"retryable\":false,\"live\":false}"
+      },
+      "expected": {
+        "kind": "feedFailed",
+        "feed": 1,
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 404,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "waiting": true,
+        "retryable": false,
+        "live": false
+      }
+    },
+    {
+      "name": "failed with a status outside HTTP's",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"networkFailed\",\"httpStatus\":600,\"player\":null,\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed naming a route",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"routeFailed\",\"httpStatus\":null,\"player\":null,\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[{\"kind\":\"systemNetwork\"}],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with a startup refusal",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"networkFailed\",\"httpStatus\":null,\"player\":null,\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":\"transport\"},\"waiting\":false,\"retryable\":true,\"live\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with a missing failure key",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"networkFailed\",\"httpStatus\":null,\"player\":null,\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[]},\"waiting\":false,\"retryable\":true,\"live\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with an unknown reason",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"nope\",\"httpStatus\":null,\"player\":null,\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with the former playedAgoMs",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"networkFailed\",\"httpStatus\":null,\"player\":null,\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"playedAgoMs\":null}"
+      },
+      "expected": null
+    },
+    {
+      "name": "the former feedHealthy",
+      "input": {
+        "text": "{\"kind\":\"feedHealthy\",\"feed\":0,\"sustained\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown kind",
+      "input": {
+        "text": "{\"kind\":\"stop\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "no kind",
+      "input": {
+        "text": "{\"feed\":0}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an array",
+      "input": {
+        "text": "[{\"kind\":\"burstsCancelled\"}]"
+      },
+      "expected": null
+    },
+    {
+      "name": "null",
+      "input": {
+        "text": "null"
+      },
+      "expected": null
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "text": "feedReady"
+      },
+      "expected": null
+    }
+  ]
+}

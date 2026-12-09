@@ -30,8 +30,6 @@ export type RouteResult<T> = { ok: true; value: T } | { ok: false; category: App
 // The shared model's route inventory document (#991). The former schema-1
 // file is migrated from once (core-data-model.md "Migration").
 const FILE = 'route-inventory.bin', FORMER = 'route-profiles.bin';
-// The model's largest inventory document (eight 8 KiB profiles, escaped).
-const DOCUMENT_LIMIT = 256 * 1024;
 const fail = (category: AppRouteFailure): never => { throw new AppRouteError(category); };
 type Inventory = ReturnType<TachiaiModel['routeInventoryEmpty']>;
 const using = async <H extends { free(): void }, T>(handle: H, work: (handle: H) => Promise<T> | T): Promise<T> => {
@@ -97,7 +95,7 @@ export class RouteStore {
     const partial = `${this.file}.${randomUUID()}.tmp`;
     try {
       await writeSynced(partial, await this.encryption.encrypt(text));
-      if (await this.decrypt(await readFile(partial), DOCUMENT_LIMIT) !== text) fail('STORAGE');
+      if (await this.decrypt(await readFile(partial), this.model().documentByteLimits().routeInventory) !== text) fail('STORAGE');
       await rename(partial, this.file);
     } catch {
       await rm(partial, { force: true }).catch(() => {});
@@ -114,7 +112,7 @@ export class RouteStore {
     if (raw) {
       // A former file left by an interrupted migration is already in the document.
       await syncDirectory(this.directory).then(() => rm(join(this.directory, FORMER), { force: true })).catch(() => {});
-      try { return parse(model, await this.decrypt(raw, DOCUMENT_LIMIT)); } catch { return fail('STORAGE'); }
+      try { return parse(model, await this.decrypt(raw, model.documentByteLimits().routeInventory)); } catch { return fail('STORAGE'); }
     }
     const former = await this.load(FORMER);
     if (!former) return model.routeInventoryEmpty();

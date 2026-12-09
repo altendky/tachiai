@@ -1,0 +1,62 @@
+{
+  "function": "provider_names_match",
+  "description": "Provider instance names clash when equal ignoring case (Android's lowercase(Locale.ROOT)).",
+  "cases": [
+    {
+      "name": "identical",
+      "input": {
+        "first": "ABEMA",
+        "second": "ABEMA"
+      },
+      "expected": true
+    },
+    {
+      "name": "case differs",
+      "input": {
+        "first": "Twitch 2",
+        "second": "twitch 2"
+      },
+      "expected": true
+    },
+    {
+      "name": "different names",
+      "input": {
+        "first": "ABEMA",
+        "second": "ABEMA 2"
+      },
+      "expected": false
+    },
+    {
+      "name": "full-width letters lower to themselves",
+      "input": {
+        "first": "ＡＢＥＭＡ",
+        "second": "ａｂｅｍａ"
+      },
+      "expected": true
+    },
+    {
+      "name": "Greek final sigma",
+      "input": {
+        "first": "ΣΟΦΟΣ",
+        "second": "σοφος"
+      },
+      "expected": true
+    },
+    {
+      "name": "surrounding space is not ignored",
+      "input": {
+        "first": "ABEMA",
+        "second": "ABEMA "
+      },
+      "expected": false
+    },
+    {
+      "name": "Japanese names compare exactly",
+      "input": {
+        "first": "相撲",
+        "second": "大相撲"
+      },
+      "expected": false
+    }
+  ]
+}

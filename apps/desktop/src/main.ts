@@ -10,6 +10,7 @@ import { AbemaRenewalLedgerStore } from './abema-renewal-ledger.js';
 import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
 import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
+import type { DesktopStartupFailure } from '../../../build/core/node/tachiai_core_web.js';
 import { coreDirectory, loadCore, loadModel, type TachiaiModel } from './core.js';
 import { DIAGNOSTIC_LOG_DIRECTORY, DiagnosticLog, installDiagnosticIpc } from './diagnostic-log.js';
 import { inspectionPort } from './inspection.js';
@@ -196,18 +197,20 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => app.quit());
   void app.whenReady().then(async () => {
-    if (sandboxRefused) {
-      dialog.showErrorBox('Tachiai', app.isPackaged
-        ? 'Tachiai cannot start because Chromium\'s sandbox is unavailable on this system. ' +
-          'On Linux, install the .deb or .rpm package instead of the AppImage: on Ubuntu 24.04 and newer the sandbox ' +
-          'needs the AppArmor profile they install. See https://github.com/altendky/tachiai#install'
-        : 'An inspection run cannot start without Chromium\'s sandbox. See apps/desktop/README.md.');
+    // The route engine, ABEMA renewal's rules, the provider request rules and
+    // the startup dialogs' text run on the shared core's Node build.
+    const core = loadCore(coreDirectory(app.isPackaged));
+    const startupFailure = (failure: DesktopStartupFailure) => {
+      const text = core.desktopStartupFailureText(failure).parts.map(part => part.kind === 'literal' ? part.text : '').join('');
+      dialog.showErrorBox('Tachiai', text);
       app.quit();
+    };
+    if (sandboxRefused) {
+      startupFailure({ kind: app.isPackaged ? 'sandboxUnavailable' : 'inspectionSandboxUnavailable' });
       return;
     }
     if (!existsSync(join(webRoot, 'app.html'))) {
-      dialog.showErrorBox('Tachiai', `The interface build was not found at ${webRoot}. Build apps/web first.`);
-      app.quit();
+      startupFailure({ kind: 'interfaceBuildMissing', path: webRoot });
       return;
     }
     // No menu bar on Linux and Windows; macOS keeps its standard app menu (app-menu.ts).
@@ -223,9 +226,6 @@ if (!app.requestSingleInstanceLock()) {
       : development && process.env.TACHIAI_DESKTOP_LICENSES ? { native: resolve(process.env.TACHIAI_DESKTOP_LICENSES) } : undefined;
     installAppProtocol(appSession, webRoot, async request =>
       await serveDesktopLicenses(licenseRoots, request) ?? serveAbemaRuntime(abemaRuntime, request));
-    // The route engine, ABEMA renewal's rules and the provider request rules
-    // run on the shared core's Node build.
-    const core = loadCore(coreDirectory(app.isPackaged));
     // A provider request's network error is its route's transport evidence
     // (D6), once the routes exist. The session has one error listener.
     let requestFailed: ((url: string, error: string) => void) | undefined;
@@ -251,7 +251,7 @@ if (!app.requestSingleInstanceLock()) {
     // Redacted diagnostic lines in the profile's logs directory (#1206), from
     // main and from the app page.
     const diagnostics = new DiagnosticLog(join(app.getPath('userData'), DIAGNOSTIC_LOG_DIRECTORY), core);
-    installDiagnosticIpc(ipcMain, appWindows, diagnostics);
+    installDiagnosticIpc(ipcMain, appWindows, diagnostics, core.diagnosticPageTags());
     const routes = new RouteManager(appSession, routePaths, () => store.inventory(), core,
       routeFixture ? ROUTE_FIXTURE_HOSTS : routeProviderHosts(core), routeFixture ? '<-loopback>' : '', (tag, fields) => diagnostics.record(tag, fields));
     // Pages show each provider's current route, or its walk's status line,

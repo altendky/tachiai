@@ -6,6 +6,7 @@ import net.fstab.tachiai.core.PairOffsetPreference as CorePreference
 import net.fstab.tachiai.core.pairOffsetIdentity
 import net.fstab.tachiai.core.pairOffsetOrient
 import net.fstab.tachiai.core.pairOffsetOrientOffset
+import net.fstab.tachiai.core.timingConstants
 import net.fstab.tachiai.core.validPairOffsetKey as coreValidPairOffsetKey
 import net.fstab.tachiai.platform.media.NativeTimelineEvidence
 import net.fstab.tachiai.platform.media.core
@@ -13,7 +14,7 @@ import net.fstab.tachiai.platform.media.native
 
 // A bounded user preference, not a measured synchronization result. One day
 // covers live latency/replay alignment without admitting arbitrary Long values.
-internal const val MAX_PAIR_OFFSET_MS = 24L * 60 * 60 * 1_000
+internal val MAX_PAIR_OFFSET_MS: Long = timingConstants().maxPairOffsetMs
 internal data class PairOffsetCorrespondence(val aMs: Long, val bMs: Long,
     val aLive: Boolean, val bLive: Boolean, val aTimeline: NativeTimelineEvidence?,
     val bTimeline: NativeTimelineEvidence?, val residualMs: Long = 0L) {

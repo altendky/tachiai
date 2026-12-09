@@ -17,6 +17,7 @@ mod pool;
 mod presentation;
 mod recovery;
 mod request;
+mod sharing;
 mod transport;
 
 pub use engine::*;
@@ -24,6 +25,7 @@ pub use pool::*;
 pub use presentation::*;
 pub use recovery::*;
 pub use request::*;
+pub use sharing::*;
 pub use transport::*;
 
 /// The most routes a provider instance configures (Android's

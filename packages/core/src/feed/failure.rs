@@ -214,6 +214,57 @@ pub fn feed_failure_limits() -> FeedFailureLimits {
     }
 }
 
+/// Every reason, in declaration order.
+const FEED_FAILURE_REASONS: [FeedFailureReason; 35] = {
+    use FeedFailureReason as R;
+    [
+        R::LoginMissing,
+        R::LoginExpired,
+        R::LoginUnavailable,
+        R::LoginRejected,
+        R::AbemaAccountUnavailable,
+        R::CatalogConnectionRequired,
+        R::CatalogUnavailable,
+        R::CatalogRateLimited,
+        R::MediaNotFound,
+        R::HttpRejected,
+        R::NetworkFailed,
+        R::NetworkSecurityFailed,
+        R::RouteFailed,
+        R::RouteSwitching,
+        R::RoutesExhausted,
+        R::MediaBlocked,
+        R::MediaApprovalRequired,
+        R::UnsupportedMedia,
+        R::LicenseFailed,
+        R::PreparationTimeout,
+        R::PreparationFailed,
+        R::ChannelNotAiring,
+        R::ChannelNotOpen,
+        R::NotLiveYet,
+        R::PlayerFailed,
+        R::ReplayEnded,
+        R::BroadcastEnded,
+        R::PlaybackLimit,
+        R::LivePositionFailed,
+        R::LiveWindowExpired,
+        R::OriginalPlayerNotPaused,
+        R::CleanupFailed,
+        R::Stopped,
+        R::ProviderRemoved,
+        R::StreamRemoved,
+    ]
+};
+
+/// Every feed failure reason, in declaration order (#1380). Android's
+/// failure journal writes a reason by this enum's name, and its collector
+/// (`scripts/failure-diagnostics.py`) reads the reasons from this function's
+/// conformance vector rather than from a platform's copy of the enum.
+#[export]
+pub fn feed_failure_reasons() -> Vec<FeedFailureReason> {
+    FEED_FAILURE_REASONS.to_vec()
+}
+
 pub(crate) fn authorization_denied(status: Option<i32>) -> bool {
     matches!(status, Some(401 | 403))
 }
@@ -525,5 +576,61 @@ pub fn feed_configuration_change(change: FeedConfigurationChange) -> FeedChangeO
         FeedConfigurationChange::StreamRemoved => FeedChangeOutcome::Fail {
             reason: FeedFailureReason::StreamRemoved,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each reason's place in [`feed_failure_reasons`]. The match has no
+    /// wildcard, so a new reason does not compile until it is listed.
+    fn position(reason: FeedFailureReason) -> usize {
+        use FeedFailureReason as R;
+        match reason {
+            R::LoginMissing => 0,
+            R::LoginExpired => 1,
+            R::LoginUnavailable => 2,
+            R::LoginRejected => 3,
+            R::AbemaAccountUnavailable => 4,
+            R::CatalogConnectionRequired => 5,
+            R::CatalogUnavailable => 6,
+            R::CatalogRateLimited => 7,
+            R::MediaNotFound => 8,
+            R::HttpRejected => 9,
+            R::NetworkFailed => 10,
+            R::NetworkSecurityFailed => 11,
+            R::RouteFailed => 12,
+            R::RouteSwitching => 13,
+            R::RoutesExhausted => 14,
+            R::MediaBlocked => 15,
+            R::MediaApprovalRequired => 16,
+            R::UnsupportedMedia => 17,
+            R::LicenseFailed => 18,
+            R::PreparationTimeout => 19,
+            R::PreparationFailed => 20,
+            R::ChannelNotAiring => 21,
+            R::ChannelNotOpen => 22,
+            R::NotLiveYet => 23,
+            R::PlayerFailed => 24,
+            R::ReplayEnded => 25,
+            R::BroadcastEnded => 26,
+            R::PlaybackLimit => 27,
+            R::LivePositionFailed => 28,
+            R::LiveWindowExpired => 29,
+            R::OriginalPlayerNotPaused => 30,
+            R::CleanupFailed => 31,
+            R::Stopped => 32,
+            R::ProviderRemoved => 33,
+            R::StreamRemoved => 34,
+        }
+    }
+
+    #[test]
+    fn every_reason_is_listed_once_in_order() {
+        let reasons = feed_failure_reasons();
+        for (index, reason) in reasons.iter().enumerate() {
+            assert_eq!(position(*reason), index, "{reason:?}");
+        }
     }
 }

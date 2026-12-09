@@ -86,8 +86,9 @@ class TimingFailureJournalTest {
         val a = target()
         assertThrows(IllegalArgumentException::class.java) { evidence(targets = listOf(a, a)) }
         assertThrows(IllegalArgumentException::class.java) { evidence(targets = listOf(a, a, a)) }
-        for (invalid in listOf(-1L, 60_001L)) assertThrows(IllegalArgumentException::class.java) { a.copy(elapsedMs = invalid) }
-        assertThrows(IllegalArgumentException::class.java) { a.copy(state = -1) }
+        for (invalid in listOf(-1L, 60_001L))
+            assertThrows(IllegalArgumentException::class.java) { evidence(targets = listOf(a.copy(elapsedMs = invalid))) }
+        assertThrows(IllegalArgumentException::class.java) { evidence(targets = listOf(a.copy(state = -1))) }
         assertEquals(-1L, a.copy(bufferedMs = -1).bufferedMs)
         val nine = List(9) { evidence(it.toLong()) }
         assertThrows(IllegalArgumentException::class.java) { TimingFailureJournalCodec.encode(nine) }

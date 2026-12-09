@@ -27,4 +27,5 @@ pub use catalog::*;
 pub use redirect::*;
 pub use route_hosts::*;
 pub use scrub::*;
+pub use text::kotlin_space;
 pub use twitch::*;

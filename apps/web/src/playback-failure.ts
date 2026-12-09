@@ -1,9 +1,10 @@
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { MediaCheckpoint, MediaRefusal, TwitchMediaDiagnostic } from './twitch-media-diagnostic';
 import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
-import type { FailureRoute, PlayerFailureCategory, ProviderStartupFailure } from '../../../build/core/web/tachiai_core_web.js';
+import type { FailureRoute, PlaybackFailureStage as CorePlaybackFailureStage, PlayerFailureCategory,
+  ProviderStartupFailure } from '../../../build/core/web/tachiai_core_web.js';
 import type { TimingCore } from './player';
-import { coreFeedReason, feedFailure, feedFailureReason, PLAYER_FAILURE_CATEGORIES, scheduledStart, type FeedFailure,
+import { coreFeedReason, feedFailure, feedFailureReason, PLAYER_FAILURE_CATEGORIES, scheduledStart, webFeedReason, type FeedFailure,
   type FeedFailureReason, type FeedObservation } from './feed-failure';
 
 // A closed list must name every member of its type, so a new provider value
@@ -12,8 +13,8 @@ const closed = <T extends string>() => <const U extends readonly T[]>(values: [T
 
 export const PLAYBACK_FAILURE_STAGES = closed<PlaybackFailureStage>()(
   ['account', 'identity', 'stream', 'gql', 'permission', 'media', 'timeout', 'cleanup', 'cancelled', 'unknown']);
-export type PlaybackFailureStage = 'account' | 'identity' | 'stream' | 'gql' | 'permission' | 'media' | 'timeout' |
-  'cleanup' | 'cancelled' | 'unknown';
+// The core's PlaybackFailureStage.
+export type PlaybackFailureStage = CorePlaybackFailureStage;
 // The step in progress when the feed failed. Twitch source requests, ABEMA
 // guest setup steps (an ABEMA live channel or broadcast reads the region,
 // channel or slot instead of the program and gateway), then the owned
@@ -150,21 +151,20 @@ export function playbackFailureView(core: FailureLimitsCore | undefined, value: 
   } catch { return { stage: 'unknown' }; }
 }
 
-// The adapter's reason, else Android's fallback for the step that failed. A
-// session that failed with no classification (a controlled fixture's player)
-// failed in its player.
-const failureReason = (failure: PlaybackFailure): FeedFailureReason => failure.reason ?? (failure.stage === 'timeout' ? 'preparation-timeout' :
-  failure.stage === 'cleanup' ? 'cleanup-failed' : failure.stage === 'cancelled' ? 'stopped' : failure.stage === 'media' ? 'player-failed' :
-    'preparation-failed');
+// The adapter's reason, else the core's fallback for the step that failed
+// (playback_failure_reason, as Android's).
+export type FailureReasonCore = Pick<TimingCore, 'playbackFailureReason'>;
+const failureReason = (core: FailureReasonCore, failure: PlaybackFailure): FeedFailureReason =>
+  webFeedReason(core.playbackFailureReason(failure.stage, failure.reason === undefined ? null : coreFeedReason(failure.reason)));
 
 // The shared core's rule for the HTTP status a failure carries (#1185).
-export type FailureStatusCore = Pick<TimingCore, 'feedFailureHttpStatus'>;
+export type FailureStatusCore = Pick<TimingCore, 'feedFailureHttpStatus'> & FailureReasonCore;
 
 // The feed's failure as the core sees it. Its HTTP status is the core's
 // choice from the failed request's status, as Android's.
 export function feedFailureOf(core: FailureStatusCore, failure: PlaybackFailure | undefined): FeedFailure {
   if (!failure) return feedFailure('playerFailed');
-  const reason = failureReason(failure);
+  const reason = failureReason(core, failure);
   const status = core.feedFailureHttpStatus(coreFeedReason(reason), failure.httpStatus ?? null) ?? null;
   // Routes only as route-failed's one route or routes-exhausted's distinct
   // list, as the core's record allows.
@@ -177,10 +177,11 @@ export function feedFailureOf(core: FailureStatusCore, failure: PlaybackFailure 
     startup: failure.startup ?? null });
 }
 
-// A session's single failure as Android's fail(value) records it: a stop is an
-// observation, a failure without a classification a fallback, and anything
-// else an explicit terminal failure.
-export function failureObservation(failure: PlaybackFailure): FeedObservation<PlaybackFailure> {
-  const reason = failureReason(failure);
-  return { kind: reason === 'stopped' ? 'remember' : failure.reason === undefined && failure.stage === 'unknown' ? 'fallback' : 'terminal', failure };
+// A session's single failure as Android's fail(value) records it: the core's
+// playback_failure_observation remembers a stop, keeps a failure without a
+// classification as a fallback and anything else as an explicit terminal
+// failure.
+export type FailureObservationCore = Pick<TimingCore, 'playbackFailureObservation'>;
+export function failureObservation(core: FailureObservationCore, failure: PlaybackFailure): FeedObservation<PlaybackFailure> {
+  return { kind: core.playbackFailureObservation(failure.stage, failure.reason === undefined ? null : coreFeedReason(failure.reason)), failure };
 }

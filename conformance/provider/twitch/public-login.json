@@ -1,0 +1,76 @@
+{
+  "function": "twitch_public_login_valid",
+  "description": "A public Twitch login: 1 to 64 ASCII lowercase letters, digits or underscores (Android validTwitchCatalogLogin; web catalog, grant and player checks).",
+  "cases": [
+    {
+      "name": "a login",
+      "input": {
+        "value": "bobross"
+      },
+      "expected": true
+    },
+    {
+      "name": "digits and underscores",
+      "input": {
+        "value": "a_1_"
+      },
+      "expected": true
+    },
+    {
+      "name": "one character",
+      "input": {
+        "value": "a"
+      },
+      "expected": true
+    },
+    {
+      "name": "64 characters",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": true
+    },
+    {
+      "name": "65 characters",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase",
+      "input": {
+        "value": "BobRoss"
+      },
+      "expected": false
+    },
+    {
+      "name": "a hyphen",
+      "input": {
+        "value": "bob-ross"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "value": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "a space",
+      "input": {
+        "value": "bob ross"
+      },
+      "expected": false
+    },
+    {
+      "name": "non-ASCII",
+      "input": {
+        "value": "bobé"
+      },
+      "expected": false
+    }
+  ]
+}

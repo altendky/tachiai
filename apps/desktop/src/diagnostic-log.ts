@@ -87,11 +87,13 @@ export class DiagnosticLog {
 }
 
 // Registers the bridge's handler. Like the routes bridge, a call is refused
-// unless it comes from the app's top frame with exactly a tag and its
-// structured fields (validDiagnosticEvent); the core checks them again.
-export function installDiagnosticIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, log: Pick<DiagnosticLog, 'record'>): void {
+// unless it comes from the app's top frame with exactly one of the page's
+// tags (the core's diagnostic_page_tags) and its structured fields
+// (validDiagnosticEvent); the core checks them again.
+export function installDiagnosticIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, log: Pick<DiagnosticLog, 'record'>,
+  tags: readonly DiagnosticTag[]): void {
   ipc.handle(DIAGNOSTIC_CHANNELS.record, (event, ...args: unknown[]) => {
-    if (!fromAppFrame(event, appWindows) || args.length !== 2 || !validDiagnosticEvent(args[0], args[1])) throw Error('Refused');
+    if (!fromAppFrame(event, appWindows) || args.length !== 2 || !validDiagnosticEvent(tags, args[0], args[1])) throw Error('Refused');
     log.record(args[0] as DiagnosticTag, args[1]);
     return { ok: true };
   });

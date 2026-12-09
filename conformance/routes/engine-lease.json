@@ -1,0 +1,241 @@
+{
+  "function": "route_engine_lease",
+  "description": "How a host leases a route given the engine it holds for the conflict identity (RouteEngineOwner.lease and leaseForJob): one engine per identity, shared by the same configuration; a renewal job joins whatever is held and an ordinary lease never adopts a job's engine.",
+  "cases": [
+    {
+      "name": "nothing held starts an engine",
+      "input": {
+        "held": null,
+        "configuration": "a",
+        "job": false
+      },
+      "expected": {
+        "kind": "start"
+      }
+    },
+    {
+      "name": "a job with nothing held starts its own engine",
+      "input": {
+        "held": null,
+        "configuration": "a",
+        "job": true
+      },
+      "expected": {
+        "kind": "start"
+      }
+    },
+    {
+      "name": "the same configuration joins",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 1,
+          "job": false,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "a",
+        "job": false
+      },
+      "expected": {
+        "kind": "join"
+      }
+    },
+    {
+      "name": "the same idle configuration joins",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 0,
+          "job": false,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "a",
+        "job": false
+      },
+      "expected": {
+        "kind": "join"
+      }
+    },
+    {
+      "name": "another configuration in use conflicts",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 2,
+          "job": false,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "b",
+        "job": false
+      },
+      "expected": {
+        "kind": "refused",
+        "reason": "conflict"
+      }
+    },
+    {
+      "name": "another idle configuration is replaced",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 0,
+          "job": false,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "b",
+        "job": false
+      },
+      "expected": {
+        "kind": "replace"
+      }
+    },
+    {
+      "name": "unconfirmed cleanup blocks the identity",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 0,
+          "job": false,
+          "cleanupUnconfirmed": true
+        },
+        "configuration": "a",
+        "job": false
+      },
+      "expected": {
+        "kind": "refused",
+        "reason": "cleanupUnconfirmed"
+      }
+    },
+    {
+      "name": "unconfirmed job cleanup blocks the identity",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 0,
+          "job": true,
+          "cleanupUnconfirmed": true
+        },
+        "configuration": "b",
+        "job": false
+      },
+      "expected": {
+        "kind": "refused",
+        "reason": "cleanupUnconfirmed"
+      }
+    },
+    {
+      "name": "an ordinary lease revokes a job's engine",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 1,
+          "job": true,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "a",
+        "job": false
+      },
+      "expected": {
+        "kind": "revokeJob"
+      }
+    },
+    {
+      "name": "an ordinary lease revokes a job's engine of another configuration",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 1,
+          "job": true,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "b",
+        "job": false
+      },
+      "expected": {
+        "kind": "revokeJob"
+      }
+    },
+    {
+      "name": "a job joins a shared engine",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 1,
+          "job": false,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "a",
+        "job": true
+      },
+      "expected": {
+        "kind": "join"
+      }
+    },
+    {
+      "name": "a job joins another job's engine",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 1,
+          "job": true,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "a",
+        "job": true
+      },
+      "expected": {
+        "kind": "join"
+      }
+    },
+    {
+      "name": "a job conflicts with another configuration in use",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 1,
+          "job": false,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "b",
+        "job": true
+      },
+      "expected": {
+        "kind": "refused",
+        "reason": "conflict"
+      }
+    },
+    {
+      "name": "a job replaces another idle configuration",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 0,
+          "job": false,
+          "cleanupUnconfirmed": false
+        },
+        "configuration": "b",
+        "job": true
+      },
+      "expected": {
+        "kind": "replace"
+      }
+    },
+    {
+      "name": "a job is refused by unconfirmed cleanup",
+      "input": {
+        "held": {
+          "configuration": "a",
+          "leases": 0,
+          "job": false,
+          "cleanupUnconfirmed": true
+        },
+        "configuration": "a",
+        "job": true
+      },
+      "expected": {
+        "kind": "refused",
+        "reason": "cleanupUnconfirmed"
+      }
+    }
+  ]
+}

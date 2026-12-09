@@ -245,7 +245,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
         AlertDialog(onDismissRequest = { if (!link.saving) onDismissLink() },
             title = { Text(SettingsLine.AddByLink.render()) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(lookup, { lookup = it.take(2048) }, enabled = !busy && resolved == null,
+                OutlinedTextField(lookup, { lookup = it.take(MODEL_LIMITS.maxLinkInput.toInt()) }, enabled = !busy && resolved == null,
                     singleLine = true, label = { Text(SettingsLine.ProviderLink.render()) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }))

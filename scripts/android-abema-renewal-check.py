@@ -52,7 +52,8 @@ AUTHORITY = APPLICATION + ".debug.abema-renewal"
 TAGS = ("TachiaiAbemaRenewal", "TachiaiAbemaApproval")
 # Closed route-engine lifecycle events only (#275 stage 5), as the shared
 # core writes them (#1330): `ENGINE_STARTED process=MAIN engines=1`. The same
-# tag's ROUTE_REFUSED and ROUTE_CHALLENGED lines name hosts and are not kept.
+# tag's ROUTE_REFUSED and ROUTE_CHALLENGED lines name only a host's closed class
+# (`hostClass=ABEMA_CDN`, #1342); the summary does not use them and they are not kept.
 ENGINE_TAG = "TachiaiRouteEngine"
 ENGINE_EVENT = re.compile(r"((?:JOB_)?(?:ENGINE|LEASE)_[A-Z_]+) process=([A-Z0-9_]+)((?: [a-z][A-Za-z]*=[A-Z0-9_]+)*)")
 TRIGGER_RESULTS = {"STARTED", "NO_ACCOUNT", "AMBIGUOUS", "RUNNING", "WINDOW_SPENT", "MANUAL_APPROVAL",

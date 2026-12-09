@@ -54,14 +54,12 @@ export function routeProgressFields(service: RouteService, progress: RouteStartu
     ['failure', progress.failure], ['exhausted', progress.exhausted || undefined]]);
 }
 
-const TAGS = new Set<string>(['viewer', 'abemaPlayback', 'twitchPlayback', 'abemaAccount', 'twitchAccount', 'catalog', 'routeEngine'] satisfies DiagnosticTag[]);
-
-// Whether a page's event has exactly the structured shape: a tag string and
-// at most 16 fields of a key string and a name, a safe integer or a flag.
-// The core checks the tag, the keys and every value again; nothing else, and
-// never a free-text line, is accepted.
-export function validDiagnosticEvent(tag: unknown, fields: unknown): fields is DiagnosticField[] {
-  if (typeof tag !== 'string' || !TAGS.has(tag) || !Array.isArray(fields) || fields.length > DIAGNOSTIC_MAX_FIELDS) return false;
+// Whether a page's event has exactly the structured shape: one of `tags`
+// (the core's diagnostic_page_tags) and at most 16 fields of a key string
+// and a name, a safe integer or a flag. The core checks the tag, the keys and
+// every value again; nothing else, and never a free-text line, is accepted.
+export function validDiagnosticEvent(tags: readonly DiagnosticTag[], tag: unknown, fields: unknown): fields is DiagnosticField[] {
+  if (typeof tag !== 'string' || !(tags as readonly string[]).includes(tag) || !Array.isArray(fields) || fields.length > DIAGNOSTIC_MAX_FIELDS) return false;
   return fields.every(field => {
     if (!field || typeof field !== 'object' || Array.isArray(field)) return false;
     const { key, value } = field as Record<string, unknown>;

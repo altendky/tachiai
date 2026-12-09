@@ -6,6 +6,7 @@ use crate::feed::{FeedFailure, FeedProvider, feed_recovery_action, provider_star
 
 use super::super::pool::{RouteCandidate, RouteChoice, RouteService, repin, resolve, route_pool};
 use super::super::recovery::route_switch_wanted;
+use super::super::sharing::shared_route_compatible;
 use super::core::Context;
 use super::query::{agreement, selection_held, shared_configurations};
 use super::*;
@@ -164,23 +165,16 @@ impl Context<'_> {
                 .filter(|(_, entry)| *entry == service)
                 .map(|(id, _)| id)
                 .collect();
-            if ids.len() <= 1 {
-                continue;
-            }
-            let configurations: Vec<Option<&String>> = ids
+            let configurations: Vec<Option<String>> = ids
                 .iter()
                 .map(|id| {
                     owners
                         .iter()
                         .find(|owner| owner.instance_id == **id)
-                        .map(|owner| &owner.candidate.configuration)
+                        .map(|owner| owner.candidate.configuration.clone())
                 })
                 .collect();
-            if configurations.iter().any(Option::is_none)
-                || configurations
-                    .iter()
-                    .any(|entry| *entry != configurations[0])
-            {
+            if !shared_route_compatible(configurations) {
                 self.emit(RouteEffect::RetireScopes {
                     run,
                     instance_ids: instances.iter().map(|(id, _)| id.clone()).collect(),

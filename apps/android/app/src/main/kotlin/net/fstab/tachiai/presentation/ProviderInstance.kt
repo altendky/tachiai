@@ -2,18 +2,21 @@ package net.fstab.tachiai.presentation
 
 import java.util.UUID
 import net.fstab.tachiai.model.modelLimits
+import net.fstab.tachiai.model.providerNamesMatch
+import net.fstab.tachiai.model.providerReservedInstanceId
 
 // The model's provider instances, the web app's limit too.
 internal val MAX_PROVIDER_INSTANCES: Int = modelLimits().maxProviderInstances.toInt()
 
+// The model's name clash rule: equal ignoring case.
 internal fun sameProviderInstanceName(first: String, second: String): Boolean =
-    first.lowercase(java.util.Locale.ROOT) == second.lowercase(java.util.Locale.ROOT)
+    wellFormedUtf16(first) && wellFormedUtf16(second) && providerNamesMatch(first, second)
 
-// Reserved stable identities retain the original provider settings and LOCAL grant.
-internal fun defaultProviderInstanceId(service: PrototypeService): String = when (service) {
-    PrototypeService.ABEMA -> "00000000-0000-0000-0000-000000000001"
-    PrototypeService.TWITCH -> "00000000-0000-0000-0000-000000000002"
+// Reserved stable identities retain the original provider settings and LOCAL grant (the model's).
+private val reservedProviderInstanceIds = PrototypeService.entries.associateWith {
+    checkNotNull(providerReservedInstanceId(it.model()))
 }
+internal fun defaultProviderInstanceId(service: PrototypeService): String = checkNotNull(reservedProviderInstanceIds[service])
 
 internal fun validProviderInstanceId(id: String): Boolean = runCatching {
     UUID.fromString(id).toString() == id
@@ -30,7 +33,7 @@ internal data class ProviderInstance(
         require(validProviderInstanceId(id) && validSourceSetupName(defaultName))
         require(customName == null || validSourceSetupName(customName))
         PrototypeService.entries.forEach { if (id == defaultProviderInstanceId(it)) require(service == it) }
-        require(setup.previousRoutes.size <= 32 && setup.previousRoutes.none { it.mode == SourceRouteMode.SOURCE_DEFAULT })
+        require(setup.previousRoutes.size <= MODEL_LIMITS.maxPreviousRoutes.toInt() && setup.previousRoutes.none { it.mode == SourceRouteMode.SOURCE_DEFAULT })
     }
     val name get() = customName ?: defaultName
 }
@@ -64,8 +67,7 @@ internal data class PrototypeFeedAssignments(val a: PrototypeFeedChoice?, val b:
 // WebView's ABEMA proxy override is process-wide, even for independent provider instances.
 internal fun compatibleAbemaInstanceRoutes(feeds: List<PrototypeFeedChoice>, canonicalRoutes: Map<String, String>): Boolean {
     val ids = feeds.filter { it.source.service == PrototypeService.ABEMA }.map { it.instanceId }.distinct()
-    // A single instance's missing route remains an ordinary per-feed route failure.
-    if (ids.size <= 1) return true
-    val keys = ids.map { canonicalRoutes[it] }
-    return keys.none { it == null } && keys.distinct().size == 1
+    // The shared core's rule (R5): a single instance's missing route remains
+    // an ordinary per-feed route failure.
+    return net.fstab.tachiai.core.sharedRouteCompatible(ids.map { canonicalRoutes[it] })
 }

@@ -15,10 +15,15 @@ import net.fstab.tachiai.core.RouteStartupPhase
 import net.fstab.tachiai.core.ScopeOutcome
 import net.fstab.tachiai.core.StartupRejection
 import net.fstab.tachiai.core.WalkMode
+import net.fstab.tachiai.core.FailureRoute
 import net.fstab.tachiai.core.ProviderStartupFailure as CoreStartupFailure
+import net.fstab.tachiai.core.routeStartupStopReplaces
+import net.fstab.tachiai.core.routeStartupTerminalPhase
 import net.fstab.tachiai.core.startupRejectionRetryable
 import net.fstab.tachiai.presentation.MAX_PROVIDER_ROUTES
+import net.fstab.tachiai.presentation.PrototypeFailureRoute
 import net.fstab.tachiai.presentation.SourceRouteChoice
+import net.fstab.tachiai.presentation.toCore
 
 internal enum class ProviderStartupFailure {
     TRANSPORT, CONFIGURATION_UNAVAILABLE, CHOICE_REQUIRED, AUTHENTICATION, ENTITLEMENT, DRM, TLS,
@@ -71,8 +76,12 @@ internal enum class ProviderStartupPhase {
 }
 // Closed first cause of a scope's unconfirmed cleanup (#764), for diagnostics only.
 internal enum class ProviderStartupUncertainty { LEASE_CLEANUP, LEASE_CANCEL, ATTEMPT, LATE_LEASE, QUARANTINED }
+// `route` is the route last tried, as the shared core names it: the System
+// network or the user's display name of a saved route.
 internal data class ProviderStartupProgress(val phase: ProviderStartupPhase, val ordinal: Int, val count: Int,
-    val label: String? = null, val failure: ProviderStartupFailure? = null, val exhausted: Boolean = false)
+    val route: FailureRoute? = null, val failure: ProviderStartupFailure? = null, val exhausted: Boolean = false) {
+    val label: String? get() = route?.label()
+}
 
 internal class ProviderStartupAttemptContext internal constructor(
     val deadlineElapsedMs: Long,
@@ -260,7 +269,7 @@ internal class ProviderRouteStartup(
             is RouteEffect.Progress -> effect.progress.let {
                 val failure = it.failure?.let { reason -> ProviderStartupFailure.valueOf(reason.name) }
                 stop = failure?.takeIf { _ -> it.phase in TERMINAL }
-                publish(ProviderStartupPhase.valueOf(it.phase.name), it.ordinal, it.route?.label(), failure)
+                publish(ProviderStartupPhase.valueOf(it.phase.name), it.ordinal, it.route, failure)
             }
             is RouteEffect.CancelAttempts -> {
                 if (stop == ProviderStartupFailure.CLEANUP_UNCONFIRMED) notifyCleanupFailure()
@@ -273,33 +282,29 @@ internal class ProviderRouteStartup(
         return Carried(result, attempt)
     }
 
-    private fun publish(phase: ProviderStartupPhase, ordinal: Int = progress.ordinal, label: String? = progress.label,
+    private fun publish(phase: ProviderStartupPhase, ordinal: Int = progress.ordinal, route: FailureRoute? = progress.route,
         failure: ProviderStartupFailure? = null) {
         val snapshot = synchronized(lock) {
             val terminal = stopped?.reason
-            ProviderStartupProgress(terminal?.let(::terminalPhase) ?: phase, ordinal, pool.candidates.size, label,
+            ProviderStartupProgress(terminal?.let(::terminalPhase) ?: phase, ordinal, pool.candidates.size, route,
                 terminal ?: failure, exhausted)
                 .also { progress = it }
         }
         runCatching { onProgress(snapshot) }
     }
 
-    private fun terminalPhase(reason: ProviderStartupFailure) = when (reason) {
-        ProviderStartupFailure.CANCELLED -> ProviderStartupPhase.CANCELLED
-        ProviderStartupFailure.DEADLINE -> ProviderStartupPhase.EXPIRED
-        ProviderStartupFailure.REVOKED -> ProviderStartupPhase.REVOKED
-        ProviderStartupFailure.CLEANUP_UNCONFIRMED -> ProviderStartupPhase.CLEANUP_UNCONFIRMED
-        else -> ProviderStartupPhase.FAILED
-    }
+    // The shared core's phase for a stop (route_startup_terminal_phase).
+    private fun terminalPhase(reason: ProviderStartupFailure) =
+        ProviderStartupPhase.valueOf(routeStartupTerminalPhase(reason.toCore()).name)
 
     // A stop after the engine dropped this scope (an attached walk that
-    // finished, or a closed scope): recorded here with the engine's rules.
+    // finished, or a closed scope): recorded here with the engine's rule
+    // (route_startup_stop_replaces): the first stop sticks, except that an
+    // unconfirmed cleanup replaces another once.
     private fun stopDetached(reason: ProviderStartupFailure): Boolean {
         val changed = synchronized(lock) {
             if (!detached) return false
-            val current = stopped?.reason
-            if (current != null && (reason != ProviderStartupFailure.CLEANUP_UNCONFIRMED ||
-                    current == ProviderStartupFailure.CLEANUP_UNCONFIRMED)) false
+            if (!routeStartupStopReplaces(stopped?.reason?.toCore(), reason.toCore())) false
             else { stopped = ProviderStartupRejection(reason); true }
         }
         if (changed) {
@@ -475,7 +480,8 @@ internal class ProviderRouteStartup(
         carry(effects)
         if (accepted && failure() == null) {
             publish(if (selection.admitted) ProviderStartupPhase.SELECTED else ProviderStartupPhase.HELD_FOR_MUTATION,
-                selection.owner.candidateProofs.indexOf(selection.owner.proof) + 1, selection.owner.choice.title)
+                selection.owner.candidateProofs.indexOf(selection.owner.proof) + 1,
+                PrototypeFailureRoute.of(selection.owner.choice)?.toCore())
             return true
         }
         refuseSettled()

@@ -1,0 +1,5324 @@
+{
+  "function": "frame_text_stability_update",
+  "description": "One sample through the stability filter (Android's FrameTextStability.update): text held after two matching samples, dropped after two misses, at most eight, a new block replacing any it overlaps. Synthetic strings.",
+  "cases": [
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a caption settles on its second sample and stays two misses, sample 1"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 104,
+              "top": 402,
+              "width": 300
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0,
+            "text": "こんにちは"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 104,
+                "top": 402,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 104,
+                "top": 402,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 104,
+              "top": 402,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a caption settles on its second sample and stays two misses, sample 2"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 104,
+              "top": 402,
+              "width": 300
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 1,
+            "text": "こんにちは"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 104,
+                "top": 402,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 1,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 104,
+                "top": 402,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 104,
+                "top": 402,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a caption settles on its second sample and stays two misses, sample 3"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0,
+            "text": "こんにちは"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 104,
+                "top": 402,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 1,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a caption settles on its second sample and stays two misses, sample 4"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 1,
+            "text": "こんにちは"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 1,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a caption settles on its second sample and stays two misses, sample 5"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 1,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a caption settles on its second sample and stays two misses, sample 6"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a caption settles on its second sample and stays two misses, sample 7"
+    },
+    {
+      "expected": {
+        "filteredSmall": 1,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 32,
+                "left": 20,
+                "top": 20,
+                "width": 150
+              },
+              "text": "番組名"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 12,
+              "left": 10,
+              "top": 10,
+              "width": 60
+            },
+            "lineHeight": 12,
+            "lines": [],
+            "reading": null,
+            "text": "小さい"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 800,
+              "top": 20,
+              "width": 80
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "12:34"
+          },
+          {
+            "bounds": {
+              "height": 32,
+              "left": 20,
+              "top": 20,
+              "width": 150
+            },
+            "lineHeight": 32,
+            "lines": [],
+            "reading": null,
+            "text": "番組名"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "small and letterless text never settles, sample 1"
+    },
+    {
+      "expected": {
+        "filteredSmall": 1,
+        "held": [
+          {
+            "bounds": {
+              "height": 32,
+              "left": 20,
+              "top": 20,
+              "width": 150
+            },
+            "id": 1,
+            "lineHeight": 32,
+            "literal": null,
+            "misses": 0,
+            "text": "番組名"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 32,
+                "left": 20,
+                "top": 20,
+                "width": 150
+              },
+              "id": 1,
+              "lineHeight": 32,
+              "literal": null,
+              "misses": 0,
+              "text": "番組名"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 32,
+                "left": 20,
+                "top": 20,
+                "width": 150
+              },
+              "text": "番組名"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 12,
+              "left": 10,
+              "top": 10,
+              "width": 60
+            },
+            "lineHeight": 12,
+            "lines": [],
+            "reading": null,
+            "text": "小さい"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 800,
+              "top": 20,
+              "width": 80
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "12:34"
+          },
+          {
+            "bounds": {
+              "height": 32,
+              "left": 20,
+              "top": 20,
+              "width": 150
+            },
+            "lineHeight": 32,
+            "lines": [],
+            "reading": null,
+            "text": "番組名"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 32,
+                "left": 20,
+                "top": 20,
+                "width": 150
+              },
+              "text": "番組名"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "small and letterless text never settles, sample 2"
+    },
+    {
+      "expected": {
+        "filteredSmall": 2,
+        "held": [
+          {
+            "bounds": {
+              "height": 32,
+              "left": 20,
+              "top": 20,
+              "width": 150
+            },
+            "id": 1,
+            "lineHeight": 32,
+            "literal": null,
+            "misses": 1,
+            "text": "番組名"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 32,
+                "left": 20,
+                "top": 20,
+                "width": 150
+              },
+              "id": 1,
+              "lineHeight": 32,
+              "literal": null,
+              "misses": 1,
+              "text": "番組名"
+            }
+          ],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 12,
+              "left": 10,
+              "top": 10,
+              "width": 60
+            },
+            "lineHeight": 12,
+            "lines": [],
+            "reading": null,
+            "text": "小さい"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 800,
+              "top": 20,
+              "width": 80
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "12:34"
+          },
+          {
+            "bounds": {
+              "height": 32,
+              "left": 20,
+              "top": 20,
+              "width": 150
+            },
+            "lineHeight": 32,
+            "lines": [],
+            "reading": null,
+            "text": "番組名"
+          }
+        ],
+        "frameHeight": 1080,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 32,
+                "left": 20,
+                "top": 20,
+                "width": 150
+              },
+              "id": 1,
+              "lineHeight": 32,
+              "literal": null,
+              "misses": 0,
+              "text": "番組名"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 32,
+                "left": 20,
+                "top": 20,
+                "width": 150
+              },
+              "text": "番組名"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "small and letterless text never settles, sample 3"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a new caption over a held one replaces it and they cannot take turns, sample 1"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0,
+            "text": "こんにちは"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a new caption over a held one replaces it and they cannot take turns, sample 2"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0,
+            "text": "こんにちは"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "text": "また明日"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 260
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "また明日"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a new caption over a held one replaces it and they cannot take turns, sample 3"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 260
+            },
+            "id": 2,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0,
+            "text": "また明日"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "id": 2,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "また明日"
+            }
+          ],
+          "nextId": 3,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "text": "また明日"
+            }
+          ],
+          "replaced": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ]
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 260
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "また明日"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "こんにちは"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "text": "また明日"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a new caption over a held one replaces it and they cannot take turns, sample 4"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 260
+            },
+            "id": 2,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0,
+            "text": "また明日"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "id": 2,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "また明日"
+            }
+          ],
+          "nextId": 3,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "text": "また明日"
+            }
+          ],
+          "replaced": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ]
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          },
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 260
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "また明日"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "id": 2,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "また明日"
+            }
+          ],
+          "nextId": 3,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "text": "また明日"
+            }
+          ],
+          "replaced": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ]
+        }
+      },
+      "name": "a new caption over a held one replaces it and they cannot take turns, sample 5"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 260
+            },
+            "id": 2,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 1,
+            "text": "また明日"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "id": 2,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 1,
+              "text": "また明日"
+            }
+          ],
+          "nextId": 3,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ]
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "id": 2,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "また明日"
+            }
+          ],
+          "nextId": 3,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "text": "また明日"
+            }
+          ],
+          "replaced": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ]
+        }
+      },
+      "name": "a new caption over a held one replaces it and they cannot take turns, sample 6"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 3,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ]
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 400,
+              "width": 300
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "こんにちは"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 260
+              },
+              "id": 2,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 1,
+              "text": "また明日"
+            }
+          ],
+          "nextId": 3,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ]
+        }
+      },
+      "name": "a new caption over a held one replaces it and they cannot take turns, sample 7"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 10,
+                "width": 200
+              },
+              "text": "項目0"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 60,
+                "width": 200
+              },
+              "text": "項目1"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 10,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目0"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 60,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目1"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目7"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 410,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目8"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 460,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目9"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "at most eight blocks are held, sample 1"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 10,
+              "width": 200
+            },
+            "id": 1,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目0"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 60,
+              "width": 200
+            },
+            "id": 2,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目1"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "id": 3,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "id": 4,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "id": 5,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "id": 6,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "id": 7,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "id": 8,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目7"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 10,
+                "width": 200
+              },
+              "id": 1,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目0"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 60,
+                "width": 200
+              },
+              "id": 2,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目1"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            }
+          ],
+          "nextId": 9,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 10,
+                "width": 200
+              },
+              "text": "項目0"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 60,
+                "width": 200
+              },
+              "text": "項目1"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 10,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目0"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 60,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目1"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目7"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 410,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目8"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 460,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目9"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 10,
+                "width": 200
+              },
+              "text": "項目0"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 60,
+                "width": 200
+              },
+              "text": "項目1"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "at most eight blocks are held, sample 2"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 10,
+              "width": 200
+            },
+            "id": 1,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 1,
+            "text": "項目0"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 60,
+              "width": 200
+            },
+            "id": 2,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 1,
+            "text": "項目1"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "id": 3,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "id": 4,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "id": 5,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "id": 6,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "id": 7,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "id": 8,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目7"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 10,
+                "width": 200
+              },
+              "id": 1,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 1,
+              "text": "項目0"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 60,
+                "width": 200
+              },
+              "id": 2,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 1,
+              "text": "項目1"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            }
+          ],
+          "nextId": 9,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目7"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 410,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目8"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 460,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目9"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 10,
+                "width": 200
+              },
+              "id": 1,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目0"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 60,
+                "width": 200
+              },
+              "id": 2,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目1"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            }
+          ],
+          "nextId": 9,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 10,
+                "width": 200
+              },
+              "text": "項目0"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 60,
+                "width": 200
+              },
+              "text": "項目1"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "at most eight blocks are held, sample 3"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "id": 3,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "id": 4,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "id": 5,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "id": 6,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "id": 7,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "id": 8,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目7"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 410,
+              "width": 200
+            },
+            "id": 9,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目8"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 460,
+              "width": 200
+            },
+            "id": 10,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目9"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "id": 9,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "id": 10,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目9"
+            }
+          ],
+          "nextId": 11,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目7"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 410,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目8"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 460,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目9"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 10,
+                "width": 200
+              },
+              "id": 1,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 1,
+              "text": "項目0"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 60,
+                "width": 200
+              },
+              "id": 2,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 1,
+              "text": "項目1"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            }
+          ],
+          "nextId": 9,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "at most eight blocks are held, sample 4"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "id": 3,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "id": 4,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "id": 5,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "id": 6,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "id": 7,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "id": 8,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目7"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 410,
+              "width": 200
+            },
+            "id": 9,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目8"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 460,
+              "width": 200
+            },
+            "id": 10,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目9"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "id": 9,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "id": 10,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目9"
+            }
+          ],
+          "nextId": 11,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目7"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 410,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目8"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 460,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目9"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "id": 9,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "id": 10,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目9"
+            }
+          ],
+          "nextId": 11,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "at most eight blocks are held, sample 5"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "id": 3,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "id": 4,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "id": 5,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "id": 6,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "id": 7,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "id": 8,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目7"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 410,
+              "width": 200
+            },
+            "id": 9,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目8"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 460,
+              "width": 200
+            },
+            "id": 10,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "項目9"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "id": 9,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "id": 10,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目9"
+            }
+          ],
+          "nextId": 11,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 110,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目2"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 160,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目3"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 210,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目4"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 260,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目5"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 310,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目6"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 360,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目7"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 410,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目8"
+          },
+          {
+            "bounds": {
+              "height": 30,
+              "left": 10,
+              "top": 460,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "項目9"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "id": 9,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "id": 10,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目9"
+            }
+          ],
+          "nextId": 11,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "at most eight blocks are held, sample 6"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "text": "山川"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 300,
+              "top": 200,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": "Yamakawa",
+            "text": "山川"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a held name keeps and updates its reading, sample 1"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 300,
+              "top": 200,
+              "width": 80
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": "Yamakawa",
+            "misses": 0,
+            "text": "山川"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": "Yamakawa",
+              "misses": 0,
+              "text": "山川"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "text": "山川"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 300,
+              "top": 200,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": "Yamakawa",
+            "text": "山川"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "text": "山川"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a held name keeps and updates its reading, sample 2"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 301,
+              "top": 200,
+              "width": 80
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": "Yamakawa",
+            "misses": 0,
+            "text": "山川"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 301,
+                "top": 200,
+                "width": 80
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": "Yamakawa",
+              "misses": 0,
+              "text": "山川"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 301,
+                "top": 200,
+                "width": 80
+              },
+              "text": "山川"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 301,
+              "top": 200,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": null,
+            "text": "山川"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": "Yamakawa",
+              "misses": 0,
+              "text": "山川"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "text": "山川"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a held name keeps and updates its reading, sample 3"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 300,
+              "top": 200,
+              "width": 80
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": "Yamagawa",
+            "misses": 0,
+            "text": "山川"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": "Yamagawa",
+              "misses": 0,
+              "text": "山川"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "text": "山川"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 300,
+              "top": 200,
+              "width": 80
+            },
+            "lineHeight": 40,
+            "lines": [],
+            "reading": "Yamagawa",
+            "text": "山川"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 301,
+                "top": 200,
+                "width": 80
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": "Yamakawa",
+              "misses": 0,
+              "text": "山川"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 301,
+                "top": 200,
+                "width": 80
+              },
+              "text": "山川"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a held name keeps and updates its reading, sample 4"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 60,
+                "left": 50,
+                "top": 50,
+                "width": 200
+              },
+              "text": "一行目\n二行目"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 60,
+              "left": 50,
+              "top": 50,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "  一行目 \n\n 二行目  "
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "text is normalized before it is compared, sample 1"
+    },
+    {
+      "expected": {
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 60,
+              "left": 52,
+              "top": 50,
+              "width": 200
+            },
+            "id": 1,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0,
+            "text": "一行目\n二行目"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 60,
+                "left": 52,
+                "top": 50,
+                "width": 200
+              },
+              "id": 1,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "一行目\n二行目"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 60,
+                "left": 52,
+                "top": 50,
+                "width": 200
+              },
+              "text": "一行目\n二行目"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 60,
+              "left": 52,
+              "top": 50,
+              "width": 200
+            },
+            "lineHeight": 30,
+            "lines": [],
+            "reading": null,
+            "text": "一行目\n二行目"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [
+            {
+              "bounds": {
+                "height": 60,
+                "left": 50,
+                "top": 50,
+                "width": 200
+              },
+              "text": "一行目\n二行目"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "text is normalized before it is compared, sample 2"
+    },
+    {
+      "expected": {
+        "filteredSmall": 1,
+        "held": [
+          {
+            "bounds": {
+              "height": 60,
+              "left": 52,
+              "top": 50,
+              "width": 200
+            },
+            "id": 1,
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 1,
+            "text": "一行目\n二行目"
+          }
+        ],
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 60,
+                "left": 52,
+                "top": 50,
+                "width": 200
+              },
+              "id": 1,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 1,
+              "text": "一行目\n二行目"
+            }
+          ],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 60,
+              "left": 52,
+              "top": 50,
+              "width": 200
+            },
+            "lineHeight": 15,
+            "lines": [],
+            "reading": null,
+            "text": "一行目\n二行目"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 60,
+                "left": 52,
+                "top": 50,
+                "width": 200
+              },
+              "id": 1,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "一行目\n二行目"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 60,
+                "left": 52,
+                "top": 50,
+                "width": 200
+              },
+              "text": "一行目\n二行目"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "text is normalized before it is compared, sample 3"
+    },
+    {
+      "expected": {
+        "filteredSmall": 2,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 16,
+              "left": 50,
+              "top": 50,
+              "width": 200
+            },
+            "lineHeight": 16,
+            "lines": [],
+            "reading": null,
+            "text": "ぎりぎり"
+          },
+          {
+            "bounds": {
+              "height": 15,
+              "left": 50,
+              "top": 150,
+              "width": 200
+            },
+            "lineHeight": 15,
+            "lines": [],
+            "reading": null,
+            "text": "足りない"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a line height at the minimum counts, sample 1"
+    },
+    {
+      "expected": {
+        "filteredSmall": 2,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 16,
+              "left": 50,
+              "top": 50,
+              "width": 200
+            },
+            "lineHeight": 16,
+            "lines": [],
+            "reading": null,
+            "text": "ぎりぎり"
+          },
+          {
+            "bounds": {
+              "height": 15,
+              "left": 50,
+              "top": 150,
+              "width": 200
+            },
+            "lineHeight": 15,
+            "lines": [],
+            "reading": null,
+            "text": "足りない"
+          }
+        ],
+        "frameHeight": 540,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a line height at the minimum counts, sample 2"
+    },
+    {
+      "expected": {
+        "filteredSmall": 1,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 16,
+              "left": 50,
+              "top": 50,
+              "width": 200
+            },
+            "lineHeight": 16,
+            "lines": [],
+            "reading": null,
+            "text": "ぎりぎり"
+          }
+        ],
+        "frameHeight": 534,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a line height at the minimum counts, sample 3"
+    },
+    {
+      "expected": {
+        "filteredSmall": 1,
+        "held": [],
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "input": {
+        "blocks": [
+          {
+            "bounds": {
+              "height": 16,
+              "left": 50,
+              "top": 50,
+              "width": 200
+            },
+            "lineHeight": 16,
+            "lines": [],
+            "reading": null,
+            "text": "ぎりぎり"
+          }
+        ],
+        "frameHeight": 534,
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a line height at the minimum counts, sample 4"
+    }
+  ]
+}

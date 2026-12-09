@@ -1,0 +1,385 @@
+{
+  "function": "frame_text_stability_clear",
+  "description": "Clearing the stability filter (Android's FrameTextStability.clear) forgets the samples and held blocks but keeps counting identities.",
+  "cases": [
+    {
+      "expected": {
+        "held": [],
+        "nextId": 2,
+        "previous": [],
+        "replaced": []
+      },
+      "input": {
+        "state": {
+          "held": [],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a caption settles on its second sample and stays two misses, at the end"
+    },
+    {
+      "expected": {
+        "held": [],
+        "nextId": 2,
+        "previous": [],
+        "replaced": []
+      },
+      "input": {
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 32,
+                "left": 20,
+                "top": 20,
+                "width": 150
+              },
+              "id": 1,
+              "lineHeight": 32,
+              "literal": null,
+              "misses": 1,
+              "text": "番組名"
+            }
+          ],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "small and letterless text never settles, at the end"
+    },
+    {
+      "expected": {
+        "held": [],
+        "nextId": 3,
+        "previous": [],
+        "replaced": []
+      },
+      "input": {
+        "state": {
+          "held": [],
+          "nextId": 3,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ],
+          "replaced": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "text": "こんにちは"
+            }
+          ]
+        }
+      },
+      "name": "a new caption over a held one replaces it and they cannot take turns, at the end"
+    },
+    {
+      "expected": {
+        "held": [],
+        "nextId": 11,
+        "previous": [],
+        "replaced": []
+      },
+      "input": {
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "id": 4,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "id": 5,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "id": 6,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "id": 7,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "id": 8,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "id": 9,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "id": 10,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0,
+              "text": "項目9"
+            }
+          ],
+          "nextId": 11,
+          "previous": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 110,
+                "width": 200
+              },
+              "text": "項目2"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 160,
+                "width": 200
+              },
+              "text": "項目3"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 210,
+                "width": 200
+              },
+              "text": "項目4"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 260,
+                "width": 200
+              },
+              "text": "項目5"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 310,
+                "width": 200
+              },
+              "text": "項目6"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 360,
+                "width": 200
+              },
+              "text": "項目7"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 410,
+                "width": 200
+              },
+              "text": "項目8"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 10,
+                "top": 460,
+                "width": 200
+              },
+              "text": "項目9"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "at most eight blocks are held, at the end"
+    },
+    {
+      "expected": {
+        "held": [],
+        "nextId": 2,
+        "previous": [],
+        "replaced": []
+      },
+      "input": {
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": "Yamagawa",
+              "misses": 0,
+              "text": "山川"
+            }
+          ],
+          "nextId": 2,
+          "previous": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 200,
+                "width": 80
+              },
+              "text": "山川"
+            }
+          ],
+          "replaced": []
+        }
+      },
+      "name": "a held name keeps and updates its reading, at the end"
+    },
+    {
+      "expected": {
+        "held": [],
+        "nextId": 2,
+        "previous": [],
+        "replaced": []
+      },
+      "input": {
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 60,
+                "left": 52,
+                "top": 50,
+                "width": 200
+              },
+              "id": 1,
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 1,
+              "text": "一行目\n二行目"
+            }
+          ],
+          "nextId": 2,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "text is normalized before it is compared, at the end"
+    },
+    {
+      "expected": {
+        "held": [],
+        "nextId": 1,
+        "previous": [],
+        "replaced": []
+      },
+      "input": {
+        "state": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      },
+      "name": "a line height at the minimum counts, at the end"
+    }
+  ]
+}

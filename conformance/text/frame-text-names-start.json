@@ -1,0 +1,16 @@
+{
+  "function": "frame_text_names_start",
+  "description": "No names known.",
+  "cases": [
+    {
+      "name": "empty",
+      "input": {},
+      "expected": {
+        "known": [],
+        "noReading": [],
+        "previous": [],
+        "wantsDetail": false
+      }
+    }
+  ]
+}

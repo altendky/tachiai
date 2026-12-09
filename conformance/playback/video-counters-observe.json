@@ -1,0 +1,369 @@
+{
+  "function": "native_video_counters_observe",
+  "description": "A video decoder's frame totals across replacements (#1380, Android's NativeVideoCounterTracker); sameDecoder is the host's identity comparison, none without a decoder.",
+  "cases": [
+    {
+      "name": "replacement and reset, sample 1",
+      "input": {
+        "state": {
+          "rendered": 0,
+          "dropped": 0,
+          "totalRendered": 0,
+          "totalDropped": 0,
+          "generation": 0,
+          "lastRenderProgressMs": null
+        },
+        "sameDecoder": false,
+        "rendered": 10,
+        "dropped": 2,
+        "now": 100
+      },
+      "expected": {
+        "state": {
+          "rendered": 10,
+          "dropped": 2,
+          "totalRendered": 10,
+          "totalDropped": 2,
+          "generation": 1,
+          "lastRenderProgressMs": 100
+        },
+        "counters": {
+          "renderedFrames": 10,
+          "droppedFrames": 2,
+          "decoderGeneration": 1,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "replacement and reset, sample 2",
+      "input": {
+        "state": {
+          "rendered": 10,
+          "dropped": 2,
+          "totalRendered": 10,
+          "totalDropped": 2,
+          "generation": 1,
+          "lastRenderProgressMs": 100
+        },
+        "sameDecoder": true,
+        "rendered": 10,
+        "dropped": 3,
+        "now": 150
+      },
+      "expected": {
+        "state": {
+          "rendered": 10,
+          "dropped": 3,
+          "totalRendered": 10,
+          "totalDropped": 3,
+          "generation": 1,
+          "lastRenderProgressMs": 100
+        },
+        "counters": {
+          "renderedFrames": 10,
+          "droppedFrames": 3,
+          "decoderGeneration": 1,
+          "renderProgressAgeMs": 50
+        }
+      }
+    },
+    {
+      "name": "replacement and reset, sample 3",
+      "input": {
+        "state": {
+          "rendered": 10,
+          "dropped": 3,
+          "totalRendered": 10,
+          "totalDropped": 3,
+          "generation": 1,
+          "lastRenderProgressMs": 100
+        },
+        "sameDecoder": true,
+        "rendered": 11,
+        "dropped": 3,
+        "now": 160
+      },
+      "expected": {
+        "state": {
+          "rendered": 11,
+          "dropped": 3,
+          "totalRendered": 11,
+          "totalDropped": 3,
+          "generation": 1,
+          "lastRenderProgressMs": 160
+        },
+        "counters": {
+          "renderedFrames": 11,
+          "droppedFrames": 3,
+          "decoderGeneration": 1,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "replacement and reset, sample 4",
+      "input": {
+        "state": {
+          "rendered": 11,
+          "dropped": 3,
+          "totalRendered": 11,
+          "totalDropped": 3,
+          "generation": 1,
+          "lastRenderProgressMs": 160
+        },
+        "sameDecoder": false,
+        "rendered": 0,
+        "dropped": 0,
+        "now": 170
+      },
+      "expected": {
+        "state": {
+          "rendered": 0,
+          "dropped": 0,
+          "totalRendered": 11,
+          "totalDropped": 3,
+          "generation": 2,
+          "lastRenderProgressMs": null
+        },
+        "counters": {
+          "renderedFrames": 11,
+          "droppedFrames": 3,
+          "decoderGeneration": 2,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "replacement and reset, sample 5",
+      "input": {
+        "state": {
+          "rendered": 0,
+          "dropped": 0,
+          "totalRendered": 11,
+          "totalDropped": 3,
+          "generation": 2,
+          "lastRenderProgressMs": null
+        },
+        "sameDecoder": true,
+        "rendered": 2,
+        "dropped": 1,
+        "now": 180
+      },
+      "expected": {
+        "state": {
+          "rendered": 2,
+          "dropped": 1,
+          "totalRendered": 13,
+          "totalDropped": 4,
+          "generation": 2,
+          "lastRenderProgressMs": 180
+        },
+        "counters": {
+          "renderedFrames": 13,
+          "droppedFrames": 4,
+          "decoderGeneration": 2,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "replacement and reset, sample 6",
+      "input": {
+        "state": {
+          "rendered": 2,
+          "dropped": 1,
+          "totalRendered": 13,
+          "totalDropped": 4,
+          "generation": 2,
+          "lastRenderProgressMs": 180
+        },
+        "sameDecoder": true,
+        "rendered": 0,
+        "dropped": 0,
+        "now": 190
+      },
+      "expected": {
+        "state": {
+          "rendered": 0,
+          "dropped": 0,
+          "totalRendered": 13,
+          "totalDropped": 4,
+          "generation": 3,
+          "lastRenderProgressMs": null
+        },
+        "counters": {
+          "renderedFrames": 13,
+          "droppedFrames": 4,
+          "decoderGeneration": 3,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "replacement and reset, sample 7",
+      "input": {
+        "state": {
+          "rendered": 0,
+          "dropped": 0,
+          "totalRendered": 13,
+          "totalDropped": 4,
+          "generation": 3,
+          "lastRenderProgressMs": null
+        },
+        "sameDecoder": null,
+        "rendered": null,
+        "dropped": null,
+        "now": 200
+      },
+      "expected": {
+        "state": {
+          "rendered": 0,
+          "dropped": 0,
+          "totalRendered": 13,
+          "totalDropped": 4,
+          "generation": 3,
+          "lastRenderProgressMs": null
+        },
+        "counters": {
+          "renderedFrames": null,
+          "droppedFrames": null,
+          "decoderGeneration": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "replacement and reset, sample 8",
+      "input": {
+        "state": {
+          "rendered": 0,
+          "dropped": 0,
+          "totalRendered": 13,
+          "totalDropped": 4,
+          "generation": 3,
+          "lastRenderProgressMs": null
+        },
+        "sameDecoder": true,
+        "rendered": -1,
+        "dropped": 0,
+        "now": 200
+      },
+      "expected": {
+        "state": {
+          "rendered": 0,
+          "dropped": 0,
+          "totalRendered": 13,
+          "totalDropped": 4,
+          "generation": 3,
+          "lastRenderProgressMs": null
+        },
+        "counters": {
+          "renderedFrames": null,
+          "droppedFrames": null,
+          "decoderGeneration": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "replacement and reset, sample 9",
+      "input": {
+        "state": {
+          "rendered": 0,
+          "dropped": 0,
+          "totalRendered": 13,
+          "totalDropped": 4,
+          "generation": 3,
+          "lastRenderProgressMs": null
+        },
+        "sameDecoder": true,
+        "rendered": 1,
+        "dropped": 0,
+        "now": 210
+      },
+      "expected": {
+        "state": {
+          "rendered": 1,
+          "dropped": 0,
+          "totalRendered": 14,
+          "totalDropped": 4,
+          "generation": 3,
+          "lastRenderProgressMs": 210
+        },
+        "counters": {
+          "renderedFrames": 14,
+          "droppedFrames": 4,
+          "decoderGeneration": 3,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "totals grow past the previous total",
+      "input": {
+        "state": {
+          "rendered": 5,
+          "dropped": 0,
+          "totalRendered": 9007199254740988,
+          "totalDropped": 0,
+          "generation": 1,
+          "lastRenderProgressMs": null
+        },
+        "sameDecoder": true,
+        "rendered": 8,
+        "dropped": 0,
+        "now": 1
+      },
+      "expected": {
+        "state": {
+          "rendered": 8,
+          "dropped": 0,
+          "totalRendered": 9007199254740991,
+          "totalDropped": 0,
+          "generation": 1,
+          "lastRenderProgressMs": 1
+        },
+        "counters": {
+          "renderedFrames": 9007199254740991,
+          "droppedFrames": 0,
+          "decoderGeneration": 1,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a negative now changes nothing",
+      "input": {
+        "state": {
+          "rendered": 5,
+          "dropped": 0,
+          "totalRendered": 9007199254740988,
+          "totalDropped": 0,
+          "generation": 1,
+          "lastRenderProgressMs": null
+        },
+        "sameDecoder": true,
+        "rendered": 8,
+        "dropped": 0,
+        "now": -1
+      },
+      "expected": {
+        "state": {
+          "rendered": 5,
+          "dropped": 0,
+          "totalRendered": 9007199254740988,
+          "totalDropped": 0,
+          "generation": 1,
+          "lastRenderProgressMs": null
+        },
+        "counters": {
+          "renderedFrames": null,
+          "droppedFrames": null,
+          "decoderGeneration": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    }
+  ]
+}

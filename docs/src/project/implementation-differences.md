@@ -919,6 +919,20 @@ them and `AbemaBootstrapDriver.kt` reads them with the core's bootstrap
 functions, which keep Android's closed refusals. The guest passes its capabilities to the
 slot plan (continuous broadcast playback, no Premium and no Chase authority).
 
+A replay chooses its stream and binds its selected manifest by Android's
+rules on every platform (user decision, 2026-12-09, recorded on
+[#1373](https://github.com/altendky/tachiai/issues/1373)): the core's
+`abema_replay_stream_allowed` and `abema_replay_source_bound`, with the
+provider's manifest-query pairs. The provider's runtimes, which cannot call
+the core, filter the gateway's streams the same way first (Android's
+`native-bootstrap.js`, the web's `abema-app-worker.ts`). The web's player
+packet keeps checks that exist only because the app page hands that packet
+to a separate provider frame: a 32-digit nonce, a deadline at most 120
+seconds after the packet's clock sample, and the license URL expanded from
+the gateway's template. Android's native host selects and plays in one
+process and has no such hand-off; these checks do not change which replays
+play.
+
 ### Route engine on web and desktop
 
 The web and desktop apps run the shared core's route ownership engine

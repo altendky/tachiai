@@ -664,6 +664,7 @@ function standIn(value, options, kind, id) {
     const chosenHandle = await step('programSource', handle, result.arin, result.expiresAtMs, result.timelinePrefix ?? null);
     const chosen = chosenHandle && await read(chosenHandle);
     if (chosen === null || chosen === undefined) return;
+    value.replaySelection = JSON.parse(chosen);
     if (configured && !selectedCheck('episodeSource', JSON.parse(chosen).uri, episodeId)) return refuse([null, 'UNKNOWN']);
     return license();
   };
@@ -678,7 +679,7 @@ function standIn(value, options, kind, id) {
     const result = core('token', () => {
       const root = parsed(text);
       if (root === undefined) return refusal(null, 'RESPONSE_VALIDATION_REFUSED');
-      if (typeof root?.token !== 'string' || !root.token || root.token.length > 8192) return refusal(null);
+      if (typeof root?.token !== 'string' || !/^[\x21-\x7e]{1,8192}$/.test(root.token)) return refusal(null);
       return { token: root.token };
     });
     if (result.refusal) return refuse(result.refusal);
@@ -1727,6 +1728,12 @@ test('replay uses provider metadata arin and vod rather than guessing a source',
   assert.equal(value.evaluate('observed.configurations[0][0]'), 'custom');
   assert.equal(value.evaluate('observed.manifests[0].length'), 2);
   assert.equal(value.evaluate('observed.manifests[0][1]'), 'vod');
+  // What Kotlin checks with the shared core (#1373): the stream and the
+  // selection's binding to the advertised manifest and manifest-query pairs.
+  const advertised = 'https://ds-vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd';
+  assert.deepEqual(value.replaySelection, { uri: advertised + '?preserved=yes&t=TEST_MEDIA', advertised,
+    manifestQuery: [{ name: 'preserved', value: 'yes' }],
+    stream: { technology: 'dash', systemId: 'FIXTURE_CUSTOM', rawKey: false, adMode: 'NONE' } });
 });
 
 test('replay capabilities filter unsupported raw streams before unchanged provider eligibility checks', async () => {

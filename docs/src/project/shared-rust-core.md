@@ -549,9 +549,9 @@ pending seek's clock error, each feed's alignment movement, a held skip's
 refusal and its feed, joined feed lists (`A_B`), the restored offset's
 source, and the route switch's fields (`to` only after a switch, `startup`
 only when it stopped). Its vectors are `conformance/viewer/diagnostic-line.json`.
-Android's viewer passes the facts through `logViewerDiagnostic`. Its playback
-health lines remain field lists until the health journal's record moves to
-the core.
+Android's viewer passes the facts through `logViewerDiagnostic`, including
+each playback health sample's two lines (`PLAYBACK_HEALTH` and
+`PLAYBACK_HEALTH_PLAYER`), which take the journal's `PlaybackHealthRecord`.
 
 ## Operation counters
 

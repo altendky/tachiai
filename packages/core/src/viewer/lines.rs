@@ -7,9 +7,9 @@
 use serde::Serialize;
 
 use crate::{
-    DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, FeedSide, RouteDiagnostic,
-    RouteSwitchEnd, RouteSwitchReason, SkipHoldRefusal, ViewerStatus, diagnostic_event_line,
-    diagnostic_line, export,
+    DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, FeedSide, PlaybackHealthRecord,
+    RouteDiagnostic, RouteSwitchEnd, RouteSwitchReason, SkipHoldRefusal, ViewerStatus,
+    diagnostic_event_line, diagnostic_line, export,
 };
 
 /// Which pair transport action a `transport=` line reports.
@@ -152,6 +152,10 @@ pub enum ViewerDiagnostic {
     PlaybackHealthJournalUnavailable,
     /// The playback health could not be observed.
     PlaybackHealthUnavailable,
+    /// A feed's health sample as the app sees the feed (#1320).
+    PlaybackHealth { record: PlaybackHealthRecord },
+    /// The same sample's player and its feed's last transport failure.
+    PlaybackHealthPlayer { record: PlaybackHealthRecord },
     /// A feed's timing snapshot at a named phase.
     TimingSnapshot {
         phase: String,
@@ -477,6 +481,64 @@ pub fn viewer_diagnostic_line(diagnostic: ViewerDiagnostic) -> String {
                     },
                 );
             Some("ROUTE_FAULT")
+        }
+        ViewerDiagnostic::PlaybackHealth { record } => {
+            line.name(DiagnosticKey::Slot, variant(&record.slot))
+                .name(DiagnosticKey::Health, variant(&record.health))
+                .name(DiagnosticKey::Intent, variant(&record.intent))
+                .number(DiagnosticKey::IntentRevision, Some(record.intent_revision))
+                .flag(DiagnosticKey::Desired, Some(record.app_desired_playing))
+                .flag(DiagnosticKey::Prepared, Some(record.prepared))
+                .flag(DiagnosticKey::Retrying, Some(record.retrying))
+                .flag(DiagnosticKey::TimingBusy, Some(record.timing_busy));
+            Some("PLAYBACK_HEALTH")
+        }
+        ViewerDiagnostic::PlaybackHealthPlayer { record } => {
+            let player = record.player.as_ref();
+            let evidence = record
+                .transport
+                .as_ref()
+                .map(|transport| &transport.evidence);
+            line.name(DiagnosticKey::Slot, variant(&record.slot))
+                .flag(
+                    DiagnosticKey::Pwr,
+                    player.map(|player| player.play_when_ready),
+                )
+                .flag(DiagnosticKey::Playing, player.map(|player| player.playing))
+                .state(player.map(|player| player.state))
+                .number(
+                    DiagnosticKey::Suppression,
+                    player.map(|player| i64::from(player.suppression_reason)),
+                )
+                .number(
+                    DiagnosticKey::ErrorCode,
+                    player.and_then(|player| player.error_code).map(i64::from),
+                )
+                .number(
+                    DiagnosticKey::ClockAgeMs,
+                    player.and_then(|player| player.clock_progress_age_ms),
+                )
+                .number(
+                    DiagnosticKey::RenderAgeMs,
+                    player.and_then(|player| player.render_progress_age_ms),
+                )
+                .number(
+                    DiagnosticKey::Rendered,
+                    player.and_then(|player| player.rendered_frames),
+                )
+                .name(
+                    DiagnosticKey::Transport,
+                    evidence.and_then(|evidence| variant(&evidence.failure)),
+                )
+                .name(
+                    DiagnosticKey::Operation,
+                    evidence.and_then(|evidence| variant(&evidence.operation)),
+                )
+                .name(
+                    DiagnosticKey::Exception,
+                    evidence.and_then(|evidence| variant(&evidence.exception_kind)),
+                );
+            Some("PLAYBACK_HEALTH_PLAYER")
         }
         ViewerDiagnostic::CleanupFailed => {
             line.constant(DiagnosticKey::Cleanup, "FAILED");

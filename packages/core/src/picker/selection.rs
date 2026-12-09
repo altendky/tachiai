@@ -1,7 +1,7 @@
 //! Resolving the feeds to playable streams, episode resolution, the reason a
 //! selection cannot play and whether Watch is allowed.
 
-use crate::{CatalogResourceKey, PlaybackKind, export};
+use crate::{CatalogResourceKey, PlaybackKind, export, twitch_id_valid};
 
 use super::{PickerAssignments, PickerSlot, PickerStream, StreamAvailability};
 
@@ -141,13 +141,9 @@ fn abema_series_id(value: &str) -> bool {
     abema_id(value, 128)
 }
 
-/// `[1-9][0-9]{0,max-1}`: a canonical Twitch catalog id.
+/// A canonical Twitch catalog id of at most `max` digits.
 fn twitch_id(value: &str, max: usize) -> bool {
-    let bytes = value.as_bytes();
-    !bytes.is_empty()
-        && bytes.len() <= max
-        && (b'1'..=b'9').contains(&bytes[0])
-        && bytes.iter().all(u8::is_ascii_digit)
+    value.len() <= max && twitch_id_valid(value)
 }
 
 fn two_parts(identity: &str, part: fn(&str) -> bool) -> bool {

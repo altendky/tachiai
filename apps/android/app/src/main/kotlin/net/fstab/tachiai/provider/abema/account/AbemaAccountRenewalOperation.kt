@@ -82,7 +82,7 @@ internal class AbemaAccountRenewalOperation(
         synchronized(lock) { check(!started); started = true }
         diagnostics.progress(Progress.STARTED)
         val began = elapsedMs()
-        if (began < 0 || deadline <= began || deadline - began > 90_000 || !scalarCurrent()) {
+        if (began < 0 || deadline <= began || deadline - began > ABEMA_ACCOUNT_LIMITS.renewalMs || !scalarCurrent()) {
             requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE,
                 if (began < 0 || synchronized(lock) { refusedClock }) Reason.CLOCK_REFUSED
                 else if (deadline <= began) Reason.DEADLINE else Reason.REFUSED); return

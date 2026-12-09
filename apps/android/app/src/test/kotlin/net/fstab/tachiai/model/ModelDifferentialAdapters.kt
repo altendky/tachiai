@@ -22,7 +22,6 @@ import net.fstab.tachiai.presentation.MAX_PROVIDER_ROUTES
 import net.fstab.tachiai.presentation.MAX_REPLAY_POSITION_MS
 import net.fstab.tachiai.presentation.MAX_REPLAY_POSITION_RECORDS
 import net.fstab.tachiai.presentation.MAX_SCHEDULED_START_EPOCH_MS
-import net.fstab.tachiai.presentation.MAX_TRANSLATION_SETTINGS_ENTRIES
 import net.fstab.tachiai.presentation.PairOffsetIdentity
 import net.fstab.tachiai.presentation.PrototypePlaybackKind
 import net.fstab.tachiai.presentation.PrototypeService
@@ -235,7 +234,6 @@ internal object ModelDifferentialAdapters {
         "limits/model-limits.json" to { _, expected ->
             val android = mapOf("maxProviderInstances" to MAX_PROVIDER_INSTANCES.toLong(),
                 "maxProviderRoutes" to MAX_PROVIDER_ROUTES.toLong(), "maxStreamsPerProvider" to MAX_CONFIGURED_SOURCES.toLong(),
-                "maxTextSettingsEntries" to MAX_TRANSLATION_SETTINGS_ENTRIES.toLong(),
                 "maxPairOffsetRecords" to MAX_PAIR_OFFSET_RECORDS.toLong(), "maxPairOffsetMs" to MAX_PAIR_OFFSET_MS,
                 "maxReplayPositions" to MAX_REPLAY_POSITION_RECORDS.toLong(), "maxReplayPositionMs" to MAX_REPLAY_POSITION_MS,
                 "routeImportLimit" to CONNECTION_IMPORT_LIMIT.toLong(), "maxScheduledStartMs" to MAX_SCHEDULED_START_EPOCH_MS,

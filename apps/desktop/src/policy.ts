@@ -417,13 +417,15 @@ export const appFrameSender = (frame: IpcSenderFrame | undefined, appWindow: boo
   appWindow && frame !== undefined && frame.top && frame.origin === APP_ORIGIN && isAppEntry(frame.url);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const ROUTE_TEXT_LIMIT = 8192;
 export const validRouteId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 export const validRouteProvider = (value: unknown): value is RouteProvider =>
   typeof value === 'string' && (ROUTE_PROVIDERS as readonly string[]).includes(value);
-// Imported text is parsed again in main; this only bounds what is accepted.
-export const validRouteText = (value: unknown): value is string => typeof value === 'string' && value.length <= ROUTE_TEXT_LIMIT &&
-  Buffer.byteLength(value, 'utf8') <= ROUTE_TEXT_LIMIT && !/\p{Cs}/u.test(value);
+// Imported text is parsed again in main; this only bounds what is accepted,
+// by the model's import limit.
+export const validRouteText = (model: RouteLimitModel, value: unknown): value is string => {
+  const limit = model.modelLimits().routeImportLimit;
+  return typeof value === 'string' && value.length <= limit && Buffer.byteLength(value, 'utf8') <= limit && !/\p{Cs}/u.test(value);
+};
 
 // OS-backed encryption for saved routes. On Linux, safeStorage may fall back
 // to "basic_text", a fixed key that protects nothing; routes are then

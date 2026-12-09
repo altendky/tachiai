@@ -74,7 +74,7 @@ internal class BoundedMediaRequests(
         val status = if (event == NativeMediaEvent.HTTP_REJECTED) http.takeIf { it in 100..599 } ?: 0 else 0
         if (reported.add(ReportedEvent(event, status))) onEvent(event, http)
     }
-    fun create(type: Int, mediaResponseLimitBytes: Long = 32 * 1024 * 1024L,
+    fun create(type: Int, mediaResponseLimitBytes: Long = MEDIA_REQUEST_LIMITS.responseBytes.toLong(),
         allowIcyMetadata: Boolean = false, recorder: Boolean = false): Source =
         Source(type, mediaResponseLimitBytes, allowIcyMetadata, recorder)
     override fun close() {
@@ -124,7 +124,7 @@ internal class BoundedMediaRequests(
         private var batchStart = 0
         private var batchEnd = 0
         private val diagnosticOwner = transportDiagnostics?.let { AtomicReference<Any?>() }
-        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) DASH_MANIFEST.bytes.toLong() else mediaResponseLimitBytes
+        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) MEDIA_REQUEST_LIMITS.manifestBytes.toLong() else mediaResponseLimitBytes
         // Whether this source refused a response over its limit, declared or
         // streamed, for a reader that reports that limit as its own (#1276).
         @Volatile var responseLimitReached = false

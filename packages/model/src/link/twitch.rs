@@ -5,7 +5,7 @@
 
 use super::{LinkError, https_parts, prepare};
 use crate::export;
-use tachiai_core::twitch_login_valid;
+use tachiai_core::{twitch_id_valid, twitch_login_valid};
 
 const RESERVED_ROUTES: &[&str] = &[
     "directory",
@@ -41,14 +41,6 @@ pub enum TwitchInput {
     VideoId { id: String },
 }
 
-/// `[1-9][0-9]{0,31}`.
-pub fn valid_id(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    (1..=32).contains(&bytes.len())
-        && (b'1'..=b'9').contains(&bytes[0])
-        && bytes.iter().all(u8::is_ascii_digit)
-}
-
 /// `/<pattern>` or `/<pattern>/`: the segment.
 fn single_segment<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
     let rest = path.strip_prefix(prefix)?;
@@ -57,7 +49,7 @@ fn single_segment<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
 
 pub fn parse(input: &str) -> Result<TwitchInput, LinkError> {
     let value = prepare(input)?;
-    if valid_id(value) {
+    if twitch_id_valid(value) {
         return Ok(TwitchInput::BroadcasterId {
             id: value.to_owned(),
         });
@@ -79,7 +71,7 @@ pub fn parse(input: &str) -> Result<TwitchInput, LinkError> {
     if path.contains('%') {
         return Err(LinkError::InvalidInput);
     }
-    if let Some(id) = single_segment(path, "/videos/").filter(|id| valid_id(id)) {
+    if let Some(id) = single_segment(path, "/videos/").filter(|id| twitch_id_valid(id)) {
         return Ok(TwitchInput::VideoId { id: id.to_owned() });
     }
     let channel = single_segment(path, "/")

@@ -449,3 +449,16 @@ pub fn text_settings_without_instance(
 pub fn source_language_from_tag(tag: String) -> Option<SourceLanguage> {
     SourceLanguage::from_tag(&tag)
 }
+
+/// A language's tag (`auto` to detect each string).
+#[export]
+pub fn source_language_tag(language: SourceLanguage) -> String {
+    language.tag().to_owned()
+}
+
+/// The service's default language, for an instance without a choice:
+/// ABEMA `ja`, Twitch `auto`.
+#[export]
+pub fn source_language_default(service: Service) -> SourceLanguage {
+    SourceLanguage::default_for(&service)
+}

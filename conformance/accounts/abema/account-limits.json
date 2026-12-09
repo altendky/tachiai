@@ -1,0 +1,18 @@
+{
+  "function": "abema_account_limits",
+  "description": "The time limits on a saved ABEMA account's work, as Android's account code sets them: 10 min to sign in, 90 s to renew, 30 s to check, 15 s for one account request and 30 s for one My List read; a waiting renewal looks again every 500 ms.",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "signInMs": 600000,
+        "renewalMs": 90000,
+        "checkMs": 30000,
+        "requestMs": 15000,
+        "myListMs": 30000,
+        "renewalPollMs": 500
+      }
+    }
+  ]
+}

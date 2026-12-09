@@ -150,8 +150,11 @@ functions! {
     dash_admission_limits();
     dash_manifest_limits();
     media_retry_limits();
+    text_may_be_in_language(text, language);
+    feed_failure_limits();
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
+    media_retry_table();
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     provider_startup_failure_reason(provider, startup);
@@ -182,6 +185,7 @@ functions! {
     route_transport_retryable(evidence);
     route_walk_order(configured, skip);
     routed_request_limits();
+    route_startup_limits();
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
@@ -321,6 +325,7 @@ functions! {
     abema_approval_text(line);
     abema_readiness_apply(config, memo, events);
     abema_readiness_config();
+    abema_account_limits();
     abema_readiness_cooldown_ms(config, temporary, cleanup_refused);
     abema_readiness_evidence(memo, instance, matching);
     abema_joined_renewal_outcome(completion);

@@ -6,7 +6,7 @@ import { APP_ROUTE_KINDS, AppRouteError, admitAppRoute, appKind, appRouteFromPar
 import { modelError, withHandle } from '#shared/app-model';
 import { loadModel, type TachiaiModel } from './core.js';
 import { syncDirectory, writeSynced } from './durable-file.js';
-import { ROUTE_TEXT_LIMIT, validRouteId } from './policy.js';
+import { validRouteId } from './policy.js';
 
 // publicKey: a non-secret key to match against the provider's list (WireGuard),
 // derived here so the private key stays in this process; otherwise null.
@@ -120,7 +120,7 @@ export class RouteStore {
     if (!former) return model.routeInventoryEmpty();
     let inventory: Inventory;
     try {
-      const plaintext = Buffer.from(await this.decrypt(former, ROUTE_TEXT_LIMIT), 'utf8');
+      const plaintext = Buffer.from(await this.decrypt(former, model.modelLimits().routeImportLimit), 'utf8');
       try { inventory = model.migrateFromWebRouteInventory(plaintext); } finally { plaintext.fill(0); }
     } catch { return fail('STORAGE'); }
     try {

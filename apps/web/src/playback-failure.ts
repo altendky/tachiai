@@ -71,11 +71,12 @@ export interface PlaybackFailure {
 }
 
 // Carries a classification beside an unchanged fail-closed error message.
+// Only a failure from the route engine names routes, read with the core's limits.
 export class PlaybackFailureError extends Error {
   readonly failure: PlaybackFailure;
-  constructor(message: string, failure: PlaybackFailure) {
+  constructor(message: string, failure: PlaybackFailure, core?: FailureLimitsCore) {
     super(message);
-    this.failure = playbackFailureView(failure) ?? { stage: 'unknown' };
+    this.failure = playbackFailureView(core, failure) ?? { stage: 'unknown' };
   }
 }
 export function playbackFailureOf(error: unknown): PlaybackFailure | undefined {
@@ -94,9 +95,13 @@ const field = (value: object, key: string): unknown => {
   return descriptor && 'value' in descriptor ? descriptor.value : undefined;
 };
 
+// The core's bounds on what a failure names.
+export type FailureLimitsCore = Pick<TimingCore, 'feedFailureLimits'>;
+
 // The only path into the Status panel: copies whitelisted own data fields
 // whose values belong to the closed sets above, and drops everything else.
-export function playbackFailureView(value: unknown): PlaybackFailure | undefined {
+// Its routes are kept only within the core's limits, so not without them.
+export function playbackFailureView(core: FailureLimitsCore | undefined, value: unknown): PlaybackFailure | undefined {
   try {
     if (!value || typeof value !== 'object') return undefined;
     const result: PlaybackFailure = { stage: member(PLAYBACK_FAILURE_STAGES, field(value, 'stage')) ?? 'unknown' };
@@ -130,12 +135,12 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
       result.media = { checkpoint, ...(refusal ? { refusal } : {}), ...(requestKind ? { requestKind } : {}),
         ...(method ? { method } : {}), ...(sdkCategory ? { sdkCategory } : {}), ...(sdkCode ? { sdkCode } : {}) };
     }
-    const routes = field(value, 'routes');
-    if (Array.isArray(routes) && routes.length <= 8) {
+    const routes = field(value, 'routes'), limits = core?.feedFailureLimits();
+    if (limits && Array.isArray(routes) && routes.length <= limits.routes) {
       const named = routes.flatMap((route: unknown): FailureRoute[] => {
         if (!route || typeof route !== 'object') return [];
         const kind = field(route, 'kind'), title = field(route, 'title');
-        return kind === 'systemNetwork' ? [{ kind }] : kind === 'imported' && typeof title === 'string' && title.length <= 48 ? [{ kind, title }] : [];
+        return kind === 'systemNetwork' ? [{ kind }] : kind === 'imported' && typeof title === 'string' && title.length <= limits.routeTitle ? [{ kind, title }] : [];
       });
       if (named.length === routes.length && named.length) result.routes = named;
     }

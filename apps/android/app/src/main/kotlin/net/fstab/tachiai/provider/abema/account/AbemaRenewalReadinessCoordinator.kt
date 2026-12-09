@@ -11,12 +11,12 @@ import net.fstab.tachiai.core.abemaReadinessEvidence
 // Ordinary-process RAM only. The one-shot ticket is the only value crossing
 // Activity boundaries; the exact account projection remains private here.
 internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Long,
-    private val ticket: () -> String, private val lifetimeMs: Long = 90_000,
-    private val cooldownMs: Long = 60_000,
+    private val ticket: () -> String, private val lifetimeMs: Long = abemaReadinessConfig().lifetimeMs,
+    private val cooldownMs: Long = abemaReadinessConfig().cooldownMs,
     // A temporary failure is remembered only briefly (#635): long enough to
     // stop a resume loop, short enough that a deliberate Retry starts a fresh
     // renewal instead of replaying the failure for a whole minute.
-    private val temporaryCooldownMs: Long = 10_000) {
+    private val temporaryCooldownMs: Long = abemaReadinessConfig().temporaryCooldownMs) {
     // CLEANUP_UNCONFIRMED: this process quarantined the instance after an
     // unconfirmed account cleanup (#783); only a restart clears it.
     enum class Status { READY, LAUNCH, WAIT, FAILURE, TEMPORARY_FAILURE, INTERACTION_REQUIRED, STORAGE_FAILURE, CLEANUP_UNCONFIRMED }

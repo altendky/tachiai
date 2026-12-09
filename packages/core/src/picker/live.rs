@@ -22,7 +22,7 @@
 //! resolving any login aliases with their exact user lookup first, and send
 //! the answers back as events.
 
-use crate::{CatalogResourceKey, export};
+use crate::{CatalogResourceKey, export, twitch_id_valid, twitch_login_valid};
 
 use super::{PickerStream, StreamAvailability};
 
@@ -176,20 +176,6 @@ enum Target {
     Login(String),
 }
 
-fn twitch_id(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    (1..=32).contains(&bytes.len())
-        && (b'1'..=b'9').contains(&bytes[0])
-        && bytes.iter().all(u8::is_ascii_digit)
-}
-
-fn twitch_login(value: &str) -> bool {
-    (1..=64).contains(&value.len())
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-}
-
 fn target(stream: &PickerStream) -> Option<Target> {
     let resource = &stream.resource;
     if resource.provider != TWITCH
@@ -199,10 +185,10 @@ fn target(stream: &PickerStream) -> Option<Target> {
         return None;
     }
     match resource.kind.as_str() {
-        "broadcaster" if twitch_id(&resource.identity) => {
+        "broadcaster" if twitch_id_valid(&resource.identity) => {
             Some(Target::Broadcaster(resource.identity.clone()))
         }
-        "channel" if twitch_login(&resource.identity) => {
+        "channel" if twitch_login_valid(&resource.identity) => {
             Some(Target::Login(resource.identity.clone()))
         }
         _ => None,
@@ -414,7 +400,7 @@ pub fn picker_live_apply(
                 login,
                 id,
             } => {
-                let id = id.filter(|id| twitch_id(id));
+                let id = id.filter(|id| twitch_id_valid(id));
                 for entry in checking(&mut state, &instance, check) {
                     if entry.broadcaster.is_none()
                         && entry.resource.kind == "channel"
@@ -463,7 +449,7 @@ pub fn picker_live_apply(
                 if resource.provider != TWITCH
                     || resource.kind != "broadcaster"
                     || resource.intent != "CHANNEL"
-                    || !twitch_id(&resource.identity)
+                    || !twitch_id_valid(&resource.identity)
                 {
                     continue;
                 }

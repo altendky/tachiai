@@ -71,7 +71,12 @@ download from `dl.google.com` through Android's DownloadManager. That download
 uses the system network, not a provider's route, because it is not provider
 traffic. Phone and TV share the same code and settings. The same rules are
 expected to use Apple's Translation framework on iOS and macOS and Chrome's
-built-in Translator API on the web; neither is implemented.
+built-in Translator API on the web; neither is implemented. Whether text may
+be in a fixed source language written in its own script comes from the
+shared core (`text_may_be_in_language`,
+[#1357](https://github.com/altendky/tachiai/issues/1357)), by each
+character's Unicode 17.0 Script property, the property Android read from its
+own Unicode data before.
 
 Android translates text in the video
 ([#664](prototype-ux.md#text-in-the-video--664)) by copying the main feed's
@@ -650,6 +655,15 @@ differ:
   (including the replay-length helper), and counts loads when each manifest
   request opens; the browser checks the document in its policy's audit and
   counts loads when it admits each manifest request and each retry of it.
+- The most bytes one media response may carry comes from the shared core
+  (`media_request_limits`, [#1357](https://github.com/altendky/tachiai/issues/1357)):
+  a segment 32 MiB, and a DASH manifest or an HLS playlist the DASH
+  manifest's bytes. Both refuse a response once its requested byte range,
+  its declared length or the bytes received are more than its kind's limit;
+  a declared range is not bounded when the manifest is admitted. Android's
+  data source checks the range and length when the response opens and the
+  bytes as it reads; the browser checks them when the answer arrives and as
+  its body is read.
 - Which failed media requests are tried again comes from the shared core
   (`media_retry_delay_ms` and `media_retry_limits`,
   [#1279](https://github.com/altendky/tachiai/issues/1279)): a manifest,

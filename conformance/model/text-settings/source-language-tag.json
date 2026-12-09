@@ -1,0 +1,43 @@
+{
+  "function": "source_language_tag",
+  "description": "A source language's tag: auto, a known language's or an unsupported language's own.",
+  "cases": [
+    {
+      "name": "auto",
+      "input": {
+        "language": {
+          "kind": "auto"
+        }
+      },
+      "expected": "auto"
+    },
+    {
+      "name": "ja",
+      "input": {
+        "language": {
+          "kind": "ja"
+        }
+      },
+      "expected": "ja"
+    },
+    {
+      "name": "id (Indonesian)",
+      "input": {
+        "language": {
+          "kind": "id"
+        }
+      },
+      "expected": "id"
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "language": {
+          "kind": "unsupported",
+          "tag": "pt-BR"
+        }
+      },
+      "expected": "pt-BR"
+    }
+  ]
+}

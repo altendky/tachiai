@@ -342,7 +342,7 @@ internal class AbemaApprovalBrowserRuntime(
     }
     private fun prepareRoute() {
         val handle = Owned(); owned = handle
-        main.postDelayed({ if (!ending && !ready) refuse(Phase.ROUTE, Reason.DEADLINE) }, 45000)
+        main.postDelayed({ if (!ending && !ready) refuse(Phase.ROUTE, Reason.DEADLINE) }, ROUTE_STARTUP_LIMITS.startupDeadlineMs)
         workers.execute {
             var valid = false
             try {

@@ -26,6 +26,7 @@ mod provider;
 mod routes;
 mod text;
 mod timing;
+mod translation;
 mod viewer;
 
 pub use accounts::*;
@@ -38,6 +39,7 @@ pub use provider::*;
 pub use routes::*;
 pub use text::*;
 pub use timing::*;
+pub use translation::*;
 pub use viewer::*;
 
 /// Observed timing and capabilities of one playback window.

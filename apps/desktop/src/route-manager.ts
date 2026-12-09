@@ -5,7 +5,7 @@ import { diagnosticFields, routeDiagnosticFields, routeProgressFields, type Diag
 import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
 import type {
   ConfiguredRoute, FailureRoute, InstanceRoutes, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
-  CleanupRecoveryPolicy, RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
+  CleanupRecoveryPolicy, RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupLimits, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
 } from '../../../build/core/node/tachiai_core_web.js';
 import type { RouteResult, SavedRoute } from './route-store.js';
 import { RouteProcess, freshCredentials, routeKinds, type ProxyCredentials } from './route-process.js';
@@ -13,7 +13,6 @@ import { probeRoute, ROUTE_CANCELLED, ROUTE_REFUSED } from './route-probe.js';
 import { ROUTE_PROVIDERS, routeAllowedHosts, routeProviderHosts, routeProviderOf, type RouteHostCore, type RouteHosts, type RouteProvider } from './policy.js';
 
 const DISPATCHER_RESTARTS = 3;
-const READY_WAIT_MS = 45000;
 // One attempt's longest wait for its route's tunnel.
 const PROBE_LIMIT_MS = 15000;
 // How long a request failure stays the provider's latest transport evidence;
@@ -33,6 +32,7 @@ export interface RouteManagerCore extends RouteCore, RouteHostCore {
   routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus;
   chromiumTransportEvidence(error: string): RouteTransportEvidence | null;
   cleanupRecoveryPolicy(): CleanupRecoveryPolicy;
+  routeStartupLimits(): RouteStartupLimits;
 }
 
 // One provider instance's configured routes as the page reports them, in
@@ -740,7 +740,7 @@ export class RouteManager {
     return new Promise(resolve => {
       const done = (value: boolean) => { clearTimeout(timer); this.listeners.delete(check); resolve(value); };
       const check = () => { const current = state(); if (current !== 'waiting') done(current === 'ready'); };
-      const timer = setTimeout(() => done(false), READY_WAIT_MS);
+      const timer = setTimeout(() => done(false), this.core.routeStartupLimits().startupDeadlineMs);
       this.listeners.add(check);
     });
   }

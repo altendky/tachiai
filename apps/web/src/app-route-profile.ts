@@ -6,7 +6,6 @@ import { renderText } from './core-text.js';
 // MTU rules), and stored profiles are restored with parse rules only.
 // Parsing never opens a socket, executes an option, or verifies a
 // certificate/tunnel.
-export const APP_ROUTE_LIMIT = 8192;
 export type AppRouteKind = 'http-connect' | 'socks5' | 'wireguard' | 'openvpn' | 'openconnect';
 export type AppRouteFailure = 'SIZE' | 'TEXT' | 'FORMAT' | 'OPTION' | 'PEERS' | 'VALUE' | 'DNS' | 'STORAGE' | 'LIMIT' | 'NAME' | 'MISSING' | 'CONFLICT' | 'KIND';
 // The store's own messages. A refused import carries the core's English

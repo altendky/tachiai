@@ -278,9 +278,9 @@ export class BrowserAppPlayback implements AppPlayback {
         entry.showing = false; entry.routeRetry = false;
         if (imposed) {
           entry.imposed = entry.attempt;
-          if (!routeRetry || imposed.reason !== 'routesExhausted' || showing) throw new PlaybackFailureError('Selected stream unavailable.', engineFailure(imposed));
+          if (!routeRetry || imposed.reason !== 'routesExhausted' || showing) throw new PlaybackFailureError('Selected stream unavailable.', engineFailure(imposed), core);
           run.event({ kind: 'userRetry', feed: entry.feed });
-          throw new PlaybackFailureError('Selected stream unavailable.', engineFailure({ ...imposed, reason: 'routeSwitching', routes: [] }));
+          throw new PlaybackFailureError('Selected stream unavailable.', engineFailure({ ...imposed, reason: 'routeSwitching', routes: [] }), core);
         }
         if (source.service === 'twitch' && !account) throw new PlaybackFailureError('Selected stream unavailable.', { stage: 'account', phase: 'setup', reason: 'login-missing' });
         const feedOwner = entry.controller = new AbortController();

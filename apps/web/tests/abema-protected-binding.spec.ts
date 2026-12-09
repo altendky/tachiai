@@ -99,7 +99,7 @@ for (const retirement of ['close', 'pagehide']) {
         mediaToken: 'PUBLIC_SYNTHETIC_TOKEN', protection: 'CUSTOM', adMode: 'CSAI',
         clockSampleNs: '1000000000', deadlineNs: '121000000000', expiresAtMs: Date.now() + 30000 };
       const prepare = await window.abemaProtectedProof!.prepare({ request, userId: 'PUBLIC_SYNTHETIC_USER',
-        licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_SYNTHETIC_TOKEN&ct=program&cid=394-72_s10_p8529', deadlineMs: performance.now() + 10000 }, { requestMs: 15000, media: { headersMs: 15000, stallMs: 10000 },
+        licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_SYNTHETIC_TOKEN&ct=program&cid=394-72_s10_p8529', deadlineMs: performance.now() + 10000 }, { requestMs: 15000, media: { headersMs: 15000, stallMs: 10000, responseBytes: 33554432, manifestBytes: 11322112 },
           admission: { segments: 43200, files: 172812, urlChars: 33179904, bytes: 11322112, elements: 181004, depth: 32, attributes: 64, periods: 16, representations: 64, baseUrls: 16, baseUrlElements: 64, keyIds: 16, staticLoads: 3, liveLoadsPerMinute: 60 } });
       return { captures, prepare, play: await window.abemaProtectedProof!.play(),
         close: await window.abemaProtectedProof!.close(), evidence: window.abemaProtectedProof!.evidence(),

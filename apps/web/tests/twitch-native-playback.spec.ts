@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { createRequire } from 'node:module';
 import { TwitchNativePlayback } from '../src/twitch-native-playback';
+import { allowedTwitchMedia, type TwitchMediaCore } from '../src/twitch-proof';
 import { twitchNativeDiagnosticOutput } from '../scripts/twitch-native-diagnostic-output.mjs';
 
 class FakeVideo extends EventTarget {
@@ -21,12 +23,13 @@ class FakeVideo extends EventTarget {
   getVideoPlaybackQuality() { return { totalVideoFrames: 4 }; }
   ready() { this.readyState = 2; this.dispatchEvent(new Event('loadeddata')); }
 }
+const core: TwitchMediaCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 const uri = 'https://usher.ttvnw.net/api/v2/channel/hls/virtualjapan.m3u8?token=synthetic';
 function setup() {
   const videos: FakeVideo[] = [];
   const player = new TwitchNativePlayback({ append() {} }, () => {
     const video = new FakeVideo(); videos.push(video); return video as unknown as HTMLVideoElement;
-  });
+  }, value => allowedTwitchMedia(core, value, false));
   return { player, videos };
 }
 

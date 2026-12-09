@@ -27,6 +27,9 @@ import net.fstab.tachiai.provider.abema.parseAbemaRequestInitialization
 import net.fstab.tachiai.provider.abema.abemaDashClassification
 import net.fstab.tachiai.provider.abema.commonPssh
 import net.fstab.tachiai.provider.abema.probeAbemaNativeAccess
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 
 // Separate debug-only process. No WebView, browser profile, arbitrary source or credentials.
 class AbemaNativeRequestActivity : ComponentActivity() {
@@ -69,6 +72,7 @@ class AbemaNativeRequestActivity : ComponentActivity() {
         status.setText(R.string.abema_request_running)
         worker.execute {
             var summary = "outcome=UNAVAILABLE"
+            var fields = listOf<Pair<DiagnosticKey, Any?>>(DiagnosticKey.OUTCOME to "UNAVAILABLE")
             try {
                 // Refuse ambient cookies rather than importing/resetting any global store.
                 if (active() && CookieHandler.getDefault() == null) {
@@ -90,30 +94,44 @@ class AbemaNativeRequestActivity : ComponentActivity() {
                         }
                     }
                     summary = "endpoint=${access.endpoint} access=${access.outcome} http=${access.http} init=$initializationFound"
+                    fields = listOf(DiagnosticKey.ENDPOINT to access.endpoint, DiagnosticKey.ACCESS to access.outcome,
+                        DiagnosticKey.HTTP to access.http, DiagnosticKey.INIT to initializationFound)
                     request?.let { result ->
                         summary += " outcome=${result.outcome}"
+                        fields = fields + (DiagnosticKey.OUTCOME to result.outcome)
                         result.metadata?.let { metadata ->
                             summary += " shape=${metadata.shape} bytes=${metadata.bytes} kids=${metadata.kidCount}" +
                                 " session=${metadata.sessionType} match=${metadata.kidMatch}" +
                                 " kind=${metadata.kind} destination=${metadata.destination}"
+                            fields = fields + listOf(DiagnosticKey.SHAPE to metadata.shape, DiagnosticKey.BYTES to metadata.bytes,
+                                DiagnosticKey.KIDS to metadata.kidCount, DiagnosticKey.SESSION to metadata.sessionType,
+                                DiagnosticKey.MATCH to metadata.kidMatch, DiagnosticKey.KIND to metadata.kind,
+                                DiagnosticKey.DESTINATION to metadata.destination)
                         }
                     }
-                } else if (active()) summary = "outcome=AMBIENT_COOKIE_STORE_REFUSED"
-            } catch (_: Exception) { summary = if (active()) "outcome=NETWORK_OR_PROBE_FAILED" else "outcome=CANCELLED" }
+                } else if (active()) {
+                    summary = "outcome=AMBIENT_COOKIE_STORE_REFUSED"
+                    fields = listOf(DiagnosticKey.OUTCOME to "AMBIENT_COOKIE_STORE_REFUSED")
+                }
+            } catch (_: Exception) {
+                val outcome = if (active()) "NETWORK_OR_PROBE_FAILED" else "CANCELLED"
+                summary = "outcome=$outcome"; fields = listOf(DiagnosticKey.OUTCOME to outcome)
+            }
             finally {
                 transport.getAndSet(null)?.close()
                 running.set(false)
             }
             val publish = summary
+            val published = fields
             handler.post {
                 if (!destroyed.get()) {
                     start.isEnabled = resumed.get() && !running.get()
                     if (active()) {
                         status.text = publish
-                        Log.d("TachiaiAbemaRequest", publish)
+                        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_REQUEST, *published.toTypedArray())
                     } else if (resumed.get() && revision.get() == run) {
                         status.setText(R.string.abema_request_time_limit)
-                        Log.d("TachiaiAbemaRequest", "outcome=TIME_LIMIT")
+                        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_REQUEST, DiagnosticKey.OUTCOME to "TIME_LIMIT")
                     }
                 }
             }

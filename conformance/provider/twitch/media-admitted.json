@@ -1,0 +1,574 @@
+{
+  "function": "twitch_media_admitted",
+  "description": "Whether a Twitch feed may request a media URL (Android allowedTwitchMediaUri; web and desktop media admission): https, no user information or fragment, no port but 443, the ttvnw.net and twitchcdn.net families, and the observed replay CDN only for a replay.",
+  "cases": [
+    {
+      "name": "usher playlist (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/api/v2/channel/hls/bobross.m3u8?sig=CANARY&token=%7B%7D&fast_bread=true"
+      },
+      "expected": true
+    },
+    {
+      "name": "usher playlist (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net/api/v2/channel/hls/bobross.m3u8?sig=CANARY&token=%7B%7D&fast_bread=true"
+      },
+      "expected": true
+    },
+    {
+      "name": "a video edge segment",
+      "input": {
+        "kind": "live",
+        "url": "https://video-edge-c2a3b4.sjc02.abs.hls.ttvnw.net/v1/segment/CANARY.ts"
+      },
+      "expected": true
+    },
+    {
+      "name": "the family name itself",
+      "input": {
+        "kind": "live",
+        "url": "https://ttvnw.net/x"
+      },
+      "expected": true
+    },
+    {
+      "name": "twitchcdn.net",
+      "input": {
+        "kind": "live",
+        "url": "https://vod-secure.twitchcdn.net/a.ts"
+      },
+      "expected": true
+    },
+    {
+      "name": "an explicit port 443",
+      "input": {
+        "kind": "live",
+        "url": "https://vod.twitchcdn.net:443/a.ts"
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty port",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net:/a"
+      },
+      "expected": true
+    },
+    {
+      "name": "port 443 with leading zeros",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net:0443/a"
+      },
+      "expected": true
+    },
+    {
+      "name": "no path",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net"
+      },
+      "expected": true
+    },
+    {
+      "name": "a query without a path",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net?a=b"
+      },
+      "expected": true
+    },
+    {
+      "name": "uppercase subdomain labels",
+      "input": {
+        "kind": "live",
+        "url": "https://A.ttvnw.net/a"
+      },
+      "expected": true
+    },
+    {
+      "name": "uppercase family",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.TTVNW.NET/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "query brackets",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/a?x=[1]"
+      },
+      "expected": true
+    },
+    {
+      "name": "a visible non-ASCII path character",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/é"
+      },
+      "expected": true
+    },
+    {
+      "name": "the replay CDN for a replay",
+      "input": {
+        "kind": "replay",
+        "url": "https://dgeft87wbj63p.cloudfront.net/abc/chunked/index-dvr.m3u8"
+      },
+      "expected": true
+    },
+    {
+      "name": "the replay CDN for a live feed",
+      "input": {
+        "kind": "live",
+        "url": "https://dgeft87wbj63p.cloudfront.net/abc/chunked/index-dvr.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "the replay CDN on port 443",
+      "input": {
+        "kind": "replay",
+        "url": "https://dgeft87wbj63p.cloudfront.net:443/a"
+      },
+      "expected": true
+    },
+    {
+      "name": "http (live)",
+      "input": {
+        "kind": "live",
+        "url": "http://usher.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase scheme (live)",
+      "input": {
+        "kind": "live",
+        "url": "HTTPS://usher.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "another port (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net:8443/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-numeric port (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net:44a/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "user information (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://user@usher.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "user and password (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://u:p@usher.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/a#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty fragment (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/a#"
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike family (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://evilttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a family as a subdomain (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://ttvnw.net.evil.example/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "another CloudFront distribution (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://other.cloudfront.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay CDN subdomain (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://x.dgeft87wbj63p.cloudfront.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "the replay CDN as a prefix (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://dgeft87wbj63p.cloudfront.net.other.example/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "GraphQL (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://gql.twitch.tv/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty label (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://a..ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a label starting with a hyphen (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://-a.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a label ending with a hyphen (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://a-.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "an underscore in the host (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://a_b.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing dot (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net./a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a space in the path (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/a b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a bad escape (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/a%zz"
+      },
+      "expected": false
+    },
+    {
+      "name": "a bracket in the path (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/a[1]"
+      },
+      "expected": false
+    },
+    {
+      "name": "a backslash (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/a\\b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-ASCII space (live)",
+      "input": {
+        "kind": "live",
+        "url": "https://usher.ttvnw.net/a b"
+      },
+      "expected": false
+    },
+    {
+      "name": "no host (live)",
+      "input": {
+        "kind": "live",
+        "url": "https:///a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a file URL (live)",
+      "input": {
+        "kind": "live",
+        "url": "file:///a"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty (live)",
+      "input": {
+        "kind": "live",
+        "url": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "http (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "http://usher.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase scheme (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "HTTPS://usher.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "another port (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net:8443/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-numeric port (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net:44a/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "user information (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://user@usher.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "user and password (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://u:p@usher.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net/a#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty fragment (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net/a#"
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike family (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://evilttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a family as a subdomain (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://ttvnw.net.evil.example/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "another CloudFront distribution (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://other.cloudfront.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay CDN subdomain (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://x.dgeft87wbj63p.cloudfront.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "the replay CDN as a prefix (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://dgeft87wbj63p.cloudfront.net.other.example/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "GraphQL (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://gql.twitch.tv/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty label (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://a..ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a label starting with a hyphen (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://-a.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a label ending with a hyphen (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://a-.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "an underscore in the host (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://a_b.ttvnw.net/a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing dot (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net./a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a space in the path (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net/a b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a bad escape (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net/a%zz"
+      },
+      "expected": false
+    },
+    {
+      "name": "a bracket in the path (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net/a[1]"
+      },
+      "expected": false
+    },
+    {
+      "name": "a backslash (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net/a\\b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-ASCII space (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https://usher.ttvnw.net/a b"
+      },
+      "expected": false
+    },
+    {
+      "name": "no host (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "https:///a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a file URL (replay)",
+      "input": {
+        "kind": "replay",
+        "url": "file:///a"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty (replay)",
+      "input": {
+        "kind": "replay",
+        "url": ""
+      },
+      "expected": false
+    }
+  ]
+}

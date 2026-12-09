@@ -1,0 +1,34 @@
+{
+  "function": "provider_reserved_instance_id",
+  "description": "The reserved ID of each service's original instance; none for an unsupported service.",
+  "cases": [
+    {
+      "name": "ABEMA",
+      "input": {
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "name": "Twitch",
+      "input": {
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": "00000000-0000-0000-0000-000000000002"
+    },
+    {
+      "name": "unsupported service",
+      "input": {
+        "service": {
+          "kind": "unsupported",
+          "token": "niconico"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

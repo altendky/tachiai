@@ -97,7 +97,7 @@ internal class PrototypeTwitchSession(
         } else {
             require(!replay && liveIdentityResolverFactory != null && broadcasterResource.providerId == ProviderId("twitch") &&
                 broadcasterResource.kind == "broadcaster" && broadcasterResource.intent == CatalogIntent.CHANNEL &&
-                broadcasterResource.identity == resource && Regex("[1-9][0-9]{0,31}").matches(resource))
+                broadcasterResource.identity == resource && validTwitchCatalogId(resource))
         }
         require(initialPositionMs >= 0 && (replay || initialPositionMs == 0L))
         require(authorization.profile == TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL)
@@ -175,7 +175,7 @@ internal class PrototypeTwitchSession(
                         "NETWORK_FAILED" -> TwitchPreparationStep.NETWORK_FAILED
                         else -> null
                     }
-                    val reason = step?.let { twitchPreparationFailureReason(it, code, accessReached)?.toPrototype() }
+                    val reason = step?.let { twitchPreparationFailureReason(it, code, accessReached) }
                     reason?.let { remember(PrototypeFeedFailure(it, httpStatus = it.failureHttpStatus(code))) }
                 }
                 if (resolver != null) {
@@ -252,7 +252,7 @@ internal class PrototypeTwitchSession(
                     evidence?.let { diagnostics.observeNativeEvidence(NativeFailureStage.MEDIA_REQUEST_OPEN, it) }
                     if (evidence != null || twitchAccessUnanswered(error))
                         twitchPreparationFailureReason(TwitchPreparationStep.NETWORK_FAILED, null, false)
-                            ?.let { remember(PrototypeFeedFailure(it.toPrototype())) }
+                            ?.let { remember(PrototypeFeedFailure(it)) }
                 }
                 handler.post {
                     if (!closed.get() && active() && budget.active) fail()
@@ -363,7 +363,7 @@ internal fun twitchNotLiveFailure(lookup: Boolean, status: () -> CatalogResult<C
 // core's rule): a temporary failure that never reached Twitch, with route
 // availability evidence, is a retryable network failure (#271).
 internal fun twitchCatalogFeedFailure(failure: CatalogResult.Failure): PrototypeFailureReason =
-    twitchCatalogFeedFailureReason(failure.reason.page(), failure.transport?.toRouteCore()).toPrototype()
+    twitchCatalogFeedFailureReason(failure.reason.page(), failure.transport?.toRouteCore())
 
 // #271: route availability evidence (#270) anywhere in a Twitch preparation
 // failure's cause chain: DNS, connect, or a timeout known to precede TLS.

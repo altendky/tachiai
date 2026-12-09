@@ -2,9 +2,13 @@ package net.fstab.tachiai.platform.network
 
 import java.util.Collections
 import net.fstab.tachiai.core.InstanceRoutes
+import net.fstab.tachiai.core.RoutePool
+import net.fstab.tachiai.core.RouteResolution
 import net.fstab.tachiai.core.routePool
+import net.fstab.tachiai.core.routePoolResolve
 import net.fstab.tachiai.presentation.*
 
+// The shared core's RoutePoolFailure, by name.
 internal enum class ProviderRoutePoolFailure { CHOICE_REQUIRED, PROFILE_MISSING, SNAPSHOT_CHANGED, OWNER_MISMATCH }
 
 internal class ProviderRoutePoolException(val reason: ProviderRoutePoolFailure) :
@@ -58,19 +62,22 @@ internal class ProviderEffectiveRoute internal constructor(
 internal class ProviderRoutePoolSnapshot internal constructor(
     configuredInstance: ProviderInstance,
     candidates: List<ProviderRouteCandidate>,
-    val proof: String,
+    // The shared core's pool these candidates were built from, in its order.
+    internal val core: RoutePool,
 ) {
     val configuredInstance: ProviderInstance = frozenInstance(configuredInstance)
     val candidates: List<ProviderRouteCandidate> = frozen(candidates)
+    val proof: String get() = core.proof
 
-    // A missing first choice never selects a later candidate implicitly. Only
-    // an exact proof issued for this snapshot can select another saved choice.
+    // The shared core's resolution (route_pool_resolve): a missing first
+    // choice never selects a later candidate implicitly, and only an exact
+    // proof issued for this snapshot can select another saved choice.
     fun resolve(expectedProof: String? = null): ProviderEffectiveRoute {
-        val candidate = if (expectedProof == null) candidates.firstOrNull()
-            ?: throw ProviderRoutePoolException(ProviderRoutePoolFailure.CHOICE_REQUIRED)
-        else candidates.singleOrNull { it.proof == expectedProof }
-            ?: throw ProviderRoutePoolException(ProviderRoutePoolFailure.OWNER_MISMATCH)
-        if (!candidate.available) throw ProviderRoutePoolException(ProviderRoutePoolFailure.PROFILE_MISSING)
+        val candidate = when (val resolution = routePoolResolve(core, expectedProof)) {
+            is RouteResolution.Resolved -> candidates[resolution.candidate.ordinal - 1]
+            is RouteResolution.Failed ->
+                throw ProviderRoutePoolException(ProviderRoutePoolFailure.valueOf(resolution.failure.name))
+        }
         return ProviderEffectiveRoute(configuredInstance, candidate, proof, candidates.map { it.proof }, instanceRoutes())
     }
 
@@ -102,7 +109,7 @@ internal fun captureProviderRoutePool(
         return readProfiles(ids).also { check(it.keys.all(ids::contains)) }.toMap()
     }
     fun keys(values: Map<String, ConnectionProfile>) = ids.associateWith { id ->
-        values[id]?.let(::routeConfigurationKey) ?: "MISSING"
+        values[id]?.let(::routeConfigurationKey) ?: MISSING_ROUTE_CONFIGURATION
     }
     val initialProfiles = profiles()
     val initialKeys = keys(initialProfiles)
@@ -129,7 +136,7 @@ internal fun providerRoutePoolSnapshot(instance: ProviderInstance, profiles: Map
         ProviderRouteCandidate(choice, choice.connectionId?.let(profiles::get), candidate.available, candidate.proof,
             candidate.identity, candidate.configuration)
     }
-    return ProviderRoutePoolSnapshot(instance, candidates, pool.proof)
+    return ProviderRoutePoolSnapshot(instance, candidates, pool)
 }
 
 // The snapshot's instance as the core's configured routes: the same proofs.

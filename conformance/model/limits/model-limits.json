@@ -21,6 +21,7 @@
         "maxLinkInput": 2048,
         "maxProviderName": 64,
         "maxStreamTitle": 160,
+        "maxCatalogLabel": 64,
         "maxRouteName": 48,
         "maxDeviceName": 64,
         "maxMs": 9007199254740991,

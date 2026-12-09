@@ -2,10 +2,12 @@ package net.fstab.tachiai.presentation
 
 import java.util.Base64
 import java.util.UUID
+import net.fstab.tachiai.model.EpisodeChoice
+import net.fstab.tachiai.model.episodeChoiceProblem
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
 import net.fstab.tachiai.provider.catalog.*
 
-internal const val MAX_CONFIGURED_SOURCES = 32
+internal val MAX_CONFIGURED_SOURCES: Int = MODEL_LIMITS.maxStreamsPerProvider.toInt()
 
 internal data class ConfiguredSource(
     val id: String,
@@ -38,9 +40,9 @@ internal data class ConfiguredFeedChoice(val itemId: String, val instanceId: Str
 // Since #622 the child may also be an exact broadcast the collection lists.
 internal data class ConfiguredEpisodeChoice(val collection: CatalogResource, val episode: CatalogResource, val title: String) {
     init {
-        require(collection.intent == CatalogIntent.COLLECTION && episode.intent in CHILD_INTENTS &&
-            collection.providerId == episode.providerId)
-        require(title.length in 1..160 && title == title.trim() && title.none { it.isISOControl() })
+        // The model's rule: a collection and a video or broadcast, titled under the text rule.
+        require(collection.providerId == episode.providerId && wellFormedUtf16(title) && episodeChoiceProblem(
+            EpisodeChoice(collection.providerId.value, collection.model(), episode.model(), title)) == null)
     }
     fun sameEpisode(other: ConfiguredEpisodeChoice) = collection == other.collection && episode == other.episode
 
@@ -53,7 +55,6 @@ internal data class ConfiguredEpisodeChoice(val collection: CatalogResource, val
 
     companion object {
         const val MAX_ENCODED = 1024
-        private val CHILD_INTENTS = setOf(CatalogIntent.VIDEO, CatalogIntent.BROADCAST)
         // A listed child that can be chosen, or null for one that cannot.
         fun of(collection: CatalogResource, entry: CatalogEntry): ConfiguredEpisodeChoice? =
             runCatching { ConfiguredEpisodeChoice(collection, entry.resource, entry.title) }.getOrNull()

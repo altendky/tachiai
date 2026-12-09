@@ -1307,7 +1307,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 41 | ABEMA replace guards | A expected revision and clock rollback; D neither in the store | A |
 | 42 | ABEMA renewal plan | A binary ledger; D an encrypted JSON ledger since #969. The plan checks, the recovery of an interrupted plan and deferral are the core's (`abema_renewal_plan_valid`, `abema_renewal_recovered`, `abema_renewal_defer`); each host keeps its own encoding | Phase 3 |
 | 43 | Scheduled start bound | A stored entry ≥ 0 only; other A layers ≤ 99 999 999 999 000 | The bound |
-| 44 | Episode title rule | A episode choice omits Cf; catalog titles include it | Full rule |
+| 44 | Episode title rule | A episode choice omitted Cf until #1378; catalog titles include it | Full rule |
 | 45 | Episode encoding size | A encodes without a size check and refuses more than 1024 on decode | Not applicable to JSON |
 | 46 | Retired YouTube | A drops `YOUTUBE` entries; sync knows `youtube` | A for migration; PR #813 adds it back |
 | 47 | Case-insensitive names | Kotlin `lowercase(ROOT)`, JavaScript `toLowerCase`, Rust `to_lowercase` | Rust; Unicode-version differences only |

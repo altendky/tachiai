@@ -1,0 +1,721 @@
+{
+  "function": "timing_failure_journal_append",
+  "description": "The records kept after one is added (#1380, TimingFailureJournal.append): the newest 8.",
+  "cases": [
+    {
+      "name": "the first record",
+      "input": {
+        "records": [],
+        "value": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            },
+            {
+              "side": "b",
+              "ownClockErrorMs": null,
+              "elapsedMs": 0,
+              "state": null,
+              "positionMs": null,
+              "durationMs": null,
+              "bufferedMs": null,
+              "playing": null,
+              "playWhenReady": null,
+              "playingAd": null
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": [
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            },
+            {
+              "side": "b",
+              "ownClockErrorMs": null,
+              "elapsedMs": 0,
+              "state": null,
+              "positionMs": null,
+              "durationMs": null,
+              "bufferedMs": null,
+              "playing": null,
+              "playWhenReady": null,
+              "playingAd": null
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "name": "the eighth record keeps every record",
+      "input": {
+        "records": [
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 1,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 2,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 3,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 4,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 5,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 6,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 7,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          }
+        ],
+        "value": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 8,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": [
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 1,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 2,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 3,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 4,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 5,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 6,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 7,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 8,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "name": "the ninth record drops the oldest",
+      "input": {
+        "records": [
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 1,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 2,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 3,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 4,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 5,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 6,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 7,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 8,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          }
+        ],
+        "value": {
+          "kind": "savedOffset",
+          "requestedDeltaMs": -9007199254740991,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": 9007199254740991,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -9007199254740991,
+              "durationMs": 30000,
+              "bufferedMs": -2000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": [
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 2,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 3,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 4,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 5,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 6,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 7,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 8,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        },
+        {
+          "kind": "savedOffset",
+          "requestedDeltaMs": -9007199254740991,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": 9007199254740991,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -9007199254740991,
+              "durationMs": 30000,
+              "bufferedMs": -2000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      ]
+    }
+  ]
+}

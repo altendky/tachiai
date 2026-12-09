@@ -94,6 +94,8 @@ import net.fstab.tachiai.presentation.resumeLine
 import net.fstab.tachiai.presentation.watchPhase
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 import net.fstab.tachiai.platform.diagnostics.SafeFailure
+import net.fstab.tachiai.platform.diagnostics.capture
+import net.fstab.tachiai.platform.diagnostics.startup
 import net.fstab.tachiai.platform.media.NativePlaybackDiagnosticSnapshot
 import net.fstab.tachiai.platform.media.NativePlaybackTransportFailure
 import net.fstab.tachiai.platform.media.latestNativePlaybackTransport
@@ -160,6 +162,8 @@ import net.fstab.tachiai.platform.network.effectiveRoutePlan
 import net.fstab.tachiai.platform.network.providerStartupStatus
 import net.fstab.tachiai.platform.network.ProviderStartupPhase
 import net.fstab.tachiai.platform.network.captureProviderRoutePool
+import net.fstab.tachiai.platform.network.ROUTE_ENGINE_TIMINGS
+import net.fstab.tachiai.platform.network.SYSTEM_ROUTE_CONFIGURATION
 import net.fstab.tachiai.platform.network.routeConfigurationKey
 import net.fstab.tachiai.platform.network.androidProviderRouteSwitchStartup
 import net.fstab.tachiai.core.CleanupAdmission
@@ -1065,7 +1069,7 @@ open class PrototypeActivity : ComponentActivity() {
 
     // The session the run holds for a route configuration (the engine's RouteKey).
     private fun routeKey(instanceId: String): String? = routes[instanceId]?.let {
-        routeProfiles[instanceId]?.getOrNull()?.let(::routeConfigurationKey) ?: SYSTEM_ROUTE_KEY
+        routeProfiles[instanceId]?.getOrNull()?.let(::routeConfigurationKey) ?: SYSTEM_ROUTE_CONFIGURATION
     }
     private fun routeForKey(key: String): RouteSession? =
         switchRoutes[key] ?: routes.keys.firstOrNull { routeKey(it) == key }?.let(routes::get)
@@ -2897,7 +2901,7 @@ open class PrototypeActivity : ComponentActivity() {
         val routeRun = routeRun ?: return
         if (!useCachedAbema || routesPending || budget?.active != true) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastRouteSettingsCheck < ROUTE_SETTINGS_CHECK_MS || !routeSettingsChecking.compareAndSet(false, true)) return
+        if (now - lastRouteSettingsCheck < ROUTE_ENGINE_TIMINGS.settingsCheckMs || !routeSettingsChecking.compareAndSet(false, true)) return
         lastRouteSettingsCheck = now
         val read = androidRouteSettingsRead(this)
         val streams = selectedSlotIndices().mapNotNull { index ->
@@ -3463,8 +3467,3 @@ open class PrototypeActivity : ComponentActivity() {
 
     private data class PickerSetup(val instances: List<ProviderInstance>, val sources: List<ConfiguredSource>)
 }
-
-// The engine's key for System network (R1).
-private const val SYSTEM_ROUTE_KEY = "SYSTEM"
-// How often a playing viewer reads the provider setup again (R12).
-private const val ROUTE_SETTINGS_CHECK_MS = 3_000L

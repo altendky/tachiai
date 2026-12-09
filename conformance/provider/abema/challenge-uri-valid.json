@@ -1,0 +1,3471 @@
+{
+  "function": "abema_challenge_uri_valid",
+  "description": "Whether a device-authorization challenge's verification URI passes the metadata runtime page's rule before #1300 (validChallengeUri) as Android's WebView (Chromium) decided it.",
+  "cases": [
+    {
+      "name": "https://abema.tv/a!b",
+      "input": {
+        "text": "https://abema.tv/a!b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a!b",
+      "input": {
+        "text": "https://abema.tv/?a!b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a\"b",
+      "input": {
+        "text": "https://abema.tv/a\"b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a\"b",
+      "input": {
+        "text": "https://abema.tv/?a\"b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a#b",
+      "input": {
+        "text": "https://abema.tv/a#b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a#b",
+      "input": {
+        "text": "https://abema.tv/?a#b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a$b",
+      "input": {
+        "text": "https://abema.tv/a$b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a$b",
+      "input": {
+        "text": "https://abema.tv/?a$b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%b",
+      "input": {
+        "text": "https://abema.tv/a%b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%b",
+      "input": {
+        "text": "https://abema.tv/?a%b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a&b",
+      "input": {
+        "text": "https://abema.tv/a&b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a&b",
+      "input": {
+        "text": "https://abema.tv/?a&b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a'b",
+      "input": {
+        "text": "https://abema.tv/a'b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a'b",
+      "input": {
+        "text": "https://abema.tv/?a'b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a(b",
+      "input": {
+        "text": "https://abema.tv/a(b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a(b",
+      "input": {
+        "text": "https://abema.tv/?a(b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a)b",
+      "input": {
+        "text": "https://abema.tv/a)b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a)b",
+      "input": {
+        "text": "https://abema.tv/?a)b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a*b",
+      "input": {
+        "text": "https://abema.tv/a*b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a*b",
+      "input": {
+        "text": "https://abema.tv/?a*b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a+b",
+      "input": {
+        "text": "https://abema.tv/a+b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a+b",
+      "input": {
+        "text": "https://abema.tv/?a+b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a,b",
+      "input": {
+        "text": "https://abema.tv/a,b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a,b",
+      "input": {
+        "text": "https://abema.tv/?a,b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a-b",
+      "input": {
+        "text": "https://abema.tv/a-b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a-b",
+      "input": {
+        "text": "https://abema.tv/?a-b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a.b",
+      "input": {
+        "text": "https://abema.tv/a.b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a.b",
+      "input": {
+        "text": "https://abema.tv/?a.b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a/b",
+      "input": {
+        "text": "https://abema.tv/a/b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a/b",
+      "input": {
+        "text": "https://abema.tv/?a/b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a0b",
+      "input": {
+        "text": "https://abema.tv/a0b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a0b",
+      "input": {
+        "text": "https://abema.tv/?a0b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a1b",
+      "input": {
+        "text": "https://abema.tv/a1b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a1b",
+      "input": {
+        "text": "https://abema.tv/?a1b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a2b",
+      "input": {
+        "text": "https://abema.tv/a2b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a2b",
+      "input": {
+        "text": "https://abema.tv/?a2b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a3b",
+      "input": {
+        "text": "https://abema.tv/a3b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a3b",
+      "input": {
+        "text": "https://abema.tv/?a3b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a4b",
+      "input": {
+        "text": "https://abema.tv/a4b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a4b",
+      "input": {
+        "text": "https://abema.tv/?a4b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a5b",
+      "input": {
+        "text": "https://abema.tv/a5b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a5b",
+      "input": {
+        "text": "https://abema.tv/?a5b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a6b",
+      "input": {
+        "text": "https://abema.tv/a6b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a6b",
+      "input": {
+        "text": "https://abema.tv/?a6b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a7b",
+      "input": {
+        "text": "https://abema.tv/a7b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a7b",
+      "input": {
+        "text": "https://abema.tv/?a7b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a8b",
+      "input": {
+        "text": "https://abema.tv/a8b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a8b",
+      "input": {
+        "text": "https://abema.tv/?a8b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a9b",
+      "input": {
+        "text": "https://abema.tv/a9b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a9b",
+      "input": {
+        "text": "https://abema.tv/?a9b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a:b",
+      "input": {
+        "text": "https://abema.tv/a:b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a:b",
+      "input": {
+        "text": "https://abema.tv/?a:b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a;b",
+      "input": {
+        "text": "https://abema.tv/a;b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a;b",
+      "input": {
+        "text": "https://abema.tv/?a;b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a<b",
+      "input": {
+        "text": "https://abema.tv/a<b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a<b",
+      "input": {
+        "text": "https://abema.tv/?a<b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a=b",
+      "input": {
+        "text": "https://abema.tv/a=b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a=b",
+      "input": {
+        "text": "https://abema.tv/?a=b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a>b",
+      "input": {
+        "text": "https://abema.tv/a>b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a>b",
+      "input": {
+        "text": "https://abema.tv/?a>b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a?b",
+      "input": {
+        "text": "https://abema.tv/a?b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a?b",
+      "input": {
+        "text": "https://abema.tv/?a?b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a@b",
+      "input": {
+        "text": "https://abema.tv/a@b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a@b",
+      "input": {
+        "text": "https://abema.tv/?a@b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aAb",
+      "input": {
+        "text": "https://abema.tv/aAb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aAb",
+      "input": {
+        "text": "https://abema.tv/?aAb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aBb",
+      "input": {
+        "text": "https://abema.tv/aBb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aBb",
+      "input": {
+        "text": "https://abema.tv/?aBb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aCb",
+      "input": {
+        "text": "https://abema.tv/aCb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aCb",
+      "input": {
+        "text": "https://abema.tv/?aCb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aDb",
+      "input": {
+        "text": "https://abema.tv/aDb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aDb",
+      "input": {
+        "text": "https://abema.tv/?aDb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aEb",
+      "input": {
+        "text": "https://abema.tv/aEb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aEb",
+      "input": {
+        "text": "https://abema.tv/?aEb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aFb",
+      "input": {
+        "text": "https://abema.tv/aFb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aFb",
+      "input": {
+        "text": "https://abema.tv/?aFb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aGb",
+      "input": {
+        "text": "https://abema.tv/aGb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aGb",
+      "input": {
+        "text": "https://abema.tv/?aGb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aHb",
+      "input": {
+        "text": "https://abema.tv/aHb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aHb",
+      "input": {
+        "text": "https://abema.tv/?aHb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aIb",
+      "input": {
+        "text": "https://abema.tv/aIb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aIb",
+      "input": {
+        "text": "https://abema.tv/?aIb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aJb",
+      "input": {
+        "text": "https://abema.tv/aJb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aJb",
+      "input": {
+        "text": "https://abema.tv/?aJb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aKb",
+      "input": {
+        "text": "https://abema.tv/aKb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aKb",
+      "input": {
+        "text": "https://abema.tv/?aKb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aLb",
+      "input": {
+        "text": "https://abema.tv/aLb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aLb",
+      "input": {
+        "text": "https://abema.tv/?aLb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aMb",
+      "input": {
+        "text": "https://abema.tv/aMb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aMb",
+      "input": {
+        "text": "https://abema.tv/?aMb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aNb",
+      "input": {
+        "text": "https://abema.tv/aNb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aNb",
+      "input": {
+        "text": "https://abema.tv/?aNb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aOb",
+      "input": {
+        "text": "https://abema.tv/aOb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aOb",
+      "input": {
+        "text": "https://abema.tv/?aOb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aPb",
+      "input": {
+        "text": "https://abema.tv/aPb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aPb",
+      "input": {
+        "text": "https://abema.tv/?aPb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aQb",
+      "input": {
+        "text": "https://abema.tv/aQb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aQb",
+      "input": {
+        "text": "https://abema.tv/?aQb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aRb",
+      "input": {
+        "text": "https://abema.tv/aRb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aRb",
+      "input": {
+        "text": "https://abema.tv/?aRb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aSb",
+      "input": {
+        "text": "https://abema.tv/aSb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aSb",
+      "input": {
+        "text": "https://abema.tv/?aSb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aTb",
+      "input": {
+        "text": "https://abema.tv/aTb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aTb",
+      "input": {
+        "text": "https://abema.tv/?aTb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aUb",
+      "input": {
+        "text": "https://abema.tv/aUb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aUb",
+      "input": {
+        "text": "https://abema.tv/?aUb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aVb",
+      "input": {
+        "text": "https://abema.tv/aVb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aVb",
+      "input": {
+        "text": "https://abema.tv/?aVb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aWb",
+      "input": {
+        "text": "https://abema.tv/aWb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aWb",
+      "input": {
+        "text": "https://abema.tv/?aWb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aXb",
+      "input": {
+        "text": "https://abema.tv/aXb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aXb",
+      "input": {
+        "text": "https://abema.tv/?aXb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aYb",
+      "input": {
+        "text": "https://abema.tv/aYb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aYb",
+      "input": {
+        "text": "https://abema.tv/?aYb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aZb",
+      "input": {
+        "text": "https://abema.tv/aZb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aZb",
+      "input": {
+        "text": "https://abema.tv/?aZb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a[b",
+      "input": {
+        "text": "https://abema.tv/a[b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a[b",
+      "input": {
+        "text": "https://abema.tv/?a[b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a\\b",
+      "input": {
+        "text": "https://abema.tv/a\\b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a\\b",
+      "input": {
+        "text": "https://abema.tv/?a\\b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a]b",
+      "input": {
+        "text": "https://abema.tv/a]b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a]b",
+      "input": {
+        "text": "https://abema.tv/?a]b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a^b",
+      "input": {
+        "text": "https://abema.tv/a^b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a^b",
+      "input": {
+        "text": "https://abema.tv/?a^b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a_b",
+      "input": {
+        "text": "https://abema.tv/a_b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a_b",
+      "input": {
+        "text": "https://abema.tv/?a_b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a`b",
+      "input": {
+        "text": "https://abema.tv/a`b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a`b",
+      "input": {
+        "text": "https://abema.tv/?a`b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aab",
+      "input": {
+        "text": "https://abema.tv/aab"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aab",
+      "input": {
+        "text": "https://abema.tv/?aab"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/abb",
+      "input": {
+        "text": "https://abema.tv/abb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?abb",
+      "input": {
+        "text": "https://abema.tv/?abb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/acb",
+      "input": {
+        "text": "https://abema.tv/acb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?acb",
+      "input": {
+        "text": "https://abema.tv/?acb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/adb",
+      "input": {
+        "text": "https://abema.tv/adb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?adb",
+      "input": {
+        "text": "https://abema.tv/?adb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aeb",
+      "input": {
+        "text": "https://abema.tv/aeb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aeb",
+      "input": {
+        "text": "https://abema.tv/?aeb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/afb",
+      "input": {
+        "text": "https://abema.tv/afb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?afb",
+      "input": {
+        "text": "https://abema.tv/?afb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/agb",
+      "input": {
+        "text": "https://abema.tv/agb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?agb",
+      "input": {
+        "text": "https://abema.tv/?agb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/ahb",
+      "input": {
+        "text": "https://abema.tv/ahb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?ahb",
+      "input": {
+        "text": "https://abema.tv/?ahb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aib",
+      "input": {
+        "text": "https://abema.tv/aib"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aib",
+      "input": {
+        "text": "https://abema.tv/?aib"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/ajb",
+      "input": {
+        "text": "https://abema.tv/ajb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?ajb",
+      "input": {
+        "text": "https://abema.tv/?ajb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/akb",
+      "input": {
+        "text": "https://abema.tv/akb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?akb",
+      "input": {
+        "text": "https://abema.tv/?akb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/alb",
+      "input": {
+        "text": "https://abema.tv/alb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?alb",
+      "input": {
+        "text": "https://abema.tv/?alb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/amb",
+      "input": {
+        "text": "https://abema.tv/amb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?amb",
+      "input": {
+        "text": "https://abema.tv/?amb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/anb",
+      "input": {
+        "text": "https://abema.tv/anb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?anb",
+      "input": {
+        "text": "https://abema.tv/?anb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aob",
+      "input": {
+        "text": "https://abema.tv/aob"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aob",
+      "input": {
+        "text": "https://abema.tv/?aob"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/apb",
+      "input": {
+        "text": "https://abema.tv/apb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?apb",
+      "input": {
+        "text": "https://abema.tv/?apb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aqb",
+      "input": {
+        "text": "https://abema.tv/aqb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aqb",
+      "input": {
+        "text": "https://abema.tv/?aqb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/arb",
+      "input": {
+        "text": "https://abema.tv/arb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?arb",
+      "input": {
+        "text": "https://abema.tv/?arb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/asb",
+      "input": {
+        "text": "https://abema.tv/asb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?asb",
+      "input": {
+        "text": "https://abema.tv/?asb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/atb",
+      "input": {
+        "text": "https://abema.tv/atb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?atb",
+      "input": {
+        "text": "https://abema.tv/?atb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/aub",
+      "input": {
+        "text": "https://abema.tv/aub"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?aub",
+      "input": {
+        "text": "https://abema.tv/?aub"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/avb",
+      "input": {
+        "text": "https://abema.tv/avb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?avb",
+      "input": {
+        "text": "https://abema.tv/?avb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/awb",
+      "input": {
+        "text": "https://abema.tv/awb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?awb",
+      "input": {
+        "text": "https://abema.tv/?awb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/axb",
+      "input": {
+        "text": "https://abema.tv/axb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?axb",
+      "input": {
+        "text": "https://abema.tv/?axb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/ayb",
+      "input": {
+        "text": "https://abema.tv/ayb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?ayb",
+      "input": {
+        "text": "https://abema.tv/?ayb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/azb",
+      "input": {
+        "text": "https://abema.tv/azb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?azb",
+      "input": {
+        "text": "https://abema.tv/?azb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a{b",
+      "input": {
+        "text": "https://abema.tv/a{b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a{b",
+      "input": {
+        "text": "https://abema.tv/?a{b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a|b",
+      "input": {
+        "text": "https://abema.tv/a|b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a|b",
+      "input": {
+        "text": "https://abema.tv/?a|b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a}b",
+      "input": {
+        "text": "https://abema.tv/a}b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a}b",
+      "input": {
+        "text": "https://abema.tv/?a}b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a~b",
+      "input": {
+        "text": "https://abema.tv/a~b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a~b",
+      "input": {
+        "text": "https://abema.tv/?a~b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%00b",
+      "input": {
+        "text": "https://abema.tv/a%00b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%00b",
+      "input": {
+        "text": "https://abema.tv/?a%00b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%09b",
+      "input": {
+        "text": "https://abema.tv/a%09b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%09b",
+      "input": {
+        "text": "https://abema.tv/?a%09b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%0ab",
+      "input": {
+        "text": "https://abema.tv/a%0ab"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%0ab",
+      "input": {
+        "text": "https://abema.tv/?a%0ab"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%0Ab",
+      "input": {
+        "text": "https://abema.tv/a%0Ab"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%0Ab",
+      "input": {
+        "text": "https://abema.tv/?a%0Ab"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%1fb",
+      "input": {
+        "text": "https://abema.tv/a%1fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%1fb",
+      "input": {
+        "text": "https://abema.tv/?a%1fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%1Fb",
+      "input": {
+        "text": "https://abema.tv/a%1Fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%1Fb",
+      "input": {
+        "text": "https://abema.tv/?a%1Fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%20b",
+      "input": {
+        "text": "https://abema.tv/a%20b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%20b",
+      "input": {
+        "text": "https://abema.tv/?a%20b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%22b",
+      "input": {
+        "text": "https://abema.tv/a%22b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%22b",
+      "input": {
+        "text": "https://abema.tv/?a%22b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%23b",
+      "input": {
+        "text": "https://abema.tv/a%23b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%23b",
+      "input": {
+        "text": "https://abema.tv/?a%23b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%25b",
+      "input": {
+        "text": "https://abema.tv/a%25b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%25b",
+      "input": {
+        "text": "https://abema.tv/?a%25b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%2eb",
+      "input": {
+        "text": "https://abema.tv/a%2eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%2eb",
+      "input": {
+        "text": "https://abema.tv/?a%2eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%2Eb",
+      "input": {
+        "text": "https://abema.tv/a%2Eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%2Eb",
+      "input": {
+        "text": "https://abema.tv/?a%2Eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%2fb",
+      "input": {
+        "text": "https://abema.tv/a%2fb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%2fb",
+      "input": {
+        "text": "https://abema.tv/?a%2fb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%2Fb",
+      "input": {
+        "text": "https://abema.tv/a%2Fb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%2Fb",
+      "input": {
+        "text": "https://abema.tv/?a%2Fb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%30b",
+      "input": {
+        "text": "https://abema.tv/a%30b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%30b",
+      "input": {
+        "text": "https://abema.tv/?a%30b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%3fb",
+      "input": {
+        "text": "https://abema.tv/a%3fb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%3fb",
+      "input": {
+        "text": "https://abema.tv/?a%3fb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%3Fb",
+      "input": {
+        "text": "https://abema.tv/a%3Fb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%3Fb",
+      "input": {
+        "text": "https://abema.tv/?a%3Fb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%41b",
+      "input": {
+        "text": "https://abema.tv/a%41b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%41b",
+      "input": {
+        "text": "https://abema.tv/?a%41b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%5cb",
+      "input": {
+        "text": "https://abema.tv/a%5cb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%5cb",
+      "input": {
+        "text": "https://abema.tv/?a%5cb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%5Cb",
+      "input": {
+        "text": "https://abema.tv/a%5Cb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%5Cb",
+      "input": {
+        "text": "https://abema.tv/?a%5Cb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%5eb",
+      "input": {
+        "text": "https://abema.tv/a%5eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%5eb",
+      "input": {
+        "text": "https://abema.tv/?a%5eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%5Eb",
+      "input": {
+        "text": "https://abema.tv/a%5Eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%5Eb",
+      "input": {
+        "text": "https://abema.tv/?a%5Eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%61b",
+      "input": {
+        "text": "https://abema.tv/a%61b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%61b",
+      "input": {
+        "text": "https://abema.tv/?a%61b"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%7cb",
+      "input": {
+        "text": "https://abema.tv/a%7cb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%7cb",
+      "input": {
+        "text": "https://abema.tv/?a%7cb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%7Cb",
+      "input": {
+        "text": "https://abema.tv/a%7Cb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%7Cb",
+      "input": {
+        "text": "https://abema.tv/?a%7Cb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%7eb",
+      "input": {
+        "text": "https://abema.tv/a%7eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%7eb",
+      "input": {
+        "text": "https://abema.tv/?a%7eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%7Eb",
+      "input": {
+        "text": "https://abema.tv/a%7Eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?a%7Eb",
+      "input": {
+        "text": "https://abema.tv/?a%7Eb"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a%7fb",
+      "input": {
+        "text": "https://abema.tv/a%7fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%7fb",
+      "input": {
+        "text": "https://abema.tv/?a%7fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%7Fb",
+      "input": {
+        "text": "https://abema.tv/a%7Fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%7Fb",
+      "input": {
+        "text": "https://abema.tv/?a%7Fb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%80b",
+      "input": {
+        "text": "https://abema.tv/a%80b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%80b",
+      "input": {
+        "text": "https://abema.tv/?a%80b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%c2b",
+      "input": {
+        "text": "https://abema.tv/a%c2b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%c2b",
+      "input": {
+        "text": "https://abema.tv/?a%c2b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%C2b",
+      "input": {
+        "text": "https://abema.tv/a%C2b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%C2b",
+      "input": {
+        "text": "https://abema.tv/?a%C2b"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%ffb",
+      "input": {
+        "text": "https://abema.tv/a%ffb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%ffb",
+      "input": {
+        "text": "https://abema.tv/?a%ffb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/a%FFb",
+      "input": {
+        "text": "https://abema.tv/a%FFb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/?a%FFb",
+      "input": {
+        "text": "https://abema.tv/?a%FFb"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/.",
+      "input": {
+        "text": "https://abema.tv/."
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/./y",
+      "input": {
+        "text": "https://abema.tv/x/./y"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x?.",
+      "input": {
+        "text": "https://abema.tv/x?."
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/./",
+      "input": {
+        "text": "https://abema.tv/x?/./"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/..",
+      "input": {
+        "text": "https://abema.tv/.."
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/../y",
+      "input": {
+        "text": "https://abema.tv/x/../y"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x?..",
+      "input": {
+        "text": "https://abema.tv/x?.."
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/../",
+      "input": {
+        "text": "https://abema.tv/x?/../"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%2e",
+      "input": {
+        "text": "https://abema.tv/%2e"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2e/y",
+      "input": {
+        "text": "https://abema.tv/x/%2e/y"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x?%2e",
+      "input": {
+        "text": "https://abema.tv/x?%2e"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/%2e/",
+      "input": {
+        "text": "https://abema.tv/x?/%2e/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%2E",
+      "input": {
+        "text": "https://abema.tv/%2E"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2E/y",
+      "input": {
+        "text": "https://abema.tv/x/%2E/y"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x?%2E",
+      "input": {
+        "text": "https://abema.tv/x?%2E"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/%2E/",
+      "input": {
+        "text": "https://abema.tv/x?/%2E/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/.%2e",
+      "input": {
+        "text": "https://abema.tv/.%2e"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/.%2e/y",
+      "input": {
+        "text": "https://abema.tv/x/.%2e/y"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x?.%2e",
+      "input": {
+        "text": "https://abema.tv/x?.%2e"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/.%2e/",
+      "input": {
+        "text": "https://abema.tv/x?/.%2e/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%2e.",
+      "input": {
+        "text": "https://abema.tv/%2e."
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2e./y",
+      "input": {
+        "text": "https://abema.tv/x/%2e./y"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x?%2e.",
+      "input": {
+        "text": "https://abema.tv/x?%2e."
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/%2e./",
+      "input": {
+        "text": "https://abema.tv/x?/%2e./"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%2e%2e",
+      "input": {
+        "text": "https://abema.tv/%2e%2e"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2e%2e/y",
+      "input": {
+        "text": "https://abema.tv/x/%2e%2e/y"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x?%2e%2e",
+      "input": {
+        "text": "https://abema.tv/x?%2e%2e"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/%2e%2e/",
+      "input": {
+        "text": "https://abema.tv/x?/%2e%2e/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%2E%2E",
+      "input": {
+        "text": "https://abema.tv/%2E%2E"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2E%2E/y",
+      "input": {
+        "text": "https://abema.tv/x/%2E%2E/y"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x?%2E%2E",
+      "input": {
+        "text": "https://abema.tv/x?%2E%2E"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/%2E%2E/",
+      "input": {
+        "text": "https://abema.tv/x?/%2E%2E/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/...",
+      "input": {
+        "text": "https://abema.tv/..."
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/.../y",
+      "input": {
+        "text": "https://abema.tv/x/.../y"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?...",
+      "input": {
+        "text": "https://abema.tv/x?..."
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/.../",
+      "input": {
+        "text": "https://abema.tv/x?/.../"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/.a",
+      "input": {
+        "text": "https://abema.tv/.a"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/.a/y",
+      "input": {
+        "text": "https://abema.tv/x/.a/y"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?.a",
+      "input": {
+        "text": "https://abema.tv/x?.a"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/.a/",
+      "input": {
+        "text": "https://abema.tv/x?/.a/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a.",
+      "input": {
+        "text": "https://abema.tv/a."
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/a./y",
+      "input": {
+        "text": "https://abema.tv/x/a./y"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?a.",
+      "input": {
+        "text": "https://abema.tv/x?a."
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/a./",
+      "input": {
+        "text": "https://abema.tv/x?/a./"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/..a",
+      "input": {
+        "text": "https://abema.tv/..a"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/..a/y",
+      "input": {
+        "text": "https://abema.tv/x/..a/y"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?..a",
+      "input": {
+        "text": "https://abema.tv/x?..a"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/..a/",
+      "input": {
+        "text": "https://abema.tv/x?/..a/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%2e%2e%2e",
+      "input": {
+        "text": "https://abema.tv/%2e%2e%2e"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/%2e%2e%2e/y",
+      "input": {
+        "text": "https://abema.tv/x/%2e%2e%2e/y"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?%2e%2e%2e",
+      "input": {
+        "text": "https://abema.tv/x?%2e%2e%2e"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?/%2e%2e%2e/",
+      "input": {
+        "text": "https://abema.tv/x?/%2e%2e%2e/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv!x",
+      "input": {
+        "text": "https://abema.tv!x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv\"x",
+      "input": {
+        "text": "https://abema.tv\"x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv#x",
+      "input": {
+        "text": "https://abema.tv#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv$x",
+      "input": {
+        "text": "https://abema.tv$x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv%x",
+      "input": {
+        "text": "https://abema.tv%x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv&x",
+      "input": {
+        "text": "https://abema.tv&x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv'x",
+      "input": {
+        "text": "https://abema.tv'x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv(x",
+      "input": {
+        "text": "https://abema.tv(x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv)x",
+      "input": {
+        "text": "https://abema.tv)x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv*x",
+      "input": {
+        "text": "https://abema.tv*x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv+x",
+      "input": {
+        "text": "https://abema.tv+x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv,x",
+      "input": {
+        "text": "https://abema.tv,x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv-x",
+      "input": {
+        "text": "https://abema.tv-x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv.x",
+      "input": {
+        "text": "https://abema.tv.x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv0x",
+      "input": {
+        "text": "https://abema.tv0x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv1x",
+      "input": {
+        "text": "https://abema.tv1x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv2x",
+      "input": {
+        "text": "https://abema.tv2x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv3x",
+      "input": {
+        "text": "https://abema.tv3x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv4x",
+      "input": {
+        "text": "https://abema.tv4x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv5x",
+      "input": {
+        "text": "https://abema.tv5x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv6x",
+      "input": {
+        "text": "https://abema.tv6x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv7x",
+      "input": {
+        "text": "https://abema.tv7x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv8x",
+      "input": {
+        "text": "https://abema.tv8x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv9x",
+      "input": {
+        "text": "https://abema.tv9x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv:x",
+      "input": {
+        "text": "https://abema.tv:x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv;x",
+      "input": {
+        "text": "https://abema.tv;x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv<x",
+      "input": {
+        "text": "https://abema.tv<x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv=x",
+      "input": {
+        "text": "https://abema.tv=x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv>x",
+      "input": {
+        "text": "https://abema.tv>x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv?x",
+      "input": {
+        "text": "https://abema.tv?x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv@x",
+      "input": {
+        "text": "https://abema.tv@x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvAx",
+      "input": {
+        "text": "https://abema.tvAx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvBx",
+      "input": {
+        "text": "https://abema.tvBx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvCx",
+      "input": {
+        "text": "https://abema.tvCx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvDx",
+      "input": {
+        "text": "https://abema.tvDx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvEx",
+      "input": {
+        "text": "https://abema.tvEx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvFx",
+      "input": {
+        "text": "https://abema.tvFx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvGx",
+      "input": {
+        "text": "https://abema.tvGx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvHx",
+      "input": {
+        "text": "https://abema.tvHx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvIx",
+      "input": {
+        "text": "https://abema.tvIx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvJx",
+      "input": {
+        "text": "https://abema.tvJx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvKx",
+      "input": {
+        "text": "https://abema.tvKx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvLx",
+      "input": {
+        "text": "https://abema.tvLx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvMx",
+      "input": {
+        "text": "https://abema.tvMx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvNx",
+      "input": {
+        "text": "https://abema.tvNx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvOx",
+      "input": {
+        "text": "https://abema.tvOx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvPx",
+      "input": {
+        "text": "https://abema.tvPx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvQx",
+      "input": {
+        "text": "https://abema.tvQx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvRx",
+      "input": {
+        "text": "https://abema.tvRx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvSx",
+      "input": {
+        "text": "https://abema.tvSx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvTx",
+      "input": {
+        "text": "https://abema.tvTx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvUx",
+      "input": {
+        "text": "https://abema.tvUx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvVx",
+      "input": {
+        "text": "https://abema.tvVx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvWx",
+      "input": {
+        "text": "https://abema.tvWx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvXx",
+      "input": {
+        "text": "https://abema.tvXx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvYx",
+      "input": {
+        "text": "https://abema.tvYx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvZx",
+      "input": {
+        "text": "https://abema.tvZx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv[x",
+      "input": {
+        "text": "https://abema.tv[x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv\\x",
+      "input": {
+        "text": "https://abema.tv\\x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv]x",
+      "input": {
+        "text": "https://abema.tv]x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv^x",
+      "input": {
+        "text": "https://abema.tv^x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv_x",
+      "input": {
+        "text": "https://abema.tv_x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv`x",
+      "input": {
+        "text": "https://abema.tv`x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvax",
+      "input": {
+        "text": "https://abema.tvax"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvbx",
+      "input": {
+        "text": "https://abema.tvbx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvcx",
+      "input": {
+        "text": "https://abema.tvcx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvdx",
+      "input": {
+        "text": "https://abema.tvdx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvex",
+      "input": {
+        "text": "https://abema.tvex"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvfx",
+      "input": {
+        "text": "https://abema.tvfx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvgx",
+      "input": {
+        "text": "https://abema.tvgx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvhx",
+      "input": {
+        "text": "https://abema.tvhx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvix",
+      "input": {
+        "text": "https://abema.tvix"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvjx",
+      "input": {
+        "text": "https://abema.tvjx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvkx",
+      "input": {
+        "text": "https://abema.tvkx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvlx",
+      "input": {
+        "text": "https://abema.tvlx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvmx",
+      "input": {
+        "text": "https://abema.tvmx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvnx",
+      "input": {
+        "text": "https://abema.tvnx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvox",
+      "input": {
+        "text": "https://abema.tvox"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvpx",
+      "input": {
+        "text": "https://abema.tvpx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvqx",
+      "input": {
+        "text": "https://abema.tvqx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvrx",
+      "input": {
+        "text": "https://abema.tvrx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvsx",
+      "input": {
+        "text": "https://abema.tvsx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvtx",
+      "input": {
+        "text": "https://abema.tvtx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvux",
+      "input": {
+        "text": "https://abema.tvux"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvvx",
+      "input": {
+        "text": "https://abema.tvvx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvwx",
+      "input": {
+        "text": "https://abema.tvwx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvxx",
+      "input": {
+        "text": "https://abema.tvxx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvyx",
+      "input": {
+        "text": "https://abema.tvyx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvzx",
+      "input": {
+        "text": "https://abema.tvzx"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv{x",
+      "input": {
+        "text": "https://abema.tv{x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv|x",
+      "input": {
+        "text": "https://abema.tv|x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv}x",
+      "input": {
+        "text": "https://abema.tv}x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv~x",
+      "input": {
+        "text": "https://abema.tv~x"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/./",
+      "input": {
+        "text": "https://abema.tv/./"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/.",
+      "input": {
+        "text": "https://abema.tv/x/."
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/.?q",
+      "input": {
+        "text": "https://abema.tv/.?q"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/../",
+      "input": {
+        "text": "https://abema.tv/../"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/..",
+      "input": {
+        "text": "https://abema.tv/x/.."
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/..?q",
+      "input": {
+        "text": "https://abema.tv/..?q"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2e/",
+      "input": {
+        "text": "https://abema.tv/%2e/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2e",
+      "input": {
+        "text": "https://abema.tv/x/%2e"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2e?q",
+      "input": {
+        "text": "https://abema.tv/%2e?q"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2E/",
+      "input": {
+        "text": "https://abema.tv/%2E/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2E",
+      "input": {
+        "text": "https://abema.tv/x/%2E"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2E?q",
+      "input": {
+        "text": "https://abema.tv/%2E?q"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/.%2e/",
+      "input": {
+        "text": "https://abema.tv/.%2e/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/.%2e",
+      "input": {
+        "text": "https://abema.tv/x/.%2e"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/.%2e?q",
+      "input": {
+        "text": "https://abema.tv/.%2e?q"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2e./",
+      "input": {
+        "text": "https://abema.tv/%2e./"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2e.",
+      "input": {
+        "text": "https://abema.tv/x/%2e."
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2e.?q",
+      "input": {
+        "text": "https://abema.tv/%2e.?q"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2e%2e/",
+      "input": {
+        "text": "https://abema.tv/%2e%2e/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2e%2e",
+      "input": {
+        "text": "https://abema.tv/x/%2e%2e"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2e%2e?q",
+      "input": {
+        "text": "https://abema.tv/%2e%2e?q"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2E%2E/",
+      "input": {
+        "text": "https://abema.tv/%2E%2E/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/x/%2E%2E",
+      "input": {
+        "text": "https://abema.tv/x/%2E%2E"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%2E%2E?q",
+      "input": {
+        "text": "https://abema.tv/%2E%2E?q"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/.../",
+      "input": {
+        "text": "https://abema.tv/.../"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/...",
+      "input": {
+        "text": "https://abema.tv/x/..."
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/...?q",
+      "input": {
+        "text": "https://abema.tv/...?q"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/.a/",
+      "input": {
+        "text": "https://abema.tv/.a/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/.a",
+      "input": {
+        "text": "https://abema.tv/x/.a"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/.a?q",
+      "input": {
+        "text": "https://abema.tv/.a?q"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a./",
+      "input": {
+        "text": "https://abema.tv/a./"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/a.",
+      "input": {
+        "text": "https://abema.tv/x/a."
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/a.?q",
+      "input": {
+        "text": "https://abema.tv/a.?q"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/..a/",
+      "input": {
+        "text": "https://abema.tv/..a/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/..a",
+      "input": {
+        "text": "https://abema.tv/x/..a"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/..a?q",
+      "input": {
+        "text": "https://abema.tv/..a?q"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%2e%2e%2e/",
+      "input": {
+        "text": "https://abema.tv/%2e%2e%2e/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x/%2e%2e%2e",
+      "input": {
+        "text": "https://abema.tv/x/%2e%2e%2e"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%2e%2e%2e?q",
+      "input": {
+        "text": "https://abema.tv/%2e%2e%2e?q"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv",
+      "input": {
+        "text": "https://abema.tv"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/",
+      "input": {
+        "text": "https://abema.tv/"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv:/",
+      "input": {
+        "text": "https://abema.tv:/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv:443/",
+      "input": {
+        "text": "https://abema.tv:443/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv:444/",
+      "input": {
+        "text": "https://abema.tv:444/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://ABEMA.TV/",
+      "input": {
+        "text": "https://ABEMA.TV/"
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTPS://abema.tv/",
+      "input": {
+        "text": "HTTPS://abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv./",
+      "input": {
+        "text": "https://abema.tv./"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv@abema.tv/",
+      "input": {
+        "text": "https://abema.tv@abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://@abema.tv/",
+      "input": {
+        "text": "https://@abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://a@abema.tv/",
+      "input": {
+        "text": "https://a@abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv///x",
+      "input": {
+        "text": "https://abema.tv///x"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x//y",
+      "input": {
+        "text": "https://abema.tv/x//y"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x?",
+      "input": {
+        "text": "https://abema.tv/x?"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/x??y",
+      "input": {
+        "text": "https://abema.tv/x??y"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%E3%81%82",
+      "input": {
+        "text": "https://abema.tv/%E3%81%82"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%e3%81%82",
+      "input": {
+        "text": "https://abema.tv/%e3%81%82"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/?q=%E3%81%82",
+      "input": {
+        "text": "https://abema.tv/?q=%E3%81%82"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%EF%BF%BD",
+      "input": {
+        "text": "https://abema.tv/%EF%BF%BD"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%C2%85",
+      "input": {
+        "text": "https://abema.tv/%C2%85"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%E2%80%AE",
+      "input": {
+        "text": "https://abema.tv/%E2%80%AE"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%F0%9F%98%80",
+      "input": {
+        "text": "https://abema.tv/%F0%9F%98%80"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%ED%A0%80",
+      "input": {
+        "text": "https://abema.tv/%ED%A0%80"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%C0%80",
+      "input": {
+        "text": "https://abema.tv/%C0%80"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%F4%90%80%80",
+      "input": {
+        "text": "https://abema.tv/%F4%90%80%80"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%E3%81",
+      "input": {
+        "text": "https://abema.tv/%E3%81"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%E3a",
+      "input": {
+        "text": "https://abema.tv/%E3a"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%4",
+      "input": {
+        "text": "https://abema.tv/%4"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%+1",
+      "input": {
+        "text": "https://abema.tv/%+1"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%GG",
+      "input": {
+        "text": "https://abema.tv/%GG"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%00",
+      "input": {
+        "text": "https://abema.tv/%00"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%7F",
+      "input": {
+        "text": "https://abema.tv/%7F"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%5C",
+      "input": {
+        "text": "https://abema.tv/%5C"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%5c",
+      "input": {
+        "text": "https://abema.tv/%5c"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%23",
+      "input": {
+        "text": "https://abema.tv/%23"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%25",
+      "input": {
+        "text": "https://abema.tv/%25"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%2F",
+      "input": {
+        "text": "https://abema.tv/%2F"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%3F",
+      "input": {
+        "text": "https://abema.tv/%3F"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/%F3%A0%80%81",
+      "input": {
+        "text": "https://abema.tv/%F3%A0%80%81"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%D8%80",
+      "input": {
+        "text": "https://abema.tv/%D8%80"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/%EF%BB%BF",
+      "input": {
+        "text": "https://abema.tv/%EF%BB%BF"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/account/transfer?code=ABCD1234",
+      "input": {
+        "text": "https://abema.tv/account/transfer?code=ABCD1234"
+      },
+      "expected": true
+    },
+    {
+      "name": "http://abema.tv/",
+      "input": {
+        "text": "http://abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tvx/",
+      "input": {
+        "text": "https://abema.tvx/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://other.abema.tv/",
+      "input": {
+        "text": "https://other.abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "javascript:alert(1)",
+      "input": {
+        "text": "javascript:alert(1)"
+      },
+      "expected": false
+    },
+    {
+      "name": "https:abema.tv/",
+      "input": {
+        "text": "https:abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https:/abema.tv/",
+      "input": {
+        "text": "https:/abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https:///abema.tv/",
+      "input": {
+        "text": "https:///abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv:0443/",
+      "input": {
+        "text": "https://abema.tv:0443/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv:65536/",
+      "input": {
+        "text": "https://abema.tv:65536/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://xn--abema.tv/",
+      "input": {
+        "text": "https://xn--abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema%2Etv/",
+      "input": {
+        "text": "https://abema%2Etv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "https://abema.tv/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… (2048 characters)",
+      "input": {
+        "text": "https://abema.tv/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": true
+    },
+    {
+      "name": "https://abema.tv/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… (2049 characters)",
+      "input": {
+        "text": "https://abema.tv/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": false
+    }
+  ]
+}

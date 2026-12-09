@@ -1,0 +1,367 @@
+package net.fstab.tachiai.provider.abema
+
+import android.os.Handler
+import android.webkit.WebView
+import java.util.concurrent.Executor
+import net.fstab.tachiai.core.AbemaBootstrapReadException
+import net.fstab.tachiai.core.AbemaBootstrapSlot
+import net.fstab.tachiai.core.AbemaSlotAccess
+import net.fstab.tachiai.core.abemaBootstrapChannel
+import net.fstab.tachiai.core.abemaBootstrapChannelSource
+import net.fstab.tachiai.core.abemaBootstrapEpisodeSource
+import net.fstab.tachiai.core.abemaBootstrapProgram
+import net.fstab.tachiai.core.abemaBootstrapRegion
+import net.fstab.tachiai.core.abemaBootstrapSlot
+import net.fstab.tachiai.core.abemaBootstrapSlotSource
+import net.fstab.tachiai.core.revealAbemaBootstrapMediaToken
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/** What the bootstrap page prepares, as its start arguments name it (#1300). */
+internal sealed class AbemaBootstrapSource {
+    /** A replay: a configured episode, or the historical sample when not [configured]. */
+    data class Replay(val episodeId: String, val configured: Boolean) : AbemaBootstrapSource()
+    /** A live channel: configured, or the historical sample; [modern] is the modern channel context. */
+    data class Channel(val channelId: String, val configured: Boolean, val diagnostic: Boolean,
+        val modern: Boolean) : AbemaBootstrapSource()
+    /** A broadcast slot; [continuous] plays an airing slot's live channel. */
+    data class Slot(val channelId: String, val slotId: String, val continuous: Boolean) : AbemaBootstrapSource()
+}
+
+/**
+ * The slot authority the saved account handed the page: its Premium expiry
+ * and its Chase candidate. Held in memory for the run only.
+ */
+internal class AbemaBootstrapSlotAccount(val premiumExpiresAtMs: Long?, val chaseExpiresAtMs: Long?,
+    val chaseAuthorityIds: List<String>)
+
+/** The page's phase and failure category for a refused answer. */
+internal data class AbemaBootstrapPageRefusal(val phase: String?, val failure: String)
+
+/**
+ * The page's refusal for a core read refusal: validation keeps the current
+ * phase with `RESPONSE_VALIDATION_REFUSED`; a rule with its own phase names
+ * it (the channel phases only in the diagnostic channel mode, except
+ * `CHANNEL_UNAVAILABLE`); a lapsed Premium is `TIMER_EXPIRED`.
+ */
+internal fun abemaBootstrapReadRefusal(error: AbemaBootstrapReadException, diagnostic: Boolean): AbemaBootstrapPageRefusal {
+    fun channel(phase: String) = AbemaBootstrapPageRefusal(phase.takeIf { diagnostic }, UNKNOWN)
+    fun phase(phase: String) = AbemaBootstrapPageRefusal(phase, UNKNOWN)
+    return when (error) {
+        is AbemaBootstrapReadException.Validation -> AbemaBootstrapPageRefusal(null, "RESPONSE_VALIDATION_REFUSED")
+        is AbemaBootstrapReadException.Refused -> AbemaBootstrapPageRefusal(null, UNKNOWN)
+        is AbemaBootstrapReadException.PremiumLapsed -> AbemaBootstrapPageRefusal(null, "TIMER_EXPIRED")
+        is AbemaBootstrapReadException.ReplayFree -> phase("REPLAY_FREE")
+        is AbemaBootstrapReadException.ReplayWindow -> phase("REPLAY_WINDOW")
+        is AbemaBootstrapReadException.ReplayRental -> phase("REPLAY_RENTAL")
+        is AbemaBootstrapReadException.ReplayPrecedence -> phase("REPLAY_PRECEDENCE")
+        is AbemaBootstrapReadException.ReplayDevice -> phase("REPLAY_DEVICE")
+        is AbemaBootstrapReadException.ReplayTrial -> phase("REPLAY_TRIAL")
+        is AbemaBootstrapReadException.ReplayPartner -> phase("REPLAY_PARTNER")
+        is AbemaBootstrapReadException.ReplayExternalContent -> phase("REPLAY_EXTERNAL_CONTENT")
+        is AbemaBootstrapReadException.ReplayExternalProvider -> phase("REPLAY_EXTERNAL_PROVIDER")
+        is AbemaBootstrapReadException.ReplayAuthorities -> phase("REPLAY_AUTHORITIES")
+        is AbemaBootstrapReadException.ReplayTerms -> phase("REPLAY_TERMS")
+        is AbemaBootstrapReadException.SlotFree -> phase("SLOT_FREE")
+        is AbemaBootstrapReadException.SlotRestrictions -> phase("SLOT_RESTRICTIONS")
+        is AbemaBootstrapReadException.SlotWindow -> phase("SLOT_WINDOW")
+        is AbemaBootstrapReadException.SlotSource -> phase("SOURCE")
+        is AbemaBootstrapReadException.ChannelUnavailable -> phase("CHANNEL_UNAVAILABLE")
+        is AbemaBootstrapReadException.ChannelEnvelope -> channel("CHANNEL_ENVELOPE_REFUSED")
+        is AbemaBootstrapReadException.ChannelSelection -> channel("CHANNEL_SELECTION_REFUSED")
+        is AbemaBootstrapReadException.ChannelPlaylist -> channel("CHANNEL_PLAYLIST_REFUSED")
+        is AbemaBootstrapReadException.ChannelDrm -> channel("CHANNEL_DRM_REFUSED")
+        is AbemaBootstrapReadException.ChannelAlternate -> channel("CHANNEL_ALTERNATE_REFUSED")
+    }
+}
+
+private const val UNKNOWN = "UNKNOWN"
+
+/** The bootstrap page's step API: `window[name][function](...arguments)`. */
+internal interface AbemaBootstrapPage {
+    /** The raw `evaluateJavascript` result of the call, or null without the page. */
+    fun call(function: String, arguments: List<Any?>, onResult: (String?) -> Unit)
+}
+
+/** Where the driver's callbacks run: the page's (main) thread. */
+internal interface AbemaBootstrapMain {
+    fun post(action: () -> Unit)
+    fun delay(millis: Long, action: () -> Unit)
+}
+
+/** A JavaScript argument list of JSON strings, numbers, booleans and nulls. */
+internal fun abemaBootstrapArguments(arguments: List<Any?>): String = arguments.joinToString(",") { value ->
+    when (value) {
+        null -> "null"
+        is String -> JSONObject.quote(value)
+        is Boolean, is Int, is Long -> value.toString()
+        else -> throw IllegalArgumentException("Unsupported bootstrap argument")
+    }
+}
+
+/** The page in a WebView, called only while [allowed]. */
+internal class AbemaBootstrapWebPage(private val view: () -> WebView?, private val name: String,
+    private val allowed: () -> Boolean = { true }) : AbemaBootstrapPage {
+    override fun call(function: String, arguments: List<Any?>, onResult: (String?) -> Unit) {
+        val target = view()
+        if (target == null || !allowed() || !function.matches(Regex("[a-zA-Z]{1,32}"))) { onResult(null); return }
+        target.evaluateJavascript("(() => { const h = window['$name']; return h ? h.$function(" +
+            abemaBootstrapArguments(arguments) + ") ?? null : null; })()") { onResult(it) }
+    }
+}
+
+internal class AbemaBootstrapHandlerMain(private val handler: Handler) : AbemaBootstrapMain {
+    override fun post(action: () -> Unit) { handler.post(action) }
+    override fun delay(millis: Long, action: () -> Unit) { handler.postDelayed(action, millis) }
+}
+
+/**
+ * Drives the native bootstrap page after its identity is ready (#1300): it
+ * asks the page for each request, reads each answer back with the shared
+ * core on [worker] and hands the page only what its next step needs. A
+ * refusal names the page's closed phase and category; the page's own
+ * failures stand. The media token is held in memory for the run only.
+ */
+internal class AbemaBootstrapDriver(
+    private val source: AbemaBootstrapSource,
+    private val page: AbemaBootstrapPage,
+    private val main: AbemaBootstrapMain,
+    private val worker: Executor,
+    private val live: () -> Boolean,
+    private val slotAccount: () -> AbemaBootstrapSlotAccount? = { null },
+    private val now: () -> Long = System::currentTimeMillis,
+    private val onFailure: (Throwable) -> Unit = {},
+) {
+    private var engaged = false
+    private var finished = false
+    private var mediaToken: String? = null
+    private var regionObject: String? = null
+
+    /** The channel a run selects: a channel run's, or an airing slot's. */
+    private class ChannelRun(val id: String, val configured: Boolean, val diagnostic: Boolean, val modern: Boolean)
+
+    val done: Boolean get() = finished
+
+    /**
+     * Begins once the page waits for its media token; before that each call
+     * leaves the driver ready to be asked again.
+     */
+    fun start() {
+        if (engaged || finished || !live()) return
+        engaged = true
+        page.call("step", emptyList()) { raw ->
+            if (finished || !live()) return@call
+            if (quoted(raw, 256) == "token") guarded { token() } else engaged = false
+        }
+    }
+
+    fun close() { finished = true; mediaToken = null; regionObject = null }
+
+    private fun active() = !finished && live()
+
+    private fun guarded(action: () -> Unit) {
+        try { action() } catch (error: Exception) { onFailure(error); protocol() }
+    }
+
+    private fun halt() = close()
+
+    /** A null result: the page has stopped with its own category. Anything else unreadable is refused. */
+    private fun ended(raw: String?) = if (raw == null || raw == "null") halt() else protocol()
+
+    /** The page refuses with the current phase: Kotlin could not continue. */
+    private fun protocol() = refuse(AbemaBootstrapPageRefusal(null, UNKNOWN))
+
+    private fun refuse(refusal: AbemaBootstrapPageRefusal, startAtSeconds: Long? = null) {
+        if (finished) return
+        halt()
+        page.call("refuse", listOf(refusal.phase, refusal.failure) + listOfNotNull(startAtSeconds)) {}
+    }
+
+    private fun call(function: String, arguments: List<Any?> = emptyList(), onResult: (String?) -> Unit) {
+        if (!active()) return
+        page.call(function, arguments) { raw -> if (active()) guarded { onResult(raw) } }
+    }
+
+    /** An asynchronous step: its handle, or the page has stopped. */
+    private fun start(function: String, arguments: List<Any?> = emptyList(), next: (Int) -> Unit) =
+        call(function, arguments) { raw ->
+            val handle = raw?.toIntOrNull()?.takeIf { it > 0 } ?: return@call ended(raw)
+            next(handle)
+        }
+
+    /** A step's held text, in chunks; the page releases it unless [keep]. */
+    private fun read(handle: Int, maximum: Int, keep: Boolean = false, done: (String) -> Unit) {
+        fun answer() {
+            call("reply", listOf(handle)) { raw ->
+                val value = nested(raw, 256) ?: return@call ended(raw)
+                when (value.opt("state")) {
+                    "PENDING" -> main.delay(REPLY_POLL_MS) { if (active()) guarded { answer() } }
+                    "DONE" -> {
+                        val length = (value.opt("length") as? Int)?.takeIf { it in 0..maximum } ?: return@call protocol()
+                        val text = StringBuilder(length)
+                        fun chunk() {
+                            if (text.length == length) {
+                                if (!keep) page.call("release", listOf(handle)) {}
+                                done(text.toString()); return
+                            }
+                            call("body", listOf(handle, text.length)) { rawChunk ->
+                                val part = quoted(rawChunk, REPLY_CHUNK_RAW) ?: return@call ended(rawChunk)
+                                if (part.isEmpty() || text.length + part.length > length) return@call protocol()
+                                text.append(part); chunk()
+                            }
+                        }
+                        chunk()
+                    }
+                    else -> protocol()
+                }
+            }
+        }
+        answer()
+    }
+
+    /** A core read on the worker; its refusal is the page's. */
+    private fun <T> parse(diagnostic: Boolean = false, read: () -> T, done: (T) -> Unit) {
+        worker.execute {
+            val result = runCatching(read)
+            main.post {
+                if (!active()) return@post
+                result.fold({ value -> guarded { done(value) } }) { error ->
+                    if (error is AbemaBootstrapReadException) refuse(abemaBootstrapReadRefusal(error, diagnostic))
+                    else { onFailure(error); protocol() }
+                }
+            }
+        }
+    }
+
+    private fun token() = start("token") { handle ->
+        read(handle, TOKEN_UNITS) { text ->
+            parse(read = { revealAbemaBootstrapMediaToken(text) }) { token ->
+                mediaToken = token
+                call("mediaToken", listOf(token)) { raw ->
+                    if (quoted(raw, 256) != "ACCEPTED") return@call ended(raw)
+                    when (source) {
+                        is AbemaBootstrapSource.Replay -> program(source)
+                        is AbemaBootstrapSource.Channel -> {
+                            val channel = ChannelRun(source.channelId, source.configured, source.diagnostic, source.modern)
+                            if (source.modern) region { context(channel) } else channels(channel)
+                        }
+                        is AbemaBootstrapSource.Slot -> region { slot(source) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The public region page, then its CDN check when it asks for one. */
+    private fun region(next: () -> Unit) = start("region") { handle ->
+        read(handle, PAGE_UNITS) { text ->
+            parse(read = { abemaBootstrapRegion(text) }) { region ->
+                regionObject = region.objectJson
+                if (!region.status) next()
+                else start("regionCheck", listOf(region.cdnUrl)) { check -> read(check, 0) { next() } }
+            }
+        }
+    }
+
+    private fun context(channel: ChannelRun) =
+        start("context", listOf(checkNotNull(regionObject))) { handle -> channelList(handle, channel) }
+
+    private fun channels(channel: ChannelRun) = start("channels") { handle -> channelList(handle, channel) }
+
+    private fun channelList(handle: Int, channel: ChannelRun) =
+        read(handle, if (channel.configured) ANSWER_UNITS else SAMPLE_CHANNEL_UNITS) { text ->
+            parse(channel.diagnostic, { abemaBootstrapChannel(text, channel.id, channel.configured, !channel.modern) }) { selected ->
+                call("channelSource", listOf(selected)) { raw ->
+                    val value = nested(raw, SOURCE_RAW) ?: return@call ended(raw)
+                    val uri = value.opt("uri") as? String ?: return@call protocol()
+                    val dtid = value.opt("dtid").takeUnless { it == JSONObject.NULL }
+                    if (dtid != null && dtid !is String) return@call protocol()
+                    if (!channel.configured) return@call license()
+                    val token = checkNotNull(mediaToken)
+                    parse(read = { abemaBootstrapChannelSource(uri, channel.id, token, channel.modern, dtid as String?) }) {
+                        if (it) license() else protocol()
+                    }
+                }
+            }
+        }
+
+    private fun slot(slot: AbemaBootstrapSource.Slot) = start("slot") { handle ->
+        read(handle, ANSWER_UNITS) { text ->
+            val at = now()
+            val account = slotAccount()
+            val premium = account?.premiumExpiresAtMs
+            val chase = account?.takeIf { (it.chaseExpiresAtMs ?: return@takeIf false) > at }?.chaseAuthorityIds
+            val access = AbemaSlotAccess(slot.continuous, premium != null)
+            val lapsed = slot.continuous && premium != null && premium <= at
+            parse(read = { abemaBootstrapSlot(text, slot.channelId, slot.slotId, access, chase, lapsed, at) }) { plan ->
+                when (plan) {
+                    is AbemaBootstrapSlot.NotStarted ->
+                        refuse(AbemaBootstrapPageRefusal("SLOT_NOT_STARTED", UNKNOWN), plan.startMs / 1000)
+                    is AbemaBootstrapSlot.Linear -> call("linear") { raw ->
+                        when (quoted(raw, 256)) {
+                            "MODERN" -> context(ChannelRun(slot.channelId, true, false, true))
+                            "LEGACY" -> channels(ChannelRun(slot.channelId, true, false, false))
+                            else -> ended(raw)
+                        }
+                    }
+                    is AbemaBootstrapSlot.CatchUp ->
+                        slotSource(slot, plan.playlistsJson, false, plan.expiresAtMs, plan.timelinePrefix)
+                    is AbemaBootstrapSlot.Chase -> slotSource(slot, plan.playlistsJson, true, plan.expiresAtMs, null)
+                }
+            }
+        }
+    }
+
+    private fun slotSource(slot: AbemaBootstrapSource.Slot, playlists: String, chase: Boolean, expiresAtMs: Long,
+        timeline: String?) = call("slotSource", listOf(playlists, chase, expiresAtMs, timeline)) { raw ->
+        val uri = nested(raw, SOURCE_RAW)?.opt("uri") as? String ?: return@call ended(raw)
+        val token = checkNotNull(mediaToken)
+        parse(read = { abemaBootstrapSlotSource(uri, slot.slotId, token) }) { if (it) license() else protocol() }
+    }
+
+    private fun program(replay: AbemaBootstrapSource.Replay) = start("program") { handle ->
+        // The page keeps the answer for the provider's program DTO.
+        read(handle, ANSWER_UNITS, keep = true) { text ->
+            parse(read = { abemaBootstrapProgram(text, replay.episodeId, replay.configured, now()) }) { program ->
+                start("programSource", listOf(handle, program.arin, program.expiresAtMs, program.timelinePrefix)) { chosen ->
+                    read(chosen, SOURCE_UNITS) { result ->
+                        val uri = json(result)?.opt("uri") as? String ?: return@read protocol()
+                        if (!replay.configured) return@read license()
+                        val token = checkNotNull(mediaToken)
+                        parse(read = { abemaBootstrapEpisodeSource(uri, replay.episodeId, token) }) {
+                            if (it) license() else protocol()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The license configuration; at READY the session's own poll takes over. */
+    private fun license() = call("license") { halt() }
+
+    private fun quoted(raw: String?, maximum: Int): String? = runCatching {
+        val outer = JSONTokener(raw?.takeIf { it.length <= maximum } ?: return null)
+        (outer.nextValue() as? String)?.takeIf { outer.nextClean() == '\u0000' }
+    }.getOrNull()
+
+    private fun json(text: String): JSONObject? = runCatching {
+        val inner = JSONTokener(text)
+        (inner.nextValue() as? JSONObject)?.takeIf { inner.nextClean() == '\u0000' }
+    }.getOrNull()
+
+    private fun nested(raw: String?, maximum: Int): JSONObject? = quoted(raw, maximum)?.let(::json)
+
+    companion object {
+        private const val REPLY_POLL_MS = 20L
+        private const val REPLY_CHUNK_RAW = 262_144 * 6 + 2
+        /** The longest answers, in UTF-16 units (no more than their bytes). */
+        private const val TOKEN_UNITS = 64 * 1024
+        private const val PAGE_UNITS = 512 * 1024
+        private const val ANSWER_UNITS = 512 * 1024
+        private const val SAMPLE_CHANNEL_UNITS = 1024 * 1024
+        /** A selected source's result: a URL of at most 2,048 units, then escaped. */
+        private const val SOURCE_UNITS = 2048 + 256
+        private const val SOURCE_RAW = (SOURCE_UNITS * 6 + 2) * 2
+    }
+}

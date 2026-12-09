@@ -215,25 +215,16 @@ test('genuine guest continuous slot keeps legacy channel preparation without mod
   assert.equal(value.evaluate('observed.operation[0].user'), 'TEST_USER'); assert.ok(value.take());
 });
 
-test('continuous intent never switches a wrong tuple upcoming or restricted broadcast into channel playback', async () => {
-  for (const change of [slot => { slot.id = 'other'; }, slot => { slot.channelId = 'other'; },
-    slot => { slot.startAt = fixtureNow / 1000 + 0.5; }, slot => { slot.startAt = slot.endAt; },
-    slot => { slot.startAt = fixtureNow / 1000 + 1; slot.endAt += 1; },
-    slot => { slot.flags.paused = true; }, slot => { slot.flags = false; },
-    slot => { slot.payperview = {}; }, slot => { delete slot.broadcastRegionPolicies; },
-    slot => { slot.broadcastRegionPolicies.linear = 2; }]) {
-    const options = continuousSlotOptions(); change(options.slot);
-    const value = fixture(options); value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
+test('continuous intent never switches a refused upcoming or restricted broadcast into channel playback', async () => {
+  for (const core of [refusal(null, 'RESPONSE_VALIDATION_REFUSED'), refusal(null), refusal('SLOT_RESTRICTIONS'),
+    refusal('SLOT_NOT_STARTED', 'UNKNOWN', fixtureNow / 1000 + 60)]) {
+    const value = fixture(continuousSlotOptions({ core: { slot: core } })); value.startSlot('sumo/fixture-slot');
+    await waitFor(value, 'FAILED');
     assert.equal(value.requests.some(({ uri }) => ['/v1/channels', '/v1/media/deviceTypeId'].includes(uri.pathname)), false);
     assert.equal(value.evaluate('observed.legacy.length'), 0); assert.equal(value.begin(challenge), 'REFUSED');
-  }
-  for (const field of ['payperview', 'payPerView']) {
-    const options = continuousSlotOptions(); options.slotResponse = { slot: options.slot, [field]: {} };
-    const value = fixture(options); value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
-    assert.equal(value.requests.some(({ uri }) => uri.pathname === '/v1/channels'), false);
+    assert.equal(value.metadata().phase, core.refusal[0] ?? 'CONTENT'); assert.equal(value.metadata().failure, core.refusal[1]);
   }
 });
-
 test('continuous linear never activates unused Premium or Chase lifetimes including candidates expired before slot response', async () => {
   for (const expiry of [fixtureNow - 1, fixtureNow + 1000]) {
     const account = { ...slotPremiumAccount(expiry), slotChase: slotChaseAccount(expiry).slotChase };
@@ -309,6 +300,7 @@ test('continuous slot still revokes on account expiry rollback or cancellation d
   for (const deferred of ['deferEme', 'deferDevice', 'deferChannels']) {
     const value = fixture(continuousSlotOptions({ [deferred]: true })); value.startSlot('sumo/fixture-slot');
     await waitForRequests(value, deferred === 'deferEme' ? 3 : deferred === 'deferDevice' ? 4 : 5);
+    await waitUntil(() => value.evaluate('observed.deviceCalls') === 1);
     const count = value.requests.length; value.stop(); value.release(); await new Promise(resolve => setImmediate(resolve));
     assert.equal(value.requests.length, count); assert.equal(value.evaluate(`window['${name}'].slotBinding()`), null);
     assert.equal(value.begin(challenge), 'REFUSED'); assert.equal(value.evaluate('localStorage.length + sessionStorage.length'), 0);
@@ -488,6 +480,224 @@ test('connected account does not relax explicit free content admission', async (
   assert.equal(value.requests.length, 2); assert.equal(value.evaluate('observed.sources.length'), 0);
   assert.equal(value.begin(challenge), 'REFUSED');
 });
+
+// Kotlin's driver for these fixtures (#1300). The shared core reads the
+// provider answers in the app (AbemaBootstrapDriver.kt; core vectors under
+// conformance/provider/abema/bootstrap-*.json state its rules). This stand-in
+// reads the synthetic fixtures just enough to hand the page each next step;
+// a test states a core refusal with options.core[step].
+const refusal = (phase, failure = 'UNKNOWN', startAt) => ({ refusal: [phase, failure, startAt] });
+const tick = () => new Promise(resolve => setImmediate(resolve));
+function standIn(value, options, kind, id) {
+  const modes = { continuous: options.continuousSlotPlayback === true, diagnostic: options.channelDiagnostic === true,
+    modern: options.modernChannelContext === true };
+  const call = (fn, ...args) => {
+    const api = value.context[name];
+    return api ? api[fn](...args) : null;
+  };
+  const now = () => options.nowMs ?? fixtureNow;
+  const parsed = text => { try { return JSON.parse(text); } catch { return undefined; } };
+  const core = (step, read) => {
+    const override = options.core?.[step];
+    if (override !== undefined) return typeof override === 'function' ? override() : override;
+    return read();
+  };
+  const refuse = ([phase, failure, startAt]) => {
+    value.driven.push('refuse');
+    return startAt === undefined ? call('refuse', phase, failure) : call('refuse', phase, failure, startAt);
+  };
+  const read = async (handle, keep = false) => {
+    for (let attempt = 0; attempt < 5000; attempt++) {
+      const reply = call('reply', handle);
+      if (reply === null) return null;
+      const state = JSON.parse(reply);
+      if (state.state === 'DONE') {
+        let text = '';
+        while (text.length < state.length) {
+          const part = call('body', handle, text.length);
+          if (typeof part !== 'string' || !part) return null;
+          text += part;
+        }
+        if (!keep) call('release', handle);
+        return text;
+      }
+      await tick();
+    }
+    return null;
+  };
+  const step = async (fn, ...args) => {
+    value.driven.push(fn);
+    const handle = call(fn, ...args);
+    return typeof handle === 'number' ? handle : null;
+  };
+  const account = () => value.deliveredAccount ?? options.account;
+  const timelineOf = (item, kind, id) => {
+    const component = item?.timelineThumbComponent;
+    if (!component || component.extension !== 'png' || typeof component.urlPrefix !== 'string') return null;
+    const expected = 'https://image.p-c2-x.abema-tv.com/media/' + kind + '/' + id + '/';
+    return component.urlPrefix.startsWith(expected) &&
+      /^[A-Za-z0-9_-]{1,64}\/timeline$/.test(component.urlPrefix.slice(expected.length)) ? component.urlPrefix : null;
+  };
+  let token, regionObject;
+  const license = () => { value.driven.push('license'); return call('license'); };
+  // The core's checks (bootstrap-*-source.json) in outline: the owner in the
+  // path and each query name once, with the current token.
+  const selectedCheck = (which, uri, owner, ...rest) => {
+    const verdict = options.core?.[which];
+    if (verdict !== undefined) return typeof verdict === 'function' ? verdict(uri, owner, ...rest) : verdict;
+    let url;
+    try { url = new URL(uri); } catch { return false; }
+    const names = [...url.searchParams.keys()];
+    if (new Set(names).size !== names.length || url.searchParams.get('t') !== token || url.hash || url.pathname.includes('%')) return false;
+    if (which === 'channelSource') {
+      const [modern, dtid] = rest;
+      return url.pathname.startsWith('/channel/' + owner + '/') && url.searchParams.get('enc') === 'clear' &&
+        (modern ? url.searchParams.get('dtid') === dtid : !url.searchParams.has('dtid'));
+    }
+    if (which === 'slotSource') return url.pathname.split('/').includes(owner) && url.searchParams.get('enc') === 'clear';
+    return new RegExp('(^|/)' + owner + '([/.]|$)').test(url.pathname);
+  };
+  const region = async () => {
+    const handle = await step('region');
+    const text = handle && await read(handle);
+    if (text === null || text === undefined) return false;
+    const result = core('region', () => {
+      if (text.includes('com-application-SorryPage')) return refusal(null);
+      const match = /window\.__CLIENT_REGION__\s*=\s*(\{.*?\})\s*;/s.exec(text);
+      const object = match && text.split('window.__CLIENT_REGION__').length === 2 && parsed(match[1]);
+      if (!object) return refusal(null, 'RESPONSE_VALIDATION_REFUSED');
+      if (object.isAllowed !== true || object.isoCountryCode !== 'JP' || object.divisionCode !== 0 ||
+        typeof object.status !== 'boolean' || !['https://ds-glb-linear-abematv.akamaized.net/region',
+          'https://ds-linear-abematv.akamaized.net/region'].includes(object.cdnURL)) return refusal(null);
+      return { status: object.status, cdnUrl: object.cdnURL, objectJson: JSON.stringify(object) };
+    });
+    if (result.refusal) { refuse(result.refusal); return false; }
+    regionObject = result.objectJson;
+    if (result.status) {
+      const check = await step('regionCheck', result.cdnUrl);
+      if (!check || await read(check) === null) return false;
+    }
+    return true;
+  };
+  const channel = async (handle, channelId, configured, diagnostic, modern) => {
+    const text = handle && await read(handle);
+    if (text === null || text === undefined) return;
+    const result = core('channels', () => {
+      const root = parsed(text);
+      if (!root) return refusal(null, 'RESPONSE_VALIDATION_REFUSED');
+      const matching = Array.isArray(root.channels) ? root.channels.filter(item => item?.id === channelId) : [];
+      if (matching.length !== 1) return refusal(diagnostic ? 'CHANNEL_SELECTION_REFUSED' : null);
+      if (!modern && matching[0].viewingOpened !== true) return refusal('CHANNEL_UNAVAILABLE');
+      if (typeof matching[0].playback?.dash !== 'string') return refusal(diagnostic ? 'CHANNEL_PLAYLIST_REFUSED' : null);
+      if (configured && matching[0].status?.drm === true) return refusal(diagnostic ? 'CHANNEL_DRM_REFUSED' : null);
+      return { channelJson: JSON.stringify(matching[0]) };
+    });
+    if (result.refusal) return refuse(result.refusal);
+    value.driven.push('channelSource');
+    const chosen = call('channelSource', result.channelJson);
+    if (chosen === null) return;
+    const { uri, dtid } = JSON.parse(chosen);
+    if (configured && !selectedCheck('channelSource', uri, channelId, modern, dtid)) return refuse([null, 'UNKNOWN']);
+    return license();
+  };
+  const slot = async (channelId, slotId) => {
+    if (!await region()) return;
+    const handle = await step('slot');
+    const text = handle && await read(handle);
+    if (text === null || text === undefined) return;
+    const saved = account();
+    const premium = saved?.slotPremium?.expiresAtMs;
+    const chase = saved?.slotChase && saved.slotChase.expiresAtMs > now() ? saved.slotChase.authorityIds : null;
+    const continuous = modes.continuous;
+    const result = core('slot', () => {
+      const root = parsed(text);
+      const item = root?.slot;
+      if (!item || item.id !== slotId || item.channelId !== channelId) return refusal(null, 'RESPONSE_VALIDATION_REFUSED');
+      if (item.startAt * 1000 > now()) return refusal('SLOT_NOT_STARTED', 'UNKNOWN', item.startAt);
+      const airing = now() < item.endAt * 1000;
+      if (airing && continuous) return { kind: 'linear' };
+      if (continuous && premium !== undefined && premium <= now()) return refusal(null, 'TIMER_EXPIRED');
+      if (airing) {
+        if (item.flags?.chasePlay !== true) return refusal('SLOT_FREE');
+        if (!chase || !item.chasePlayFeatureAuthorityIds?.some(held => chase.includes(held))) return refusal('SLOT_WINDOW');
+        return { kind: 'chase', playlistsJson: JSON.stringify(item.chasePlayback),
+          expiresAtMs: (premium !== undefined ? item.timeshiftEndAt : item.timeshiftFreeEndAt) * 1000 };
+      }
+      if (item.flags?.timeshift !== true || (premium === undefined && item.flags.timeshiftFree !== true)) return refusal('SLOT_FREE');
+      const free = premium === undefined && item.timeshiftFreeEndAt !== undefined && item.timeshiftFreeEndAt !== 0;
+      if (item.timeshiftEndAt * 1000 <= now() || (free && item.timeshiftFreeEndAt * 1000 <= now())) return refusal('SLOT_WINDOW');
+      return { kind: 'catchUp', playlistsJson: JSON.stringify(item.playback),
+        expiresAtMs: Math.min(item.timeshiftEndAt, ...(free ? [item.timeshiftFreeEndAt] : [])) * 1000,
+        timelinePrefix: timelineOf(item, 'slots', slotId) };
+    });
+    if (result.refusal) return refuse(result.refusal);
+    if (result.kind === 'linear') {
+      value.driven.push('linear');
+      const mode = call('linear');
+      if (mode === 'MODERN') {
+        const handle = await step('context', regionObject);
+        return channel(handle, channelId, true, false, true);
+      }
+      if (mode !== 'LEGACY') return;
+      return channel(await step('channels'), channelId, true, false, false);
+    }
+    value.driven.push('slotSource');
+    const chosen = call('slotSource', result.playlistsJson, result.kind === 'chase', result.expiresAtMs, result.timelinePrefix ?? null);
+    if (chosen === null) return;
+    if (!selectedCheck('slotSource', JSON.parse(chosen).uri, slotId)) return refuse([null, 'UNKNOWN']);
+    return license();
+  };
+  const program = async (episodeId, configured) => {
+    const handle = await step('program');
+    const text = handle && await read(handle, true);
+    if (text === null || text === undefined) return;
+    const result = core('program', () => {
+      const item = parsed(text);
+      if (item === undefined) return refusal(null, 'RESPONSE_VALIDATION_REFUSED');
+      if (item?.id !== episodeId || item.label?.free !== true) return refusal('REPLAY_FREE');
+      const ends = [item.freeEndAt, ...(configured ? [] : [item.endAt]), ...(item.terms ?? []).map(term => term.endAt)];
+      if (ends.some(end => !(end * 1000 > now()))) return refusal('REPLAY_WINDOW');
+      return { arin: item.playback?.arin, expiresAtMs: Math.min(...ends) * 1000,
+        timelinePrefix: timelineOf(item, 'programs', episodeId) };
+    });
+    if (result.refusal) return refuse(result.refusal);
+    const chosenHandle = await step('programSource', handle, result.arin, result.expiresAtMs, result.timelinePrefix ?? null);
+    const chosen = chosenHandle && await read(chosenHandle);
+    if (chosen === null || chosen === undefined) return;
+    if (configured && !selectedCheck('episodeSource', JSON.parse(chosen).uri, episodeId)) return refuse([null, 'UNKNOWN']);
+    return license();
+  };
+  return (async () => {
+    for (let attempt = 0; call('step') !== 'token'; attempt++) {
+      if (attempt > 5000 || value.context[name] === undefined && attempt > 50) return;
+      await tick();
+    }
+    const handle = await step('token');
+    const text = handle && await read(handle);
+    if (text === null || text === undefined) return;
+    const result = core('token', () => {
+      const root = parsed(text);
+      if (root === undefined) return refusal(null, 'RESPONSE_VALIDATION_REFUSED');
+      if (typeof root?.token !== 'string' || !root.token || root.token.length > 8192) return refusal(null);
+      return { token: root.token };
+    });
+    if (result.refusal) return refuse(result.refusal);
+    token = result.token;
+    value.driven.push('mediaToken');
+    if (call('mediaToken', token) !== 'ACCEPTED') return;
+    if (kind === 'slot') { const [channelId, slotId] = id.split('/'); return slot(channelId, slotId); }
+    if (kind === 'channel') {
+      const configured = id !== undefined;
+      const { diagnostic, modern } = modes;
+      if (modern) {
+        if (!await region()) return;
+        return channel(await step('context', regionObject), id, true, diagnostic, true);
+      }
+      return channel(await step('channels'), id ?? 'abema-news', configured, diagnostic, false);
+    }
+    return program(id ?? '394-72_s10_p8529', id !== undefined);
+  })().catch(error => { value.drivingError = error; });
+}
 
 function fixture(options = {}) {
   const requests = [];
@@ -725,31 +935,48 @@ function fixture(options = {}) {
   }, () => { throw new Error('LEGACY_RUNTIME_MUST_NOT_RUN'); }]);
   window.__LOADABLE_LOADED_CHUNKS__.push([[4], {}, () => { throw new Error('UTILITIES_RUNTIME_MUST_NOT_RUN'); }]);`, context, { timeout: 1000 });
   const evaluate = expression => vm.runInContext(expression, context, { timeout: 1000 });
-  return {
+  const value = {
     requests, events, release, context, evaluate, persistentStorageTouches: () => persistentStorageTouches,
     expireTimers: () => { for (const callback of [...timers.values()]) callback(); },
-    start: (replay = false, id) => evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
-    startChannel: id => evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', false, undefined, ${JSON.stringify(id)}, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
-    startSlot: id => evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, ${JSON.stringify(id)}, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    start: (replay = false, id) => drive(replay ? 'replay' : 'channel', replay ? id : undefined, `window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    startChannel: id => drive('channel', id, `window.__tachiaiStartNativeBootstrap('${nonce}', false, undefined, ${JSON.stringify(id)}, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    startSlot: id => drive('slot', id, `window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, ${JSON.stringify(id)}, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
     status: () => evaluate(`window['${name}']?.status()`),
     metadata: () => JSON.parse(evaluate(`window['${name}'].metadata()`)),
     stop: () => evaluate(`window['${name}'].stop()`),
     begin: encoded => evaluate(`window['${name}'].begin(${JSON.stringify(encoded)})`),
     take: () => evaluate(`window['${name}'].take()`),
-    account: encoded => evaluate(`window['${name}'].account(${JSON.stringify(encoded)})`),
+    account: encoded => {
+      const result = evaluate(`window['${name}'].account(${JSON.stringify(encoded)})`);
+      if (result === 'ACCEPTED' && encoded !== 'GUEST') value.deliveredAccount = JSON.parse(Buffer.from(encoded, 'base64').toString());
+      return result;
+    },
+    driven: [],
   };
+  // Starts the page, then drives it as Kotlin does.
+  function drive(kind, id, expression) {
+    const result = evaluate(expression);
+    if (!options.manual) standIn(value, options, kind, id);
+    return result;
+  }
+  return value;
 }
 
 async function waitFor(value, expected) {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 2000; attempt++) {
     if (value.status() === expected) return;
     await new Promise(resolve => setImmediate(resolve));
   }
   assert.equal(value.status(), expected);
 }
 
+async function waitUntil(check) {
+  for (let attempt = 0; !check() && attempt < 2000; attempt++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(check(), true);
+}
+
 async function waitForRequests(value, count) {
-  for (let attempt = 0; value.requests.length < count && attempt < 100; attempt++)
+  for (let attempt = 0; value.requests.length < count && attempt < 2000; attempt++)
     await new Promise(resolve => setImmediate(resolve));
   assert.equal(value.requests.length, count);
 }
@@ -1132,6 +1359,7 @@ test('modern delayed EME device or channel completions cannot revive cancelled e
   for (const deferred of ['deferEme', 'deferDevice', 'deferChannels']) for (const ending of ['cancel', 'timer', 'expiry', 'rollback']) {
     const options = modernChannelOptions({ [deferred]: true }); const value = fixture(options);
     value.startChannel('fixture-one'); await waitForRequests(value, deferred === 'deferEme' ? 2 : deferred === 'deferDevice' ? 3 : 4);
+    await waitUntil(() => value.evaluate('observed.deviceCalls') === 1);
     if (ending === 'cancel') value.stop(); else if (ending === 'timer') value.expireTimers();
     else options.nowMs = ending === 'expiry' ? fixtureNow + 600000 : fixtureNow - 1;
     value.release(); await waitFor(value, 'FAILED');
@@ -1193,7 +1421,7 @@ test('channel diagnostics retain REQUEST for fetch HTTP decode duplicate and bod
     [{ rejections: { '/v1/channels': {} } }, 'FETCH_REJECTED_BEFORE_HTTP', 0],
     [{ statuses: { '/v1/channels': 403 } }, 'HTTP_REFUSED', 403],
     [{ responseTexts: { '/v1/channels': '{bad' } }, 'RESPONSE_VALIDATION_REFUSED', 200],
-    [{ responseTexts: { '/v1/channels': '{"channels":[],"channels":[]}' } }, 'RESPONSE_VALIDATION_REFUSED', 200],
+    [{ core: { channels: refusal(null, 'RESPONSE_VALIDATION_REFUSED') } }, 'RESPONSE_VALIDATION_REFUSED', 200],
     [{ responseTexts: { '/v1/channels': ' '.repeat(512 * 1024 + 1) } }, 'RESPONSE_VALIDATION_REFUSED', 200],
     [{ responseBytes: { '/v1/channels': new Uint8Array([0xc3, 0x28]) } }, 'RESPONSE_VALIDATION_REFUSED', 200],
   ]) {
@@ -1206,51 +1434,85 @@ test('channel diagnostics retain REQUEST for fetch HTTP decode duplicate and bod
   }
 });
 
-test('channel diagnostics retain RESPONSE for unexpected validation runtime failure after strict decoding', async () => {
-  const value = fixture({ account: savedAccount(), forbidGuest: true, channelDiagnostic: true,
-    channels: { channels: [configuredLinearChannel('fixture-one')] } });
-  // The first app-owned .some call in this configured channel path is after
-  // the existing JSON await. This synthetic runtime failure is not a guard refusal.
-  value.evaluate('Array.prototype.some = () => { throw new Error("SYNTHETIC_RUNTIME"); }');
-  value.startChannel('fixture-one'); await waitFor(value, 'FAILED');
-  assert.equal(value.metadata().phase, 'CHANNEL_RESPONSE'); assert.equal(value.metadata().http, 200);
-  assert.equal(value.metadata().failure, 'UNKNOWN'); assert.equal(value.requests.length, 2);
-  assert.equal(value.evaluate('observed.legacy.length'), 0);
+test('channel diagnostics retain RESPONSE when the channel Kotlin hands back cannot be used', async () => {
+  for (const handed of ['{', '[]', JSON.stringify({ ...configuredLinearChannel('other') }), JSON.stringify({ id: 'fixture-one' })]) {
+    const value = fixture({ account: savedAccount(), forbidGuest: true, channelDiagnostic: true,
+      channels: { channels: [configuredLinearChannel('fixture-one')] }, core: { channels: { channelJson: handed } } });
+    value.startChannel('fixture-one'); await waitFor(value, 'FAILED');
+    assert.equal(value.metadata().phase, 'CHANNEL_RESPONSE'); assert.equal(value.metadata().http, 200);
+    assert.equal(value.metadata().failure, 'UNKNOWN'); assert.equal(value.requests.length, 2);
+    assert.equal(value.evaluate('observed.legacy.length'), 0);
+  }
 });
-
-test('channel diagnostics name only the existing guard refusal and preserve guard evaluation order', async () => {
-  const id = 'fixture-one'; const base = configuredLinearChannel(id);
-  for (const [channels, phase] of [
-    [{}, 'CHANNEL_ENVELOPE_REFUSED'],
-    [{ channels: [{}] }, 'CHANNEL_ENVELOPE_REFUSED'],
-    [{ channels: [{ ...base, id: '../other' }] }, 'CHANNEL_ENVELOPE_REFUSED'],
-    [{ channels: Array.from({ length: 501 }, (_, index) => configuredLinearChannel('fixture-' + index)) }, 'CHANNEL_ENVELOPE_REFUSED'],
-    [{ channels: [] }, 'CHANNEL_SELECTION_REFUSED'],
-    [{ channels: [base, base] }, 'CHANNEL_SELECTION_REFUSED'],
-    [{ channels: [configuredLinearChannel('other')] }, 'CHANNEL_SELECTION_REFUSED'],
-    [{ channels: [{ ...base, viewingOpened: false, status: { drm: true } }] }, 'CHANNEL_UNAVAILABLE'],
-    [{ channels: [{ ...base, viewingOpened: 'true' }] }, 'CHANNEL_UNAVAILABLE'],
-    [{ channels: [{ ...base, playback: {}, status: { drm: 'false' } }] }, 'CHANNEL_PLAYLIST_REFUSED'],
-    [{ channels: [{ ...base, status: { drm: 'false' } }] }, 'CHANNEL_DRM_REFUSED'],
-    [{ channels: [{ ...base, status: { drm: true } }] }, 'CHANNEL_DRM_REFUSED'],
-    [{ channels: [{ ...base, status: [], playback: { dash: 'https://unapproved.invalid/private' } }] }, 'CHANNEL_DRM_REFUSED'],
-    [{ channels: [{ ...base, playback: { dash: base.playback.dash.replace(id, 'other') } }] }, 'CHANNEL_PLAYLIST_REFUSED'],
-    [{ channels: [{ ...base, playback: { dash: base.playback.dash, yospace: false } }] }, 'CHANNEL_ALTERNATE_REFUSED'],
-    [{ channels: [{ ...base, playback: { dash: base.playback.dash, yospace: { dash: false } } }] }, 'CHANNEL_ALTERNATE_REFUSED'],
-    [{ channels: [{ ...base, playback: { dash: base.playback.dash, yospace: { dash: 'x'.repeat(2049) } } }] }, 'CHANNEL_ALTERNATE_REFUSED'],
-  ]) {
-    const value = fixture({ account: savedAccount(), forbidGuest: true, channelDiagnostic: true, channels });
+test('Kotlin refusals name only a closed phase and category, with a start only for a future slot', async () => {
+  const id = 'fixture-one';
+  for (const [phase, failure] of [['CHANNEL_ENVELOPE_REFUSED', 'UNKNOWN'], ['CHANNEL_SELECTION_REFUSED', 'UNKNOWN'],
+    ['CHANNEL_UNAVAILABLE', 'UNKNOWN'], ['CHANNEL_PLAYLIST_REFUSED', 'UNKNOWN'], ['CHANNEL_DRM_REFUSED', 'UNKNOWN'],
+    ['CHANNEL_ALTERNATE_REFUSED', 'UNKNOWN'], [null, 'UNKNOWN'], [null, 'RESPONSE_VALIDATION_REFUSED'], [null, 'TIMER_EXPIRED']]) {
+    const value = fixture({ account: savedAccount(), forbidGuest: true, channelDiagnostic: true,
+      channels: { channels: [configuredLinearChannel(id)] }, core: { channels: refusal(phase, failure) } });
     value.startChannel(id); await waitFor(value, 'FAILED');
-    assert.equal(value.metadata().phase, phase); assert.equal(value.metadata().failure, 'UNKNOWN');
+    assert.equal(value.metadata().phase, phase ?? 'CHANNEL_REQUEST'); assert.equal(value.metadata().failure, failure);
     assert.equal(value.metadata().http, 200); assert.equal(value.requests.length, 2);
     assert.equal(value.evaluate('observed.legacy.length'), 0); assert.equal(value.begin(challenge), 'REFUSED');
     const metadata = JSON.stringify(value.metadata());
     assert.deepEqual(Object.keys(value.metadata()).sort(), ['failure', 'http', 'lastModule', 'modules', 'phase']);
-    for (const secret of [id, 'ACCOUNT_', 'TEST_MEDIA', 'https://', 'yospace', 'viewingOpened', 'private'])
-      assert.equal(metadata.includes(secret), false);
+    for (const secret of [id, 'ACCOUNT_', 'TEST_MEDIA', 'https://']) assert.equal(metadata.includes(secret), false);
+  }
+  // Another phase name, category or start ends the run as UNKNOWN in its current phase.
+  for (const args of [['READY', 'UNKNOWN'], ['LICENSE', 'UNKNOWN'], ['https://x', 'UNKNOWN'], [null, 'NONE'],
+    [null, 'HTTP_REFUSED'], [null, 'OWNED_CANCELLED'], ['SLOT_NOT_STARTED', 'UNKNOWN'], ['SLOT_FREE', 'UNKNOWN', 5],
+    ['SLOT_NOT_STARTED', 'UNKNOWN', 1.5], ['SLOT_NOT_STARTED', 'UNKNOWN', 100000000000]]) {
+    const value = fixture({ account: savedAccount(), forbidGuest: true, channelDiagnostic: true,
+      channels: { channels: [configuredLinearChannel(id)] }, core: { channels: refusal(...args) } });
+    value.startChannel(id); await waitFor(value, 'FAILED');
+    assert.equal(value.metadata().phase, 'CHANNEL_REQUEST'); assert.equal(value.metadata().failure, 'UNKNOWN');
+    assert.equal(Object.hasOwn(value.metadata(), 'startAt'), false);
   }
 });
 
+test('Kotlin steps run only in turn and a call out of turn ends the run', async () => {
+  for (const call of [api => api.license(), api => api.channels(), api => api.mediaToken('TEST_MEDIA'),
+    api => api.slotSource('{}', false, fixtureNow + 1000, null), api => api.programSource(1, 'TEST_ARIN', fixtureNow + 1000, null)]) {
+    const value = fixture({ deferToken: true }); value.start(true); await waitForRequests(value, 2);
+    assert.equal(call(value.context[name]), null);
+    assert.equal(value.status(), 'FAILED'); assert.equal(value.metadata().failure, 'UNKNOWN');
+    value.release(); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(value.requests.length, 2); assert.equal(value.evaluate('observed.sources.length'), 0);
+  }
+  // The token step waits for the identity; before it no step is offered.
+  const value = fixture({ deferGuest: true }); value.start(true); await waitForRequests(value, 1);
+  assert.equal(value.context[name].step(), null); value.release(); await waitFor(value, 'READY');
+  assert.equal(value.context[name].step(), null);
+  assert.deepEqual(value.driven, ['token', 'mediaToken', 'program', 'programSource', 'license']);
+});
+
+test('held answers read back in chunks that never split a surrogate pair and end with release or stop', async () => {
+  const id = 'fixture-one';
+  // The pair's high half is the chunk's last unit: index 262143.
+  const head = JSON.stringify({ channels: [configuredLinearChannel(id)], padding: '' }).slice(0, -2);
+  const text = head + 'x'.repeat(262143 - head.length) + '\u{1F600}' + 'y'.repeat(10) + '"}';
+  const value = fixture({ account: savedAccount(), forbidGuest: true, channelDiagnostic: true, manual: true,
+    responseTexts: { '/v1/channels': text } });
+  value.startChannel(id);
+  const api = () => value.context[name];
+  await waitUntil(() => api()?.step() === 'token');
+  const done = async handle => { await waitUntil(() => JSON.parse(api().reply(handle)).state === 'DONE'); return JSON.parse(api().reply(handle)); };
+  const token = api().token(); await done(token);
+  assert.equal(JSON.parse(api().body(token, 0)).token, 'TEST_MEDIA'); api().release(token);
+  assert.equal(api().reply(token), null);
+  assert.equal(api().mediaToken('TEST_MEDIA'), 'ACCEPTED'); assert.equal(api().step(), 'channels');
+  const handle = api().channels(); assert.equal(api().step(), null);
+  const { length } = await done(handle); assert.equal(length, text.length);
+  const first = api().body(handle, 0);
+  // The chunk ends before the pair's high half rather than between its halves.
+  assert.equal(first.length, 262143); assert.equal(text.charCodeAt(262143), 0xd83d);
+  const second = api().body(handle, first.length);
+  assert.equal(first + second, text); assert.equal(api().body(handle, text.length), '');
+  for (const offset of [-1, text.length + 1, 0.5, '0']) assert.equal(api().body(handle, offset), null);
+  assert.equal(api().step(), 'channelSource');
+  value.stop(); assert.equal(api().reply(handle), null); assert.equal(api().body(handle, 0), null);
+});
 test('channel diagnostics preserve SOURCE for selector failure without another request or exception inspection', async () => {
   let inspected = 0;
   const failure = Object.defineProperty({}, 'message', { get() { inspected++; throw new Error('MUST_NOT_INSPECT'); } });
@@ -1339,41 +1601,21 @@ test('configured linear IDs retain advertised selection and exact independent so
   }
 });
 
-test('configured linear snapshot refuses missing duplicated wrong unavailable malformed and oversized records', async () => {
-  const id = 'fixture-one'; const base = configuredLinearChannel(id);
-  for (const channels of [[], [configuredLinearChannel('other')], [base, base],
-    [{ ...base, viewingOpened: false }], [{ ...base, viewingOpened: 'true' }],
-    [{ ...base, status: { drm: true } }], [{ ...base, status: { drm: 'false' } }],
-    [{ ...base, playback: [] }], [{ ...base, playback: { dash: base.playback.dash.replace(id, 'other') } }],
-    [{ ...base, playback: { dash: base.playback.dash, yospace: { dash: false } } }],
-    [{ ...base, playback: { dash: base.playback.dash, yospace: { dash: 'x'.repeat(2049) } } }],
-    Array.from({ length: 501 }, (_, index) => configuredLinearChannel('fixture-' + index))]) {
-    const value = fixture({ configuredLinear: true, channels: { channels } }); value.startChannel(id);
-    await waitFor(value, 'FAILED'); assert.equal(value.requests.length, 3); assert.equal(value.evaluate('observed.legacy.length'), 0);
-  }
-  for (const text of [`{"channels":[{"id":"${id}","id":"${id}"}]}`, JSON.stringify({ channels: [base], padding: 'x'.repeat(512 * 1024) })]) {
-    const value = fixture({ configuredLinear: true, responseTexts: { '/v1/channels': text } });
-    value.startChannel(id); await waitFor(value, 'FAILED'); assert.equal(value.evaluate('observed.legacy.length'), 0);
-  }
-});
-
-test('configured linear source refuses wrong root token duplicates unsupported DRM and unsafe URLs without another candidate', async () => {
+test('configured linear source refuses the selection Kotlin refuses and an unsafe license without another candidate', async () => {
   const id = 'fixture-one'; const uri = configuredLinearChannel(id).playback.dash;
-  for (const selectedURL of [uri + '?t=WRONG&enc=clear&dt=pc_chrome&ut=1',
-    uri + '?t=TEST_MEDIA&t=TEST_MEDIA&enc=clear&dt=pc_chrome&ut=1',
-    uri + '?t=TEST_MEDIA&enc=wv&dt=pc_chrome&ut=1', uri + '?t=TEST_MEDIA&enc=clear&dt=pc_chrome&ut=1&session=unknown',
-    uri.replace(id, 'other') + '?t=TEST_MEDIA&enc=clear&dt=pc_chrome&ut=1',
-    uri.replace('/channel/', '/channel/%2e%2e/') + '?t=TEST_MEDIA&enc=clear&dt=pc_chrome&ut=1']) {
+  for (const selectedURL of [uri + '?t=WRONG&enc=clear&dt=pc_chrome&ut=1', uri + '?t=TEST_MEDIA&t=TEST_MEDIA&enc=clear&dt=pc_chrome&ut=1',
+    uri.replace(id, 'other') + '?t=TEST_MEDIA&enc=clear&dt=pc_chrome&ut=1']) {
     const value = fixture({ configuredLinear: true, channels: { channels: [configuredLinearChannel(id)] }, selectedURL });
     value.startChannel(id); await waitFor(value, 'FAILED'); assert.equal(value.requests.length, 3);
+    assert.equal(value.metadata().phase, 'SOURCE'); assert.equal(value.metadata().failure, 'UNKNOWN');
     assert.equal(value.evaluate('observed.legacy.length'), 1); assert.equal(value.evaluate('observed.sources.length'), 0);
   }
   for (const licenseURL of ['https://license.p-c3-e.abema-tv.com/abematv-dash?cid=other', 'https://unapproved.invalid/abematv-dash']) {
     const value = fixture({ configuredLinear: true, channels: { channels: [configuredLinearChannel(id)] }, licenseURL });
     value.startChannel(id); await waitFor(value, 'FAILED'); assert.equal(value.requests.length, 3);
+    assert.equal(value.metadata().phase, 'CONFIG');
   }
 });
-
 test('configured linear keeps advertised yospace selection and cancellation refuses delayed snapshot publication', async () => {
   const id = 'fixture-one'; const channel = configuredLinearChannel(id);
   channel.playback.yospace = { dash: channel.playback.dash.replace('manifest', 'ad-session') };
@@ -1449,21 +1691,6 @@ test('live bootstrap skips app entries and supports getter/plain exports across 
   assert.equal(selected.searchParams.get('t'), 'TEST_MEDIA');
   assert.equal(selected.searchParams.get('enc'), 'wv');
   assert.equal(value.evaluate('observed.sources.length'), 0);
-});
-
-test('live metadata refuses missing/duplicate/closed channels and malformed source fields before selection', async () => {
-  const channel = liveChannel();
-  for (const channels of [{}, { channels: [] }, { channels: [channel, channel] },
-    { channels: [{ ...channel, id: 'different-channel' }] },
-    { channels: [{ ...channel, viewingOpened: false }] },
-    { channels: [{ ...channel, viewingOpened: 'true' }] },
-    { channels: [{ ...channel, playback: {} }] },
-    { channels: [{ ...channel, playback: { dash: 1 } }] },
-    { channels: [{ ...channel, status: { drm: 'true' } }] }]) {
-    const value = fixture({ channels }); value.start(); await waitFor(value, 'FAILED');
-    assert.equal(value.requests.length, 3);
-    assert.equal(value.evaluate('observed.legacy.length'), 0);
-  }
 });
 
 test('live provider-selected ad-bearing URI is preserved without forcing a plain-source fallback', async () => {
@@ -1579,18 +1806,6 @@ test('replay accepts absent/null/empty trial metadata or an explicit disabled tr
   }
 });
 
-test('replay refuses enabled/coercible/unknown trial metadata at the closed trial phase', async () => {
-  for (const trialWatching of [{ enabled: true }, { enabled: 'false' }, { enabled: 0 },
-    { enabled: null }, { unknown: false }, { enabled: false, unknown: false },
-    [], true, false, 'false', 0]) {
-    const value = fixture({ program: { ...freeProgram(), trialWatching } });
-    value.start(true); await waitFor(value, 'FAILED');
-    assert.equal(value.metadata().phase, 'REPLAY_TRIAL');
-    assert.equal(value.requests.length, 3);
-    assert.equal(value.evaluate('observed.sources.length'), 0);
-  }
-});
-
 test('replay accepts inactive partner/provider defaults and empty promotional DTOs', async () => {
   const fields = {
     partnerService: ['id', 'name', 'logoUrl'],
@@ -1640,86 +1855,6 @@ test('replay accepts bounded promotional metadata without navigating, logging or
     assert.ok(!exposed.includes('Synthetic promotion'));
     assert.ok(!exposed.includes('promotion.invalid'));
     assert.ok(!exposed.includes('X'.repeat(2048)));
-  }
-});
-
-test('replay refuses meaningful partner/provider and malformed promotional DTOs before source dispatch', async () => {
-  const fields = {
-    partnerService: { phase: 'REPLAY_PARTNER', keys: ['id', 'name', 'logoUrl'] },
-    externalContent: { phase: 'REPLAY_EXTERNAL_CONTENT', keys: ['link', 'linkText', 'buttonText'] },
-    externalProvider: { phase: 'REPLAY_EXTERNAL_PROVIDER', keys: ['originalId', 'originalSeriesId', 'originalSeasonId', 'originalProgramId'] },
-  };
-  for (const [field, { phase, keys }] of Object.entries(fields)) {
-    const variants = [[], false, true, '', 'inactive', 0, 1, { unknown: '' }];
-    const invalidStrings = field === 'externalContent' ? [] : ['active', ' '];
-    for (const key of keys) for (const value of [...invalidStrings, null, false, 0, [], {}]) {
-      variants.push({ [key]: value });
-    }
-    if (field === 'externalContent') {
-      for (const [key, limit] of [['link', 2048], ['linkText', 512], ['buttonText', 512]]) {
-        variants.push({ [key]: 'X'.repeat(limit + 1) });
-      }
-      for (const marks of [null, [], false, '', 0, { unknown: false },
-        { gambling: true }, { gambling: 'false' }, { gambling: 0 }, { gambling: null }]) {
-        variants.push({ marks });
-      }
-    }
-    if (field === 'externalProvider') {
-      for (const type of [null, false, '0', 1, 'EXTERNAL_PROVIDER_TYPE_ACTIVE', [], {}]) {
-        variants.push({ type });
-      }
-    }
-    for (const variant of variants) {
-      const value = fixture({ program: { ...freeProgram(), [field]: variant } });
-      value.start(true); await waitFor(value, 'FAILED');
-      assert.equal(value.metadata().phase, phase);
-      assert.equal(value.requests.length, 3);
-      assert.equal(value.evaluate('observed.sources.length'), 0);
-      assert.equal(value.begin(challenge), 'REFUSED');
-    }
-  }
-});
-
-test('replay refuses coercible labels, wrong identity, unknown restrictions and non-advertising terms before source dispatch', async () => {
-  const variants = [
-    { id: 'DIFFERENT_FIXED_ID' }, { label: { free: 'true' } }, { label: { free: 1 } },
-    { mediaStatus: { drm: 'true' } }, { mediaStatus: { drm: null } },
-    { mediaStatus: 'true' }, { mediaStatus: false }, { mediaStatus: [] }, { mediaStatus: 1 },
-    { mediaStatus: { drm: true, downloadOnlyDrm: true } },
-    { mediaStatus: { drm: true, downloadOnlyDrm: null } },
-    { partnerContentViewingAuthorities: null }, { partnerContentViewingAuthorities: [{}] },
-    { terms: null }, { terms: {} }, { terms: [null] },
-    { terms: [{ onDemandType: '3', endAt: futureSeconds }] },
-    { terms: [{ onDemandType: 1, endAt: futureSeconds }] },
-    { terms: [{ onDemandType: 3, endAt: fixtureNow / 1000 }] },
-    { playback: {} }, { playback: { arin: '' } }, { playback: { arin: 'X'.repeat(257) } },
-    ...['rentalInfo', 'precedenceTerm', 'deviceRestriction'].map(field => ({ [field]: {} })),
-  ];
-  for (const variant of variants) {
-    const value = fixture({ program: { ...freeProgram(), ...variant } });
-    value.start(true); await waitFor(value, 'FAILED');
-    assert.equal(value.requests.length, 3);
-    assert.equal(value.evaluate('observed.sources.length'), 0);
-    assert.equal(value.begin(challenge), 'REFUSED');
-    const field = Object.keys(variant)[0];
-    const restrictionPhase = { rentalInfo: 'REPLAY_RENTAL', precedenceTerm: 'REPLAY_PRECEDENCE',
-      deviceRestriction: 'REPLAY_DEVICE', trialWatching: 'REPLAY_TRIAL',
-      partnerService: 'REPLAY_PARTNER', externalContent: 'REPLAY_EXTERNAL_CONTENT',
-      externalProvider: 'REPLAY_EXTERNAL_PROVIDER', partnerContentViewingAuthorities: 'REPLAY_AUTHORITIES' }[field];
-    const phase = restrictionPhase || (field === 'terms' ? 'REPLAY_TERMS' : field === 'playback' ? 'CONTENT' :
-      ['id', 'label', 'mediaStatus'].includes(field) ? 'REPLAY_FREE' : 'REPLAY_RESTRICTIONS');
-    assert.equal(value.metadata().phase, phase);
-  }
-});
-
-test('replay free/content windows require integer future epoch seconds', async () => {
-  const invalid = [null, false, String(futureSeconds), futureSeconds + 0.5,
-    fixtureNow / 1000, fixtureNow / 1000 - 1, futureSeconds * 1000, 100000000000];
-  for (const field of ['freeEndAt', 'endAt']) for (const timestamp of invalid) {
-    const value = fixture({ program: { ...freeProgram(), [field]: timestamp } });
-    value.start(true); await waitFor(value, 'FAILED');
-    assert.equal(value.requests.length, 3);
-    assert.equal(value.metadata().phase, 'REPLAY_WINDOW');
   }
 });
 
@@ -1960,32 +2095,12 @@ test('configured raw and converted identity/ARIN must agree before unchanged gat
   await waitFor(wrongGateway, 'FAILED'); assert.equal(wrongGateway.requests.length, 3);
 });
 
-test('configured free eligibility refuses absent, empty, malformed or unsupported terms independently of saved metadata', async () => {
-  const id = '394-72_s10_p8510';
-  for (const change of [
-    { terms: undefined }, { terms: [] }, { terms: [{}] },
-    { terms: [{ onDemandType: 3, endAt: futureSeconds, unknown: true }] },
-    { terms: [{ onDemandType: '3', endAt: futureSeconds }] },
-    { terms: [{ onDemandType: 1, endAt: futureSeconds }] },
-    { terms: [{ onDemandType: 3, endAt: fixtureNow / 1000 }] },
-    { terms: [{ onDemandType: 3, endAt: futureSeconds * 1000 }] },
-    { label: { free: 'true' } }, { label: {} }, { freeEndAt: undefined },
-  ]) {
-    const value = fixture({ program: { ...freeProgram(id), ...change } });
-    value.start(true, id); await waitFor(value, 'FAILED'); assert.equal(value.requests.length, 3);
-  }
-  // Standalone endAt/broadcastAt have no verified admission clock semantics.
-  const value = fixture({ program: { ...freeProgram(id), endAt: undefined, broadcastAt: 1 } });
-  value.start(true, id); await waitFor(value, 'READY');
-});
-
 test('selected source and license each require exact episode and single current media token', async () => {
   const id = '394-72_s10_p8510';
   const base = 'https://ds-vod-abematv.akamaized.net/program/' + id + '/manifest.mpd';
   for (const options of [
-    ...[base, base + '?t=WRONG', base + '?t=TEST_MEDIA&t=TEST_MEDIA',
-      base.replace(id, id + '-other') + '?t=TEST_MEDIA',
-      base.replace(id, '394-72_s10_p8529') + '?t=TEST_MEDIA'].map(mediaURL => ({ mediaURL })),
+    ...[base, base + '?t=WRONG', base + '?t=TEST_MEDIA&t=TEST_MEDIA', base.replace(id, id + '-other') + '?t=TEST_MEDIA']
+      .map(mediaURL => ({ mediaURL })),
     { rawStreams: [replayStream({ manifestChain: [{ url: base + '?t=OLD', adInsertion: { mode: 0 } }] })] },
     ...['?t=TEST_MEDIA', '?t=WRONG&ct=program&cid=' + id,
       '?t=TEST_MEDIA&ct=channel&cid=' + id, '?t=TEST_MEDIA&ct=program&cid=394-72_s10_p8529',
@@ -1993,11 +2108,11 @@ test('selected source and license each require exact episode and single current 
       ({ licenseURL: 'https://license.p-c3-e.abema-tv.com/abematv-dash' + query })),
   ]) {
     const value = fixture(options); value.start(true, id); await waitFor(value, 'FAILED');
+    assert.equal(value.metadata().phase, options.licenseURL ? 'CONFIG' : 'SOURCE');
     assert.equal(value.begin(challenge), 'REFUSED');
     assert.equal(value.requests.some(request => request.uri.pathname === '/abematv-dash'), false);
   }
 });
-
 test('configured metadata refuses whole-response duplicate, UTF8, size, depth and trailing corruption', async () => {
   const id = '394-72_s10_p8510', endpoint = '/v1/video/programs/' + id;
   const valid = JSON.stringify(freeProgram(id));
@@ -2127,31 +2242,6 @@ test('Premium context requires exact keys typed future expiry and matching selec
     launch(value); await waitFor(value, 'FAILED');
     assert.equal(value.requests.length, 0); assert.equal(value.evaluate('observed.legacy.length'), 0);
     assert.equal(value.begin(challenge), 'REFUSED');
-  }
-});
-
-test('Premium preserves ended timeshift general-window region pause PPV DRM and identity restrictions before selection', async () => {
-  const changes = [slot => { slot.id = 'other-slot'; }, slot => { slot.channelId = 'other-channel'; },
-    slot => { slot.flags.timeshift = false; }, slot => { slot.flags.timeshift = 'true'; },
-    slot => { slot.flags.paused = true; }, slot => { slot.flags.paused = null; },
-    slot => { slot.mark.drm = true; }, slot => { slot.payperview = {}; },
-    slot => { slot.broadcastRegionPolicies.timeshift = 2; },
-    slot => { slot.endAt = futureSeconds; }, slot => { slot.startAt = slot.endAt; },
-    slot => { slot.timeshiftEndAt = 0; }, slot => { delete slot.timeshiftEndAt; },
-    slot => { slot.timeshiftEndAt = fixtureNow / 1000; },
-    slot => { slot.timeshiftEndAt = fixtureNow / 1000 - 1; }];
-  for (const change of changes) {
-    const slot = freeSlot(); change(slot);
-    const value = fixture({ configuredSlot: true, account: slotPremiumAccount(), forbidGuest: true, slot });
-    value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
-    assert.equal(value.evaluate('observed.legacy.length'), 0); assert.equal(value.evaluate('observed.operation.length'), 0);
-    assert.equal(value.begin(challenge), 'REFUSED');
-  }
-  for (const options of [{ regionPage: slotRegion({ isAllowed: false }) },
-    { regionPage: slotRegion({ isoCountryCode: 'US' }) }, { slotResponse: { slot: freeSlot(), payPerView: {} } }]) {
-    const value = fixture({ configuredSlot: true, account: slotPremiumAccount(), forbidGuest: true, ...options });
-    value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
-    assert.equal(value.evaluate('observed.legacy.length'), 0); assert.equal(value.evaluate('observed.operation.length'), 0);
   }
 });
 
@@ -2301,48 +2391,19 @@ test('expired unused Chase candidates neither alter nor revoke ended ordinary bi
   }
 });
 
-test('Chase retains independent rights windows linear and timeshift regions pause PPV DRM and initial ongoing bounds', async () => {
-  const changes = [slot => { slot.flags.chasePlay = false; }, slot => { slot.flags.chasePlay = 'true'; },
-    slot => { slot.flags.paused = true; }, slot => { slot.mark.drm = true; }, slot => { slot.payperview = {}; },
-    slot => { slot.broadcastRegionPolicies.linear = 2; }, slot => { delete slot.broadcastRegionPolicies.linear; },
-    slot => { slot.broadcastRegionPolicies.timeshift = 2; }, slot => { slot.startAt = futureSeconds; },
-    slot => { slot.startAt = slot.endAt; }, slot => { slot.timeshiftFreeEndAt = 0; },
-    slot => { delete slot.timeshiftFreeEndAt; }, slot => { slot.timeshiftFreeEndAt = String(futureSeconds); },
-    slot => { slot.timeshiftFreeEndAt = fixtureNow / 1000; }];
-  for (const change of changes) {
-    const slot = chaseSlot(); change(slot);
-    const value = fixture({ configuredSlot: true, account: slotChaseAccount(), forbidGuest: true, slot });
-    value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
-    assert.equal(value.evaluate('observed.legacy.length'), 0); assert.equal(value.evaluate('observed.operation.length'), 0);
-  }
-  const free = chaseSlot(); delete free.timeshiftEndAt;
-  const withoutPremium = fixture({ configuredSlot: true, account: slotChaseAccount(), forbidGuest: true, slot: free });
-  withoutPremium.startSlot('sumo/fixture-slot'); await waitFor(withoutPremium, 'READY'); withoutPremium.stop();
-  for (const end of [undefined, 0, fixtureNow / 1000, String(futureSeconds)]) {
-    const slot = chaseSlot(); slot.timeshiftEndAt = end;
-    const account = { ...slotChaseAccount(), slotPremium: slotPremiumAccount().slotPremium };
-    const value = fixture({ configuredSlot: true, account, forbidGuest: true, slot });
-    value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
-    assert.equal(value.evaluate('observed.legacy.length'), 0);
-  }
-});
-
-test('Chase keeps exact selected occurrence URI and advertised alternate without ordinary or ARIN fallback', async () => {
-  for (const change of [slot => { delete slot.chasePlayback; }, slot => { slot.chasePlayback = null; },
-    slot => { slot.chasePlayback = { arin: 'UNSUPPORTED_ALTERNATE' }; },
-    slot => { slot.chasePlayback.dash = slot.chasePlayback.dash.replace('/fixture-slot/', '/other-slot/'); }]) {
-    const slot = chaseSlot(); change(slot);
-    const value = fixture({ configuredSlot: true, account: slotChaseAccount(), forbidGuest: true, slot });
-    value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED'); assert.equal(value.evaluate('observed.legacy.length'), 0);
-  }
+test('Chase keeps the advertised alternate the selector chooses without ordinary or ARIN fallback', async () => {
   const slot = chaseSlot(); slot.chasePlayback.yospace = {
     dash: 'https://ds-vod-abematv.akamaized.net/selected-ad/fixture-slot/manifest.mpd' };
   const advertised = fixture({ configuredSlot: true, account: slotChaseAccount(), forbidGuest: true, slot, selectYospace: true });
   advertised.startSlot('sumo/fixture-slot'); await waitFor(advertised, 'READY');
   assert.equal(new URL(JSON.parse(advertised.evaluate(`window['${name}'].slotBinding()`)).uri).pathname,
     '/selected-ad/fixture-slot/manifest.mpd'); advertised.stop();
+  // A refused Chase source stops before the selector.
+  const refused = fixture({ configuredSlot: true, account: slotChaseAccount(), forbidGuest: true, slot: chaseSlot(),
+    core: { slot: refusal('SOURCE') } });
+  refused.startSlot('sumo/fixture-slot'); await waitFor(refused, 'FAILED');
+  assert.equal(refused.evaluate('observed.legacy.length'), 0); assert.equal(refused.metadata().phase, 'SOURCE');
 });
-
 test('late metadata after Chase candidate expiry refuses before selection but leaves ended ordinary available', async () => {
   for (const ongoing of [false, true]) {
     const options = { configuredSlot: true, account: slotChaseAccount(fixtureNow + 1000), forbidGuest: true,
@@ -2397,44 +2458,6 @@ test('slot response requires the object envelope and exact nested identities bef
   }
 });
 
-test('slot envelope preserves unrelated metadata and refuses nested PPV and ambiguous non-null outer forms', async () => {
-  for (const slotResponse of [
-    { slot: freeSlot(), version: 'fixture', extra: { ignored: ['metadata'] } },
-    { slot: { ...freeSlot(), payperview: null }, payperview: null, payPerView: null },
-  ]) {
-    const value = fixture({ configuredSlot: true, slotResponse }); value.startSlot('sumo/fixture-slot');
-    await waitFor(value, 'READY'); assert.equal(value.requests.length, 4);
-    assert.equal(value.evaluate('observed.legacy.length'), 1); assert.equal(value.evaluate('observed.operation.length'), 0);
-    const binding = JSON.parse(value.evaluate(`window['${name}'].slotBinding()`));
-    assert.equal(binding.channelId, 'sumo'); assert.equal(binding.slotId, 'fixture-slot'); value.stop();
-  }
-  for (const field of ['slot.payperview', 'payperview', 'payPerView']) for (const paid of [{}, [], 0, false, '', 'unverified']) {
-    const slotResponse = field === 'slot.payperview' ? { slot: { ...freeSlot(), payperview: paid } } :
-      { slot: freeSlot(), [field]: paid };
-    const value = fixture({ configuredSlot: true, slotResponse });
-    value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
-    assert.equal(value.metadata().phase, 'SLOT_RESTRICTIONS'); assert.equal(value.requests.length, 4);
-    assert.equal(value.evaluate('observed.legacy.length'), 0); assert.equal(value.evaluate('observed.operation.length'), 0);
-    assert.equal(value.begin(challenge), 'REFUSED');
-  }
-});
-
-test('slot region needs explicit provider Japan NONE and allowed fields without inventing location', async () => {
-  const invalid = [slotRegion({ isAllowed: false }), slotRegion({ status: null }),
-    slotRegion({ isoCountryCode: 'US' }), slotRegion({ divisionCode: 1 }), slotRegion({ divisionCode: '0' }),
-    slotRegion({ divisionCode: undefined }), slotRegion({ cdnURL: 'https://unrelated.invalid/region' }),
-    '<div class="com-application-SorryPage">Refused</div>' + slotRegion(), '<div>No assignment</div>',
-    slotRegion() + slotRegion(), slotRegion().replace('"divisionCode":0', '"divisionCode":0,"divisionCode":1'),
-    slotRegion().replace('"divisionCode":0', '"divisionCode":0,"division\\u0043ode":1'),
-    slotRegion().replace(';</script>', ' || arbitraryCode();</script>')];
-  for (const regionPage of invalid) {
-    const value = fixture({ configuredSlot: true, regionPage }); value.startSlot('sumo/fixture-slot');
-    await waitFor(value, 'FAILED'); assert.equal(value.metadata().phase, 'SLOT_REGION_PAGE');
-    assert.equal(value.requests.length, 3); assert.equal(value.evaluate('observed.legacy.length'), 0);
-    assert.equal(value.requests.some(item => item.uri.pathname === '/region'), false);
-  }
-});
-
 test('slot region status true checks exact CDN and failure refuses before metadata without treating200asJapan', async () => {
   const valid = fixture({ configuredSlot: true, regionPage: slotRegion({ status: true }) });
   valid.startSlot('sumo/fixture-slot'); await waitFor(valid, 'READY');
@@ -2446,7 +2469,7 @@ test('slot region status true checks exact CDN and failure refuses before metada
   }
 });
 
-test('slot region accepts either reviewed provider-selected endpoint without changing Japan or rights gates', async () => {
+test('slot region accepts either reviewed provider-selected endpoint and only those for its CDN check', async () => {
   const cdnURL = 'https://ds-linear-abematv.akamaized.net/region';
   for (const status of [false, true]) {
     const value = fixture({ configuredSlot: true, regionPage: slotRegion({ cdnURL, status }) });
@@ -2454,59 +2477,34 @@ test('slot region accepts either reviewed provider-selected endpoint without cha
     assert.equal(value.requests.some(item => item.uri.href === cdnURL), status);
     assert.equal(value.requests.some(item => item.uri.pathname === '/v1/media/slots/fixture-slot'), true);
   }
-  for (const options of [{ regionPage: slotRegion({ cdnURL, isAllowed: false }) },
-    { regionPage: slotRegion({ cdnURL, isoCountryCode: 'US' }) },
-    { regionPage: slotRegion({ cdnURL, status: true }), statuses: { '/region': 403 } },
-    { regionPage: slotRegion({ cdnURL: cdnURL + '?token=fixture' }) },
-    { regionPage: slotRegion({ cdnURL: cdnURL.replace('.net/', '.net.evil/') }) }]) {
-    const value = fixture({ configuredSlot: true, ...options });
+  const value = fixture({ configuredSlot: true, regionPage: slotRegion({ cdnURL, status: true }), statuses: { '/region': 403 } });
+  value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
+  assert.equal(value.metadata().phase, 'SLOT_REGION_CDN'); assert.equal(value.metadata().failure, 'HTTP_REFUSED');
+  assert.equal(value.requests.some(item => item.uri.pathname === '/v1/media/slots/fixture-slot'), false);
+  for (const other of [cdnURL + '?token=fixture', cdnURL.replace('.net/', '.net.evil/')]) {
+    const value = fixture({ configuredSlot: true, regionPage: slotRegion({ cdnURL, status: true }),
+      core: { region: { status: true, cdnUrl: other, objectJson: '{}' } } });
     value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
-    assert.equal(value.metadata().phase, options.statuses ? 'SLOT_REGION_CDN' : 'SLOT_REGION_PAGE');
-    assert.equal(value.requests.some(item => item.uri.pathname === '/v1/media/slots/fixture-slot'), false);
+    assert.equal(value.metadata().phase, 'SLOT_REGION_PAGE'); assert.equal(value.metadata().failure, 'UNKNOWN');
+    assert.equal(value.requests.length, 3);
   }
 });
-
-test('slot admission refuses wrong identities future live expired nonfree paid and unsupported restrictions', async () => {
-  const changes = [slot => { slot.id = 'other-slot'; }, slot => { slot.channelId = 'other-channel'; },
-    slot => { delete slot.flags.timeshiftFree; }, slot => { slot.flags.timeshiftFree = false; },
-    slot => { slot.flags.timeshiftFree = 'true'; }, slot => { slot.flags.timeshift = false; },
-    slot => { slot.flags.paused = true; }, slot => { slot.flags.paused = null; },
-    slot => { slot.mark.drm = true; }, slot => { slot.payperview = {}; },
-    slot => { slot.broadcastRegionPolicies.timeshift = 2; }, slot => { delete slot.broadcastRegionPolicies; },
-    slot => { slot.endAt = futureSeconds; }, slot => { slot.startAt = slot.endAt; },
-    slot => { slot.startAt = 0; }, slot => { slot.timeshiftEndAt = 0; },
-    slot => { delete slot.timeshiftEndAt; }, slot => { slot.timeshiftEndAt = fixtureNow / 1000; },
-    slot => { slot.timeshiftEndAt = fixtureNow / 1000 - 1; },
-    slot => { slot.timeshiftFreeEndAt = fixtureNow / 1000 - 1; },
-    slot => { slot.timeshiftFreeEndAt = null; }, slot => { slot.timeshiftFreeEndAt = '0'; }];
-  for (const change of changes) {
-    const slot = freeSlot(); change(slot);
-    const value = fixture({ configuredSlot: true, slot }); value.startSlot('sumo/fixture-slot');
-    await waitFor(value, 'FAILED'); assert.equal(value.requests.length, 4);
-    assert.equal(value.evaluate('observed.legacy.length'), 0); assert.equal(value.begin(challenge), 'REFUSED');
-  }
-});
-
-test('slot selected manifest keeps exact path segment fresh token closed query and original ad selection', async () => {
+test('slot selected manifest is checked by Kotlin and keeps the original ad selection', async () => {
   const selected = 'https://ds-vod-abematv.akamaized.net/occurrence/fixture-slot/manifest.mpd?t=TEST_MEDIA&enc=clear&dt=pc_chrome&ut=1&ccf=0';
-  const invalid = [selected.replace('/fixture-slot/', '/other-slot/'),
-    selected.replace('/fixture-slot/', '/fixture-slot-extra/'), selected.replace('abematv.', 'abematv.invalid.'),
-    selected.replace('https://', 'https://@'), selected.replace('https://', 'https://user@'), selected + '#',
-    selected.replace('/occurrence/', '/ignored/../occurrence/'), selected.replace('/fixture-slot/', '/fixture%2Dslot/'),
-    selected.replace('t=TEST_MEDIA', 't=OTHER_MEDIA'), selected + '&t=TEST_MEDIA', selected + '&premium=1',
-    selected.replace('enc=clear', 'enc=wv'), selected.replace('ccf=0', 'ccf=1'), selected.replace('&ccf=0', ''),
-    selected.replace('dt=pc_chrome', 'dt=unverified'), selected + '&sw=1'];
-  for (const selectedURL of invalid) {
+  for (const selectedURL of [selected.replace('/fixture-slot/', '/other-slot/'), selected.replace('t=TEST_MEDIA', 't=OTHER_MEDIA'),
+    selected + '&t=TEST_MEDIA']) {
     const value = fixture({ configuredSlot: true, selectedURL }); value.startSlot('sumo/fixture-slot');
-    await waitFor(value, 'FAILED'); assert.equal(value.requests.length, 4);
+    await waitFor(value, 'FAILED'); assert.equal(value.requests.length, 4); assert.equal(value.metadata().phase, 'SOURCE');
     assert.equal(value.evaluate('observed.legacy.length'), 1); assert.equal(value.begin(challenge), 'REFUSED');
   }
   const slot = freeSlot(); slot.playback.yospace = { dash: 'https://ds-vod-abematv.akamaized.net/other-slot/manifest.mpd' };
   const unused = fixture({ configuredSlot: true, slot }); unused.startSlot('sumo/fixture-slot'); await waitFor(unused, 'READY');
+  assert.equal(unused.evaluate('observed.legacy[0].sourceParam.playlists.yospace.dash'), slot.playback.yospace.dash);
+  assert.equal(unused.evaluate('observed.legacy[0].sourceParam.isDrm'), false);
+  assert.equal(unused.evaluate('observed.legacy[0].sourceParam.cffId'), 0);
   const chosen = fixture({ configuredSlot: true, slot, selectYospace: true }); chosen.startSlot('sumo/fixture-slot');
   await waitFor(chosen, 'FAILED'); assert.equal(chosen.evaluate('observed.legacy.length'), 1);
 });
-
 test('slot stop and timer reject ignored-abort late region or metadata without source fallback', async () => {
   for (const [option, count] of [['deferRegion', 3], ['deferSlot', 4]]) {
     for (const timed of [false, true]) {
@@ -2534,27 +2532,18 @@ test('slot identity and mutually exclusive resource arguments reject before any 
   }
 });
 
-test('slot raw metadata duplicate encoding corruption and bounds refuse before selection', async () => {
+test('slot answer encoding corruption and byte bound refuse in the page before Kotlin reads it', async () => {
   const endpoint = '/v1/media/slots/fixture-slot';
   const valid = JSON.stringify({ slot: freeSlot() });
-  for (const text of [valid + ' trailing', valid.replace('{"slot":', '{"slot":null,"slot":'),
-    valid.replace('{"slot":', '{"slot":null,"sl\\u006ft":'),
-    valid.replace('"id":', '"id":"fixture-slot","id":'),
-    valid.replace('"id":', '"id":"fixture-slot","i\\u0064":'),
-    valid.replace('"channelId":', '"channelId":"sumo","channel\\u0049d":'),
-    valid.replace('"timeshiftFree":true', '"timeshiftFree":true,"timeshiftFree":false'),
-    valid.slice(0, -1) + ',"extra":' + '['.repeat(17) + '0' + ']'.repeat(17) + '}',
-    valid.slice(0, -1) + ',"extra":"' + 'x'.repeat(512 * 1024) + '"}',
-    valid.slice(0, -1) + ',"extra":"\\ud800"}']) {
-    const value = fixture({ configuredSlot: true, responseTexts: { [endpoint]: text } });
+  for (const options of [{ responseBytes: { [endpoint]: new Uint8Array([0xc3, 0x28]) } },
+    { responseTexts: { [endpoint]: valid.slice(0, -1) + ',"extra":"' + 'x'.repeat(512 * 1024) + '"}' } }]) {
+    const value = fixture({ configuredSlot: true, ...options });
     value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
+    assert.equal(value.metadata().phase, 'CONTENT'); assert.equal(value.metadata().failure, 'RESPONSE_VALIDATION_REFUSED');
     assert.equal(value.requests.length, 4); assert.equal(value.evaluate('observed.legacy.length'), 0);
+    assert.equal(value.driven.includes('slotSource'), false);
   }
-  const value = fixture({ configuredSlot: true, responseBytes: { [endpoint]: new Uint8Array([0xc3, 0x28]) } });
-  value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
-  assert.equal(value.requests.length, 4); assert.equal(value.evaluate('observed.legacy.length'), 0);
 });
-
 test('replays publish only a timeline thumbnail prefix bound to the selected slot or program', async () => {
   const thumbnails = value => value.evaluate(`window['${name}'].timelineThumbnails()`);
   const slotPrefix = 'https://image.p-c2-x.abema-tv.com/media/slots/fixture-slot/FIXTURE_ID/timeline';

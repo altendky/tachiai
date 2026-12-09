@@ -1,0 +1,215 @@
+{
+  "function": "abema_bootstrap_channel_source",
+  "description": "A configured channel's selected source, as Android's playback bootstrap checks it before its license (#1300): the channel's usable playlist with only t (the media token), enc=clear, dt, ut=1, optionally sw=0 and, in the modern context with a device type ID, that dtid.",
+  "cases": [
+    {
+      "name": "the legacy selector query",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": true
+    },
+    {
+      "name": "with sw",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_unknown&ut=1&sw=0"
+      },
+      "expected": true
+    },
+    {
+      "name": "sw other than zero",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&sw=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "another device type",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=android&ut=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "Widevine",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=wv&dt=pc_chrome&ut=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "another key",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&x=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a repeated key",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty value",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&sw="
+      },
+      "expected": false
+    },
+    {
+      "name": "another token",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=OTHER&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a modern device ID",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": "SYNTHETIC_DEVICE",
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": true,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&dtid=SYNTHETIC_DEVICE"
+      },
+      "expected": true
+    },
+    {
+      "name": "a modern device ID out of the legacy context",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": "SYNTHETIC_DEVICE",
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&dtid=SYNTHETIC_DEVICE"
+      },
+      "expected": false
+    },
+    {
+      "name": "another modern device ID",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": "SYNTHETIC_DEVICE",
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": true,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&dtid=OTHER"
+      },
+      "expected": false
+    },
+    {
+      "name": "a modern source without its device ID",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": "SYNTHETIC_DEVICE",
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": true,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a modern source without a device ID",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": true,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": true
+    },
+    {
+      "name": "a device ID without one",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": true,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&dtid=X"
+      },
+      "expected": false
+    },
+    {
+      "name": "another channel",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-anime/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "another host",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://linear.example/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a quote in the query",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=TEST+MEDIA%2B%2F%3D'&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "no query",
+      "input": {
+        "channelId": "abema-news",
+        "deviceTypeId": null,
+        "mediaToken": "TEST MEDIA+/=",
+        "modern": false,
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd"
+      },
+      "expected": false
+    }
+  ]
+}

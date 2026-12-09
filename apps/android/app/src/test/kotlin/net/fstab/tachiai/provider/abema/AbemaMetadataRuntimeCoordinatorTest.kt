@@ -64,40 +64,60 @@ class AbemaMetadataRuntimeCoordinatorTest {
         var statusState: String? = null
         var statusFailure = "NONE"
         var statusOverride: JSONObject? = null
-        var linkOverride: String? = null
-        var validationOverride: String? = null
-        var holdValidation = false
+        // The guest chain's answers and the request bodies the page builds (#1300).
+        var guestBody = "{\"user_id\":\"guest\",\"access_token\":\"PRIVATE_BEARER\"}"
+        var profileBody = "{\"profile\":{\"userId\":\"guest\"}}"
+        var binding = "true"
+        var challengeRequest: String? = null
+        var challengeBody = "{\"device_code\":\"PRIVATE_CODE\",\"user_code\":\"PRIVATE_USER\"," +
+            "\"verification_uri\":\"https://abema.tv/account/transfer\"," +
+            "\"verification_uri_complete\":\"https://abema.tv/account/transfer?code=PRIVATE_USER\",\"expires_in\":300}"
+        var tokenRequest: String? = null
+        var tokenReply = JSONObject().put("http", "HTTP_400")
+        var tokenBody = "{\"code\":16,\"message\":\"PRIVATE_MESSAGE\",\"reason\":0}"
+        var holdComplete = false
         val views = mutableListOf<View>()
         inner class View(val request: AbemaMetadataRuntimeRequest,
             val currentView: (AbemaMetadataRuntimeView) -> Boolean,
             val failed: (AbemaMetadataRuntimeView, String) -> Unit) : AbemaMetadataRuntimeView {
             var statusCallback: ((String?) -> Unit)? = null
-            var validationCallback: ((String?) -> Unit)? = null
+            var completeCallback: ((String?) -> Unit)? = null
             override fun open() { events += "open" }
             override fun status(callback: (String?) -> Unit) {
                 if (holdStatus) statusCallback = callback
                 else callback(statusValue())
             }
-            fun statusValue(): String {
-                val state = statusState ?: when (operation) {
-                    AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION -> "CHALLENGE_VALIDATED_AND_DISCARDED"
-                    AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN -> AbemaDeviceTokenObservation.STATE
-                    AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK -> "ACCOUNT_LINK_READY"
-                    AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION -> "ACCOUNT_VALIDATION_READY"
-                    // Kotlin then drives the page's requests (#1300).
-                    else -> "READY"
-                }
-                val value = statusOverride ?: JSONObject().put("state", state).put("failure", statusFailure).apply {
-                    if (state == AbemaDeviceTokenObservation.STATE) put("http", "HTTP_400").put("schema", "FLAT_CODE_MESSAGE_REASON")
-                        .put("code", "AUTHORIZATION_PENDING").put("reason", "ERROR_REASON_UNSPECIFIED")
-                }
-                return JSONObject.quote(value.toString())
-            }
+            // Kotlin drives every operation's requests (#1300).
+            fun statusValue(): String = JSONObject.quote((statusOverride ?: JSONObject().put("state", statusState ?: "READY")
+                .put("failure", statusFailure)).toString())
             private val bodies = mutableMapOf<Int, String?>()
+            private val replies = mutableMapOf<Int, JSONObject>()
+            private fun hold(event: String, text: String?, reply: JSONObject = JSONObject(), callback: (String?) -> Unit) {
+                events += event
+                val handle = bodies.size + 1
+                bodies[handle] = text; replies[handle] = reply
+                callback(handle.toString())
+            }
+            override fun guest(callback: (String?) -> Unit) = hold("guest", guestBody, callback = callback)
+            override fun bind(userId: String, bearer: String, callback: (String?) -> Unit) {
+                events += "bind"; assertEquals("guest", userId); assertEquals("PRIVATE_BEARER", bearer); callback(binding)
+            }
+            override fun challengeBody(clientId: String, callback: (String?) -> Unit) {
+                events += "challenge-body"
+                callback(JSONObject.quote(challengeRequest ?: JSONObject().put("client_id", clientId).toString()))
+            }
+            override fun challenge(callback: (String?) -> Unit) = hold("challenge", challengeBody, callback = callback)
+            override fun tokenBody(deviceCode: String, expiresIn: Long, callback: (String?) -> Unit) {
+                events += "token-body"; assertEquals(300L, expiresIn)
+                callback(JSONObject.quote(tokenRequest ?: JSONObject().put("client_id", "guest").put("device_code", deviceCode)
+                    .put("grant_type", "urn:ietf:params:oauth:grant-type:device_code").put("device_type", 3).toString()))
+            }
+            override fun deviceToken(callback: (String?) -> Unit) = hold("token", tokenBody, tokenReply, callback)
             // A replay answer given as null is a refused request.
             private fun replayed(key: String, default: () -> String) = if (key in replayAnswers) replayAnswers[key] else default()
             private fun answer(url: String): String? = when {
-                url.contains("/v1/video/programs/") -> JSONObject().put("id", request.episodeId ?: AbemaMetadataRuntimePolicy.EPISODE_ID)
+                url.contains("/v1/users/") -> profileBody
+                url.contains("/v1/video/programs/") ->JSONObject().put("id", request.episodeId ?: AbemaMetadataRuntimePolicy.EPISODE_ID)
                     .put("episode", JSONObject().put("title", metadataTitle)).toString()
                 url.contains("/v1/media/token") -> replayed("token") { "{\"token\":\"PRIVATE_MEDIA_TOKEN\"}" }
                 operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS && url.contains("/v1/media/slots/") -> {
@@ -123,10 +143,8 @@ class AbemaMetadataRuntimeCoordinatorTest {
                 else -> error("Unexpected fixture request")
             }
             private fun start(url: String, callback: (String?) -> Unit) {
-                events += "fetch"; fetched += url; onFetch(url)
-                val handle = bodies.size + 1
-                bodies[handle] = answer(url)
-                callback(handle.toString())
+                fetched += url; onFetch(url)
+                hold("fetch", answer(url), callback = callback)
             }
             override fun fetch(url: String, maximum: Int, timeoutMs: Int, item: Boolean, bearer: Boolean, callback: (String?) -> Unit) =
                 start(url, callback)
@@ -134,7 +152,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
             override fun reply(handle: Int, callback: (String?) -> Unit) {
                 val body = bodies.getValue(handle)
                 callback(JSONObject.quote((if (body == null) JSONObject().put("state", "FAILED")
-                    else JSONObject().put("state", "DONE").put("length", body.length)).toString()))
+                    else JSONObject(replies.getValue(handle).toString()).put("state", "DONE").put("length", body.length)).toString()))
             }
             override fun body(handle: Int, offset: Int, callback: (String?) -> Unit) {
                 val body = checkNotNull(bodies.getValue(handle))
@@ -146,22 +164,10 @@ class AbemaMetadataRuntimeCoordinatorTest {
                     "&enc=clear&dt=pc_chrome&ut=1&ccf=0").toString()))
             }
             override fun complete(callback: (String?) -> Unit) {
-                events += "projection"
+                events += "complete"
                 onProjection()
-                callback(completion)
+                if (holdComplete) completeCallback = callback else callback(completion)
             }
-            override fun accountLink(callback: (String?) -> Unit) {
-                events += "private-projection"
-                callback(JSONObject.quote(linkOverride ?: JSONObject().put("guestId", "guest").put("guestBearer", "PRIVATE_BEARER")
-                    .put("clientId", "guest").put("deviceCode", "PRIVATE_CODE")
-                    .put("tokenBody", "{\"client_id\":\"guest\",\"device_code\":\"PRIVATE_CODE\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\",\"device_type\":3}")
-                    .put("verificationUri", "https://abema.tv/account/transfer?code=PRIVATE_CODE").put("expiresIn", 300).toString()))
-            }
-            override fun accountValidation(callback: (String?) -> Unit) {
-                events += "private-validation-projection"
-                if (holdValidation) validationCallback = callback else callback(validationValue())
-            }
-            fun validationValue() = JSONObject.quote(validationOverride ?: "{\"guestId\":\"guest\",\"guestBearer\":\"PRIVATE_BEARER\"}")
             override fun destroy(): Boolean { events += "destroy"; return this@Fixture.destroy.invoke() }
         }
         val environment = object : AbemaMetadataRuntimeEnvironment {
@@ -234,7 +240,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
         assertTrue(wrong.start()); wrong.pump()
         assertEquals(candidateProof, wrong.readExpectedProof)
         assertFalse(wrong.events.contains("prepare")); assertNull(wrong.results.single().entry)
-        val initial = Fixture(AbemaMetadataRuntimeOperation.GUEST_ONLY).apply { requestedOwnerProof = null; statusState = "PREPARED" }
+        val initial = Fixture(AbemaMetadataRuntimeOperation.GUEST_ONLY).apply { requestedOwnerProof = null }
         assertTrue(initial.start()); initial.pump(); assertNull(initial.readExpectedProof)
     }
     @Test fun authoritativeAccountLossBeforeProjectionPublicationSuppressesRowsAndStillCleansUp() {
@@ -284,7 +290,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
         cancelled.runtime.cancel(nonce); cancelled.pump()
         view.statusCallback!!.invoke(view.statusValue()); cancelled.pump()
         assertEquals("CANCELLED", cancelled.results.single().category); assertNull(cancelled.results.single().searchReply)
-        assertFalse(cancelled.events.contains("projection"))
+        assertFalse(cancelled.events.contains("complete"))
     }
     @Test fun schedulePublishesOnlyAfterConfirmedCleanupAndFinalCapturedOwnerCheck() {
         val f = Fixture(AbemaMetadataRuntimeOperation.FETCH_SCHEDULE).apply { holdClear = true }
@@ -435,7 +441,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
             AbemaMetadataRuntimeOperation.FETCH_SEARCH to "GUEST_SEARCH_RESPONSE")) {
             val f = Fixture(operation).apply { slotBody = "{}"; scheduleBody = "{}"; searchBody = "[]" }
             assertTrue(f.start()); f.pump(); assertEquals(category, f.results.single().category)
-            assertFalse(f.events.contains("projection"))
+            assertFalse(f.events.contains("complete"))
         }
         val incomplete = Fixture().apply { completion = "null" }
         assertTrue(incomplete.start()); incomplete.pump()
@@ -499,6 +505,55 @@ class AbemaMetadataRuntimeCoordinatorTest {
         assertEquals("ACCOUNT_LINK_READY", f.results.single().category); assertNotNull(f.results.single().accountChallenge)
         assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend")); assertNull(f.results.single().entry)
         assertFalse(f.results.single().toString().contains("PRIVATE"))
+        // The guest chain in order (#1300): the token request is built but never sent.
+        assertEquals(listOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "complete"),
+            f.events.filter { it in setOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "token", "complete") })
+        assertEquals(listOf(AbemaMetadataRuntimePolicy.profileUrl("guest")), f.fetched)
+        val challenge = f.results.single().accountChallenge!!
+        assertEquals("guest", challenge.guestId); assertEquals("guest", challenge.clientId); assertEquals("PRIVATE_BEARER", challenge.guestBearer)
+        assertEquals("PRIVATE_CODE", challenge.deviceCode); assertEquals(301_000L, challenge.deadlineElapsedMs)
+        assertEquals("https://abema.tv/account/transfer?code=PRIVATE_USER", challenge.verificationUri)
+    }
+    // Each guest-chain answer the core refuses ends with the step's own category (#1300).
+    @Test fun guestChainRefusedAnswersKeepTheirCategories() {
+        for (operation in AbemaMetadataRuntimeOperation.entries.filter { it != AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS }) {
+            for (body in listOf("{\"user_id\":\"guest\",\"user_id\":\"guest\",\"access_token\":\"T\"}",
+                "{\"user_id\":\"guest\",\"access_token\":\"T\",\"extra\":\"\"}", "{\"user_id\":\"guest\"}", "[]")) {
+                val f = Fixture(operation); f.guestBody = body
+                assertTrue(f.start()); f.pump(); assertEquals("GUEST_RESPONSE", f.results.single().category)
+                assertFalse(f.events.contains("bind")); assertTrue(f.fetched.isEmpty())
+            }
+            // The page's own refusal to bind keeps its category.
+            val bind = Fixture(operation); bind.binding = "false"; bind.statusState = "REFUSED"; bind.statusFailure = "RESPONSE"
+            assertTrue(bind.start()); bind.pump(); assertEquals("GUEST_RESPONSE", bind.results.single().category)
+            assertTrue(bind.fetched.isEmpty())
+        }
+        for (operation in listOf(AbemaMetadataRuntimeOperation.VERIFY_PROFILE, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION,
+            AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK,
+            AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN)) {
+            for (body in listOf("{\"profile\":{\"userId\":\"other\"}}", "{\"profile\":{\"userId\":\"guest\",\"userId\":\"guest\"}}",
+                "{\"profile\":{}}", "{\"profile\":{\"userId\":\"guest\"}}x")) {
+                val f = Fixture(operation); f.profileBody = body
+                assertTrue(f.start()); f.pump(); assertEquals("GUEST_PROFILE_RESPONSE", f.results.single().category)
+                assertFalse(f.events.contains("challenge-body")); assertFalse(f.events.contains("complete"))
+            }
+        }
+        for (operation in listOf(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION, AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN)) {
+            val f = Fixture(operation); f.challengeBody = "{\"device_code\":\"PRIVATE_CODE\"}"
+            assertTrue(f.start()); f.pump(); assertEquals("GUEST_CHALLENGE_RESPONSE", f.results.single().category)
+            assertFalse(f.events.contains("token-body"))
+        }
+        // A completion the page cannot give ends with the operation's response category.
+        for ((operation, category) in listOf(AbemaMetadataRuntimeOperation.GUEST_ONLY to "GUEST_RESPONSE",
+            AbemaMetadataRuntimeOperation.VERIFY_PROFILE to "GUEST_PROFILE_RESPONSE",
+            AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION to "GUEST_PROFILE_RESPONSE",
+            AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION to "GUEST_CHALLENGE_RESPONSE",
+            AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK to "GUEST_CHALLENGE_RESPONSE",
+            AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN to "GUEST_TOKEN_RESPONSE")) {
+            val f = Fixture(operation); f.completion = "null"
+            assertTrue(f.start()); f.pump(); assertEquals(category, f.results.single().category)
+            assertNull(f.results.single().accountChallenge); assertNull(f.results.single().accountValidation)
+        }
     }
     @Test fun privateChallengeNeverPublishesAfterOwnerLossCleanupFailureOrExpiry() {
         for (loss in 0..2) {
@@ -510,18 +565,39 @@ class AbemaMetadataRuntimeCoordinatorTest {
         }
     }
     @Test fun privateChallengeRejectsDuplicateBindingOrWrongStatusOperation() {
-        val malformed = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK)
-        malformed.linkOverride = "{\"guestId\":\"guest\",\"guestId\":\"other\"}"
-        assertTrue(malformed.start()); malformed.pump(); assertNull(malformed.results.single().accountChallenge)
-        assertEquals("GUEST_CHALLENGE_RESPONSE", malformed.results.single().category)
+        // The core reads the challenge (#1300): a duplicate key, a page the
+        // Android rule refuses, or too long a lifetime is a refused answer.
+        for (answer in listOf("{\"device_code\":\"PRIVATE_CODE\",\"device_code\":\"OTHER\",\"user_code\":\"U\"," +
+                "\"verification_uri\":\"https://abema.tv/a\",\"verification_uri_complete\":\"https://abema.tv/a\",\"expires_in\":300}",
+            "{\"device_code\":\"PRIVATE_CODE\",\"user_code\":\"U\",\"verification_uri\":\"https://abema.tv/a\"," +
+                "\"verification_uri_complete\":\"https://abema.tv/a/../b\",\"expires_in\":300}",
+            "{\"device_code\":\"PRIVATE_CODE\",\"user_code\":\"U\",\"verification_uri\":\"https://abema.tv/a\"," +
+                "\"verification_uri_complete\":\"https://abema.tv/a\",\"expires_in\":3601}")) {
+            val malformed = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK); malformed.challengeBody = answer
+            assertTrue(malformed.start()); malformed.pump(); assertNull(malformed.results.single().accountChallenge)
+            assertEquals("GUEST_CHALLENGE_RESPONSE", malformed.results.single().category)
+            assertFalse(malformed.events.contains("token-body"))
+        }
+        // Request bodies the core refuses are the page's policy refusals.
+        for (operation in listOf(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK, AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN)) {
+            val body = Fixture(operation); body.challengeRequest = "{\"client_id\":\"other\"}"
+            assertTrue(body.start()); body.pump(); assertEquals("GUEST_CHALLENGE_POLICY", body.results.single().category)
+            assertFalse(body.events.contains("challenge"))
+            val token = Fixture(operation); token.tokenRequest = "{\"client_id\":\"guest\",\"device_code\":\"PRIVATE_CODE\"}"
+            assertTrue(token.start()); token.pump()
+            assertEquals(if (operation == AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) "GUEST_TOKEN_POLICY" else "GUEST_CHALLENGE_POLICY",
+                token.results.single().category)
+            assertFalse(token.events.contains("token")); assertNull(token.results.single().accountChallenge)
+        }
         val wrong = Fixture(); wrong.statusState = "ACCOUNT_LINK_READY"
         assertTrue(wrong.start()); wrong.pump(); assertEquals("STATUS_REFUSED", wrong.results.single().category); assertNull(wrong.results.single().accountChallenge)
     }
     @Test fun privateValidationContextPublishesOnlyAfterConfirmedCleanupAndFinalWorkerOwnerRead() {
         val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION); f.holdClear = true
         assertTrue(f.start()); f.pump(); assertTrue(f.results.isEmpty())
-        assertTrue(f.events.contains("private-validation-projection")); assertTrue(f.events.contains("destroy"))
-        assertFalse(f.events.contains("private-projection"))
+        assertTrue(f.events.contains("complete")); assertTrue(f.events.contains("destroy"))
+        assertFalse(f.events.contains("challenge-body"))
+        assertEquals(listOf(AbemaMetadataRuntimePolicy.profileUrl("guest")), f.fetched)
         f.clearCallback?.invoke(); f.pump()
         val result = f.results.single(); assertEquals("ACCOUNT_VALIDATION_READY", result.category)
         assertEquals("guest", result.accountValidation?.guestId); assertEquals("PRIVATE_BEARER", result.accountValidation?.guestBearer)
@@ -554,31 +630,29 @@ class AbemaMetadataRuntimeCoordinatorTest {
         assertEquals("CLEANUP_FAILED", failedDestroy.results.single().category); assertNull(failedDestroy.results.single().accountValidation)
         assertTrue(failedDestroy.runtime.unavailable); assertFalse(failedDestroy.events.contains("clear-dispatched"))
     }
-    @Test fun validationRejectsMalformedPrivateProjectionAndStatusFromAnotherOperation() {
-        for (body in listOf("{\"guestId\":\"guest\",\"guestId\":\"other\",\"guestBearer\":\"PRIVATE\"}",
-            "{\"guestId\":\"guest\",\"guestBearer\":\"PRIVATE\",\"deadlineElapsedMs\":999999}",
-            "{\"guestId\":\"guest\",\"guestBearer\":\"PRIVATE\"}{}")) {
-            val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION); f.validationOverride = body
+    @Test fun validationRejectsMalformedGuestAndStatusFromAnotherOperation() {
+        // A bearer the validation context cannot hold is a refused guest.
+        for (body in listOf("{\"user_id\":\"guest\",\"access_token\":\"PRIVATE BEARER\"}", "{\"user_id\":\"gu est\",\"access_token\":\"T\"}")) {
+            val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION); f.guestBody = body
             assertTrue(f.start()); f.pump()
-            assertEquals("GUEST_PROFILE_RESPONSE", f.results.single().category); assertNull(f.results.single().accountValidation)
+            assertEquals("GUEST_RESPONSE", f.results.single().category); assertNull(f.results.single().accountValidation)
         }
         for (operation in listOf(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK, AbemaMetadataRuntimeOperation.VERIFY_PROFILE,
-            AbemaMetadataRuntimeOperation.FETCH_EPISODE)) {
-            val f = Fixture(operation); f.statusState = "ACCOUNT_VALIDATION_READY"
-            assertTrue(f.start()); f.pump(); assertEquals("STATUS_REFUSED", f.results.single().category)
-            assertNull(f.results.single().accountValidation); assertFalse(f.events.contains("private-validation-projection"))
+            AbemaMetadataRuntimeOperation.FETCH_EPISODE, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION)) {
+            for (state in listOf("ACCOUNT_VALIDATION_READY", "ACCOUNT_LINK_READY", "GUEST", "PROFILE", "CHALLENGE", "TOKEN")) {
+                val f = Fixture(operation); f.statusState = state
+                assertTrue(f.start()); f.pump(); assertEquals("STATUS_REFUSED", f.results.single().category)
+                assertNull(f.results.single().accountValidation); assertFalse(f.events.contains("guest"))
+            }
         }
-        val link = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION); link.statusState = "ACCOUNT_LINK_READY"
-        assertTrue(link.start()); link.pump(); assertEquals("STATUS_REFUSED", link.results.single().category)
-        assertNull(link.results.single().accountValidation); assertFalse(link.events.contains("private-projection"))
     }
     @Test fun latePrivateValidationCallbackCannotPublishOrReachAReplacementAttempt() {
-        val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION); f.holdValidation = true
-        assertTrue(f.start()); f.pump(); val old = f.views.single(); val oldCallback = old.validationCallback!!
+        val f = Fixture(AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION); f.holdComplete = true
+        assertTrue(f.start()); f.pump(); val old = f.views.single(); val oldCallback = old.completeCallback!!
         f.runtime.cancel(nonce); f.pump(); assertNull(f.results.single().accountValidation)
-        f.holdValidation = false; assertTrue(f.start("2".repeat(32))); f.pump()
+        f.holdComplete = false; assertTrue(f.start("2".repeat(32))); f.pump()
         assertEquals("ACCOUNT_VALIDATION_READY", f.results.last().category)
-        val reads = f.reads; oldCallback(old.validationValue()); f.pump()
+        val reads = f.reads; oldCallback("true"); f.pump()
         assertEquals(2, f.results.size); assertEquals(reads, f.reads)
     }
     @Test fun validationMainCallbacksNeverReadProtectedOwnership() {
@@ -687,7 +761,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
         val f = Fixture(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION)
         assertTrue(f.start()); f.pump()
         assertEquals("CHALLENGE_VALIDATED_AND_DISCARDED", f.results.single().category)
-        assertNull(f.results.single().entry); assertFalse(f.events.contains("projection"))
+        assertNull(f.results.single().entry); assertFalse(f.events.contains("token-body"))
         assertTrue(f.events.indexOf("destroy") < f.events.indexOf("clear-dispatched"))
         assertTrue(f.events.indexOf("clear-confirmed") < f.events.indexOf("close-backend"))
         assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend"))
@@ -730,7 +804,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
             refused.statusState = "REFUSED"; refused.statusFailure = failure
             assertTrue(refused.start()); refused.pump()
             assertEquals("GUEST_$failure", refused.results.single().category); assertNull(refused.results.single().entry)
-            assertFalse(refused.events.contains("projection")); assertFalse(refused.runtime.unavailable)
+            assertFalse(refused.events.contains("complete")); assertFalse(refused.runtime.unavailable)
         }
         val unexpected = Fixture(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION)
         unexpected.statusState = "REFUSED"; unexpected.statusFailure = "CHALLENGE_PRIVATE_418"
@@ -772,11 +846,13 @@ class AbemaMetadataRuntimeCoordinatorTest {
         assertTrue(f.start()); f.pump()
         assertTrue(f.results.isEmpty()); assertTrue(f.runtime.unavailable)
         assertTrue(f.events.indexOf("destroy") < f.events.indexOf("clear-dispatched"))
-        assertFalse(f.events.contains("close-backend")); assertFalse(f.events.contains("projection"))
+        assertFalse(f.events.contains("close-backend"))
         f.clearCallback?.invoke(); f.pump()
         assertEquals("TOKEN_OBSERVATION_HTTP_400_FLAT_CODE_MESSAGE_REASON_CODE_AUTHORIZATION_PENDING_REASON_ERROR_REASON_UNSPECIFIED",
             f.results.single().category)
-        assertNull(f.results.single().entry); assertFalse(f.events.contains("projection"))
+        assertNull(f.results.single().entry); assertNull(f.results.single().accountChallenge)
+        assertEquals(listOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "token", "complete"),
+            f.events.filter { it in setOf("guest", "bind", "fetch", "challenge-body", "challenge", "token-body", "token", "complete") })
         assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend"))
         assertFalse(f.runtime.unavailable)
     }
@@ -804,27 +880,39 @@ class AbemaMetadataRuntimeCoordinatorTest {
     }
 
     @Test fun nativeTokenBoundaryRejectsExtraPrivateFieldsUnknownValuesAndImpossibleSuccessSchemaAcrossOperations() {
-        fun observation() = JSONObject().put("state", AbemaDeviceTokenObservation.STATE).put("failure", "NONE")
-            .put("http", "HTTP_400").put("schema", "FLAT_CODE_MESSAGE_REASON").put("code", "AUTHORIZATION_PENDING")
-            .put("reason", "ERROR_REASON_UNSPECIFIED")
-        for (invalid in listOf(observation().put("message", "PRIVATE_MESSAGE"), observation().put("code", "PRIVATE_CODE"),
-            observation().put("http", "HTTP_418_PRIVATE"), observation().put("http", "HTTP_2XX_UNEXPECTED"),
-            observation().put("reason", 0), observation().apply { remove("schema") })) {
-            val f = Fixture(AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN); f.statusOverride = invalid
+        // The page's token reply names only its closed HTTP category and why
+        // it did not read a body; the core reads a refusal body (#1300).
+        fun reply(http: String, schema: String? = null) = JSONObject().put("http", http).apply { if (schema != null) put("schema", schema) }
+        for ((reply, body) in listOf(reply("HTTP_400").put("message", "PRIVATE_MESSAGE") to "{}",
+            reply("HTTP_418_PRIVATE") to "{}", reply("HTTP_2XX_UNEXPECTED") to "{}",
+            reply("HTTP_400", "PRIVATE_SCHEMA") to "", reply("HTTP_400", "NOT_READ") to "{\"code\":16}",
+            reply("HTTP_400", "OVERSIZED") to "{}", reply("HTTP_400").put("schema", 0) to "",
+            reply("HTTP_2XX_UNEXPECTED", "OVERSIZED") to "", JSONObject() to "{}")) {
+            val f = Fixture(AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN); f.tokenReply = reply; f.tokenBody = body
             assertTrue(f.start()); f.pump(); assertEquals("STATUS_REFUSED", f.results.single().category)
             assertNull(f.results.single().entry); assertFalse(f.results.single().category.contains("PRIVATE"))
+            assertFalse(f.events.contains("complete"))
         }
-        for (operation in listOf(AbemaMetadataRuntimeOperation.GUEST_ONLY, AbemaMetadataRuntimeOperation.VERIFY_PROFILE,
-            AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION, AbemaMetadataRuntimeOperation.FETCH_EPISODE)) {
-            val f = Fixture(operation); f.statusOverride = observation()
+        val observation = JSONObject().put("state", AbemaDeviceTokenObservation.STATE).put("failure", "NONE")
+            .put("http", "HTTP_400").put("schema", "FLAT_CODE_MESSAGE_REASON").put("code", "AUTHORIZATION_PENDING")
+            .put("reason", "ERROR_REASON_UNSPECIFIED")
+        for (operation in AbemaMetadataRuntimeOperation.entries) {
+            val f = Fixture(operation); f.statusOverride = observation
             assertTrue(f.start()); f.pump(); assertEquals("STATUS_REFUSED", f.results.single().category)
         }
-        val success = Fixture(AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN)
-        success.statusOverride = observation().put("http", "HTTP_2XX_UNEXPECTED").put("schema", "NOT_READ")
-            .put("code", "NOT_OBSERVED").put("reason", "NOT_OBSERVED")
-        assertTrue(success.start()); success.pump()
-        assertEquals("TOKEN_OBSERVATION_HTTP_2XX_UNEXPECTED_NOT_READ_CODE_NOT_OBSERVED_REASON_NOT_OBSERVED", success.results.single().category)
-        assertNull(success.results.single().entry); assertFalse(success.events.contains("projection"))
+        for ((reply, body, category) in listOf(
+            Triple(reply("HTTP_2XX_UNEXPECTED", "NOT_READ"), "", "HTTP_2XX_UNEXPECTED_NOT_READ_CODE_NOT_OBSERVED_REASON_NOT_OBSERVED"),
+            Triple(reply("HTTP_3XX", "NOT_READ"), "", "HTTP_3XX_NOT_READ_CODE_NOT_OBSERVED_REASON_NOT_OBSERVED"),
+            Triple(reply("HTTP_429", "OVERSIZED"), "", "HTTP_429_OVERSIZED_CODE_UNVERIFIED_REASON_UNVERIFIED"),
+            Triple(reply("HTTP_5XX", "INVALID_UTF8"), "", "HTTP_5XX_INVALID_UTF8_CODE_UNVERIFIED_REASON_UNVERIFIED"),
+            Triple(reply("HTTP_401"), "{\"code\":16,\"code\":16}", "HTTP_401_MALFORMED_CODE_UNVERIFIED_REASON_UNVERIFIED"),
+            Triple(reply("HTTP_403"), "{\"code\":true}", "HTTP_403_UNVERIFIED_CODE_UNVERIFIED_REASON_UNVERIFIED"),
+            Triple(reply("HTTP_404"), "{\"code\":999,\"message\":\"PRIVATE\"}", "HTTP_404_FLAT_CODE_MESSAGE_CODE_UNRECOGNIZED_REASON_ABSENT"),
+            Triple(reply("HTTP_410"), "{}", "HTTP_410_EMPTY_CODE_ABSENT_REASON_ABSENT"))) {
+            val f = Fixture(AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN); f.tokenReply = reply; f.tokenBody = body
+            assertTrue(f.start()); f.pump(); assertEquals("TOKEN_OBSERVATION_$category", f.results.single().category)
+            assertNull(f.results.single().entry); assertTrue(f.events.contains("complete"))
+        }
     }
 
     @Test fun tokenClosedFailuresNeverBecomeAChallengeOrAccountResultAndOtherOperationsRefuseThem() {
@@ -832,7 +920,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
             val f = Fixture(AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN)
             f.statusState = "REFUSED"; f.statusFailure = failure
             assertTrue(f.start()); f.pump(); assertEquals("GUEST_$failure", f.results.single().category)
-            assertNull(f.results.single().entry); assertFalse(f.events.contains("projection"))
+            assertNull(f.results.single().entry); assertFalse(f.events.contains("complete"))
             val old = Fixture(AbemaMetadataRuntimeOperation.VERIFY_DEVICE_AUTHORIZATION)
             old.statusState = "REFUSED"; old.statusFailure = failure
             assertTrue(old.start()); old.pump(); assertEquals("STATUS_REFUSED", old.results.single().category)

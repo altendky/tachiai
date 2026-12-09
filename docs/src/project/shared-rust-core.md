@@ -501,6 +501,12 @@ values up to the year 2100. What changed:
   `TachiaiAbemaPreparation` writes `BUNDLE_READY asset=… elapsedMs=…`
   instead of `BUNDLE_READY ASSET N`.
 
+The route bridge's refusal lines under `TachiaiRouteEngine` followed (#1320),
+with the keys `purpose`, `hostClass`, `port` and `collapsed`. The process
+role is in capitals, as in the route engine's events
+(`ROUTE_REFUSED process=MAIN purpose=PLAYBACK …`), and a missing or invalid
+host class or port is left out instead of written `-`.
+
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 

@@ -58,6 +58,21 @@
       "expected": "TachiaiRouteEngine LEASE_CLOSED process=PROTOTYPE_CACHED_PLAYER leases=0 engine=RETIRED engines=1"
     },
     {
+      "name": "a route bridge's collapsed refusals, by host class",
+      "input": {"tag":"routeEngine","event":"ROUTE_REFUSED","fields":[{"key":"process","value":{"kind":"name","value":"MAIN"}},{"key":"purpose","value":{"kind":"name","value":"PLAYBACK"}},{"key":"reason","value":{"kind":"name","value":"NOT_ALLOWED"}},{"key":"hostClass","value":{"kind":"name","value":"ABEMA_CDN"}},{"key":"port","value":{"kind":"number","value":443}},{"key":"count","value":{"kind":"number","value":12}},{"key":"collapsed","value":{"kind":"flag","value":true}}]},
+      "expected": "TachiaiRouteEngine ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=ABEMA_CDN port=443 count=12 collapsed=true"
+    },
+    {
+      "name": "a route's credential-free challenge",
+      "input": {"tag":"routeEngine","event":"ROUTE_CHALLENGED","fields":[{"key":"process","value":{"kind":"name","value":"MAIN"}},{"key":"purpose","value":{"kind":"name","value":"ABEMA_GUEST"}},{"key":"reason","value":{"kind":"name","value":"AUTH_CHALLENGE"}},{"key":"hostClass","value":{"kind":"name","value":"ABEMA_PROVIDER"}},{"key":"port","value":{"kind":"number","value":443}},{"key":"count","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiRouteEngine ROUTE_CHALLENGED process=MAIN purpose=ABEMA_GUEST reason=AUTH_CHALLENGE hostClass=ABEMA_PROVIDER port=443 count=1"
+    },
+    {
+      "name": "a refused host in place of its class and a port out of range are redacted",
+      "input": {"tag":"routeEngine","event":"ROUTE_REFUSED","fields":[{"key":"process","value":{"kind":"name","value":"MAIN"}},{"key":"purpose","value":{"kind":"name","value":"PLAYBACK"}},{"key":"reason","value":{"kind":"name","value":"NOT_ALLOWED"}},{"key":"hostClass","value":{"kind":"name","value":"CANARY.example.test"}},{"key":"port","value":{"kind":"number","value":70000}},{"key":"count","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiRouteEngine ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=REDACTED port=REDACTED count=1"
+    },
+    {
       "name": "frame text's sample timings and counts",
       "input": {"tag":"frameText","event":"SAMPLE","fields":[{"key":"intervalMs","value":{"kind":"number","value":2000}},{"key":"captureMs","value":{"kind":"number","value":4}},{"key":"ocrMs","value":{"kind":"number","value":120}},{"key":"blocks","value":{"kind":"number","value":3}},{"key":"stable","value":{"kind":"number","value":1}},{"key":"shown","value":{"kind":"number","value":1}},{"key":"romanized","value":{"kind":"number","value":1}},{"key":"capture","value":{"kind":"name","value":"HIGH_RES"}}]},
       "expected": "TachiaiFrameText SAMPLE intervalMs=2000 captureMs=4 ocrMs=120 blocks=3 stable=1 shown=1 romanized=1 capture=HIGH_RES"

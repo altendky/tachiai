@@ -808,6 +808,15 @@ pub enum DiagnosticKey {
     Sheet,
     /// An ABEMA public bundle's slot.
     Asset,
+    // Android's route refusal lines (#1320).
+    /// The purpose a route serves (`PLAYBACK`, `ABEMA_GUEST`, …).
+    Purpose,
+    /// A refused host's closed class (`ABEMA_CDN`, `OTHER`, …), never the host.
+    HostClass,
+    /// A refused connection's port.
+    Port,
+    /// Whether a line sums identical repeats.
+    Collapsed,
 }
 
 /// How a key's value is checked.
@@ -1143,6 +1152,10 @@ impl DiagnosticKey {
             Self::Resolve => "resolve",
             Self::Sheet => "sheet",
             Self::Asset => "asset",
+            Self::Purpose => "purpose",
+            Self::HostClass => "hostClass",
+            Self::Port => "port",
+            Self::Collapsed => "collapsed",
         }
     }
 
@@ -1331,6 +1344,8 @@ impl DiagnosticKey {
             Self::ValidationHttp => ValueKind::Number(0, 999),
             Self::AnchorMs | Self::AMs | Self::BMs => ValueKind::Number(0, MAX_MEDIA_MS),
             Self::SpeedPpm => ValueKind::Number(0, MAX_RATE),
+            Self::Port => ValueKind::Number(1, MAX_PORT),
+            Self::Collapsed => ValueKind::Flag,
             _ => ValueKind::Name,
         }
     }
@@ -1374,6 +1389,7 @@ const MAX_ELAPSED_MS: i64 = 86_400_000;
 const MIN_CODE: i64 = -999;
 const MAX_CODE: i64 = 9_999_999;
 const MAX_PIXELS: i64 = 100_000;
+const MAX_PORT: i64 = 65_535;
 /// A counter's total: as many one-day times as its count allows.
 const MAX_TOTAL_MS: i64 = MAX_COUNT * MAX_ELAPSED_MS;
 /// Thirty days: a player's position, duration or buffered position.

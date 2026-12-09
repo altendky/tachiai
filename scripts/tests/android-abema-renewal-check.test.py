@@ -48,13 +48,17 @@ class ParserTests(unittest.TestCase):
         self.assertIsNone(module.parse_line(line(1, "chromium", "https://example.invalid/?token=secret")))
         self.assertIsNone(module.parse_line("--------- beginning of main\n"))
 
-    def test_keeps_closed_route_engine_events_but_not_host_bearing_lines(self):
+    def test_keeps_closed_route_engine_events_but_not_refusals_or_host_bearing_lines(self):
         for message in ("ENGINE_STARTED process=MAIN engines=1", "JOB_LEASE_JOINED process=MAIN engine=SHARED",
                         "JOB_ENGINE_RETIRED process=MAIN reason=RELEASED engines=0",
                         "ENGINE_CLEANUP_UNCONFIRMED process=MAIN"):
             self.assertIsNotNone(module.parse_line(line(1, "TachiaiRouteEngine", message)), message)
-        for message in ("ROUTE_REFUSED process=main purpose=PLAYBACK reason=NOT_ALLOWED host=example.invalid port=443 count=1",
-                        "ROUTE_CHALLENGED reason=AUTH_CHALLENGE", "ENGINE_STARTED process=MAIN host=example.invalid"):
+        # Refusal lines as the shared core writes them (conformance/diagnostics/event-line.json),
+        # and a line naming a host, which no current line does.
+        for message in ("ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=ABEMA_CDN port=443 count=1",
+                        "ROUTE_CHALLENGED process=MAIN purpose=ABEMA_GUEST reason=AUTH_CHALLENGE hostClass=ABEMA_PROVIDER "
+                        "port=443 count=1",
+                        "ENGINE_STARTED process=MAIN host=example.invalid"):
             self.assertIsNone(module.parse_line(line(1, "TachiaiRouteEngine", message, "W")), message)
 
     def test_engine_summary_counts_starts_joins_and_other_processes(self):

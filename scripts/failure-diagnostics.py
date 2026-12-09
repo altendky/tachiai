@@ -7,9 +7,12 @@
 
 This script does not access devices. Pipe only the explicitly selected app's
 failure-diagnostics.tsv into it. Vocabulary comes from fixed trusted files in
-the matching checkout; unknown schema/fields fail closed without echoing input.
+the matching checkout: the journal's own enums, and the feed failure reasons
+from the shared core's conformance vector. Unknown schema/fields fail closed
+without echoing input.
 """
 
+import json
 from pathlib import Path
 import re
 import sys
@@ -19,7 +22,9 @@ MAX_RECORDS = 128
 HEADER = "tachiai-failure-diagnostics-v1"
 ROOT = Path(__file__).resolve().parents[1]
 JOURNAL_SOURCE = ROOT / "apps/android/app/src/main/kotlin/net/fstab/tachiai/platform/diagnostics/FailureJournal.kt"
-REASON_SOURCE = ROOT / "apps/android/app/src/main/kotlin/net/fstab/tachiai/presentation/PrototypeFeedFailure.kt"
+# The shared core's feed_failure_reasons(), checked against the core by its
+# conformance tests (#1380).
+REASON_VECTOR = ROOT / "conformance/feed/failure-reasons.json"
 IDENTIFIER = re.compile(r"[0-9a-f]{32}")
 
 
@@ -44,6 +49,27 @@ def enum_values(source, name):
     return values
 
 
+def core_reasons(source):
+    # The journal writes each reason as Android's enum name: httpRejected is HTTP_REJECTED.
+    vector = json.loads(source)
+    if not isinstance(vector, dict) or vector.get("function") != "feed_failure_reasons":
+        reject()
+    cases = vector.get("cases")
+    if not isinstance(cases, list) or len(cases) != 1 or not isinstance(cases[0], dict):
+        reject()
+    names = cases[0].get("expected")
+    if not isinstance(names, list) or not names or len(names) > 256:
+        reject()
+    values = set()
+    for name in names:
+        if not isinstance(name, str) or re.fullmatch(r"[a-z][A-Za-z]*", name) is None:
+            reject()
+        values.add(re.sub(r"([A-Z])", r"_\1", name).upper())
+    if len(values) != len(names):
+        reject()
+    return values
+
+
 def bounded_source(path):
     with path.open("rb") as stream:
         data = stream.read(128 * 1024 + 1)
@@ -58,7 +84,7 @@ def vocabulary():
         "FailureStage", "FailureSlot", "FailureThread", "FailureRelation",
         "FailureCategory", "FailureOwner", "FailureMethod",
     )}
-    result["PrototypeFailureReason"] = enum_values(bounded_source(REASON_SOURCE), "PrototypeFailureReason") | {"NONE"}
+    result["FeedFailureReason"] = core_reasons(bounded_source(REASON_VECTOR)) | {"NONE"}
     return result
 
 
@@ -91,7 +117,7 @@ def validate(data, words=None):
         if any(IDENTIFIER.fullmatch(value) is None for value in (record_id, root_id, session_id)):
             reject()
         for column, name in ((4, "FailureStage"), (5, "FailureSlot"), (6, "FailureRelation"),
-                             (8, "FailureThread"), (9, "FailureCategory"), (12, "PrototypeFailureReason")):
+                             (8, "FailureThread"), (9, "FailureCategory"), (12, "FeedFailureReason")):
             if fields[column] not in words[name]:
                 reject()
         decimal(fields[7], 65_535, minimum=1, digits=5)

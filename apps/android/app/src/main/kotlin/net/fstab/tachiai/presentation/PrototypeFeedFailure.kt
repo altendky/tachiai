@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.FeedFailureLatchEvent
 import net.fstab.tachiai.core.FeedFailureLatchSlot
 import net.fstab.tachiai.core.FeedFailureLatchState
+import net.fstab.tachiai.core.FeedFailureReason
 import net.fstab.tachiai.core.MediaAttemptOutcome
 import net.fstab.tachiai.core.feedFailureIsValid
 import net.fstab.tachiai.core.feedFailureLatchApply
@@ -15,60 +16,10 @@ import net.fstab.tachiai.core.providerStartupFeedFailure as coreProviderStartupF
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
 
-// The shared core's FeedFailureReason, entry for entry by name. Its English is
-// the core's (feedFailureText).
-internal enum class PrototypeFailureReason {
-    LOGIN_MISSING,
-    LOGIN_EXPIRED,
-    LOGIN_UNAVAILABLE,
-    LOGIN_REJECTED,
-    // Before an account check gives its state; the viewer then shows the shared
-    // ABEMA account message for that state (#635 step 7).
-    ABEMA_ACCOUNT_UNAVAILABLE,
-    CATALOG_CONNECTION_REQUIRED,
-    CATALOG_UNAVAILABLE,
-    CATALOG_RATE_LIMITED,
-    MEDIA_NOT_FOUND,
-    HTTP_REJECTED,
-    NETWORK_FAILED,
-    NETWORK_SECURITY_FAILED,
-    // The feed names its route (user decision 2026-12-02); this text is only
-    // the fallback when no route is known.
-    ROUTE_FAILED,
-    // A playback route switch (#271) retired this feed; its pane shows progress.
-    ROUTE_SWITCHING,
-    // One pass through the configured routes found none working (#271). The
-    // feed names them (user decision 2026-12-02); this text is the fallback.
-    ROUTES_EXHAUSTED,
-    MEDIA_BLOCKED,
-    MEDIA_APPROVAL_REQUIRED,
-    UNSUPPORTED_MEDIA,
-    LICENSE_FAILED,
-    PREPARATION_TIMEOUT,
-    PREPARATION_FAILED,
-    CHANNEL_NOT_AIRING,
-    // The provider isn't opening this channel for viewing (#632). The viewer
-    // waits for it with its own first line; this text is the fallback.
-    CHANNEL_NOT_OPEN,
-    // The provider says this show hasn't started (#587). The viewer shows a
-    // waiting state with an optional scheduled start, not this text.
-    NOT_LIVE_YET,
-    PLAYER_FAILED,
-    // A feed whose player reached the end of its media (#553). Not failures:
-    // they are not journaled as such and never start automatic recovery.
-    REPLAY_ENDED,
-    BROADCAST_ENDED,
-    PLAYBACK_LIMIT,
-    LIVE_POSITION_FAILED,
-    LIVE_WINDOW_EXPIRED,
-    ORIGINAL_PLAYER_NOT_PAUSED,
-    CLEANUP_FAILED,
-    STOPPED,
-    // The feed's provider or stream was removed from the setup (user decision
-    // 2026-12-03). Android does not yet detect either during playback.
-    PROVIDER_REMOVED,
-    STREAM_REMOVED,
-}
+// The shared core's FeedFailureReason under its Android name (#1380). The
+// failure journal writes a reason by this enum's name; its English is the
+// core's (feedFailureText).
+internal typealias PrototypeFailureReason = FeedFailureReason
 
 // Loader callbacks and main-thread teardown may report the same failure. The
 // shared core's latch decides which observed cause is reported; this keeps
@@ -114,7 +65,7 @@ internal class PrototypeFeedFailureLatch {
     // it, as in the browser. An HTTP refusal keeps the last answer's status
     // (#1348).
     fun rememberMediaGaveUp(outcome: MediaAttemptOutcome) {
-        val reason = mediaRetryGaveUpReason(outcome)?.toPrototype() ?: return
+        val reason = mediaRetryGaveUpReason(outcome) ?: return
         val value = PrototypeFeedFailure(reason,
             httpStatus = reason.failureHttpStatus((outcome as? MediaAttemptOutcome.Answered)?.httpStatus))
         apply(value, FeedFailureLatchEvent.RememberMediaGaveUp(value.toCore()))
@@ -153,7 +104,7 @@ internal fun routesExhaustedFeed(configured: List<SourceRouteChoice>) = Prototyp
 // login or provider refusal keeps its own message rather than naming a route
 // (user decision 2026-12-02).
 internal fun providerStartupFailureReason(service: PrototypeService, startup: ProviderStartupRejection): PrototypeFailureReason? =
-    coreProviderStartupFailureReason(service.toCore(), startup.reason.toCore())?.toPrototype()
+    coreProviderStartupFailureReason(service.toCore(), startup.reason.toCore())
 
 // A feed whose provider startup selected no route: its refusal's own message,
 // or its named route when the route failed. Either keeps the closed rejection.
@@ -161,7 +112,7 @@ internal fun providerStartupFeedFailure(service: PrototypeService, startup: Prov
     route: SourceRouteChoice?): PrototypeFeedFailure {
     val failure = coreProviderStartupFeedFailure(service.toCore(), startup?.reason?.toCore(),
         route?.let(PrototypeFailureRoute::of)?.toCore())
-    return PrototypeFeedFailure(failure.reason.toPrototype(), routes = failure.routes.map { it.toPrototype() }, startup = startup)
+    return PrototypeFeedFailure(failure.reason, routes = failure.routes.map { it.toPrototype() }, startup = startup)
 }
 
 // Only closed reasons and bounded numeric diagnostics cross the provider boundary.

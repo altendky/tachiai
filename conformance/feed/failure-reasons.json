@@ -1,0 +1,47 @@
+{
+  "function": "feed_failure_reasons",
+  "description": "Every feed failure reason in declaration order (#1380). Android's failure journal writes a reason by its enum name (HTTP_REJECTED for httpRejected), and scripts/failure-diagnostics.py reads its reason vocabulary from this vector.",
+  "cases": [
+    {
+      "name": "every reason",
+      "input": {},
+      "expected": [
+        "loginMissing",
+        "loginExpired",
+        "loginUnavailable",
+        "loginRejected",
+        "abemaAccountUnavailable",
+        "catalogConnectionRequired",
+        "catalogUnavailable",
+        "catalogRateLimited",
+        "mediaNotFound",
+        "httpRejected",
+        "networkFailed",
+        "networkSecurityFailed",
+        "routeFailed",
+        "routeSwitching",
+        "routesExhausted",
+        "mediaBlocked",
+        "mediaApprovalRequired",
+        "unsupportedMedia",
+        "licenseFailed",
+        "preparationTimeout",
+        "preparationFailed",
+        "channelNotAiring",
+        "channelNotOpen",
+        "notLiveYet",
+        "playerFailed",
+        "replayEnded",
+        "broadcastEnded",
+        "playbackLimit",
+        "livePositionFailed",
+        "liveWindowExpired",
+        "originalPlayerNotPaused",
+        "cleanupFailed",
+        "stopped",
+        "providerRemoved",
+        "streamRemoved"
+      ]
+    }
+  ]
+}

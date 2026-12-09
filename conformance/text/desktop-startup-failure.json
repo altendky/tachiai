@@ -1,0 +1,55 @@
+{
+  "function": "desktop_startup_failure_text",
+  "description": "The desktop app's startup failure dialogs (#1380), as apps/desktop/src/main.ts wrote them.",
+  "cases": [
+    {
+      "name": "a packaged app without Chromium's sandbox",
+      "input": {
+        "failure": {
+          "kind": "sandboxUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tachiai cannot start because Chromium's sandbox is unavailable on this system. On Linux, install the .deb or .rpm package instead of the AppImage: on Ubuntu 24.04 and newer the sandbox needs the AppArmor profile they install. See https://github.com/altendky/tachiai#install"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an inspection run without Chromium's sandbox",
+      "input": {
+        "failure": {
+          "kind": "inspectionSandboxUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "An inspection run cannot start without Chromium's sandbox. See apps/desktop/README.md."
+          }
+        ]
+      }
+    },
+    {
+      "name": "a missing interface build names the developer's build directory",
+      "input": {
+        "failure": {
+          "kind": "interfaceBuildMissing",
+          "path": "/home/dev/tachiai/apps/web/dist"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The interface build was not found at /home/dev/tachiai/apps/web/dist. Build apps/web first."
+          }
+        ]
+      }
+    }
+  ]
+}

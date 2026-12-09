@@ -160,6 +160,11 @@ functions! {
     failure_journal_decode(text) -> Result;
     failure_journal_encode(records) -> Result;
     failure_journal_apply(records, observations, new_ids) -> Result;
+    timing_failure_journal_limits();
+    timing_failure_evidence_is_valid(evidence);
+    timing_failure_journal_append(records, value);
+    timing_failure_journal_encode(records) -> Result;
+    timing_failure_journal_decode(text) -> Result;
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
     media_retry_table();

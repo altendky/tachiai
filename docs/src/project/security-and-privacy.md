@@ -589,6 +589,13 @@ neither reads existing browser state nor implements account linking or renewal.
 
 ### Debug device-authorization probe
 
+On 2026-12-09 the user decided to delete this legacy path (#1372). The debug
+device-authorization, saved-access, local-retention, native-playback and native
+replay-pair probes, the saved provider grants they used, and the Twitch half of
+the debug ABEMA and Twitch native pair are removed. The subsections below record
+what those experiments were approved for; they no longer describe current code.
+Product Twitch sign-in uses the catalog connection flow.
+
 The user authorized an own-client Twitch device-flow experiment. It is gated
 by `BuildConfig.DEBUG` and an explicit `TWITCH_DEVICE_AUTH` launch extra; it
 does not change the existing player or provider browser profile. The registered

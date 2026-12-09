@@ -21,7 +21,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
@@ -56,13 +55,6 @@ import net.fstab.tachiai.platform.media.DeclaredDashMediaPolicy
 import net.fstab.tachiai.platform.media.DashManifestLoads
 import net.fstab.tachiai.platform.media.NativePlaybackBudget
 import net.fstab.tachiai.platform.media.NativeDashEvent
-import net.fstab.tachiai.platform.media.BoundedNativePlayer
-import net.fstab.tachiai.platform.media.NativeMediaEvent
-import net.fstab.tachiai.platform.media.NativeMixedPair
-import net.fstab.tachiai.platform.media.NativeMixedSide
-import net.fstab.tachiai.feature.presentation.NativePairViewer
-import net.fstab.tachiai.platform.media.NativePlaybackAudioGroup
-import net.fstab.tachiai.platform.media.NativePairPlayGate
 import net.fstab.tachiai.platform.media.exchangeClearKeyOnce
 import net.fstab.tachiai.platform.net.AccessProbeHttp
 import net.fstab.tachiai.platform.net.AccessProbeOutcome
@@ -88,9 +80,6 @@ import net.fstab.tachiai.provider.abema.abemaReplayOriginalTimingScript
 import net.fstab.tachiai.provider.abema.abemaNewsCdnUriPolicy
 import net.fstab.tachiai.provider.abema.AbemaNewsMediaUriPolicy
 import net.fstab.tachiai.provider.abema.abemaNewsMuteOriginalVideoScript
-import net.fstab.tachiai.provider.abema.abemaNewsPauseOriginalVideoScript
-import net.fstab.tachiai.provider.twitch.NativePairTwitchPreparation
-import net.fstab.tachiai.provider.twitch.allowedTwitchMediaUri
 import org.json.JSONTokener
 import org.json.JSONObject
 import net.fstab.tachiai.core.DiagnosticKey
@@ -156,50 +145,8 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
     private var nativeAlignedHelper = false
     private var nativePrewarm = false
     private var nativeRelativeControls = false
-    private var nativeTwitchReplay = false
     private var nativePreparationDelayMs = 0L
     private var delayedNativePreparation: Runnable? = null
-    private val pairAuthorization = AtomicReference<NativePairTwitchPreparation?>()
-    private var twitchHost: BoundedNativePlayer? = null
-    private var twitchSurface: PlayerView? = null
-    private var mixedPair: NativeMixedPair? = null
-    private var pairPanel: NativeMixedPairPanel? = null
-    private var pairViewer: NativePairViewer? = null
-    private var pairFocus: NativePlaybackAudioGroup? = null
-    private var pairSurfaces: LinearLayout? = null
-    private var pairLastSampleMs = 0L
-    private var pairLastStorageCheckMs = 0L
-    private val pairPlayGate = NativePairPlayGate()
-    private val pairStorageChecking = AtomicBoolean(false)
-    private val pairTicker = object : Runnable {
-        override fun run() {
-            val selected = mixedPair ?: return
-            selected.poll()
-            pairPanel?.refresh()
-            pairViewer?.refresh()
-            val now = SystemClock.elapsedRealtime()
-            if (now - pairLastSampleMs >= 5_000) {
-                pairLastSampleMs = now
-                logNativeTiming(DiagnosticTag.EXPERIMENT_MIXED_PAIR, "SAMPLE", selected.a.timingSnapshot(), DiagnosticKey.SIDE to "A")
-                logNativeTiming(DiagnosticTag.EXPERIMENT_MIXED_PAIR, "SAMPLE", selected.b.timingSnapshot(), DiagnosticKey.SIDE to "B")
-            }
-            if (now - pairLastStorageCheckMs >= 5_000 && pairStorageChecking.compareAndSet(false, true)) {
-                pairLastStorageCheckMs = now
-                val run = revision.get()
-                val authorization = pairAuthorization.get()
-                worker.execute {
-                    try {
-                        if (authorization?.checkStored(force = true) != true) handler.post {
-                            if (revision.get() == run && mixedPair === selected) {
-                                cancel(); nativeResult = "PAIR_AUTHORIZATION_ENDED"; marker(checkNotNull(nativeResult))
-                            }
-                        }
-                    } finally { pairStorageChecking.set(false) }
-                }
-            }
-            handler.postDelayed(this, 200)
-        }
-    }
     private var lastSourceMetadata = ""
     private var nativeHost: BoundedNativeDashPlayer? = null
     private var nativeSurface: PlayerView? = null
@@ -233,7 +180,6 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
             nativeAlignedHelper = selected.alignedHelper
             nativePrewarm = selected.prewarm
             nativeRelativeControls = selected.relativeControls
-            nativeTwitchReplay = selected.twitchReplay
             nativePreparationDelayMs = selected.preparationDelayMs
         }
         if (replaySourceProbe) nativePlayback = false
@@ -249,7 +195,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom); insets
         }
         host.addView(net.fstab.tachiai.feature.presentation.nativePageHeading(this,
-            if (nativePair) "Native paired playback" else "ABEMA access case", "Back to access cases", ::finish))
+            if (nativePair) "Native ABEMA playback" else "ABEMA access case", "Back to access cases", ::finish))
         host.addView(TextView(this).apply { setText(if (nativePair) R.string.native_mixed_warning else if (replaySourceProbe) R.string.abema_replay_source_warning else if (nativeReplay) R.string.abema_native_replay_warning else if (nativePlayback) R.string.abema_native_playback_warning else R.string.abema_broker_warning) })
         status = TextView(this).apply { setText(R.string.abema_request_ready) }
         host.addView(status)
@@ -261,22 +207,8 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
             setText(R.string.abema_inspection_reload); setOnClickListener { cancel(); browser?.reload() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         host.addView(controls)
-        if (preliminaryViewer) host.addView(net.fstab.tachiai.feature.presentation.nativePageHeading(this,
-            "Viewer", getString(R.string.native_viewer_return)) { if (mixedPair != null) pairViewer?.open() })
         if (nativePlayback) {
             nativeStatus = TextView(this).also { host.addView(it) }
-            if (nativePair) {
-                pairPanel = NativeMixedPairPanel(this, { mixedPair }, onPlay = ::playPair,
-                    onPause = ::pausePair,
-                    onShift = { side, delta ->
-                        pairPlayGate.invalidate()
-                        val plan = mixedPair?.shift(side, delta)
-                        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.SIDE to side, DiagnosticKey.SHIFT_MS to delta, DiagnosticKey.OUTCOME to plan?.outcome, DiagnosticKey.TARGET_MS to plan?.targetMs)
-                    }, onRelativeShift = if (nativeRelativeControls) ::shiftPairRelative else null,
-                    onLiveRecovery = if (nativeRelativeControls) ::catchUpPair else null).also {
-                        if (!preliminaryViewer) host.addView(it)
-                    }
-            } else {
             host.addView(LinearLayout(this).apply {
                 addView(Button(this@AbemaOpaqueBrokerActivity).apply {
                     setText(R.string.abema_native_playback_mute_web)
@@ -308,81 +240,18 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                 control(R.string.abema_native_forward, "FORWARD_5") { it.shiftByMs(5_000) }
                 control(R.string.abema_native_live, "LIVE_DEFAULT") { it.seekLiveDefault() }
             })
-            }
-            nativeSurface = (if (preliminaryViewer) layoutInflater.inflate(R.layout.native_viewer_player, host, false) as PlayerView
-                else PlayerView(this)).apply {
-                useController = !nativePair; keepScreenOn = true
+            nativeSurface = PlayerView(this).apply {
+                useController = true; keepScreenOn = true
                 visibility = View.GONE // Preserve the original page's startup viewport.
             }
-            if (nativePair) {
-                if (preliminaryViewer) {
-                    twitchSurface = (layoutInflater.inflate(R.layout.native_viewer_player, host, false) as PlayerView).apply { keepScreenOn = true }
-                    pairViewer = NativePairViewer(this, checkNotNull(nativeSurface), checkNotNull(twitchSurface),
-                        "A · ABEMA", "B · Twitch", { mixedPair }, ::playPair, ::pausePair, ::shiftPairRelative, ::catchUpPair,
-                        onDiagnostics = { pairViewer?.visibility = View.GONE },
-                        onStop = { cancel(); nativeResult = "STOPPED"; marker("STOPPED") },
-                        onLandscape = { landscape ->
-                            requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                        }).apply { visibility = View.GONE }
-                } else {
-                pairSurfaces = LinearLayout(this).apply {
-                    orientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-                    visibility = View.GONE
-                    val paneParams = if (orientation == LinearLayout.HORIZONTAL) LinearLayout.LayoutParams(0, -1, 1f)
-                        else LinearLayout.LayoutParams(-1, 0, 1f)
-                    addView(nativeSurface, paneParams)
-                    twitchSurface = PlayerView(this@AbemaOpaqueBrokerActivity).apply { useController = false; keepScreenOn = true }
-                    addView(twitchSurface, LinearLayout.LayoutParams(paneParams))
-                }.also { host.addView(it, LinearLayout.LayoutParams(-1, 0, 3f)) }
-                }
-            } else host.addView(nativeSurface, LinearLayout.LayoutParams(-1, 0, 3f))
+            host.addView(nativeSurface, LinearLayout.LayoutParams(-1, 0, 3f))
         }
-        if (preliminaryViewer) setContentView(FrameLayout(this).apply {
-            addView(host, FrameLayout.LayoutParams(-1, -1))
-            addView(pairViewer, FrameLayout.LayoutParams(-1, -1))
-        }) else setContentView(host)
-    }
-
-    // Shared by old diagnostics and viewer. Never bypass original web pause/mute
-    // confirmation or the revision/source/lifecycle-bound asynchronous Play gate.
-    private fun playPair() {
-        val view = browser
-        val selected = mixedPair
-        if (view != null && selected != null && resumed.get() && allows(view.url)) {
-            view.evaluateJavascript(if (nativeReplay) abemaReplayMuteOriginalVideoScript() else abemaNewsMuteOriginalVideoScript(), null)
-            val run = revision.get()
-            val completePlay = pairPlayGate.begin()
-            fun play() {
-                if (resumed.get() && revision.get() == run && browser === view && mixedPair === selected &&
-                    allows(view.url) && completePlay()) {
-                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.PLAY_REQUESTED to selected.play())
-                    pairViewer?.refresh()
-                }
-            }
-            if (nativeReplay) pauseOriginalReplay { play() }
-            else view.evaluateJavascript(abemaNewsPauseOriginalVideoScript()) { paused ->
-                if (paused == "true") play() else logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.ORIGINAL_PAUSE to "UNAVAILABLE")
-            }
-        }
-    }
-    private fun pausePair() { pairPlayGate.invalidate(); logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.PAUSE_REQUESTED to mixedPair?.pause()) }
-    private fun shiftPairRelative(delta: Long) {
-        pairPlayGate.invalidate()
-        val plan = mixedPair?.shiftRelative(delta)
-        val choice = mixedPair?.lastRelativePlan
-        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.RELATIVE_MS to delta, DiagnosticKey.SELECTION_OUTCOME to choice?.outcome, DiagnosticKey.SIDE to choice?.side, DiagnosticKey.MOVEMENT_MS to choice?.movementMs, DiagnosticKey.OUTCOME to plan?.outcome, DiagnosticKey.TARGET_MS to plan?.targetMs)
-    }
-    private fun catchUpPair(side: NativeMixedSide) {
-        pairPlayGate.invalidate()
-        val plan = mixedPair?.catchUp(side)
-        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.CATCH_UP_SIDE to side, DiagnosticKey.OUTCOME to plan?.outcome, DiagnosticKey.TARGET_MS to plan?.targetMs)
+        setContentView(host)
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         if (preliminaryViewer) {
-            pairViewer?.requestLayout()
             logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.VIEWER_ORIENTATION to (if (newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) "LANDSCAPE" else "PORTRAIT"))
         }
     }
@@ -683,20 +552,10 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                     transport.set(http)
                     http.use { resolveAbemaNewsNativeSource(it) }
                 }
-                val twitchPreparation = if (nativePair) NativePairTwitchPreparation(this, ::active).also {
-                    pairAuthorization.set(it)
-                    if (!active()) { it.close(); throw IllegalStateException() }
-                } else null
-                val twitchSource = twitchPreparation?.resolve(nativeTwitchReplay) { endpoint, code ->
-                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.ENDPOINT to endpoint, DiagnosticKey.HTTP to code)
-                }
-                if (nativePair && nativeReplay) check(active() && selectedReplaySource(view, ::active,
-                    minOf(deadline, SystemClock.elapsedRealtime() + 10_000)) == source.uri)
                 handler.post {
                     if (!active() || browser !== view || !allows(view.url)) return@post
-                    val budget = NativePlaybackBudget(deadline - SystemClock.elapsedRealtime(), canContinue = {
-                        active() && (twitchPreparation == null || twitchPreparation.canContinue())
-                    }, maximumDurationMs = durationMs)
+                    val budget = NativePlaybackBudget(deadline - SystemClock.elapsedRealtime(), canContinue = ::active,
+                        maximumDurationMs = durationMs)
                     val mediaPolicy = DeclaredDashMediaPolicy(source.uri) {
                         if (nativeReplay) {
                             // The shared core's declared-media rule (#991); a closed category only.
@@ -769,10 +628,6 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                                         nativeStatus?.text = getString(R.string.abema_native_playback_status, event.name, code)
                                         logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.EVENT to event, DiagnosticKey.CODE to code)
                                         if (event == NativeDashEvent.STOPPED) {
-                                            if (nativePair) {
-                                                cancel(); nativeResult = "PAIR_STOPPED"; marker(checkNotNull(nativeResult))
-                                                return@post
-                                            }
                                             nativeSurface?.player = null
                                             nativeSurface?.visibility = View.GONE
                                             nativeHost = null
@@ -792,51 +647,18 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                         nativeHost = created
                         nativeSurface?.visibility = View.VISIBLE
                         nativeSurface?.player = created.player
-                        if (nativePair) {
-                            check(twitchSource != null && twitchPreparation.canContinue())
-                            val focus = NativePlaybackAudioGroup(this) {
-                                pairPlayGate.invalidate()
-                                mixedPair?.focusLost()
-                                if (nativeHost?.timingSnapshot()?.playWhenReady == true || twitchHost?.timingSnapshot()?.playWhenReady == true) cancel()
-                            }
-                            pairFocus = focus
-                            val twitch = BoundedNativePlayer(this, budget, twitchPreparation.acceptanceDeadlineMs,
-                                allowedUri = { allowedTwitchMediaUri(it, observedReplayCdn = nativeTwitchReplay) },
-                                handleAudioFocus = false, canRequest = { twitchPreparation.checkStored() },
-                                onEvent = { event, code -> handler.post {
-                                    if (active() && browser === view) {
-                                        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.SIDE to "B", DiagnosticKey.EVENT to event, DiagnosticKey.CODE to code)
-                                        if (event == NativeMediaEvent.STOPPED) {
-                                            cancel(); nativeResult = "PAIR_STOPPED"; marker(checkNotNull(nativeResult))
-                                        }
-                                    }
-                                } })
-                            twitchHost = twitch
-                            mixedPair = NativeMixedPair(created, twitch, focus::acquire, releaseFocus = { budget.stop(); focus.close() },
-                                requireCurrentLiveWindowOnPlay = nativeRelativeControls)
-                            pairSurfaces?.visibility = View.VISIBLE
-                            twitchSurface?.player = twitch.player
-                            created.start(source.uri, playWhenReady = false)
-                            twitch.start(twitchSource.uri, playWhenReady = false)
-                            if (nativeTwitchReplay) twitch.player.seekTo(70 * 60 * 1_000L)
-                            pairViewer?.open()
-                            handler.post(pairTicker)
-                        } else {
-                            created.start(source.uri)
-                            handler.postDelayed(timingTicker, 5_000)
-                        }
+                        created.start(source.uri)
+                        handler.postDelayed(timingTicker, 5_000)
                         nativeResult = "NATIVE_PLAYBACK"
                         marker(checkNotNull(nativeResult))
                     } catch (_: Exception) {
                         mediaPolicy.close(); budget.stop()
-                        if (nativePair) cancel()
-                        else { nativeHost?.close(); nativeHost = null; nativeSurface?.player = null }
+                        nativeHost?.close(); nativeHost = null; nativeSurface?.player = null
                         nativeResult = "NATIVE_START_FAILED"; marker(checkNotNull(nativeResult))
                     }
                 }
             } catch (_: Exception) {
                 handler.post { if (active() && browser === view) {
-                    if (nativePair) cancel()
                     nativeResult = "NATIVE_SOURCE_FAILED"; marker(checkNotNull(nativeResult))
                 } }
             } finally { transport.getAndSet(null)?.close(); running.set(false) }
@@ -916,22 +738,10 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
         revision.incrementAndGet()
         delayedNativePreparation?.let { handler.removeCallbacks(it); running.set(false) }
         delayedNativePreparation = null
-        pairPlayGate.invalidate()
-        pairViewer?.endSession()
         transport.getAndSet(null)?.close()
         sourceRequests.getAndSet(null)?.close()
         sourcePending.getAndSet(null)?.complete(null)
         pending.getAndSet(null)?.complete(null)
-        pairAuthorization.getAndSet(null)?.close()
-        val stoppedPair = mixedPair
-        mixedPair = null
-        stoppedPair?.close()
-        twitchHost?.close(); twitchHost = null
-        pairFocus?.close(); pairFocus = null
-        twitchSurface?.player = null
-        pairSurfaces?.visibility = View.GONE
-        handler.removeCallbacks(pairTicker)
-        pairPanel?.refresh()
         nativeHost?.close(); nativeHost = null
         nativeSurface?.player = null
         nativeSurface?.visibility = View.GONE

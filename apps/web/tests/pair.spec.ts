@@ -399,7 +399,7 @@ test('absolute seek target validates safe integer addition before dispatch', asy
     const outcomes = [];
     try {
       for (const [origin, target] of [[1, BigInt(Number.MAX_SAFE_INTEGER)], [0.5, 100n], [0, -1n]] as const) {
-        a.relativePlan = () => ({ outcome: 'requested', originMs: origin, targetMs: target });
+        a.relativePlan = () => ({ outcome: 'requested', originMs: origin, targetMs: target, toleranceMs: 100 });
         outcomes.push(await a.seekRelative(100n, true, () => { accepted++; }));
       }
       return { outcomes, writes, accepted };

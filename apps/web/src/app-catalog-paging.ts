@@ -11,7 +11,7 @@ import { renderText } from './core-text';
 // when the next page is read as the user nears the end (#1179). Discovery
 // keeps the entries and frames.
 export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
-  'catalogLimits' | 'catalogPageApply' | 'catalogPageTail' | 'catalogPageEndText' | 'catalogNavigationApply' | 'catalogDuration' |
+  'catalogLimits' | 'playbackLimits' | 'catalogPageApply' | 'catalogPageTail' | 'catalogPageEndText' | 'catalogNavigationApply' | 'catalogDuration' |
   'catalogDurationText' | 'catalogFailureNotice' | 'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText' |
   'catalogAccessText' | 'catalogMetadataRefreshText' | 'catalogNoticeText' | 'catalogEntryDetailsText' | 'settingsText' |
   'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish'>;

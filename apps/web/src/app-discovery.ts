@@ -282,7 +282,7 @@ export class AppStreamDiscovery {
     this.loading = true; this.lengths.reset(); this.changed();
     const ended = this.catalogCall();
     try {
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(core.playbackLimits().catalogRequestMs)]);
       const page: AppCatalogPage = await diagnosed(provider, 'LIST', request.signal, () => this.accounts.browse!(provider, query, undefined, signal), page => page.entries.length);
       if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
       const [paging, outcome] = catalogPage(core, null, catalogPageEvent(provider, undefined, page.entries, page.cursor));
@@ -320,7 +320,7 @@ export class AppStreamDiscovery {
     this.changed();
     const ended = this.catalogCall();
     try {
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(core.playbackLimits().catalogRequestMs)]);
       const page: AppCatalogPage = await diagnosed(provider, 'PAGE', request.signal, () => this.accounts.browse!(provider, frame.query, cursor, signal), page => page.entries.length);
       if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
       const [paging, outcome] = catalogPage(core, framePaging(provider, frame), catalogPageEvent(provider, cursor, page.entries, page.cursor));
@@ -354,7 +354,7 @@ export class AppStreamDiscovery {
           return;
         }
         this.staleAll();
-        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(core.playbackLimits().catalogRequestMs)]);
         const page: AppCatalogPage = await diagnosed(provider, 'REBUILD', request.signal, () => this.accounts.browse!(provider, frame.query, cursor, signal), page => page.entries.length);
         if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
         const [applied, outcome] = catalogPage(core, paging, catalogPageEvent(provider, cursor, page.entries, page.cursor, true));
@@ -451,7 +451,8 @@ export class AppStreamDiscovery {
   // A configured stream's title, availability, start and length (Android's
   // refresh): the listing is cleared while it runs; a failure offers Retry.
   refresh(provider: AppProvider, stream: AppStream) {
-    if (this.provider?.id !== provider.id || this.loading || this.saving || this.retryWait() > 0 || !this.accounts.refresh) return;
+    const core = this.core;
+    if (this.provider?.id !== provider.id || this.loading || this.saving || this.retryWait() > 0 || !this.accounts.refresh || !core) return;
     const access = this.access(provider);
     if (access !== 'AVAILABLE') { this.lastRefresh = undefined; this.fail(unavailable(access)); this.changed(); return; }
     this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
@@ -459,7 +460,7 @@ export class AppStreamDiscovery {
     this.frame = emptyFrame(this.tab !== undefined ? { collection: this.tab } : this.frame?.query ?? { collection: '' });
     const target = { id: stream.id, resource: structuredClone(stream.resource) }; this.lastRefresh = target;
     this.loading = true; const ended = this.catalogCall(); this.changed();
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(core.playbackLimits().catalogRequestMs)]);
     void diagnosed(provider, 'REFRESH', request.signal, () => this.accounts.refresh!(provider, target.resource, signal), () => undefined).then(async entry => {
       if (request.signal.aborted || serial !== this.serial) return;
       if (!samePublicResource(entry.resource, target.resource)) throw Error('Resource changed');

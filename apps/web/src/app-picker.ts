@@ -17,7 +17,7 @@ type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // and playback notices (Android's StreamManagementScreen, CollectionEpisodes
 // and PrototypeActivity).
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
-  'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
+  'pickerStatusLines' | 'playbackLimits' | 'viewerSourceLabel' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
   'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText' | 'catalogFailureNotice' | 'catalogFailureText' |
   'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice' | 'watchBackground' | 'watchNavigation' |
   'pickerLiveApply' | 'pickerLiveStatusText' | 'twitchLiveBatches' | 'collectionEpisodesApply' | 'collectionEpisodesFooter' |

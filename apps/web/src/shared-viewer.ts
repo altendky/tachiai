@@ -168,8 +168,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       if (wakeWanted && !disposed) wakeLock = lock; else void lock.release().catch(() => {});
     }, () => { wakeRequested = false; wakeRefused = true; });
   };
+  // Android's feed label, by the core's rule (#1381).
   const label = (state: PairObservation, side: Side) =>
-    `${side} · ${fixtures.find((source) => source.id === state.selected[side])?.label ?? 'No source selected'}`;
+    core.viewerFeedLabel(side, fixtures.find((source) => source.id === state.selected[side])?.label ?? null);
   const shown = (value: HTMLElement) => value.getClientRects().length > 0;
   const keyboardFocus = () => {
     const focused = document.activeElement;

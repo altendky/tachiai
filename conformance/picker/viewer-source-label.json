@@ -1,0 +1,33 @@
+{
+  "function": "viewer_source_label",
+  "description": "A selected stream as the viewer names it (#1381, Android's sourceLabel without its side): the provider instance's names, then its title.",
+  "cases": [
+    {
+      "name": "name, provider and title",
+      "input": {
+        "providerName": "Tokyo",
+        "provider": "Twitch",
+        "title": "Sumo"
+      },
+      "expected": "Tokyo · Twitch · Sumo"
+    },
+    {
+      "name": "a name naming its provider",
+      "input": {
+        "providerName": "ABEMA main",
+        "provider": "ABEMA",
+        "title": "Day 1"
+      },
+      "expected": "ABEMA main · Day 1"
+    },
+    {
+      "name": "a blank name",
+      "input": {
+        "providerName": "",
+        "provider": "Twitch",
+        "title": "midnightsumo"
+      },
+      "expected": "Twitch · midnightsumo"
+    }
+  ]
+}

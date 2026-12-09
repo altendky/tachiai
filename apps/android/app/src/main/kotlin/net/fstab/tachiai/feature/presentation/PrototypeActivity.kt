@@ -3,6 +3,10 @@ package net.fstab.tachiai.feature.presentation
 import net.fstab.tachiai.platform.diagnostics.playerStateName
 import net.fstab.tachiai.core.FeedSide
 import net.fstab.tachiai.core.SkipHoldRefusal
+import net.fstab.tachiai.core.PreparingFeedsLine
+import net.fstab.tachiai.core.preparingFeedsText
+import net.fstab.tachiai.core.viewerFeedLabel
+import net.fstab.tachiai.core.viewerSourceLabel
 import net.fstab.tachiai.platform.diagnostics.diagnosticVariant
 import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import android.annotation.SuppressLint
@@ -888,12 +892,11 @@ open class PrototypeActivity : ComponentActivity() {
             val margin = (16 * resources.displayMetrics.density).toInt()
             view.setPadding(bars.left + margin, bars.top + margin, bars.right + margin, bars.bottom + margin); insets
         }
-        setup.addView(nativePageHeading(this, "Preparing feeds", "Back to sources") { stopToPicker(PlaybackNotice.Stopped) })
+        setup.addView(nativePageHeading(this, preparingFeedsText(PreparingFeedsLine.Heading).render(),
+            preparingFeedsText(PreparingFeedsLine.BackToSources).render()) { stopToPicker(PlaybackNotice.Stopped) })
         progress = TextView(this).apply { textSize = 18f; setTextColor(getColor(R.color.prototype_text)) }.also { setup.addView(it) }
         setup.addView(TextView(this).apply {
-            text = if (!selected.isPair) "Preparing your feed…"
-                else if (useCachedAbema) "Preparing your feeds… ABEMA uses cached provider modules, without opening its player page. No account entry is needed."
-                else "Preparing your feeds… ABEMA may ask you to keep using the web player. No account entry is needed for these fixed sources."
+            text = preparingFeedsText(PreparingFeedsLine.Notice(selected.isPair, useCachedAbema)).render()
         })
         setup.addView(nativePageHeading(this, "Viewer", "Return to viewer") { styleSystemBars(true); viewer?.open() }.also { heading ->
             returnButton = heading.getChildAt(0).apply { isEnabled = false }
@@ -3469,7 +3472,7 @@ open class PrototypeActivity : ComponentActivity() {
     }
 
     private fun sourceLabel(index: Int): String {
-        val feed = selection?.slots?.getOrNull(index) ?: return "${NativeMixedSide.entries[index].name} · No source selected"
+        val feed = selection?.slots?.getOrNull(index) ?: return viewerFeedLabel(NativeMixedSide.entries[index].name, null)
         val instance = checkNotNull(feed.resolve(activeInstances))
         val episodeTitle = feed.episodeTitle
         // Display only (#643): the label shows a translation once ready; the
@@ -3480,7 +3483,7 @@ open class PrototypeActivity : ComponentActivity() {
             else checkNotNull(activeConfiguredSources[index]).let { configured -> configuredSourceDisplayTitle(configured).let { original ->
                 if (configuredSourceTextSource(configured) == null) original else viewerProviderText(index, original)
             } }
-        return "${if (index == 0) "A" else "B"} · ${net.fstab.tachiai.presentation.providerDisplayNames(instance).inline} · $title"
+        return viewerFeedLabel(if (index == 0) "A" else "B", viewerSourceLabel(instance.name, instance.service.title, title))
     }
 
     private fun viewerProviderText(index: Int, text: String): String {

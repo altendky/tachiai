@@ -1,0 +1,50 @@
+{
+  "function": "provider_display_names",
+  "description": "How a provider instance is named (#1381, Android's providerDisplayNames): its name, then its provider's unless the name already contains it ignoring case; a blank name is the provider's alone.",
+  "cases": [
+    {
+      "name": "a name with its provider",
+      "input": {
+        "name": "Tokyo",
+        "provider": "Twitch"
+      },
+      "expected": {
+        "primary": "Tokyo",
+        "provider": "Twitch"
+      }
+    },
+    {
+      "name": "a name already naming its provider",
+      "input": {
+        "name": "My twitch",
+        "provider": "Twitch"
+      },
+      "expected": {
+        "primary": "My twitch",
+        "provider": null
+      }
+    },
+    {
+      "name": "a blank name",
+      "input": {
+        "name": "  ",
+        "provider": "ABEMA"
+      },
+      "expected": {
+        "primary": "ABEMA",
+        "provider": null
+      }
+    },
+    {
+      "name": "an empty name",
+      "input": {
+        "name": "",
+        "provider": "Twitch"
+      },
+      "expected": {
+        "primary": "Twitch",
+        "provider": null
+      }
+    }
+  ]
+}

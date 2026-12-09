@@ -1,0 +1,76 @@
+{
+  "function": "restart_relay_text",
+  "description": "The restart relays' English (#1381): the player's (PlaybackRestartActivity, #784) and the app's (MainProcessRestartActivity, #773).",
+  "cases": [
+    {
+      "name": "playerRestarting",
+      "input": {
+        "line": "playerRestarting"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Restarting the player…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playerRestartFailed",
+      "input": {
+        "line": "playerRestartFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The player could not be restarted safely. Saved setup and picker choices have been kept."
+          }
+        ]
+      }
+    },
+    {
+      "name": "appRestarting",
+      "input": {
+        "line": "appRestarting"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Restarting Tachiai…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "appRestartFailed",
+      "input": {
+        "line": "appRestartFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tachiai could not be restarted safely. Saved app data has been kept."
+          }
+        ]
+      }
+    },
+    {
+      "name": "checkAgain",
+      "input": {
+        "line": "checkAgain"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Check again"
+          }
+        ]
+      }
+    }
+  ]
+}

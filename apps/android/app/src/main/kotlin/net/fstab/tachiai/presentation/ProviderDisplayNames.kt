@@ -4,11 +4,9 @@ internal data class ProviderDisplayNames(val primary: String, val provider: Stri
     val inline get() = listOfNotNull(primary, provider).joinToString(" · ")
 }
 
-internal fun providerDisplayNames(name: String, provider: String): ProviderDisplayNames = when {
-    name.isBlank() -> ProviderDisplayNames(provider)
-    name.contains(provider, ignoreCase = true) -> ProviderDisplayNames(name)
-    else -> ProviderDisplayNames(name, provider)
-}
+// The shared core's rule (#1381).
+internal fun providerDisplayNames(name: String, provider: String): ProviderDisplayNames =
+    net.fstab.tachiai.core.providerDisplayNames(name, provider).let { ProviderDisplayNames(it.primary, it.provider) }
 
 internal fun providerDisplayNames(instance: ProviderInstance): ProviderDisplayNames =
     providerDisplayNames(instance.name, instance.service.title)

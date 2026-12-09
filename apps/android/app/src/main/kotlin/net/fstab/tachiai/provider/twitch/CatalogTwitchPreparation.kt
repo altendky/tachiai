@@ -13,6 +13,10 @@ import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.twitch.catalog.*
 
+// The shared core's preparation budget (#1381): the source deadline and each
+// check of the stored source.
+private val PREPARATION_MS = net.fstab.tachiai.core.playbackLimits().preparationMs.toLong()
+
 // The main viewer consumes the instance's single scoped Smart TV connection.
 // Construction is cheap; owner, route and protected grant reads start on resolve's
 // worker. Tokens stay in the session lease and are never copied to legacy stores.
@@ -61,7 +65,7 @@ internal class CatalogTwitchPreparation(context: Context, private val instanceId
     override fun checkStored(force: Boolean): Boolean {
         if (Thread.currentThread().isInterrupted) return false
         val began = monotonicMs()
-        fun inBudget(): Boolean = began >= 0 && monotonicMs().let { it >= began && it - began < 30_000L }
+        fun inBudget(): Boolean = began >= 0 && monotonicMs().let { it >= began && it - began < PREPARATION_MS }
         return synchronized(storedLock) {
             if (Thread.currentThread().isInterrupted) return false
             if (!canContinue()) return false
@@ -92,7 +96,7 @@ internal class CatalogTwitchPreparation(context: Context, private val instanceId
     override fun resolve(replay: Boolean, resource: String, onStatus: (String, Int) -> Unit): TwitchPlaybackSource {
         check(started.compareAndSet(false, true) && valid.get() && active())
         require(validTwitchPlaybackResource(if (replay) TwitchAccessCase.REPLAY else TwitchAccessCase.LIVE, resource))
-        val sourceDeadline = Math.addExact(monotonicMs(), 30_000L)
+        val sourceDeadline = Math.addExact(monotonicMs(), PREPARATION_MS)
         try {
             val (route, owned) = bindingFactory()
             check(binding.compareAndSet(null, owned))

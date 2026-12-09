@@ -23,7 +23,7 @@ function fail(category: AbemaAppChannelFailure): never { throw new AbemaAppChann
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaChannelCore = Pick<Core, 'abemaChannelLookupId' | 'abemaChannelPage' | 'abemaChannelSearch' | 'abemaChannelStatusPlan' |
   'abemaChannels' | 'abemaJsonContentType' | 'abemaMetadataReadFailure' | 'abemaRequestLimits' | 'abemaRequestUrl' | 'abemaResponseLimits' |
-  'abemaRetryAtMs' | 'catalogSearchQuery'>;
+  'abemaRetryAtMs' | 'catalogSearchQuery' | 'playbackLimits'>;
 let loadingCore: Promise<AbemaChannelCore> | undefined, loadedCore: AbemaChannelCore | undefined;
 export function loadAbemaChannelCore(): Promise<AbemaChannelCore> {
   const loading = loadingCore ??= (async () => {
@@ -75,13 +75,17 @@ export class AbemaAppCatalog {
     return active.cancellation;
   }
   private async channels(signal?: AbortSignal): Promise<AbemaAppChannelEntry[]> {
+    // The core's catalog request limit bounds the request; a core that cannot
+    // load fails it as the request itself would.
+    if (!loadedCore) { this.check(signal); await loadAbemaChannelCore().catch(() => fail('NETWORK_FAILED')); }
+    const limitMs = loadedCore!.playbackLimits().catalogRequestMs;
     this.check(signal); if (this.active) fail('POLICY_REFUSED');
     const active: Active = { controller: new AbortController() }; this.active = active;
     let timedOut = false;
-    const started = performance.now(), timer = setTimeout(() => { timedOut = true; active.controller.abort(); }, 30000);
+    const started = performance.now(), timer = setTimeout(() => { timedOut = true; active.controller.abort(); }, limitMs);
     const callerAbort = () => active.controller.abort(); signal?.addEventListener('abort', callerAbort, { once: true });
     const check = () => {
-      if (timedOut || performance.now() - started >= 30000 || performance.now() < started) fail('TIME_LIMIT_REACHED');
+      if (timedOut || performance.now() - started >= limitMs || performance.now() < started) fail('TIME_LIMIT_REACHED');
       this.check(signal); if (active.controller.signal.aborted) fail('CANCELLED');
     };
     const abort = () => { void this.cancel(active).catch(() => {}); };

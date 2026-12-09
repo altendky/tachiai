@@ -155,6 +155,15 @@ functions! {
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
     media_retry_table();
+    playback_limits();
+    restart_relay_text(line);
+    restart_relay_limits();
+    restart_message_shown(now_ms, drawn_at_ms, ready_at_ms);
+    picker_restore_failed_text();
+    preparing_feeds_text(line);
+    provider_display_names(name, provider);
+    viewer_source_label(provider_name, provider, title);
+    viewer_feed_label(feed, source_label);
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     provider_startup_failure_reason(provider, startup);

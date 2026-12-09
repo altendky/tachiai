@@ -1,0 +1,60 @@
+{
+  "function": "frame_text_clear_area",
+  "description": "The part of a pane not covered by its visible overlay (Android's frameTextClearArea).",
+  "cases": [
+    {
+      "expected": {
+        "height": 1080,
+        "left": 0,
+        "top": 0,
+        "width": 1920
+      },
+      "input": {
+        "height": 1080,
+        "insets": {
+          "bottom": 0,
+          "right": 0,
+          "top": 0
+        },
+        "width": 1920
+      },
+      "name": "1920x1080 with insets 0 0 0"
+    },
+    {
+      "expected": {
+        "height": 760,
+        "left": 0,
+        "top": 120,
+        "width": 1520
+      },
+      "input": {
+        "height": 1080,
+        "insets": {
+          "bottom": 200,
+          "right": 400,
+          "top": 120
+        },
+        "width": 1920
+      },
+      "name": "1920x1080 with insets 120 400 200"
+    },
+    {
+      "expected": {
+        "height": 0,
+        "left": 0,
+        "top": 150,
+        "width": 0
+      },
+      "input": {
+        "height": 200,
+        "insets": {
+          "bottom": 100,
+          "right": 400,
+          "top": 150
+        },
+        "width": 300
+      },
+      "name": "300x200 with insets 150 400 100"
+    }
+  ]
+}

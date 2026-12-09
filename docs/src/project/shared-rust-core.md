@@ -1969,6 +1969,25 @@ the core. Android's
 IPC between the isolated process and the app still carries the runtime
 projections, which it checks with `abema_json_check` before decoding them.
 
+## Translation and text in the video
+
+`packages/core/src/translation` holds the rules of translation (#643, #765)
+and of text in the video (#664), ported from Android, whose results are the
+shared rule (#1383). Only Android translates today; a web or desktop version
+(#950) would use the same functions. Recognized text and translations pass
+through the core in memory only: neither the core nor a host logs, stores or
+sends them. Text recognition, translation and their models stay native.
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana` | `JapaneseReading.kt` |
+
+Android reads text one UTF-16 unit at a time, so a character outside the
+Basic Multilingual Plane is never kana, kanji or white space in these rules.
+Words split at white space as Android's regular expressions (ICU) match `\s`:
+tab, line feed, form feed, carriage return and the Zs, Zl and Zp separators,
+but not a vertical tab.
+
 ## Behavior and platform boundary
 
 The core receives only explicit optional millisecond clocks and capabilities.

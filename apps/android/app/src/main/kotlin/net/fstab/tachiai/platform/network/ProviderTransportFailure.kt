@@ -12,7 +12,13 @@ import java.nio.channels.ClosedChannelException
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
+import net.fstab.tachiai.core.TransportExceptionKind
+import net.fstab.tachiai.core.TransportFailure
+import net.fstab.tachiai.core.TransportOperation
+import net.fstab.tachiai.core.TransportPhase
+import net.fstab.tachiai.core.TransportRecord
 import net.fstab.tachiai.core.routeTransportRetryable
+import net.fstab.tachiai.core.transportErrorRecord
 
 internal enum class ProviderTransportFailure { DNS, CONNECT, TIMEOUT, TLS, CANCELLED, UNKNOWN }
 internal enum class ProviderTransportPhase { UNKNOWN, DNS, CONNECT, TLS, REQUEST, RESPONSE }
@@ -55,6 +61,16 @@ internal class ProviderTransportException(val evidence: ProviderTransportEvidenc
     override val transportFailure get() = evidence
 }
 
+// The record as the shared core sees it, and back.
+internal fun ProviderTransportEvidence.toCore() = TransportRecord(TransportFailure.valueOf(failure.name),
+    TransportPhase.valueOf(phase.name), localCancellationRequested, TransportExceptionKind.valueOf(exceptionKind.name),
+    TransportOperation.valueOf(operation.name), phaseAvailable, proxyPresent)
+internal fun TransportRecord.toEvidence() = ProviderTransportEvidence(ProviderTransportFailure.valueOf(failure.name),
+    ProviderTransportPhase.valueOf(phase.name), localCancellation, ProviderTransportExceptionKind.valueOf(exceptionKind.name),
+    ProviderTransportOperation.valueOf(operation.name), phaseAvailable, proxyPresent)
+
+// The platform's error classes as the shared core's neutral kinds, in this
+// order of precedence: subclasses before the classes they extend.
 internal fun providerTransportExceptionKind(error: Throwable): ProviderTransportExceptionKind = when (error) {
     is SSLHandshakeException -> ProviderTransportExceptionKind.TLS_HANDSHAKE
     is SSLPeerUnverifiedException -> ProviderTransportExceptionKind.TLS_PEER
@@ -71,12 +87,15 @@ internal fun providerTransportExceptionKind(error: Throwable): ProviderTransport
     else -> ProviderTransportExceptionKind.OTHER
 }
 
+// The evidence an error carries, or its kind's by the shared core's rule
+// (transport_error_record).
 internal fun providerTransportEvidence(error: Throwable): ProviderTransportEvidence =
-    (error as? ProviderTransportFailureCarrier)?.transportFailure ?: ProviderTransportEvidence(when (error) {
-        is SSLException -> ProviderTransportFailure.TLS
-        is UnknownHostException -> ProviderTransportFailure.DNS
-        is ConnectException -> ProviderTransportFailure.CONNECT
-        is SocketTimeoutException -> ProviderTransportFailure.TIMEOUT
-        is InterruptedIOException -> ProviderTransportFailure.CANCELLED
-        else -> ProviderTransportFailure.UNKNOWN
-    }, exceptionKind = providerTransportExceptionKind(error))
+    (error as? ProviderTransportFailureCarrier)?.transportFailure ?: transportErrorRecord(
+        TransportExceptionKind.valueOf(providerTransportExceptionKind(error).name)).toEvidence()
+
+// OkHttp's only report of the status our own loopback route answered a
+// CONNECT with: exactly a plain IOException with this message. The shared
+// core decides what the status means (route_connect_answer).
+private val routeConnectMessage = Regex("Unexpected response code for CONNECT: ([0-9]{3})")
+internal fun routeConnectStatus(error: Throwable): Int? = if (error.javaClass != IOException::class.java) null
+    else error.message?.let(routeConnectMessage::matchEntire)?.groupValues?.get(1)?.toInt()

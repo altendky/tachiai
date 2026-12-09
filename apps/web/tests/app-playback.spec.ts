@@ -268,7 +268,7 @@ test('removing a provider preserves its captured viewer until release, then forg
     const { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts');
     const { defaultAppConfig } = await import('/harness/src/app-config.ts');
     let disposed = 0, forgotten = 0, valid = true;
-    const fake = { subscribe: () => () => {}, current: () => valid, restore: async () => 'connected', readLocal: async () => 'disconnected', check: async () => 'connected',
+    const fake = { subscribe: () => () => {}, setForeground: () => {}, current: () => valid, restore: async () => 'connected', readLocal: async () => 'disconnected', check: async () => 'connected',
       observe: () => ({ state: 'connected', connected: valid, hasSavedGrant: true }),
       dispose: async () => { disposed++; valid = false; }, forget: async () => { forgotten++; }, cancel: async () => {} };
     const accounts = new BrowserAppAccounts({ createAccount: () => fake as any }), provider = defaultAppConfig().providers[1];
@@ -296,7 +296,7 @@ test('unknown public setup suspends background account validation and new admiss
     const { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts');
     const { defaultAppConfig } = await import('/harness/src/app-config.ts');
     let checks = 0, forgot = 0, disposed = 0;
-    const fake = { subscribe: () => () => {}, current: () => true, restore: async () => 'connected', check: async () => { checks++; return 'connected'; },
+    const fake = { subscribe: () => () => {}, setForeground: () => {}, current: () => true, restore: async () => 'connected', check: async () => { checks++; return 'connected'; },
       observe: () => ({ state: 'connected', connected: true, hasSavedGrant: true }), dispose: async () => { disposed++; }, forget: async () => { forgot++; } };
     const accounts = new BrowserAppAccounts({ createAccount: () => fake as any }), provider = defaultAppConfig().providers[1];
     accounts.sync([provider]); await Promise.resolve(); accounts.suspend(); window.dispatchEvent(new Event('focus')); await Promise.resolve();

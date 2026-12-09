@@ -21,5 +21,7 @@ extend-exclude = ['apps/android/routebridge/licenses/**', 'apps/android/openconn
   # Conformance vectors are byte-exact inputs (base64, hex, keys, edge-case
   # text); a corrected spelling would change what they test.
   'conformance/model/**',
+  # Expected romanizations of every kana are syllables, not English words.
+  'conformance/text/romanize-kana.json',
   # Xcode object identifiers are generated hex; corrections corrupt the project.
   '*.pbxproj']

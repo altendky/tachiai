@@ -1,0 +1,54 @@
+{
+  "function": "native_diagnostic_age",
+  "description": "How long ago a time was on the device's elapsed clock (#1380, Android's nativeDiagnosticAge).",
+  "cases": [
+    {
+      "name": "an age",
+      "input": {
+        "now": 5000,
+        "began": 1000
+      },
+      "expected": 4000
+    },
+    {
+      "name": "the same time",
+      "input": {
+        "now": 7,
+        "began": 7
+      },
+      "expected": 0
+    },
+    {
+      "name": "unknown start",
+      "input": {
+        "now": 5,
+        "began": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a later start",
+      "input": {
+        "now": 5,
+        "began": 6
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative now",
+      "input": {
+        "now": -1,
+        "began": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative start",
+      "input": {
+        "now": 5,
+        "began": -1
+      },
+      "expected": null
+    }
+  ]
+}

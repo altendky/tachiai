@@ -75,19 +75,6 @@ internal class RouteProtocols(protocols: List<RouteProtocol>) {
         return profile(routeImport { restoreRoute(routeKind(id), bytes) })
     }
 
-    // Version 1 records stored no kind: the one kind whose recognizer accepts
-    // the text, without admit rules. The model's parsers never report FORMAT,
-    // so a FORMAT refusal from a kind means it did not recognize the text.
-    fun restoreUnlabelled(bytes: ByteArray): ConnectionProfile {
-        val attempts = protocols.map { protocol ->
-            runCatching { restore(protocol.kind.id, bytes) }
-        }
-        val recognized = attempts.filter {
-            (it.exceptionOrNull() as? ConnectionImportFailure)?.category != ConnectionImportFailure.Category.FORMAT
-        }
-        return (recognized.singleOrNull() ?: failConnectionImport(ConnectionImportFailure.Category.FORMAT)).getOrThrow()
-    }
-
     // A route of `kind` the model restored from the inventory, or null for a
     // kind this registry does not run.
     fun stored(kind: RouteKind, route: () -> ParsedRoute): ConnectionProfile? {
@@ -151,7 +138,7 @@ internal class RouteSessionRegistry(private val create: (ConnectionProfile?) -> 
     private val conflicts = mutableMapOf<String, String>()
 
     fun acquire(profile: ConnectionProfile?): RouteSession {
-        val key = profile?.let(::routeConfigurationKey) ?: "SYSTEM"
+        val key = routeConfiguration(profile)
         profile?.let(::routeConflictKey)?.let { conflict ->
             val previous = conflicts.putIfAbsent(conflict, key)
             check(previous == null || previous == key)

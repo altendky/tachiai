@@ -6,7 +6,7 @@ import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagn
 import { twitchMediaRequest } from './twitch-shaka-transport';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
 import { loadMediaRequestTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
-import { loadMediaRetry } from './media-retry';
+import { loadMediaRules } from './media-retry';
 
 export type TwitchPairSide = 'A' | 'B';
 export type TwitchPairSelection = Readonly<Record<TwitchPairSide, TwitchCase>>;
@@ -172,7 +172,7 @@ export class TwitchPairSession {
       feed.mount.append(video);
       const player = feed.player = this.dependencies.createPlayer?.() ?? new shaka.Player();
       const current = () => this.current(feed, generation, player) && (this.prepared || ready());
-      const route = feed.route = new TwitchMediaRoute(current, await loadMediaRequestTiming(), replay, await loadMediaRetry());
+      const route = feed.route = new TwitchMediaRoute(current, await loadMediaRequestTiming(), await loadMediaRules(), replay);
       if (!ready() || !current()) throw refused();
       player.addEventListener('error', event => {
         if (!this.current(feed, generation, player)) return;

@@ -39,7 +39,7 @@ test('actual Fetch refusal, readable HTTP and pre-fetch policy have distinct clo
         const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
         const uri = (path === '/tcp' ? closedOrigin : origin) + path;
         const observe = ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {});
-        const plugin = createTwitchMediaPlugin(raw => raw !== origin + '/policy', () => observe, limits);
+        const plugin = createTwitchMediaPlugin(raw => raw !== origin + '/policy', () => observe, limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
         const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
         if (path === '/headers') request.headers = { Authorization: 'synthetic' };
         if (path === '/method') request.method = 'POST';
@@ -75,7 +75,7 @@ test('actual body-read failure is distinguishable from a pre-response Fetch fail
       const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
       const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
       const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
-      const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits);
+      const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
       const uri = origin + '/body';
       const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
       try { await plugin(uri, request, 1, () => {}, () => {}).promise; } catch (error) { evidence.sdk(error); }
@@ -108,7 +108,7 @@ test('a playlist has the manifest limit and a segment the response limit, by ran
       for (const [tag, path, type, range] of [['playlist', '/chunked', 0, ''], ['segment', '/chunked', 1, ''], ['declared playlist', '/declared', 0, ''],
         ['declared segment', '/declared', 1, ''], ['ranged segment', '/range', 1, 'bytes=0-99']] as const) {
         const evidence = new TwitchMediaDiagnostics();
-        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, () => {}, () => {}), limits);
+        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, () => {}, () => {}), limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
         const uri = origin + path;
         const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
         if (range) request.headers = { Range: range };
@@ -129,6 +129,49 @@ test('a playlist has the manifest limit and a segment the response limit, by ran
   } finally { await close(server); }
 });
 
+// The core's response admission, as Android's data source applies it
+// (#1381): a request from a later position must be answered with its range
+// (206); one from the start may be answered whole. A range not honored names
+// no media failure of its own, as on Android.
+test('a range from a later position must be answered as a range', async ({ page }) => {
+  const server = createServer((request, response) => {
+    const headers = { 'Access-Control-Allow-Origin': '*' };
+    if (request.url === '/partial') { response.writeHead(206, { ...headers, 'Content-Range': 'bytes 10-19/100' }); response.end('x'.repeat(10)); }
+    else { response.writeHead(200, headers); response.end('x'.repeat(100)); }
+  });
+  const origin = await listen(server);
+  try {
+    const results = await page.evaluate(async origin => {
+      const { createTwitchMediaPlugin } = await import('/harness/src/twitch-shaka-transport.ts');
+      const { twitchRequestReason } = await import('/harness/src/twitch-feed-failure.ts');
+      const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+      const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
+      const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
+      const results = [];
+      for (const [tag, path, range] of [['whole from the start', '/whole', 'bytes=0-99'], ['whole from later', '/whole', 'bytes=10-19'],
+        ['partial from later', '/partial', 'bytes=10-19'], ['whole unranged', '/whole', '']] as const) {
+        const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
+        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}),
+          core.mediaRequestLimits(), { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
+        const uri = origin + path;
+        const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
+        if (range) request.headers = { Range: range };
+        let bytes: number | undefined;
+        try { bytes = (await plugin(uri, request, 1, () => {}, () => {}).promise).data.byteLength; } catch (error) { evidence.sdk(error); }
+        const { checkpoint, refusal } = evidence.snapshot();
+        results.push({ tag, bytes, checkpoint, refusal, reason: twitchRequestReason(core, http, refusal) });
+      }
+      return results;
+    }, origin);
+    expect(results).toEqual([
+      { tag: 'whole from the start', bytes: 100, checkpoint: 'complete', refusal: undefined, reason: undefined },
+      { tag: 'whole from later', bytes: undefined, checkpoint: 'response', refusal: 'processing', reason: undefined },
+      { tag: 'partial from later', bytes: 10, checkpoint: 'complete', refusal: undefined, reason: undefined },
+      { tag: 'whole unranged', bytes: 100, checkpoint: 'complete', refusal: undefined, reason: undefined },
+    ]);
+  } finally { await close(server); }
+});
+
 test('SDK body/progress callback exceptions are processing failures without private error text', async ({ page }) => {
   const server = createServer((_request, response) => {
     response.writeHead(200, { 'Access-Control-Allow-Origin': '*' }); response.end('owned bytes');
@@ -143,7 +186,7 @@ test('SDK body/progress callback exceptions are processing failures without priv
       const results = [], privateValue = 'PRIVATE_SYNTHETIC_CALLBACK_ERROR';
       for (const streamCallback of [false, true]) {
         const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
-        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits);
+        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
         const uri = origin + '/callbacks';
         const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters(),
           streamCallback ? async () => { throw new Error(privateValue); } : undefined);
@@ -171,11 +214,11 @@ test('synthetic deferred response cancellation latches HTTP refusal before concu
         let cancelStarted = false, release!: () => void;
         const gate = new Promise<void>((yes, no) => { release = () => rejectCancel ? no(new Error(privateValue)) : yes(); });
         globalThis.fetch = (async (input) => String(input).endsWith('/deferred') ? {
-          status: 403, body: { cancel: () => { cancelStarted = true; return gate; } },
+          status: 403, headers: new Headers(), body: { cancel: () => { cancelStarted = true; return gate; } },
         } : new Response('owned concurrent bytes')) as typeof fetch;
         const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
         const observe = ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {});
-        const plugin = createTwitchMediaPlugin(() => true, () => observe, limits), parameters = shaka.net.NetworkingEngine.defaultRetryParameters();
+        const plugin = createTwitchMediaPlugin(() => true, () => observe, limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined }), parameters = shaka.net.NetworkingEngine.defaultRetryParameters();
         const uri = new URL('/deferred', location.href).href;
         const first = plugin(uri, shaka.net.NetworkingEngine.makeRequest([uri], parameters), 0, () => {}, () => {}).promise.catch(error => { evidence.sdk(error); });
         for (let spin = 0; !cancelStarted && spin < 100; spin++) await Promise.resolve();
@@ -218,7 +261,7 @@ test('synthetic reader refusal latches before deferred cleanup and another curre
         const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
         const observe = ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {});
         // A short owned stall limit times the body out; the others use the core's.
-        const plugin = createTwitchMediaPlugin(() => true, () => observe, cause === 'fetch-timeout' ? { ...limits, headersMs: 60000, stallMs: 50 } : limits),
+        const plugin = createTwitchMediaPlugin(() => true, () => observe, cause === 'fetch-timeout' ? { ...limits, headersMs: 60000, stallMs: 50 } : limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined }),
           parameters = shaka.net.NetworkingEngine.defaultRetryParameters();
         const uri = new URL('/reader', location.href).href;
         const operation = plugin(uri, shaka.net.NetworkingEngine.makeRequest([uri], parameters), 1, () => {}, () => {});
@@ -259,7 +302,7 @@ test('actual existing ten-second transport timeout and owned abort remain distin
       const results = [];
       for (const abort of [false, true]) {
         const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
-        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits);
+        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
         const uri = origin + '/hold';
         const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
         const operation = plugin(uri, request, 0, () => {}, () => {});
@@ -288,7 +331,7 @@ test('a local readable bad manifest reports HTTP200 and a bounded SDK parse code
       const { TwitchMediaDiagnostics, TwitchMediaObservers, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
       const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
       const evidence = new TwitchMediaDiagnostics(), bindings = new TwitchMediaObservers(); let http: number | undefined;
-      const plugin = createTwitchMediaPlugin(raw => raw.startsWith(origin + '/'), request => bindings.take(request), limits);
+      const plugin = createTwitchMediaPlugin(raw => raw.startsWith(origin + '/'), request => bindings.take(request), limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
       // The controlled fixture alone registers HTTP; provider installation does not.
       shaka.net.NetworkingEngine.registerScheme('http', plugin, shaka.net.NetworkingEngine.PluginPriority.APPLICATION, true);
       const player = new shaka.Player(), video = document.createElement('video');
@@ -313,7 +356,7 @@ test('an SDK rejection before transport has no invented HTTP status or request i
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     let requests = 0;
     const evidence = new TwitchMediaDiagnostics();
-    shaka.net.NetworkingEngine.registerScheme('http', createTwitchMediaPlugin(() => false, () => { requests++; return () => {}; }, limits),
+    shaka.net.NetworkingEngine.registerScheme('http', createTwitchMediaPlugin(() => false, () => { requests++; return () => {}; }, limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined }),
       shaka.net.NetworkingEngine.PluginPriority.APPLICATION, true);
     const player = new shaka.Player(), video = document.createElement('video'); document.body.append(video);
     await player.attach(video);
@@ -381,7 +424,7 @@ test('delayed plugin start and delayed response keep their original retired owne
       const oldObserver = ownedMediaObserver(() => generation === 1, old, () => { oldHttp++; }, () => {});
       // Same binding point as the per-owned request filter, before plugin start.
       bindings.bind(delayedStart, oldObserver); bindings.bind(delayedResponse, oldObserver);
-      const plugin = createTwitchMediaPlugin(() => true, request => bindings.take(request), limits);
+      const plugin = createTwitchMediaPlugin(() => true, request => bindings.take(request), limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
       const pending = plugin(uri, delayedResponse, 0, () => {}, () => {}).promise.catch(() => {});
       (window as any).delayedMedia = { replace: () => { generation = 2; }, pending,
         startLate: () => plugin(uri, delayedStart, 0, () => {}, () => {}).promise.catch(() => {}),
@@ -429,7 +472,7 @@ test('a media request without headers in time or with a stalled body times out; 
       const limits = { headersMs: 400, stallMs: 300, responseBytes, manifestBytes }, results = [];
       for (const path of ['/silent', '/stall', '/steady']) {
         const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
-        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits);
+        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
         const uri = origin + path, started = performance.now();
         const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
         let bytes = 0;
@@ -478,7 +521,7 @@ test('through a route a steady manifest ends at the call limit and a steady segm
       for (const [name, limits, type] of [['routed manifest', routed, types.MANIFEST], ['routed segment', routed, types.SEGMENT],
         ['manifest', plain, types.MANIFEST]] as const) {
         const evidence = new TwitchMediaDiagnostics(); let http: number | undefined;
-        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits);
+        const plugin = createTwitchMediaPlugin(() => true, () => ownedMediaObserver(() => true, evidence, value => { http = value; }, () => {}), limits, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
         const uri = origin + '/steady', started = performance.now();
         const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
         let bytes = 0;
@@ -519,7 +562,9 @@ test('through a route an initialization segment has the call limit and a media s
     installTwitchMediaRouter();
     // Short owned limits keep the test quick: the answer takes 1 s, past the
     // call limit but within the headers and setup limits.
-    const route = new TwitchMediaRoute(() => true, { headersMs: 5000, stallMs: 5000, responseBytes: 32 * 1024 * 1024, manifestBytes: 11322112, callMs: 300, setupMs: 5000 });
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const route = new TwitchMediaRoute(() => true, { headersMs: 5000, stallMs: 5000, responseBytes: 32 * 1024 * 1024, manifestBytes: 11322112, callMs: 300, setupMs: 5000 },
+      { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
     // The player's own configured networking engine, as the provider player's.
     const player = new shaka.Player(), engine = player.getNetworkingEngine()!, seen: unknown[] = [];
     let evidence = new TwitchMediaDiagnostics();
@@ -564,18 +609,18 @@ test('failed attempts are retried as the core rule says and only the last refusa
   try {
     const result = await page.evaluate(async origin => {
       const { createTwitchMediaPlugin } = await import('/harness/src/twitch-shaka-transport.ts');
-      const { mediaRetryTable, mediaRetryDelay } = await import('/harness/src/media-retry.ts');
+      const { mediaRetryTable, mediaRetryDelay, mediaRules } = await import('/harness/src/media-retry.ts');
       const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
       const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
       const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
-      const table = mediaRetryTable(core);
-      const scaled = Object.fromEntries(Object.entries(table).map(([request, rule]) =>
-        [request, { ...rule, delaysMs: rule.delaysMs.map(ms => ms / 100) }])) as typeof table;
+      const table = mediaRetryTable(core), rules = mediaRules(core);
+      // The core's rules with each wait a hundredth as long.
+      const scaled: typeof rules = { ...rules, retryDelayMs: (...args) => { const ms = rules.retryDelayMs(...args); return ms === undefined ? undefined : ms / 100; } };
       const outcomes = [];
       for (const path of ['/flaky', '/drop', '/down', '/gone']) {
         const evidence = new TwitchMediaDiagnostics(); const refusals: (number | undefined)[] = [];
         const observe = ownedMediaObserver(() => true, evidence, () => {}, http => { refusals.push(http); });
-        const plugin = createTwitchMediaPlugin(() => true, () => observe, limits, undefined, scaled);
+        const plugin = createTwitchMediaPlugin(() => true, () => observe, limits, scaled);
         const request = shaka.net.NetworkingEngine.makeRequest([origin + path], shaka.net.NetworkingEngine.defaultRetryParameters());
         let ok = false;
         try { await plugin(origin + path, request, 1, () => {}, () => {}).promise; ok = true; } catch { /* given up */ }
@@ -618,18 +663,18 @@ test('a request the rule gave up on is observed with how its last attempt failed
   try {
     const result = await page.evaluate(async origin => {
       const { createTwitchMediaPlugin } = await import('/harness/src/twitch-shaka-transport.ts');
-      const { mediaRetryTable } = await import('/harness/src/media-retry.ts');
+      const { mediaRetryTable, mediaRules } = await import('/harness/src/media-retry.ts');
       const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits();
       const { TwitchMediaDiagnostics, ownedMediaObserver } = await import('/harness/src/twitch-media-diagnostic.ts');
       const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
-      const table = mediaRetryTable(core);
-      const scaled = Object.fromEntries(Object.entries(table).map(([request, rule]) =>
-        [request, { ...rule, delaysMs: rule.delaysMs.map(ms => ms / 100) }])) as typeof table;
+      const table = mediaRetryTable(core), rules = mediaRules(core);
+      // The core's rules with each wait a hundredth as long.
+      const scaled: typeof rules = { ...rules, retryDelayMs: (...args) => { const ms = rules.retryDelayMs(...args); return ms === undefined ? undefined : ms / 100; } };
       const types = shaka.net.NetworkingEngine.RequestType, outcomes = [];
       for (const [path, type] of [['/drop-playlist', types.MANIFEST], ['/drop-segment', types.SEGMENT], ['/cut', types.SEGMENT], ['/gone', types.SEGMENT], ['/busy', types.SEGMENT]] as const) {
         const evidence = new TwitchMediaDiagnostics(); const refusals: unknown[] = [];
         const observe = ownedMediaObserver(() => true, evidence, () => {}, (http, gaveUp) => { refusals.push({ http, gaveUp }); });
-        const plugin = createTwitchMediaPlugin(() => true, () => observe, limits, undefined, scaled);
+        const plugin = createTwitchMediaPlugin(() => true, () => observe, limits, scaled);
         const request = shaka.net.NetworkingEngine.makeRequest([origin + path], shaka.net.NetworkingEngine.defaultRetryParameters());
         try { await plugin(origin + path, request, type, () => {}, () => {}).promise; } catch { /* given up */ }
         outcomes.push({ path, refusals, refusal: evidence.snapshot().refusal,

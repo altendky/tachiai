@@ -107,3 +107,38 @@ pub fn model_limits() -> ModelLimits {
         max_extra_field_bytes: MAX_EXTRA_FIELD_BYTES,
     }
 }
+
+/// Each stored document's largest canonical size in bytes, for hosts that
+/// bound a stored record before handing it to the model (#1378).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentByteLimits {
+    pub provider_registry: u32,
+    pub stream_list: u32,
+    pub viewer_selection: u32,
+    pub text_settings: u32,
+    pub pair_offsets: u32,
+    pub replay_positions: u32,
+    pub route_inventory: u32,
+    pub abema_grant: u32,
+    pub twitch_grant: u32,
+    pub setup_bundle: u32,
+}
+
+/// The model's document byte limits.
+#[export]
+pub fn document_byte_limits() -> DocumentByteLimits {
+    let bytes = |limit: usize| u32::try_from(limit).expect("a document limit fits in u32");
+    DocumentByteLimits {
+        provider_registry: bytes(crate::provider::MAX_PROVIDER_REGISTRY_DOCUMENT_BYTES),
+        stream_list: bytes(crate::stream::MAX_STREAM_LIST_DOCUMENT_BYTES),
+        viewer_selection: bytes(crate::selection::MAX_VIEWER_SELECTION_DOCUMENT_BYTES),
+        text_settings: bytes(crate::text_settings::MAX_TEXT_SETTINGS_DOCUMENT_BYTES),
+        pair_offsets: bytes(crate::pair_offset::MAX_PAIR_OFFSETS_DOCUMENT_BYTES),
+        replay_positions: bytes(crate::replay_position::MAX_REPLAY_POSITIONS_DOCUMENT_BYTES),
+        route_inventory: bytes(crate::route::inventory::MAX_ROUTE_INVENTORY_DOCUMENT_BYTES),
+        abema_grant: bytes(crate::grant::abema::MAX_ABEMA_GRANT_DOCUMENT_BYTES),
+        twitch_grant: bytes(crate::grant::twitch::MAX_TWITCH_GRANT_DOCUMENT_BYTES),
+        setup_bundle: bytes(crate::setup::MAX_SETUP_BUNDLE_DOCUMENT_BYTES),
+    }
+}

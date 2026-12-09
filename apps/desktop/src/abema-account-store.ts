@@ -14,8 +14,8 @@ export interface StoredAbemaAccount extends AbemaAccountGrant { acceptedAtMs: nu
 // The shared model's ABEMA grant record (#991), one file per instance; the
 // former schema-1 file is migrated from once (core-data-model.md "Migration").
 const DIRECTORY = 'model-abema-grants', FORMER = 'abema-accounts';
-// The model's largest grant document, and the former file's bound.
-const DOCUMENT_LIMIT = 16 * 1024, FORMER_LIMIT = 8192;
+// The former file's bound; the document's is the model's (document_byte_limits).
+const FORMER_LIMIT = 8192;
 type Grant = ReturnType<TachiaiModel['abemaGrantEmpty']>;
 // A replacement's temporary file, `<id>.bin.<uuid>.tmp`; one left by an
 // interrupted write may hold an encrypted bearer.
@@ -91,7 +91,7 @@ export class AbemaAccountStore {
   private async write(model: TachiaiModel, file: string, grant: Grant, canCommit: () => boolean = () => true): Promise<void> {
     let plaintext: string;
     try { plaintext = text(model.abemaGrantToStorageBytes(grant)); } catch { return failed(); }
-    if (Buffer.byteLength(plaintext, 'utf8') > DOCUMENT_LIMIT) failed();
+    if (Buffer.byteLength(plaintext, 'utf8') > model.documentByteLimits().abemaGrant) failed();
     if (!await this.encryption.available()) failed();
     const partial = `${file}.${randomUUID()}.tmp`;
     try {
@@ -116,7 +116,7 @@ export class AbemaAccountStore {
   private async readNow(model: TachiaiModel, instanceId: string): Promise<Grant | null> {
     const { file, former } = this.files(instanceId);
     if (!await this.encryption.available()) failed();
-    const current = await this.load(file, DOCUMENT_LIMIT);
+    const current = await this.load(file, model.documentByteLimits().abemaGrant);
     if (current !== undefined) {
       let grant: Grant | undefined;
       try { grant = parsed(current, bytes => model.abemaGrantFromStorageBytes(bytes, instanceId)); } catch {}

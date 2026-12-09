@@ -184,6 +184,10 @@
    "reason": "Android saved-state strings; no TypeScript equivalent."
   },
   {
+   "suites": "viewer-selection/encode-android-episode-choice.json",
+   "reason": "Android saved-state strings; no TypeScript equivalent."
+  },
+  {
    "suites": "viewer-selection/episode-choice-problem.json",
    "reason": "A selectable collection child: the web app calls the model for it (#1378)."
   },

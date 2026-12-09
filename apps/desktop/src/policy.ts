@@ -471,19 +471,27 @@ export function validPageFeedFailure(core: PageEventCore, value: unknown): boole
   try { return core.feedFailureIsValid(value as unknown as Parameters<PageEventCore['feedFailureIsValid']>[0]); } catch { return false; }
 }
 
+// A feed's player as the page observed it (route-engine-host RunFeedSample).
+function validRunSample(value: unknown): boolean {
+  return plain(value, ['activity', 'playing', 'playWhenReady', 'error', 'clockMs', 'liveClock']) &&
+    ['idle', 'buffering', 'ready', 'ended'].includes(value.activity as string) && typeof value.playing === 'boolean' &&
+    typeof value.playWhenReady === 'boolean' && typeof value.error === 'boolean' &&
+    (value.clockMs === null || count(value.clockMs, Number.MAX_SAFE_INTEGER)) && (value.liveClock === null || typeof value.liveClock === 'boolean');
+}
+
 // One playback event from the page (route-engine-host RunEvent).
 export function validRunEvent(core: PageEventCore, value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const event = value as Record<string, unknown>, feed = event.feed === 0 || event.feed === 1;
   switch (event.kind) {
     case 'feedReady': case 'userRetry': case 'manualRetry': case 'streamRemoved': return plain(event, ['kind', 'feed']) && feed;
-    case 'feedHealthy': return plain(event, ['kind', 'feed', 'sustained']) && feed && typeof event.sustained === 'boolean';
+    case 'feedObserved': return plain(event, ['kind', 'feed', 'sample', 'blocked']) && feed && typeof event.blocked === 'boolean' &&
+      (event.sample === null || validRunSample(event.sample));
     case 'paused': return plain(event, ['kind', 'paused']) && typeof event.paused === 'boolean';
     case 'burstsCancelled': return plain(event, ['kind']);
     case 'feedsRetired': return plain(event, ['kind', 'switch', 'confirmed']) && count(event.switch, Number.MAX_SAFE_INTEGER) && typeof event.confirmed === 'boolean';
-    case 'feedFailed': return plain(event, ['kind', 'feed', 'failure', 'waiting', 'retryable', 'live', 'playedAgoMs']) && feed &&
-      validPageFeedFailure(core, event.failure) && typeof event.waiting === 'boolean' && typeof event.retryable === 'boolean' && typeof event.live === 'boolean' &&
-      (event.playedAgoMs === null || count(event.playedAgoMs, Number.MAX_SAFE_INTEGER));
+    case 'feedFailed': return plain(event, ['kind', 'feed', 'failure', 'waiting', 'retryable', 'live']) && feed &&
+      validPageFeedFailure(core, event.failure) && typeof event.waiting === 'boolean' && typeof event.retryable === 'boolean' && typeof event.live === 'boolean';
     default: return false;
   }
 }

@@ -1,0 +1,54 @@
+{
+  "function": "encode_android_episode_choice",
+  "description": "Android's saved episode string for a choice (ConfiguredEpisodeChoice.encode): e1 for a video, e2 with the child's intent otherwise, and an unpadded base64url title. Each decodes back (decode-android-episode-choice.json).",
+  "cases": [
+    {
+      "name": "video form",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+        }
+      },
+      "expected": "e1|abema|series|394-72|episode|394-72_s10_p8541|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYAgMTLml6Xnm67vvZwxMS4xOQ"
+    },
+    {
+      "name": "broadcast form",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "slot",
+            "identity": "sumo/CQ2AnExAX8s7LT",
+            "intent": {
+              "kind": "broadcast"
+            }
+          },
+          "title": "大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"
+        }
+      },
+      "expected": "e2|abema|series|394-72|slot|sumo/CQ2AnExAX8s7LT|BROADCAST|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYDvvIjluZXlhoXvvIkxNeaXpeebrlvljYPnp4vmpb1d772cMTEuMjI"
+    }
+  ]
+}

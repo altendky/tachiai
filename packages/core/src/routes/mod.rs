@@ -17,6 +17,7 @@ mod hosting;
 mod pool;
 mod presentation;
 mod recovery;
+mod request;
 mod sharing;
 mod transport;
 
@@ -25,6 +26,7 @@ pub use hosting::*;
 pub use pool::*;
 pub use presentation::*;
 pub use recovery::*;
+pub use request::*;
 pub use sharing::*;
 pub use transport::*;
 

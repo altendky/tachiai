@@ -1,0 +1,2566 @@
+{
+  "function": "routed_request_failure",
+  "description": "A routed request's failure classification (RoutedHttpsConnection.rememberDiagnostic): a local disconnect or a route not known to be active is a cancellation, a missed media setup deadline a timeout, otherwise the error's own evidence or its kind's in the observed phase; through the route's proxy a CONNECT answered 400/403 is its refusal (named only in diagnostics) and 502 its failed dial (connect evidence, #271).",
+  "cases": [
+    {
+      "name": "a DNS error in the DNS phase",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "dns",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "dns",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "dns",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a connection error in the connect phase",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a socket timeout while connecting",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a socket timeout reading the response",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "responseHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a TLS handshake error",
+      "input": {
+        "input": {
+          "error": "tlsHandshake",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "tls",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "tls",
+          "localCancellation": false,
+          "exceptionKind": "tlsHandshake",
+          "operation": "tls",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsHandshake",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a TLS peer error",
+      "input": {
+        "input": {
+          "error": "tlsPeer",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "tls",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "tls",
+          "localCancellation": false,
+          "exceptionKind": "tlsPeer",
+          "operation": "tls",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsPeer",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "another TLS error",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "tls",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "tls",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "tls",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a protocol error",
+      "input": {
+        "input": {
+          "error": "protocol",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "protocol",
+          "operation": "responseHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "protocol",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "an end of stream",
+      "input": {
+        "input": {
+          "error": "eof",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "eof",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a socket error",
+      "input": {
+        "input": {
+          "error": "socket",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "socket",
+          "operation": "requestBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a closed channel",
+      "input": {
+        "input": {
+          "error": "channelClosed",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "call",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "channelClosed",
+          "operation": "call",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "an interrupted read",
+      "input": {
+        "input": {
+          "error": "interruptedIo",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "interruptedIo",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "interruptedIo",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "another error",
+      "input": {
+        "input": {
+          "error": "other",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "notStarted",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "other",
+          "operation": "unknown",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "other",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "the route refused with 403",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": 403,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "routeRefused",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "routeRefused",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "the route refused with 400",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": 400,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "routeRefused",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "routeRefused",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "the route's dial failed with 502",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": 502,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "call",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "call",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "another CONNECT status stays I/O",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": 407,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a 403 without the route's proxy is not its refusal",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": 403,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": false,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": false
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a 502 without the route's proxy is not its dial",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": 502,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": false,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": false
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a local disconnect is a cancellation",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": true,
+          "routeActive": null,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "response",
+          "localCancellation": true,
+          "exceptionKind": "socketTimeout",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a local disconnect hides the route's refusal",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": 403,
+          "localCancellation": true,
+          "routeActive": null,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "connect",
+          "localCancellation": true,
+          "exceptionKind": "io",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "an inactive route is a cancellation",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": false,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "connect",
+          "localCancellation": true,
+          "exceptionKind": "connect",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": true
+      }
+    },
+    {
+      "name": "an unreadable route is a cancellation",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": null,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "connect",
+          "localCancellation": true,
+          "exceptionKind": "connect",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a missed media setup deadline times out",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": true,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "responseHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a missed media setup deadline after a local disconnect is cancelled",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": true,
+          "routeActive": null,
+          "setupExpired": true,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "response",
+          "localCancellation": true,
+          "exceptionKind": "socketTimeout",
+          "operation": "responseHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "unobserved call events leave the phase and operation unknown",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": false,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a body read reports the response body",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": true
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "a body read without observed events stays unknown",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": false,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": true
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "unknown",
+          "phaseAvailable": false,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "carried evidence keeps its own phase and detail",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": {
+            "failure": "dns",
+            "phase": "dns",
+            "localCancellation": false,
+            "exceptionKind": "dns",
+            "operation": "dns",
+            "phaseAvailable": true,
+            "proxyPresent": false
+          },
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "dns",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "dns",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "carried evidence without a phase takes the observed one",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": {
+            "failure": "connect",
+            "phase": "unknown",
+            "localCancellation": false,
+            "exceptionKind": "connect",
+            "operation": "unknown",
+            "phaseAvailable": false,
+            "proxyPresent": false
+          },
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "tls",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "tls",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "tls",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "carried evidence of a cancellation stays one",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": {
+            "failure": "cancelled",
+            "phase": "unknown",
+            "localCancellation": true,
+            "exceptionKind": "interruptedIo",
+            "operation": "unknown",
+            "phaseAvailable": false,
+            "proxyPresent": false
+          },
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "response",
+          "localCancellation": true,
+          "exceptionKind": "interruptedIo",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "carried evidence is still cancelled by a local disconnect",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": {
+            "failure": "dns",
+            "phase": "dns",
+            "localCancellation": false,
+            "exceptionKind": "dns",
+            "operation": "unknown",
+            "phaseAvailable": false,
+            "proxyPresent": false
+          },
+          "connectStatus": null,
+          "localCancellation": true,
+          "routeActive": null,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "cancelled",
+          "phase": "connect",
+          "localCancellation": true,
+          "exceptionKind": "dns",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "carried evidence never becomes the route's refusal",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": {
+            "failure": "unknown",
+            "phase": "unknown",
+            "localCancellation": false,
+            "exceptionKind": "io",
+            "operation": "unknown",
+            "phaseAvailable": false,
+            "proxyPresent": false
+          },
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "not started",
+      "input": {
+        "input": {
+          "error": "other",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": false,
+          "phaseAvailable": true,
+          "callPhase": "notStarted",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "other",
+          "operation": "unknown",
+          "phaseAvailable": true,
+          "proxyPresent": false
+        },
+        "category": "other",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in notStarted",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "notStarted",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "unknown",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in call",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "call",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "call",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in dns",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "dns",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "dns",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "dns",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in connect",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in tls",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "tls",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "tls",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "tls",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in requestHeaders",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "requestHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in requestHeadersComplete",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeadersComplete",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "requestHeadersComplete",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in requestBody",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "requestBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in responseHeaders",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "responseHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "dns in responseBody",
+      "input": {
+        "input": {
+          "error": "dns",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "dns",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "dns",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "dns",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in notStarted",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "notStarted",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "unknown",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in call",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "call",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "call",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in dns",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "dns",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "dns",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "dns",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in connect",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in tls",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "tls",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "tls",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "tls",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in requestHeaders",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "requestHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in requestHeadersComplete",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeadersComplete",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "requestHeadersComplete",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in requestBody",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "requestBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in responseHeaders",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "responseHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "connect in responseBody",
+      "input": {
+        "input": {
+          "error": "connect",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "connect",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "connect",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "connect",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in notStarted",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "notStarted",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "unknown",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in call",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "call",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "call",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in dns",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "dns",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "dns",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "dns",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in connect",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in tls",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "tls",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "tls",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "tls",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in requestHeaders",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "requestHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in requestHeadersComplete",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeadersComplete",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "requestHeadersComplete",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in requestBody",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "requestBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in responseHeaders",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "responseHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "socketTimeout in responseBody",
+      "input": {
+        "input": {
+          "error": "socketTimeout",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "timeout",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "socketTimeout",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "socketTimeout",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in notStarted",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "notStarted",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "unknown",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in call",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "call",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "call",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in dns",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "dns",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "dns",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "dns",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in connect",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in tls",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "tls",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "tls",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "tls",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in requestHeaders",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "requestHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in requestHeadersComplete",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeadersComplete",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "requestHeadersComplete",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in requestBody",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "requestBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in responseHeaders",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "responseHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "io in responseBody",
+      "input": {
+        "input": {
+          "error": "io",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "unknown",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "io",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "io",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in notStarted",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "notStarted",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "unknown",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in call",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "call",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "unknown",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "call",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in dns",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "dns",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "dns",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "dns",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in connect",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "connect",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "connect",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "connect",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in tls",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "tls",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "tls",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "tls",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in requestHeaders",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "requestHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in requestHeadersComplete",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestHeadersComplete",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "requestHeadersComplete",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in requestBody",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "requestBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "request",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "requestBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in responseHeaders",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseHeaders",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "responseHeaders",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    },
+    {
+      "name": "tlsOther in responseBody",
+      "input": {
+        "input": {
+          "error": "tlsOther",
+          "carried": null,
+          "connectStatus": null,
+          "localCancellation": false,
+          "routeActive": true,
+          "setupExpired": false,
+          "usingProxy": true,
+          "phaseAvailable": true,
+          "callPhase": "responseBody",
+          "bodyReadStarted": false
+        }
+      },
+      "expected": {
+        "record": {
+          "failure": "tls",
+          "phase": "response",
+          "localCancellation": false,
+          "exceptionKind": "tlsOther",
+          "operation": "responseBody",
+          "phaseAvailable": true,
+          "proxyPresent": true
+        },
+        "category": "tlsOther",
+        "routeInactiveObserved": false
+      }
+    }
+  ]
+}

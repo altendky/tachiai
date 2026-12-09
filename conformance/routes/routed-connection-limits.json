@@ -1,0 +1,18 @@
+{
+  "function": "routed_connection_limits",
+  "description": "The limits of a routed request's own connection (RoutedHttpsConnection): 10 s timeouts unless asked otherwise, at most 15 s, a 64 KiB body, a 1 s wait to close a response, and header names of 128 characters and values of 8192.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "defaultTimeoutMs": 10000,
+        "maxTimeoutMs": 15000,
+        "maxBodyBytes": 65536,
+        "responseCloseWaitMs": 1000,
+        "maxHeaderName": 128,
+        "maxHeaderValue": 8192
+      }
+    }
+  ]
+}

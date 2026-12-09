@@ -710,6 +710,8 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
 | The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
+| Android transport evidence | `transport_error_record`, `transport_record_evidence`, `route_connect_answer`, `routed_request_failure` | `providerTransportEvidence`, `isRouteConnectRefusal`, `isRouteConnectUnavailable`, `RoutedHttpsConnection`'s failure record; the platform's exception classes stay a native mapping to `TransportExceptionKind` |
+| A routed request's own rules | `routed_connection_limits`, `routed_timeout_ms`, `routed_request_header_valid`, `routed_request_method` | `RoutedHttpsConnection` |
 | Route host allowlists | `route_purpose_hosts`, `route_provider_hosts`, `route_host_list_valid`, `route_host_match` | `RoutePurpose.allowedHosts`; the Go route bridge keeps its own matcher (`internal/hostmatch`), tested against the same vectors in `conformance/routes` |
 | Startup stops (R2) | `route_startup_terminal_phase`, `route_startup_stop_replaces` | `ProviderRouteStartup`'s stops after the engine dropped its scope |
 | Shared effective route (R5) | `shared_route_compatible` | `effectiveRoutePlan`, `planProviderInstanceRoutes`, `compatibleAbemaInstanceRoutes` |
@@ -776,6 +778,9 @@ the design's `packages/core/tests/vectors/routes`):
 | `config-change.json` | 26 | New (R12, D5) |
 | `startup-status.json`, `status-line.json`, `pane-notice.json` | 12, 8, 9 | `providerStartupStatus`, `FeedRouteRecoveryTest`; each case has `text` |
 | `chromium-transport.json` | 27 | New (D6 candidates) |
+| `transport-error-record.json`, `transport-record-evidence.json`, `connect-answer.json` | 15, 2, 10 | `providerTransportEvidence`, `RouteRefusalLog` |
+| `routed-request-failure.json` | 84 | `RoutedHttpsConnection`'s failure record and diagnostic category |
+| `routed-connection-limits.json`, `routed-timeout.json`, `routed-header-valid.json`, `routed-request-method.json` | 1, 8, 17, 16 | `RoutedHttpsConnectionTest` |
 | `engine-apply.json`, `route-for.json` | 3, 7 | The host-kept state and queries |
 | `startup-terminal-phase.json`, `startup-stop-replaces.json` | 16, 8 | `ProviderRouteStartup.terminalPhase`, `stopDetached` |
 | `shared-route-compatible.json` | 9 | `ProviderInstanceRoutePlanTest` (R5) |

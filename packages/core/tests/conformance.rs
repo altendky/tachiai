@@ -651,6 +651,12 @@ functions! {
     viewer_transport_mode_status(mode, playing);
     viewer_transport_playing(mode);
     viewer_controls(input);
+    viewer_timing_steps_ms();
+    viewer_text(line);
+    viewer_status_line_text(status, volume_failed);
+    viewer_status_details_text(details);
+    scrub_target_text(position);
+    skip_flash_text(amount, position);
 }
 
 fn camel_case(snake: &str) -> String {

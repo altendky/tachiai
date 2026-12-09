@@ -1,0 +1,17 @@
+{
+  "function": "viewer_timing_steps_ms",
+  "description": "Timing's Advance steps (Android's ViewerTimingStep; #1376).",
+  "cases": [
+    {
+      "name": "the steps",
+      "input": {},
+      "expected": [
+        100,
+        250,
+        500,
+        1000,
+        5000
+      ]
+    }
+  ]
+}

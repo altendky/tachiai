@@ -5,6 +5,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.japaneseKanaOnly
+import net.fstab.tachiai.core.japaneseKanjiOnly
+import net.fstab.tachiai.core.japaneseShortKanjiOnly
+import net.fstab.tachiai.core.romanizeKana as coreRomanizeKana
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 
 // Readings of Japanese text in the video (#664, user decision 2026-11-25).
@@ -13,112 +17,22 @@ import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 // it. A short kanji-only block with a kana-only block directly above it
 // therefore shows that reading romanized (Hepburn, long vowels with macrons)
 // instead of a translation. This follows the general reading-above-name
-// convention, not any one program. Other kana is translated as usual.
+// convention, not any one program. Other kana is translated as usual. The
+// shared core classifies the text and romanizes the reading (#1383).
 
-private const val LONG_MARK = 'ー'
-private const val MIDDLE_DOT = '・'
 internal const val MAX_NAME_KANJI = 6
 
-private fun hiragana(c: Char): Boolean = c in 'ぁ'..'ゖ'
-private fun katakana(c: Char): Boolean = c in 'ァ'..'ヺ'
-private fun kana(c: Char): Boolean = hiragana(c) || katakana(c)
-private fun kanji(c: Char): Boolean = Character.UnicodeScript.of(c.code) == Character.UnicodeScript.HAN
-
 /** Hiragana, katakana, the long-vowel mark, the middle dot and spaces only, with at least one kana. */
-internal fun kanaOnly(text: String): Boolean =
-    text.any(::kana) && text.all { kana(it) || it == LONG_MARK || it == MIDDLE_DOT || it.isWhitespace() }
+internal fun kanaOnly(text: String): Boolean = japaneseKanaOnly(text)
 
 /** A short run of kanji (no kana, Latin or digits), as a name usually is. */
-internal fun shortKanjiOnly(text: String, maxLength: Int = MAX_NAME_KANJI): Boolean {
-    val letters = text.filterNot(Char::isWhitespace)
-    return letters.length in 1..maxLength && letters.all(::kanji)
-}
-
-private val SYLLABLES: Map<Char, String> = buildMap {
-    fun row(kana: String, romaji: String) = kana.toList().zip(romaji.split(' ')).forEach { (k, r) -> put(k, r) }
-    row("あいうえお", "a i u e o")
-    row("かきくけこ", "ka ki ku ke ko"); row("がぎぐげご", "ga gi gu ge go")
-    row("さしすせそ", "sa shi su se so"); row("ざじずぜぞ", "za ji zu ze zo")
-    row("たちつてと", "ta chi tsu te to"); row("だぢづでど", "da ji zu de do")
-    row("なにぬねの", "na ni nu ne no")
-    row("はひふへほ", "ha hi fu he ho"); row("ばびぶべぼ", "aiueo".map { "b$it" }.joinToString(" ")); row("ぱぴぷぺぽ", "pa pi pu pe po")
-    row("まみむめも", "ma mi mu me mo")
-    row("やゆよ", "ya yu yo")
-    row("らりるれろ", "ra ri ru re ro")
-    row("わゐゑを", "wa i e o")
-    row("ゔゕゖ", "vu ka ke")
-    // Small kana standing alone.
-    row("ぁぃぅぇぉゃゅょゎ", "a i u e o ya yu yo wa")
-}
-private const val SMALL_Y = "ゃゅょ"
-private const val SMALL_VOWELS = "ぁぃぅぇぉ"
-private const val VOWELS = "aeiou"
-private val MACRONS = mapOf('a' to 'ā', 'e' to 'ē', 'i' to 'ī', 'o' to 'ō', 'u' to 'ū')
-
-private fun toHiragana(c: Char): Char = if (c in 'ァ'..'ヶ') c - 0x60 else when (c) {
-    'ヷ' -> 'わ'; 'ヸ' -> 'ゐ'; 'ヹ' -> 'ゑ'; 'ヺ' -> 'を'
-    else -> c
-}
-
-/** One word of kana as Hepburn romaji, lower case. */
-private fun romanizeWord(word: String): String {
-    val syllables = mutableListOf<String>()
-    var geminate = false
-    var index = 0
-    val chars = word.map(::toHiragana)
-    while (index < chars.size) {
-        val c = chars[index]
-        val next = chars.getOrNull(index + 1)
-        when {
-            c == 'っ' -> geminate = true
-            c == 'ん' -> syllables += "n"
-            c == LONG_MARK -> syllables.lastOrNull()?.let { last ->
-                val vowel = last.lastOrNull()
-                if (vowel != null && vowel in MACRONS) syllables[syllables.lastIndex] = last.dropLast(1) + MACRONS.getValue(vowel)
-            }
-            else -> {
-                var syllable = SYLLABLES[c] ?: run { index++; continue }
-                if (next != null && next in SMALL_Y && syllable.length >= 2 && syllable.endsWith("i")) {
-                    val base = syllable.dropLast(1)
-                    val vowel = SYLLABLES.getValue(next).last()
-                    syllable = if (base == "sh" || base == "ch" || base == "j") base + vowel else base + "y" + vowel
-                    index++
-                } else if (next != null && next in SMALL_VOWELS) {
-                    val vowel = SYLLABLES.getValue(next)
-                    syllable = if (syllable == "u") "w$vowel" else syllable.dropLast(1) + vowel
-                    index++
-                }
-                if (geminate) {
-                    syllable = if (syllable.startsWith("ch")) "t$syllable" else syllable.first().takeIf { it !in VOWELS }?.let { it + syllable } ?: syllable
-                    geminate = false
-                }
-                // Long vowels: ou, oo, uu, aa and ee take a macron; ii and ei stay.
-                val last = syllables.lastOrNull()
-                val previousVowel = last?.lastOrNull()
-                if (last != null && syllable.length == 1 && previousVowel != null && last != "n" &&
-                    (previousVowel == 'o' && (syllable == "u" || syllable == "o") ||
-                        previousVowel == 'u' && syllable == "u" || previousVowel == 'a' && syllable == "a" ||
-                        previousVowel == 'e' && syllable == "e")) {
-                    syllables[syllables.lastIndex] = last.dropLast(1) + MACRONS.getValue(previousVowel)
-                } else {
-                    // ん before a vowel or y is written n' (Shin'ichi).
-                    if (last == "n" && (syllable.first() in VOWELS || syllable.first() == 'y')) syllables[syllables.lastIndex] = "n'"
-                    syllables += syllable
-                }
-            }
-        }
-        index++
-    }
-    return syllables.joinToString("")
-}
+internal fun shortKanjiOnly(text: String): Boolean = japaneseShortKanjiOnly(text)
 
 /** Kana text as Hepburn romaji with macrons, each word capitalized: おうほう → Ōhō. */
-internal fun romanizeKana(text: String): String =
-    text.split(Regex("[\\s${MIDDLE_DOT}]+")).filter { it.isNotEmpty() }.map(::romanizeWord).filter { it.isNotEmpty() }
-        .joinToString(" ") { word -> word.replaceFirstChar(Char::uppercaseChar) }
+internal fun romanizeKana(text: String): String = coreRomanizeKana(text)
 
 /** Kanji-only text of any length (no kana, Latin or digits). */
-internal fun kanjiOnly(text: String): Boolean = text.isNotEmpty() && text.all(::kanji)
+internal fun kanjiOnly(text: String): Boolean = japaneseKanjiOnly(text)
 
 // ---- Pairing a reading with the name below it ----
 //

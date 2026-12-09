@@ -16,6 +16,7 @@ mod pair_offset;
 mod pane;
 mod quality;
 mod status;
+mod stream_removed;
 mod transport;
 
 pub use controls::*;
@@ -24,4 +25,5 @@ pub use pair_offset::*;
 pub use pane::*;
 pub use quality::*;
 pub use status::*;
+pub use stream_removed::*;
 pub use transport::*;

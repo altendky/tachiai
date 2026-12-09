@@ -104,7 +104,7 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
     async (sender, [binding]) => { routes.unbind(owner(sender), binding); return { ok: true }; });
   // Watch's startup under a token the page chooses; its status lines arrive
   // on the progress channel with the same token.
-  handle(ROUTE_CHANNELS.startup, args => args.length === 2 && validRouteId(args[0]) && validStartupInstances(args[1]), async (sender, [token, instances]) => {
+  handle(ROUTE_CHANNELS.startup, args => args.length === 2 && validRouteId(args[0]) && validStartupInstances(core, args[1]), async (sender, [token, instances]) => {
     const key = owner(sender) + token;
     if (startups.has(key)) return { ok: false };
     const controller = new AbortController();
@@ -128,7 +128,7 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
     return { ok: true };
   });
   // The run's effects and route lines may arrive before this answer.
-  handle(ROUTE_CHANNELS.play, args => args.length === 2 && validRouteId(args[0]) && validRunFeeds(args[1]), async (sender, [token, feeds]) => {
+  handle(ROUTE_CHANNELS.play, args => args.length === 2 && validRouteId(args[0]) && validRunFeeds(core, args[1]), async (sender, [token, feeds]) => {
     const prefix = owner(sender);
     const run = routes.play(prefix, prefix + token, feeds, id => ({
       effects: effects => send(sender, ROUTE_CHANNELS.run, { run: id, effects }),

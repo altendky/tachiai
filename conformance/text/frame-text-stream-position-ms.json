@@ -1,0 +1,60 @@
+{
+  "function": "frame_text_stream_position_ms",
+  "description": "The playing position on the stream's own clock (Android's frameTextStreamPositionMs): the window's start time plus the position when known, otherwise the position in the window's first period; Kotlin Long arithmetic wraps.",
+  "cases": [
+    {
+      "name": "1000 with window start 1700000000000 and first period offset 55",
+      "input": {
+        "positionMs": 1000,
+        "windowStartMs": 1700000000000,
+        "positionInFirstPeriodMs": 55
+      },
+      "expected": 1700000001000
+    },
+    {
+      "name": "1000 with window start None and first period offset 55",
+      "input": {
+        "positionMs": 1000,
+        "windowStartMs": null,
+        "positionInFirstPeriodMs": 55
+      },
+      "expected": 1055
+    },
+    {
+      "name": "0 with window start None and first period offset 0",
+      "input": {
+        "positionMs": 0,
+        "windowStartMs": null,
+        "positionInFirstPeriodMs": 0
+      },
+      "expected": 0
+    },
+    {
+      "name": "-500 with window start None and first period offset 2000",
+      "input": {
+        "positionMs": -500,
+        "windowStartMs": null,
+        "positionInFirstPeriodMs": 2000
+      },
+      "expected": 1500
+    },
+    {
+      "name": "1000 with window start 0 and first period offset 55",
+      "input": {
+        "positionMs": 1000,
+        "windowStartMs": 0,
+        "positionInFirstPeriodMs": 55
+      },
+      "expected": 1000
+    },
+    {
+      "name": "4503599627370496 with window start 4503599627370495 and first period offset 0",
+      "input": {
+        "positionMs": 4503599627370496,
+        "windowStartMs": 4503599627370495,
+        "positionInFirstPeriodMs": 0
+      },
+      "expected": 9007199254740991
+    }
+  ]
+}

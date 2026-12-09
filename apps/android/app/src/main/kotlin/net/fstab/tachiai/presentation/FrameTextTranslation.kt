@@ -3,21 +3,44 @@ package net.fstab.tachiai.presentation
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.FrameTextDiscontinuity
+import net.fstab.tachiai.core.FrameTextBlock as CoreFrameTextBlock
+import net.fstab.tachiai.core.FrameTextElement as CoreFrameTextElement
+import net.fstab.tachiai.core.FrameTextFeed as CoreFrameTextFeed
+import net.fstab.tachiai.core.FrameTextLine as CoreFrameTextLine
+import net.fstab.tachiai.core.ViewerInsets as CoreViewerInsets
+import net.fstab.tachiai.core.frameTextBoxesOverlap as coreFrameTextBoxesOverlap
+import net.fstab.tachiai.core.frameTextChipPlace
+import net.fstab.tachiai.core.frameTextClearArea as coreFrameTextClearArea
+import net.fstab.tachiai.core.frameTextDiscontinuityAction as coreFrameTextDiscontinuityAction
+import net.fstab.tachiai.core.frameTextDiscontinuityResets as coreFrameTextDiscontinuityResets
+import net.fstab.tachiai.core.frameTextEnabled as coreFrameTextEnabled
+import net.fstab.tachiai.core.frameTextMainFeed as coreFrameTextMainFeed
+import net.fstab.tachiai.core.frameTextNormalized
+import net.fstab.tachiai.core.frameTextPositionCheck as coreFrameTextPositionCheck
+import net.fstab.tachiai.core.frameTextRun as coreFrameTextRun
+import net.fstab.tachiai.core.frameTextSameBox
+import net.fstab.tachiai.core.frameTextSampleSize as coreFrameTextSampleSize
+import net.fstab.tachiai.core.frameTextStabilityClear
+import net.fstab.tachiai.core.frameTextStabilityStart
+import net.fstab.tachiai.core.frameTextStabilityUpdate
+import net.fstab.tachiai.core.frameTextStreamPositionMs as coreFrameTextStreamPositionMs
+import net.fstab.tachiai.core.frameTextTuning
+import net.fstab.tachiai.core.frameTextUnchanged
+import net.fstab.tachiai.core.frameTextViewBox
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.diagnostics.discontinuityReasonName
+import net.fstab.tachiai.platform.media.NativeMixedSide
+import net.fstab.tachiai.platform.media.core
+import net.fstab.tachiai.platform.media.native
 
 // Translation of text that appears in the video picture (#664). The main pane's
 // frames are sampled on the device, text is recognized and translated on the
@@ -25,34 +48,27 @@ import net.fstab.tachiai.platform.diagnostics.discontinuityReasonName
 // translations stay in memory: they are never persisted, logged or sent off
 // the device. Only timings, counts and cadence are logged, as the shared
 // core's closed lines (#1330) under TachiaiFrameText: no text reaches them.
+// The shared core decides when it runs, maps and compares boxes, holds stable
+// text and judges discontinuities (#1383); recognition and translation stay here.
+
+private val TUNING = frameTextTuning()
 
 internal object FrameTextTuning {
-    const val SAMPLE_INTERVAL_MS = 2_000L
+    val SAMPLE_INTERVAL_MS = TUNING.sampleIntervalMs
     /** The sampled frame's long edge, in pixels: 960 × 540 for 16:9 video. */
-    const val SAMPLE_LONG_EDGE = 960
+    val SAMPLE_LONG_EDGE = TUNING.sampleLongEdge
     /** The higher-resolution capture's long edge, used only while a name's small reading is sought. */
-    const val DETAIL_LONG_EDGE = 1920
-    /** A crop above a name is enlarged to about this height, at most [DETAIL_MAX_ZOOM] times. */
-    const val DETAIL_CROP_HEIGHT = 160
-    const val DETAIL_MAX_ZOOM = 3f
+    val DETAIL_LONG_EDGE = TUNING.detailLongEdge
     /** Lines shorter than this fraction of the frame height are skipped (16 px at 540). */
-    const val MIN_LINE_HEIGHT_FRACTION = 0.03f
-    /** Intersection over union at or above which two boxes are roughly the same place. */
-    const val SAME_BOX_OVERLAP = 0.5f
-    /** A new stable block replaces a held one covering this fraction of the smaller box. */
-    const val REPLACE_OVERLAP = 0.3f
-    /** A position change this far from what playback explains counts as a jump. */
-    const val JUMP_TOLERANCE_MS = 3_000L
-    /** A held translation goes after its source block is missing or changed for this many samples. */
-    const val MISSES_TO_DROP = 2
-    const val MAX_HELD = 8
+    val MIN_LINE_HEIGHT_FRACTION = TUNING.minLineHeightFraction
     /** The separate in-memory cache for recognized text, so title translations are not evicted. */
-    const val CACHE_ENTRIES = 128
-    const val SIGNATURE_COLUMNS = 32
-    const val SIGNATURE_ROWS = 18
-    const val SIGNATURE_STRIDE = 4
-    /** Largest per-cell luminance change (of 255) treated as the same picture. */
-    const val SIGNATURE_TOLERANCE = 2
+    val CACHE_ENTRIES = TUNING.cacheEntries
+    val SIGNATURE_COLUMNS = TUNING.signatureColumns
+    val SIGNATURE_ROWS = TUNING.signatureRows
+    val SIGNATURE_STRIDE = TUNING.signatureStride
+    /** A chip's text size, in scaled pixels, before the core fits it to the source text. */
+    val CHIP_MIN_SP = TUNING.chipMinSp
+    val CHIP_MAX_SP = TUNING.chipMaxSp
 }
 
 /** One recognized block in sampled-frame pixels. Held in memory only; never logged or stored. */
@@ -79,31 +95,36 @@ internal data class HeldFrameText(val id: Long, val text: String, val box: Viewe
 /** A translation ready to show over its source block, in sampled-frame pixels. */
 internal data class FrameTextChip(val id: Long, val box: ViewerRect, val lineHeight: Int, val text: String)
 
+internal fun FrameTextElement.core() = CoreFrameTextElement(text, box.toCore())
+internal fun FrameTextLine.core() = CoreFrameTextLine(text, box.toCore(), elements.map { it.core() })
+internal fun FrameTextBlock.core() = CoreFrameTextBlock(text, box.toCore(), lineHeight, lines.map { it.core() }, reading)
+internal fun CoreFrameTextElement.android() = FrameTextElement(text, bounds.toViewer())
+internal fun CoreFrameTextLine.android() = FrameTextLine(text, bounds.toViewer(), elements.map { it.android() })
+internal fun CoreFrameTextBlock.android() = FrameTextBlock(text, bounds.toViewer(), lineHeight, lines.map { it.android() }, reading)
+
 // ---- Enablement ----
 
 /** A feed's Translate text in video inputs: the provider default and whether its frames are readable. */
 internal data class FrameTextFeed(val source: ProviderTextSource, val providerDefault: Boolean, val framesReadable: Boolean)
 
-internal enum class FrameTextRun { OFF, RUNNING, UNAVAILABLE }
+internal typealias FrameTextRun = net.fstab.tachiai.core.FrameTextRun
+
+private fun FrameTextFeed.core() = CoreFrameTextFeed(providerDefault, framesReadable)
 
 /** The in-stream override wins over the provider default. */
-internal fun frameTextEnabled(feed: FrameTextFeed?, override: Boolean?): Boolean =
-    feed != null && (override ?: feed.providerDefault)
+internal fun frameTextEnabled(feed: FrameTextFeed?, override: Boolean?): Boolean = coreFrameTextEnabled(feed?.core(), override)
 
 /**
  * Runs only on the main (full-size) pane when it is on for that feed. A feed
  * whose frames cannot be read, such as one decoded into a secure surface, is
  * reported as unavailable and never worked around.
  */
-internal fun frameTextRun(feed: FrameTextFeed?, override: Boolean?, mainPane: Boolean, surfaceReadable: Boolean): FrameTextRun = when {
-    !mainPane || feed == null || !frameTextEnabled(feed, override) -> FrameTextRun.OFF
-    !feed.framesReadable || !surfaceReadable -> FrameTextRun.UNAVAILABLE
-    else -> FrameTextRun.RUNNING
-}
+internal fun frameTextRun(feed: FrameTextFeed?, override: Boolean?, mainPane: Boolean, surfaceReadable: Boolean): FrameTextRun =
+    coreFrameTextRun(feed?.core(), override, mainPane, surfaceReadable)
 
 /** The pane that may run: the primary feed of a pair, or the only feed. The floating inset never runs. */
-internal fun <K> frameTextMainFeed(selected: Collection<K>, primary: K): K? =
-    if (primary in selected) primary else selected.singleOrNull()
+internal fun frameTextMainFeed(selected: Collection<NativeMixedSide>, primary: NativeMixedSide): NativeMixedSide? =
+    coreFrameTextMainFeed(selected.map { it.core() }, primary.core())?.native()
 
 /**
  * The viewer's temporary in-stream choices. They are not persisted: a new
@@ -120,37 +141,20 @@ internal class FrameTextOverrides<K> {
 // ---- Sampling geometry ----
 
 /** The sample bitmap size for a video surface, keeping its aspect with a long edge of at most [longEdge]. */
-internal fun frameTextSampleSize(width: Int, height: Int, longEdge: Int = FrameTextTuning.SAMPLE_LONG_EDGE): Pair<Int, Int>? {
-    if (width <= 0 || height <= 0) return null
-    val scale = min(1f, longEdge.toFloat() / max(width, height))
-    return max(1, (width * scale).roundToInt()) to max(1, (height * scale).roundToInt())
-}
+internal fun frameTextSampleSize(width: Int, height: Int, longEdge: Int = FrameTextTuning.SAMPLE_LONG_EDGE): Pair<Int, Int>? =
+    coreFrameTextSampleSize(width, height, longEdge)?.let { it.width to it.height }
 
 /** Maps a box in sampled-frame pixels to the view, given where the video surface is in that view. */
-internal fun mapFrameTextBox(box: ViewerRect, frameWidth: Int, frameHeight: Int, video: ViewerRect): ViewerRect {
-    require(frameWidth > 0 && frameHeight > 0)
-    val sx = video.width.toFloat() / frameWidth
-    val sy = video.height.toFloat() / frameHeight
-    val left = video.left + floor(box.left * sx).toInt()
-    val top = video.top + floor(box.top * sy).toInt()
-    val right = video.left + ceil((box.left + box.width) * sx).toInt()
-    val bottom = video.top + ceil((box.top + box.height) * sy).toInt()
-    return ViewerRect(left, top, right - left, bottom - top)
-}
+internal fun mapFrameTextBox(box: ViewerRect, frameWidth: Int, frameHeight: Int, video: ViewerRect): ViewerRect =
+    requireNotNull(frameTextViewBox(box.toCore(), frameWidth, frameHeight, video.toCore())).toViewer()
 
 /** The part of a pane not covered by the visible overlay (#656), in pane coordinates. */
 internal fun frameTextClearArea(width: Int, height: Int, insets: ViewerInsets): ViewerRect =
-    ViewerRect(0, insets.top, (width - insets.right).coerceAtLeast(0), (height - insets.top - insets.bottom).coerceAtLeast(0))
+    coreFrameTextClearArea(width, height, CoreViewerInsets(insets.top, insets.right, insets.bottom)).toViewer()
 
 /** Centers a chip over its source box, kept inside [clear]; null when nothing is clear. */
-internal fun placeFrameTextChip(target: ViewerRect, chipWidth: Int, chipHeight: Int, clear: ViewerRect): ViewerRect? {
-    if (clear.width <= 0 || clear.height <= 0) return null
-    val w = chipWidth.coerceIn(0, clear.width)
-    val h = chipHeight.coerceIn(0, clear.height)
-    val left = (target.left + (target.width - w) / 2).coerceIn(clear.left, clear.left + clear.width - w)
-    val top = (target.top + (target.height - h) / 2).coerceIn(clear.top, clear.top + clear.height - h)
-    return ViewerRect(left, top, w, h)
-}
+internal fun placeFrameTextChip(target: ViewerRect, chipWidth: Int, chipHeight: Int, clear: ViewerRect): ViewerRect? =
+    frameTextChipPlace(target.toCore(), chipWidth, chipHeight, clear.toCore())?.toViewer()
 
 // ---- Unchanged frames ----
 
@@ -184,33 +188,19 @@ internal fun frameSignature(
     return signature
 }
 
-internal fun frameUnchanged(previous: ByteArray?, next: ByteArray, tolerance: Int = FrameTextTuning.SIGNATURE_TOLERANCE): Boolean =
-    previous != null && previous.size == next.size &&
-        previous.indices.all { abs((previous[it].toInt() and 0xFF) - (next[it].toInt() and 0xFF)) <= tolerance }
+private fun ByteArray.levels() = map { it.toInt() and 0xFF }
+
+internal fun frameUnchanged(previous: ByteArray?, next: ByteArray): Boolean = frameTextUnchanged(previous?.levels(), next.levels())
 
 // ---- Stability ----
 
 /** Trimmed lines with collapsed spaces; blank lines dropped. */
-internal fun normalizedFrameText(text: String): String =
-    text.lines().map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }.joinToString("\n")
+internal fun normalizedFrameText(text: String): String = frameTextNormalized(text)
 
-internal fun sameFrameTextBox(a: ViewerRect, b: ViewerRect, overlap: Float = FrameTextTuning.SAME_BOX_OVERLAP): Boolean {
-    val w = min(a.left + a.width, b.left + b.width) - max(a.left, b.left)
-    val h = min(a.top + a.height, b.top + b.height) - max(a.top, b.top)
-    if (w <= 0 || h <= 0) return false
-    val intersection = w.toLong() * h
-    val union = a.width.toLong() * a.height + b.width.toLong() * b.height - intersection
-    return union > 0 && intersection >= union * overlap
-}
+internal fun sameFrameTextBox(a: ViewerRect, b: ViewerRect): Boolean = frameTextSameBox(a.toCore(), b.toCore())
 
-/** True when the shared area is at least [fraction] of the smaller box, such as a new caption over an old one. */
-internal fun frameTextBoxesOverlap(a: ViewerRect, b: ViewerRect, fraction: Float = FrameTextTuning.REPLACE_OVERLAP): Boolean {
-    val w = min(a.left + a.width, b.left + b.width) - max(a.left, b.left)
-    val h = min(a.top + a.height, b.top + b.height) - max(a.top, b.top)
-    if (w <= 0 || h <= 0) return false
-    val smaller = min(a.width.toLong() * a.height, b.width.toLong() * b.height)
-    return smaller > 0 && w.toLong() * h >= smaller * fraction
-}
+/** True when the shared area is at least the core's fraction of the smaller box, such as a new caption over an old one. */
+internal fun frameTextBoxesOverlap(a: ViewerRect, b: ViewerRect): Boolean = coreFrameTextBoxesOverlap(a.toCore(), b.toCore())
 
 /**
  * The position change between two measurements against what playback
@@ -218,16 +208,7 @@ internal fun frameTextBoxesOverlap(a: ViewerRect, b: ViewerRect, fraction: Float
  * both, and anything in between when playback started or stopped between
  * them. [deltaMs] is how far the change fell outside that range.
  */
-internal data class FrameTextPositionCheck(
-    val previousPositionMs: Long,
-    val positionMs: Long,
-    val elapsedMs: Long,
-    val expectedMs: Long,
-    val deltaMs: Long,
-    val jumped: Boolean,
-) {
-    val movedMs: Long get() = positionMs - previousPositionMs
-}
+internal typealias FrameTextPositionCheck = net.fstab.tachiai.core.FrameTextPositionCheck
 
 internal fun frameTextPositionCheck(
     previousPositionMs: Long,
@@ -236,23 +217,12 @@ internal fun frameTextPositionCheck(
     atMs: Long,
     wasPlaying: Boolean,
     playing: Boolean,
-    toleranceMs: Long = FrameTextTuning.JUMP_TOLERANCE_MS,
-): FrameTextPositionCheck {
-    val elapsed = atMs - previousAtMs
-    val moved = positionMs - previousPositionMs
-    val expected = when {
-        wasPlaying && playing -> elapsed
-        wasPlaying || playing -> moved.coerceIn(0L, max(0L, elapsed))
-        else -> 0L
-    }
-    val delta = moved - expected
-    return FrameTextPositionCheck(previousPositionMs, positionMs, elapsed, expected, delta, abs(delta) > toleranceMs)
-}
+): FrameTextPositionCheck = coreFrameTextPositionCheck(previousPositionMs, previousAtMs, positionMs, atMs, wasPlaying, playing)
 
 /**
  * True when the picture may have jumped between two samples: the position
- * moved by more than [toleranceMs] away from what playing (or staying paused)
- * explains. Catches jumps that report no seek, such as a resume after a hold.
+ * moved further than playing (or staying paused) explains. Catches jumps
+ * that report no seek, such as a resume after a hold.
  */
 internal fun frameTextPositionJumped(
     previousPositionMs: Long,
@@ -260,66 +230,30 @@ internal fun frameTextPositionJumped(
     positionMs: Long,
     atMs: Long,
     playing: Boolean,
-    toleranceMs: Long = FrameTextTuning.JUMP_TOLERANCE_MS,
-): Boolean = frameTextPositionCheck(previousPositionMs, previousAtMs, positionMs, atMs, playing, playing, toleranceMs).jumped
+): Boolean = frameTextPositionCheck(previousPositionMs, previousAtMs, positionMs, atMs, playing, playing).jumped
 
 /**
  * Only stable text is translated: the same recognized text in roughly the same
  * box in two consecutive samples, with lines at least a minimum height. A held
- * block stays until it is missing or changed for [missesToDrop] samples, so a
+ * block stays until it is missing or changed for two samples, so a
  * translation does not flicker. Tickers, motion and partial text never settle.
+ * The shared core decides; this keeps its state.
  */
-internal class FrameTextStability(
-    private val minLineFraction: Float = FrameTextTuning.MIN_LINE_HEIGHT_FRACTION,
-    private val missesToDrop: Int = FrameTextTuning.MISSES_TO_DROP,
-    private val maxHeld: Int = FrameTextTuning.MAX_HELD,
-) {
-    private class Held(val id: Long, val text: String, var box: ViewerRect, var lineHeight: Int, var literal: String?,
-        var misses: Int = 0)
-    private var previous: List<FrameTextBlock> = emptyList()
-    private val held = mutableListOf<Held>()
-    private val replaced = mutableListOf<FrameTextBlock>()
-    private var nextId = 1L
+internal class FrameTextStability {
+    private var state = frameTextStabilityStart()
 
     /** Blocks dropped by the minimum line height in the last update (diagnostics). */
     var filteredSmall = 0
         private set
 
     fun update(blocks: List<FrameTextBlock>, frameHeight: Int): List<HeldFrameText> {
-        val minimum = frameHeight * minLineFraction
-        filteredSmall = 0
-        val candidates = blocks.mapNotNull { block ->
-            val text = normalizedFrameText(block.text)
-            if (text.any(Char::isLetter) && block.lineHeight < minimum) filteredSmall++
-            block.copy(text = text).takeIf { text.any(Char::isLetter) && block.lineHeight >= minimum }
-        }
-        val unmatched = candidates.toMutableList()
-        held.forEach { entry ->
-            val match = unmatched.firstOrNull { it.text == entry.text && sameFrameTextBox(it.box, entry.box) }
-            if (match == null) entry.misses++
-            else {
-                unmatched.remove(match); entry.box = match.box; entry.lineHeight = match.lineHeight; entry.misses = 0
-                entry.literal = match.reading ?: entry.literal
-            }
-        }
-        held.removeAll { it.misses >= missesToDrop }
-        // A replaced block stays suppressed while it is still read, so two
-        // overlapping texts cannot take turns.
-        replaced.retainAll { gone -> candidates.any { it.text == gone.text && sameFrameTextBox(it.box, gone.box) } }
-        unmatched.forEach { block ->
-            if (!previous.any { it.text == block.text && sameFrameTextBox(it.box, block.box) }) return@forEach
-            if (replaced.any { it.text == block.text && sameFrameTextBox(it.box, block.box) }) return@forEach
-            // A new stable block replaces any held block it overlaps, so chips never stack.
-            held.removeAll { old ->
-                frameTextBoxesOverlap(old.box, block.box).also { if (it) replaced += FrameTextBlock(old.text, old.box, old.lineHeight) }
-            }
-            if (held.size < maxHeld) held += Held(nextId++, block.text, block.box, block.lineHeight, block.reading)
-        }
-        previous = candidates
-        return held.map { HeldFrameText(it.id, it.text, it.box, it.lineHeight, it.literal) }
+        val update = frameTextStabilityUpdate(state, blocks.map { it.core() }, frameHeight)
+        state = update.state
+        filteredSmall = update.filteredSmall
+        return update.held.map { HeldFrameText(it.id, it.text, it.bounds.toViewer(), it.lineHeight, it.literal) }
     }
 
-    fun clear() { previous = emptyList(); held.clear(); replaced.clear() }
+    fun clear() { state = frameTextStabilityClear(state) }
 }
 
 // ---- Pipeline ----
@@ -390,8 +324,8 @@ internal fun frameTextStreamPositionMs(
 ): Long {
     if (timeline.isEmpty || windowIndex !in 0 until timeline.windowCount) return positionMs
     timeline.getWindow(windowIndex, window)
-    return positionMs + if (window.windowStartTimeMs != C.TIME_UNSET) window.windowStartTimeMs
-        else window.positionInFirstPeriodMs
+    return coreFrameTextStreamPositionMs(positionMs, window.windowStartTimeMs.takeIf { it != C.TIME_UNSET },
+        window.positionInFirstPeriodMs)
 }
 
 /** Whether [frameTextStreamPositionMs] is measured from the window's start time. */
@@ -399,7 +333,18 @@ internal fun frameTextWindowStartKnown(timeline: Timeline, windowIndex: Int, win
     !timeline.isEmpty && windowIndex in 0 until timeline.windowCount &&
         timeline.getWindow(windowIndex, window).windowStartTimeMs != C.TIME_UNSET
 
-internal enum class FrameTextDiscontinuityAction { RESET, CHECK_POSITION, REBASE, IGNORE }
+internal typealias FrameTextDiscontinuityAction = net.fstab.tachiai.core.FrameTextDiscontinuityAction
+
+private fun discontinuity(reason: Int): FrameTextDiscontinuity = when (reason) {
+    Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> FrameTextDiscontinuity.AUTO_TRANSITION
+    Player.DISCONTINUITY_REASON_SEEK -> FrameTextDiscontinuity.SEEK
+    Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT -> FrameTextDiscontinuity.SEEK_ADJUSTMENT
+    Player.DISCONTINUITY_REASON_SKIP -> FrameTextDiscontinuity.SKIP
+    Player.DISCONTINUITY_REASON_REMOVE -> FrameTextDiscontinuity.REMOVE
+    Player.DISCONTINUITY_REASON_INTERNAL -> FrameTextDiscontinuity.INTERNAL
+    Player.DISCONTINUITY_REASON_SILENCE_SKIP -> FrameTextDiscontinuity.SILENCE_SKIP
+    else -> FrameTextDiscontinuity.OTHER
+}
 
 /**
  * What a player discontinuity means for held text and chips. A seek
@@ -412,25 +357,11 @@ internal enum class FrameTextDiscontinuityAction { RESET, CHECK_POSITION, REBASE
  * timeline drops them only when the stream position jumped.
  */
 internal fun frameTextDiscontinuityAction(reason: Int, sameItem: Boolean): FrameTextDiscontinuityAction =
-    when (reason) {
-        Player.DISCONTINUITY_REASON_SEEK,
-        Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT,
-        Player.DISCONTINUITY_REASON_SKIP,
-        -> FrameTextDiscontinuityAction.RESET
-        Player.DISCONTINUITY_REASON_AUTO_TRANSITION ->
-            if (sameItem) FrameTextDiscontinuityAction.REBASE else FrameTextDiscontinuityAction.RESET
-        Player.DISCONTINUITY_REASON_REMOVE ->
-            if (sameItem) FrameTextDiscontinuityAction.CHECK_POSITION else FrameTextDiscontinuityAction.RESET
-        else -> FrameTextDiscontinuityAction.IGNORE
-    }
+    coreFrameTextDiscontinuityAction(discontinuity(reason), sameItem)
 
 /** Whether [action] drops held text, given the position measured at the discontinuity. */
 internal fun frameTextDiscontinuityResets(action: FrameTextDiscontinuityAction, check: FrameTextPositionCheck?): Boolean =
-    when (action) {
-        FrameTextDiscontinuityAction.RESET -> true
-        FrameTextDiscontinuityAction.CHECK_POSITION -> check?.jumped == true
-        FrameTextDiscontinuityAction.REBASE, FrameTextDiscontinuityAction.IGNORE -> false
-    }
+    coreFrameTextDiscontinuityResets(action, check)
 
 private fun windowStartName(known: Boolean) = if (known) "KNOWN" else "UNKNOWN"
 

@@ -323,7 +323,9 @@ pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
 including why the route engine stopped the viewer), and the desktop app's
-startup failure dialogs (`desktop_startup_failure_text`, #1380). The settings screens
+startup failure dialogs (`desktop_startup_failure_text`, #1380), and the
+cleanup notice provider details and Manage streams show
+(`provider_cleanup_notice`, #1382). The settings screens
 (Providers, a provider's Connection, name, account and stream sections, Find
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
@@ -929,6 +931,8 @@ turned into vectors under `conformance/catalog`:
 | Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
 | Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish`, `replay_length_limits` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`), `AbemaMetadataRuntimeCoordinator` (`replayLengths`) |
 | Tabs, child lists and Twitch's list access (#1382) | `abema_catalog_labels`, `twitch_catalog_labels`, `twitch_catalog_access` | `AbemaChannelCatalog`, `AbemaScheduleCatalog`, `AbemaSeriesChildrenCatalog`, `AbemaCollectionKind`, `TwitchProviderCatalog.capabilities` |
+| Find streams' choices (#1382) | `catalog_listing_kind`, `catalog_back_line`, `catalog_child_heading_text`, `catalog_retry_line`, `catalog_link_notice`, `catalog_add_refusal` | `catalogListingKind` (`CatalogPaging.kt`), `StreamManagementController` children and Add by link, `StreamManagementScreen` notice and heading |
+| Tachiai's own Twitch titles (#643, #1382) | `twitch_unavailable_title`, `twitch_unchecked_video_title` | `twitchUnavailableTitle`, `twitchUncheckedVideoTitle` (`TwitchProviderCatalog.kt`) |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -988,6 +992,15 @@ turned into vectors under `conformance/catalog`:
   still unknown; a request that never reached the provider, or failed as
   temporary or for lost access, tries all of them again; any other failure
   leaves them tried. Hosts keep the lengths and the tried broadcasts.
+- **Find streams' choices** (#1382). A child list's Back names the listing it
+  was opened from: its heading for a child list, the tab's title, or else
+  the lookup results, search results, items or results; its heading is the
+  provider's prefix for the item's kind ("Items under" otherwise) and the
+  item's title. The notice offers Retry when the configured streams could
+  not be read, and Retry catalog after the shown listing's temporary,
+  rate-limited or access failure, or a refused input before the catalog's
+  lists were read. Add by link names an already configured stream first,
+  then the stream limit, then another provider's stream.
 
 Hosts keep the entries, frames and requests. Each call passes the keys of the
 shown listing (Android builds the state from its snapshot each time); a

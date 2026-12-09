@@ -203,6 +203,7 @@ functions! {
     playback_notice_text(notice);
     playback_stopped_text(notice, cleanup_failed);
     viewer_stop_notice(stop, playback_retiring);
+    viewer_diagnostic_line(diagnostic);
     watch_background(phase);
     watch_navigation(destination, phase);
     cleanup_recovery(route_cleanup_unconfirmed, playback_cleanup_unconfirmed);

@@ -1,0 +1,587 @@
+{
+  "function": "viewer_diagnostic_line",
+  "description": "The viewer's TachiaiPrototype line for an event (#1380): the core picks the event, keys, constant values and conditional fields from the facts the host passes, as Android's viewer wrote them. Absent values are left out; values that are not closed are written REDACTED.",
+  "cases": [
+    {
+      "name": "a feed session's event",
+      "input": {
+        "diagnostic": {
+          "kind": "feedEvent",
+          "slot": "a",
+          "source": "ABEMA_LIVE",
+          "event": "READY"
+        }
+      },
+      "expected": "TachiaiPrototype slot=A source=ABEMA_LIVE event=READY"
+    },
+    {
+      "name": "a feed event never writes a URL",
+      "input": {
+        "diagnostic": {
+          "kind": "feedEvent",
+          "slot": "b",
+          "source": "TWITCH",
+          "event": "https://example.invalid/?token=CANARY"
+        }
+      },
+      "expected": "TachiaiPrototype slot=B source=TWITCH event=REDACTED"
+    },
+    {
+      "name": "the status variant without its values",
+      "input": {
+        "diagnostic": {
+          "kind": "timingStatus",
+          "status": {
+            "kind": "prepared"
+          }
+        }
+      },
+      "expected": "TachiaiPrototype timingStatus=PREPARED"
+    },
+    {
+      "name": "no status leaves the field out",
+      "input": {
+        "diagnostic": {
+          "kind": "timingStatus",
+          "status": null
+        }
+      },
+      "expected": "TachiaiPrototype"
+    },
+    {
+      "name": "a pending seek's target error",
+      "input": {
+        "diagnostic": {
+          "kind": "timingTarget",
+          "side": "a",
+          "targetClockMs": 120000,
+          "actualClockMs": 119250,
+          "liveClock": false,
+          "state": 3
+        }
+      },
+      "expected": "TachiaiPrototype TIMING_TARGET side=A errorMs=-750 liveClock=false state=READY"
+    },
+    {
+      "name": "an unknown clock leaves the error out",
+      "input": {
+        "diagnostic": {
+          "kind": "timingTarget",
+          "side": "b",
+          "targetClockMs": 5000,
+          "actualClockMs": null,
+          "liveClock": true,
+          "state": 2
+        }
+      },
+      "expected": "TachiaiPrototype TIMING_TARGET side=B liveClock=true state=BUFFERING"
+    },
+    {
+      "name": "an overflowing error is left out",
+      "input": {
+        "diagnostic": {
+          "kind": "timingTarget",
+          "side": "a",
+          "targetClockMs": -9007199254740991,
+          "actualClockMs": 9007199254740991,
+          "liveClock": false,
+          "state": null
+        }
+      },
+      "expected": "TachiaiPrototype TIMING_TARGET side=A errorMs=REDACTED liveClock=false"
+    },
+    {
+      "name": "a building delay waits",
+      "input": {
+        "diagnostic": {
+          "kind": "delayBuildWait",
+          "side": "b",
+          "remainingMs": 42000
+        }
+      },
+      "expected": "TachiaiPrototype timing=DELAY_BUILD_WAIT side=B remainingMs=42000"
+    },
+    {
+      "name": "a feed's sample",
+      "input": {
+        "diagnostic": {
+          "kind": "feedSample",
+          "slot": "a",
+          "state": 4,
+          "playing": false,
+          "positionMs": 3600000,
+          "durationMs": null
+        }
+      },
+      "expected": "TachiaiPrototype slot=A state=ENDED playing=false positionMs=3600000"
+    },
+    {
+      "name": "an unknown player state",
+      "input": {
+        "diagnostic": {
+          "kind": "feedSample",
+          "slot": "a",
+          "state": 9,
+          "playing": true,
+          "positionMs": null,
+          "durationMs": null
+        }
+      },
+      "expected": "TachiaiPrototype slot=A state=UNKNOWN playing=true"
+    },
+    {
+      "name": "a skip refused while holding both feeds",
+      "input": {
+        "diagnostic": {
+          "kind": "transport",
+          "action": "skip",
+          "deltaMs": -10000,
+          "movementMs": 0,
+          "keepsOffset": null,
+          "outcome": "AD_BLOCKED",
+          "blockedBy": "b",
+          "refusal": {
+            "kind": "advertisement",
+            "side": "b"
+          }
+        }
+      },
+      "expected": "TachiaiPrototype transport=SKIP deltaMs=-10000 movementMs=0 outcome=AD_BLOCKED blockedBy=B refusal=ADVERTISEMENT refusalSide=B"
+    },
+    {
+      "name": "Live keeps the offset",
+      "input": {
+        "diagnostic": {
+          "kind": "transport",
+          "action": "live",
+          "deltaMs": null,
+          "movementMs": 15000,
+          "keepsOffset": true,
+          "outcome": "REQUESTED",
+          "blockedBy": null,
+          "refusal": null
+        }
+      },
+      "expected": "TachiaiPrototype transport=LIVE movementMs=15000 keepsOffset=true outcome=REQUESTED"
+    },
+    {
+      "name": "Start over a replay",
+      "input": {
+        "diagnostic": {
+          "kind": "transport",
+          "action": "startOverReplay",
+          "deltaMs": null,
+          "movementMs": -60000,
+          "keepsOffset": false,
+          "outcome": "CLAMPED",
+          "blockedBy": null,
+          "refusal": {
+            "kind": "notReady",
+            "side": null
+          }
+        }
+      },
+      "expected": "TachiaiPrototype transport=START_OVER_REPLAY movementMs=-60000 keepsOffset=false outcome=CLAMPED refusal=NOT_READY"
+    },
+    {
+      "name": "saved replay positions are unavailable",
+      "input": {
+        "diagnostic": {
+          "kind": "replayPositions",
+          "problem": "unavailable"
+        }
+      },
+      "expected": "TachiaiPrototype replayPositions=UNAVAILABLE"
+    },
+    {
+      "name": "a replay position was not saved",
+      "input": {
+        "diagnostic": {
+          "kind": "replayPositions",
+          "problem": "saveFailed"
+        }
+      },
+      "expected": "TachiaiPrototype replayPositions=SAVE_FAILED"
+    },
+    {
+      "name": "a replay position was not forgotten",
+      "input": {
+        "diagnostic": {
+          "kind": "replayPositions",
+          "problem": "forgetFailed"
+        }
+      },
+      "expected": "TachiaiPrototype replayPositions=FORGET_FAILED"
+    },
+    {
+      "name": "Back to live for one feed",
+      "input": {
+        "diagnostic": {
+          "kind": "backToLive",
+          "side": "a",
+          "outcome": "REQUESTED"
+        }
+      },
+      "expected": "TachiaiPrototype timing=BACK_TO_LIVE side=A outcome=REQUESTED"
+    },
+    {
+      "name": "a marked alignment's movements by feed",
+      "input": {
+        "diagnostic": {
+          "kind": "markAlignment",
+          "deltaMs": 2500,
+          "movements": [
+            {
+              "side": "b",
+              "movementMs": -1250
+            },
+            {
+              "side": "a",
+              "movementMs": 1250
+            }
+          ],
+          "outcome": "REQUESTED"
+        }
+      },
+      "expected": "TachiaiPrototype timing=MARK_ALIGNMENT deltaMs=2500 movementAMs=1250 movementBMs=-1250 outcome=REQUESTED"
+    },
+    {
+      "name": "a marked alignment that moved neither feed",
+      "input": {
+        "diagnostic": {
+          "kind": "markAlignment",
+          "deltaMs": 0,
+          "movements": [],
+          "outcome": "NO_CHANGE"
+        }
+      },
+      "expected": "TachiaiPrototype timing=MARK_ALIGNMENT deltaMs=0 outcome=NO_CHANGE"
+    },
+    {
+      "name": "a relative adjustment",
+      "input": {
+        "diagnostic": {
+          "kind": "relativeTiming",
+          "deltaMs": -500,
+          "side": "b",
+          "movementMs": 500,
+          "outcome": "REQUESTED"
+        }
+      },
+      "expected": "TachiaiPrototype timing=RELATIVE deltaMs=-500 side=B movementMs=500 outcome=REQUESTED"
+    },
+    {
+      "name": "a delay starts building",
+      "input": {
+        "diagnostic": {
+          "kind": "delayBuild",
+          "side": "a",
+          "totalMs": 30000,
+          "remainingMs": 30000
+        }
+      },
+      "expected": "TachiaiPrototype timing=DELAY_BUILD side=A totalMs=30000 remainingMs=30000"
+    },
+    {
+      "name": "a building delay ends",
+      "input": {
+        "diagnostic": {
+          "kind": "delayBuildEnd",
+          "side": "a",
+          "completed": false,
+          "canceled": true,
+          "restored": false
+        }
+      },
+      "expected": "TachiaiPrototype timing=DELAY_BUILD_END side=A completed=false canceled=true restored=false"
+    },
+    {
+      "name": "a building delay is adjusted",
+      "input": {
+        "diagnostic": {
+          "kind": "delayBuildAdjust",
+          "deltaMs": 5000,
+          "outcome": "REQUESTED",
+          "totalMs": 35000,
+          "remainingMs": null
+        }
+      },
+      "expected": "TachiaiPrototype timing=DELAY_BUILD_ADJUST deltaMs=5000 outcome=REQUESTED totalMs=35000"
+    },
+    {
+      "name": "the saved offset is skipped for a resumed replay",
+      "input": {
+        "diagnostic": {
+          "kind": "offsetRestoreSkipped"
+        }
+      },
+      "expected": "TachiaiPrototype timing=OFFSET_RESTORE_SKIPPED reason=REPLAY_RESUMED"
+    },
+    {
+      "name": "the pair offset is recovered",
+      "input": {
+        "diagnostic": {
+          "kind": "offsetRecovery",
+          "deltaMs": -1500
+        }
+      },
+      "expected": "TachiaiPrototype timing=OFFSET_RECOVERY deltaMs=-1500"
+    },
+    {
+      "name": "a retry restores the marked timeline",
+      "input": {
+        "diagnostic": {
+          "kind": "retryOffset",
+          "timeline": "CONSISTENT",
+          "timelineRestore": true,
+          "estimated": true,
+          "deltaMs": 2000
+        }
+      },
+      "expected": "TachiaiPrototype timing=RETRY_OFFSET timeline=CONSISTENT source=MARKED deltaMs=2000"
+    },
+    {
+      "name": "a retry restores the previous playback's estimate",
+      "input": {
+        "diagnostic": {
+          "kind": "retryOffset",
+          "timeline": "CHANGED",
+          "timelineRestore": false,
+          "estimated": true,
+          "deltaMs": 2000
+        }
+      },
+      "expected": "TachiaiPrototype timing=RETRY_OFFSET timeline=CHANGED source=PREVIOUS_PLAYBACK deltaMs=2000"
+    },
+    {
+      "name": "a retry restores the saved seconds",
+      "input": {
+        "diagnostic": {
+          "kind": "retryOffset",
+          "timeline": "UNKNOWN",
+          "timelineRestore": false,
+          "estimated": false,
+          "deltaMs": 2000
+        }
+      },
+      "expected": "TachiaiPrototype timing=RETRY_OFFSET timeline=UNKNOWN source=SAVED_SECONDS deltaMs=2000"
+    },
+    {
+      "name": "a pair offset is applied",
+      "input": {
+        "diagnostic": {
+          "kind": "pairOffset",
+          "origin": "SAVED",
+          "deltaMs": 3000,
+          "outcome": "REQUESTED"
+        }
+      },
+      "expected": "TachiaiPrototype timing=PAIR_OFFSET origin=SAVED deltaMs=3000 outcome=REQUESTED"
+    },
+    {
+      "name": "a pair offset waits for playback",
+      "input": {
+        "diagnostic": {
+          "kind": "pairOffsetDeferred",
+          "origin": "SAVED",
+          "deltaMs": 3000
+        }
+      },
+      "expected": "TachiaiPrototype timing=PAIR_OFFSET origin=SAVED deltaMs=3000 outcome=DEFERRED_UNTIL_PLAYING"
+    },
+    {
+      "name": "the timing evidence is unavailable",
+      "input": {
+        "diagnostic": {
+          "kind": "timingEvidenceUnavailable"
+        }
+      },
+      "expected": "TachiaiPrototype timingEvidence=UNAVAILABLE"
+    },
+    {
+      "name": "the playback health journal is unavailable",
+      "input": {
+        "diagnostic": {
+          "kind": "playbackHealthJournalUnavailable"
+        }
+      },
+      "expected": "TachiaiPrototype playbackHealthJournal=UNAVAILABLE"
+    },
+    {
+      "name": "the playback health is unavailable",
+      "input": {
+        "diagnostic": {
+          "kind": "playbackHealthUnavailable"
+        }
+      },
+      "expected": "TachiaiPrototype playbackHealth=UNAVAILABLE"
+    },
+    {
+      "name": "a feed's timing snapshot",
+      "input": {
+        "diagnostic": {
+          "kind": "timingSnapshot",
+          "phase": "CHECK",
+          "slot": "b",
+          "state": 3,
+          "playing": true,
+          "playWhenReady": true,
+          "positionMs": 61000,
+          "durationMs": 3600000,
+          "bufferedMs": 75000,
+          "seekable": true,
+          "playingAd": false
+        }
+      },
+      "expected": "TachiaiPrototype timingSnapshot=CHECK slot=B state=READY playing=true playWhenReady=true positionMs=61000 durationMs=3600000 bufferedMs=75000 seekable=true playingAd=false"
+    },
+    {
+      "name": "a replay resumes from its saved position",
+      "input": {
+        "diagnostic": {
+          "kind": "replayResumeSeeking",
+          "slot": "a",
+          "saved": true
+        }
+      },
+      "expected": "TachiaiPrototype slot=A replayResume=SEEKING saved=true"
+    },
+    {
+      "name": "playback resumed from the oldest feed",
+      "input": {
+        "diagnostic": {
+          "kind": "oldestResume",
+          "stale": [
+            "b",
+            "a"
+          ],
+          "keptOffset": false
+        }
+      },
+      "expected": "TachiaiPrototype timing=OLDEST_RESUME sides=A_B keptOffset=false"
+    },
+    {
+      "name": "no stale feed leaves the sides out",
+      "input": {
+        "diagnostic": {
+          "kind": "oldestResume",
+          "stale": [],
+          "keptOffset": true
+        }
+      },
+      "expected": "TachiaiPrototype timing=OLDEST_RESUME keptOffset=true"
+    },
+    {
+      "name": "a route switched for a feed failure",
+      "input": {
+        "diagnostic": {
+          "kind": "routeSwitch",
+          "diagnostic": {
+            "end": "switched",
+            "fromOrdinal": 1,
+            "toOrdinal": 2,
+            "feeds": [
+              1
+            ],
+            "reason": {
+              "kind": "feed",
+              "reason": "networkFailed"
+            },
+            "startup": "authentication"
+          },
+          "slots": [
+            "a"
+          ]
+        }
+      },
+      "expected": "TachiaiPrototype routeSwitch=SWITCHED from=1 to=2 slots=A reason=NETWORK_FAILED"
+    },
+    {
+      "name": "routes exhausted on a retry",
+      "input": {
+        "diagnostic": {
+          "kind": "routeSwitch",
+          "diagnostic": {
+            "end": "exhausted",
+            "fromOrdinal": null,
+            "toOrdinal": 2,
+            "feeds": [
+              1
+            ],
+            "reason": {
+              "kind": "retry"
+            },
+            "startup": null
+          },
+          "slots": [
+            "b",
+            "a"
+          ]
+        }
+      },
+      "expected": "TachiaiPrototype routeSwitch=EXHAUSTED slots=A_B reason=RETRY"
+    },
+    {
+      "name": "a route switch stopped at startup",
+      "input": {
+        "diagnostic": {
+          "kind": "routeSwitch",
+          "diagnostic": {
+            "end": "stopped",
+            "fromOrdinal": 2,
+            "toOrdinal": null,
+            "feeds": [
+              1
+            ],
+            "reason": {
+              "kind": "routeEdited"
+            },
+            "startup": "authentication"
+          },
+          "slots": []
+        }
+      },
+      "expected": "TachiaiPrototype routeSwitch=STOPPED from=2 reason=ROUTE_EDITED startup=AUTHENTICATION"
+    },
+    {
+      "name": "debug route faults cleared",
+      "input": {
+        "diagnostic": {
+          "kind": "routeFaultCleared"
+        }
+      },
+      "expected": "TachiaiPrototype ROUTE_FAULT_CLEARED"
+    },
+    {
+      "name": "a debug route fault applied",
+      "input": {
+        "diagnostic": {
+          "kind": "routeFault",
+          "slot": "a",
+          "route": 2
+        }
+      },
+      "expected": "TachiaiPrototype ROUTE_FAULT slot=A route=2 result=APPLIED"
+    },
+    {
+      "name": "a debug route fault with no route",
+      "input": {
+        "diagnostic": {
+          "kind": "routeFault",
+          "slot": "b",
+          "route": null
+        }
+      },
+      "expected": "TachiaiPrototype ROUTE_FAULT slot=B result=NO_ROUTE"
+    },
+    {
+      "name": "cleanup failed",
+      "input": {
+        "diagnostic": {
+          "kind": "cleanupFailed"
+        }
+      },
+      "expected": "TachiaiPrototype cleanup=FAILED"
+    }
+  ]
+}

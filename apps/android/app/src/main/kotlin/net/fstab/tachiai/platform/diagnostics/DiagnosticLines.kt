@@ -9,6 +9,8 @@ import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticValue
 import net.fstab.tachiai.core.diagnosticEventLine
 import net.fstab.tachiai.core.diagnosticLine
+import net.fstab.tachiai.core.ViewerDiagnostic
+import net.fstab.tachiai.core.viewerDiagnosticLine
 
 // Structured diagnostic lines (#1316): the shared core's diagnosticLine (#1206)
 // writes every field and redacts any value that is not a closed name, a
@@ -63,6 +65,14 @@ internal fun logDiagnosticEvent(priority: Int, tag: DiagnosticTag, event: Any, f
 
 internal fun logDiagnosticEvent(priority: Int, tag: DiagnosticTag, event: Any, vararg entries: Pair<DiagnosticKey, Any?>) =
     logDiagnosticEvent(priority, tag, event, diagnosticFields(*entries))
+
+// The viewer's line for an event, chosen by the core (#1380); never throws.
+internal fun logViewerDiagnostic(diagnostic: ViewerDiagnostic) {
+    runCatching {
+        val tag = DiagnosticTag.VIEWER.logTag
+        Log.d(tag, viewerDiagnosticLine(diagnostic).removePrefix(tag).removePrefix(" "))
+    }
+}
 
 // A sealed value's variant as a closed name, `feedPrepared` for
 // ViewerStatus.FeedPrepared, without the values it carries; null for null.

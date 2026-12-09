@@ -77,7 +77,7 @@
       "expected": "TachiaiPrototype TIMING_TARGET side=B liveClock=true state=BUFFERING"
     },
     {
-      "name": "an overflowing error is left out",
+      "name": "an error outside its range is redacted",
       "input": {
         "diagnostic": {
           "kind": "timingTarget",

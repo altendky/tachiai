@@ -419,8 +419,9 @@ session type, which Android's rule leaves optional. Android checks the
 licence its page or isolate normalized against the core's
 `reveal_clear_key_license` before its CDM reads it; the provider frame's CDM
 owner normalizes the helper's answer with a copy of that rule tested against
-its vectors, so only the standard licence reaches either CDM (user decision on
-#1373, 2026-12-09).
+its vectors, so only the standard licence reaches either CDM (user decision,
+2026-12-09, recorded on
+[#1373](https://github.com/altendky/tachiai/issues/1373)).
 
 The distinct [protected replay decoder diagnostic](web-abema-routing.md#separate-protected-replay-decoder-diagnostic)
 adds muted Shaka 5.3.3 MSE decoding to a new fresh CUSTOM/CSAI source and one

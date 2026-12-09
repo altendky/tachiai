@@ -12,6 +12,7 @@
 mod account;
 mod approval;
 mod authorization;
+mod bootstrap;
 mod channel_catalog;
 mod discovery;
 mod manifest;
@@ -31,6 +32,7 @@ mod title;
 pub use account::*;
 pub use approval::*;
 pub use authorization::*;
+pub use bootstrap::*;
 pub use channel_catalog::*;
 pub use discovery::*;
 pub use manifest::*;

@@ -1,0 +1,60 @@
+{
+  "function": "abema_bootstrap_slot_source",
+  "description": "A broadcast slot's selected source, as Android's playback bootstrap checks it before its license (#1300): the slot's playlist with the closed legacy query and the media token, as a slot's selected manifest is read.",
+  "cases": [
+    {
+      "name": "the selector query",
+      "input": {
+        "mediaToken": "TEST MEDIA+/=",
+        "slotId": "SLOT_1",
+        "url": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&ccf=0"
+      },
+      "expected": true
+    },
+    {
+      "name": "with sw",
+      "input": {
+        "mediaToken": "TEST MEDIA+/=",
+        "slotId": "SLOT_1",
+        "url": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&ccf=0&sw=0"
+      },
+      "expected": true
+    },
+    {
+      "name": "no ccf",
+      "input": {
+        "mediaToken": "TEST MEDIA+/=",
+        "slotId": "SLOT_1",
+        "url": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "another token",
+      "input": {
+        "mediaToken": "TEST MEDIA+/=",
+        "slotId": "SLOT_1",
+        "url": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OTHER&enc=clear&dt=pc_chrome&ut=1&ccf=0"
+      },
+      "expected": false
+    },
+    {
+      "name": "another slot",
+      "input": {
+        "mediaToken": "TEST MEDIA+/=",
+        "slotId": "SLOT_1",
+        "url": "https://vod-abematv.akamaized.net/slot/SLOT_2/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&ccf=0"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "mediaToken": "TEST MEDIA+/=",
+        "slotId": "SLOT_1",
+        "url": "https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=TEST+MEDIA%2B%2F%3D&enc=clear&dt=pc_chrome&ut=1&ccf=0#"
+      },
+      "expected": false
+    }
+  ]
+}

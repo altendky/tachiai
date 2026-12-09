@@ -228,27 +228,11 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
         prepared.timing.mark(AbemaPreparationPhase.BUNDLES_READY)
         files["/_tachiai/guest/index.html"] = context.assets.open("abema/metadata-runtime.html").use { it.readBytes() }
         files["/_tachiai/guest/control.js"] = abemaHelperScript(context, "abema/metadata-runtime.js")
-        val resourceArgument = if (request.operation == AbemaMetadataRuntimeOperation.FETCH_EPISODE)
-                ", " + JSONObject.quote(request.episodeId) else if (request.operation == AbemaMetadataRuntimeOperation.FETCH_SERIES)
-                ", " + checkNotNull(request.seriesRequest).let { JSONObject().put("seriesId", it.seriesId).put("offset", it.offset)
-                    .apply { it.seasonId?.let { season -> put("seasonId", season) }; it.groupId?.let { group -> put("groupId", group) }
-                        it.viewingTypes?.let { types -> put("viewingTypes", org.json.JSONArray(types)) }
-                        if (it.newest) put("order", "desc") }.toString() }
-                else if (request.operation == AbemaMetadataRuntimeOperation.FETCH_SLOT)
-                    ", " + checkNotNull(request.slotRequest).let { JSONObject().put("channelId", it.channelId).put("slotId", it.slotId).toString() }
-                else if (request.operation == AbemaMetadataRuntimeOperation.FETCH_SEARCH)
-                    ", " + checkNotNull(request.searchRequest).let { JSONObject().put("query", it.query).put("moduleId", it.moduleId ?: JSONObject.NULL)
-                        .put("offset", it.offset).toString() }
-                else if (request.operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS)
-                    ", " + JSONObject().put("slots", org.json.JSONArray().apply { checkNotNull(request.replayRequest).slots.forEach {
-                        put(JSONObject().put("channelId", it.channelId).put("slotId", it.slotId)) } }).toString()
-                else if (request.operation == AbemaMetadataRuntimeOperation.FETCH_SCHEDULE && request.scheduleRequest.channelId != null)
-                    ", " + JSONObject().put("channelId", request.scheduleRequest.channelId).toString()
-                else if (accountContext != null) ", undefined" else ""
+        // The page learns no resource (#1300): Kotlin asks for each request.
         val initialization = context.assets.open("abema/metadata-runtime-initialize.js")
             .bufferedReader().use { it.readText() }.replace("__NONCE__", request.nonce)
             .replace("__OPERATION__", request.operation.name)
-            .replace("__RESOURCE_ARGUMENT__", resourceArgument + if (accountContext != null) ", $accountContext" else "")
+            .replace("__ACCOUNT_ARGUMENT__", if (accountContext != null) ", $accountContext" else "")
             .toByteArray(Charsets.UTF_8)
         if (accountContext != null) prepared.ownInitialize(initialization)
         files["/_tachiai/guest/initialize.js"] = initialization
@@ -360,11 +344,25 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
             if (view.url != AbemaMetadataRuntimePolicy.PAGE || preparation.account.get()?.current() == false) { callback(null); return }
             view.evaluateJavascript("window['__tachiaiGuest_${request.nonce}']?.status() || null", callback)
         }
-        override fun metadata(callback: (String?) -> Unit) {
-            check(request.operation in AbemaMetadataRuntimePolicy.DISCOVERY)
-            if (preparation.account.get() == null) {
-                view.evaluateJavascript("window['__tachiaiGuest_${request.nonce}']?.metadata() || null", callback); return
-            }
+        // One call of the discovery page's fetch wrapper (#1300). Bodies, the
+        // media token and URLs pass only through these results, in memory.
+        private fun page(call: String, callback: (String?) -> Unit) {
+            check(request.operation in AbemaMetadataRuntimePolicy.FETCHING)
+            if (view.url != AbemaMetadataRuntimePolicy.PAGE || preparation.account.get()?.current() == false) { callback(null); return }
+            view.evaluateJavascript("window['__tachiaiGuest_${request.nonce}']?.$call ?? null", callback)
+        }
+        override fun fetch(url: String, maximum: Int, timeoutMs: Int, item: Boolean, bearer: Boolean, callback: (String?) -> Unit) =
+            page("fetch?.(${JSONObject.quote(url)}, $maximum, $timeoutMs, $item, $bearer)", callback)
+        override fun mediaToken(callback: (String?) -> Unit) = page("token?.()", callback)
+        override fun reply(handle: Int, callback: (String?) -> Unit) = page("reply?.($handle)", callback)
+        override fun body(handle: Int, offset: Int, callback: (String?) -> Unit) = page("body?.($handle, $offset)", callback)
+        override fun release(handle: Int) = page("release?.($handle)") {}
+        override fun select(playback: String, drm: Boolean, slotId: String, mediaToken: String, callback: (String?) -> Unit) =
+            page("select?.(${JSONObject.quote(playback)}, $drm, ${JSONObject.quote(slotId)}, ${JSONObject.quote(mediaToken)})", callback)
+        // An account-bound operation ends only after a worker confirms the
+        // account is still current, as its projection did before (#1300).
+        override fun complete(callback: (String?) -> Unit) {
+            if (preparation.account.get() == null) { page("complete?.()", callback); return }
             if (!preparation.projectionStarted.compareAndSet(false, true)) { callback(null); return }
             try { projectionWorker.execute {
                 try {
@@ -372,7 +370,7 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
                         preparation.account.get()?.current() == true }.getOrDefault(false)
                     main.post {
                         if (!admitted || !current(this) || preparation.account.get()?.current() != true) { callback(null); return@post }
-                        view.evaluateJavascript("window['__tachiaiGuest_${request.nonce}']?.metadata() || null", callback)
+                        page("complete?.()", callback)
                     }
                 } finally { preparation.projectionDone.countDown() }
             } } catch (_: Throwable) { preparation.projectionDone.countDown(); callback(null) }

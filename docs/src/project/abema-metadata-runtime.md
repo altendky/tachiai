@@ -108,6 +108,55 @@ callbacks cannot cancel a replacement run; callback removal, cleanup admission
 completion and outcome publication occur in one main-thread turn. Successful preparation also discards the guest
 and ends the runtime before reporting **Guest prepared**.
 
+## Fetch wrapper and the shared core
+
+On 2026-12-08 the user decided, on
+[#1300](https://github.com/altendky/tachiai/issues/1300), that the shared Rust
+core is the application and native platform code is only a wrapper around it.
+Information passing into the core is not a concern. This retires the earlier
+limit that only closed results (whole seconds, titles, categories) could leave
+this page. Since #1300 and
+[#1340](https://github.com/altendky/tachiai/issues/1340) the page is a thin
+fetch wrapper for the discovery operations: `VERIFY_EPISODE`, `FETCH_EPISODE`,
+`FETCH_SERIES`, `FETCH_SLOT`, `FETCH_SCHEDULE`, `FETCH_SEARCH` and
+`FETCH_REPLAY_LENGTHS`.
+
+- After guest setup or account binding the page reports `READY` and requests
+  nothing on its own.
+- `AbemaMetadataRuntimeCoordinator` builds each URL with the core's request
+  grammar and asks the page, through `evaluateJavascript`, to fetch it.
+  `fetch(url, maximum, timeout, item, bearer)` returns a handle.
+  `reply(handle)` is `PENDING`, `FAILED` or `DONE` with the body's length.
+  `body(handle, offset)` returns at most 262,144 UTF-16 code units and never
+  ends inside a surrogate pair. `release(handle)` drops the body and
+  `complete()` ends the operation. The replies come back as
+  `evaluateJavascript` results; no JavaScript interface is installed.
+- The request is unchanged: the guest or account bearer (none for a replay
+  manifest), cookie-free, no-store and redirect-refusing, with the same body
+  limits, time limits and closed HTTP categories. A refused operation request
+  ends the operation with its category. A refused replay-length item is
+  Kotlin's to skip. The operation's 45-second budget covers every request
+  Kotlin asks for.
+- Kotlin hands each body to the core: `abema_program_title`,
+  `abema_slot_title`, `abema_timetable`, `abema_search_modules`,
+  `abema_series_structure`, `abema_series_sections`, `abema_series_contents`,
+  `reveal_abema_media_token`, `abema_replay_length_slot`,
+  `abema_replay_length_manifest` and `abema_manifest_seconds`. A refusal ends
+  the operation as `GUEST_<prefix>RESPONSE`, as the page's own parse refusal
+  did. The JavaScript parsers are gone.
+- Replay lengths keep one call into the provider's code:
+  `select(playback, isDrm, slotId, mediaToken)` runs the unchanged playlist
+  selector (module 21470) and returns its URI, which the core then checks.
+- Bearer, media token, URLs and bodies pass from the page to Kotlin and the
+  core in memory, inside the isolated process. Nothing logs, persists or sends
+  them off the device. Request admission (`AbemaMetadataRequestAdmission`), the
+  CSP and the route purposes are unchanged and still admit each exact URL once,
+  in order. What crosses IPC to the main process is unchanged: the normalized
+  catalog results.
+
+The account operations (profile, challenge, token observation, account link and
+validation) still parse in the page; this change does not cover them.
+
 ## Exact series-page catalog operation
 
 The shared catalog's explicit series-children operation under
@@ -135,10 +184,10 @@ Same-UID IPC binds the exact provider instance and captured route proof to the
 parent/page, original deadline, foreground heartbeat and cancellation nonce.
 Worker owner checks and confirmed WebView/proxy/backend cleanup precede public
 page publication. Only the chosen season, its group IDs and names, the viewing
-types and normalized rows leave the runtime. Rows are exact episodes (type 1)
-or exact broadcast slots (type 3, the existing slot resource); live events and
-unknown types are skipped. Private guest fields and raw provider responses
-remain unexposed. Wrong parents, foreign group or season IDs, ambiguous data
+types and normalized rows leave the isolated process. Rows are exact episodes
+(type 1) or exact broadcast slots (type 3, the existing slot resource); live
+events and unknown types are skipped. Private guest fields and raw provider
+responses stay in that process ([the fetch wrapper](#fetch-wrapper-and-the-shared-core)). Wrong parents, foreign group or season IDs, ambiguous data
 and stale completion refuse rather than choose a different item or route.
 
 Source/fixture checks are distinct from actual fresh-guest and versioned-paging
@@ -181,8 +230,11 @@ declarations or malformed tags refuse. Measured examples: 12240.427 s for the
 2026-11-22 幕内 slot and 8853.109 s for day 3. One slot's refusal only omits
 that slot; a refused media token ends the run with a closed `REPLAY_*`
 category. Only `{channelId, slotId, durationSeconds}` rows and the unread
-count leave the runtime; the token, URLs and manifest stay in the JavaScript
-closure and are never logged.
+count leave the isolated process. Since
+[#1340](https://github.com/altendky/tachiai/issues/1340) the token, slot
+answers and manifests pass from the page to Kotlin and the shared core in
+memory ([the fetch wrapper](#fetch-wrapper-and-the-shared-core)); they are
+never logged or persisted.
 
 Admission is exact and ordered: the media-token URI once (one preflight and
 GET), then each requested slot URI once, then that slot's manifest once,
@@ -280,7 +332,7 @@ and captured instance/route proof apply throughout. Protected owner reads stay
 on workers and are bracketed by cheap lifecycle checks before publication.
 
 Only the original exact resource and validated provider title leave the
-runtime, after confirmed cleanup. Availability remains UNKNOWN and schedule
+isolated process, after confirmed cleanup. Availability remains UNKNOWN and schedule
 is omitted. Wrong channel/slot, ambiguous data, refusal or late completion
 cannot publish another resource. Source fixtures are distinct from actual
 guest acceptance; separately opted-in device checks must preserve existing
@@ -299,8 +351,8 @@ One optional authorization preflight and one exact GET are admitted only after
 the guest request. CSP and native admission refuse other catalog/account/media
 paths. Original nonce, instance/route proof, deadline, foreground heartbeat and
 worker owner checks apply through confirmed WebView/proxy/backend cleanup.
-Only a strictly normalized public snapshot then leaves the runtime; guest
-bearer, raw response and unrelated source fields are discarded.
+Only a strictly normalized public snapshot then leaves the isolated process;
+guest bearer, raw response and unrelated source fields are discarded.
 
 The reused preparation now retains its actual route until one claimed close
 has a successful receipt; a concurrent or failed close cannot report confirmed
@@ -578,9 +630,10 @@ the original profile's 64 KiB bound and validation behavior. Episode validation
 rejects duplicate or escaped-duplicate keys anywhere, malformed/trailing JSON,
 unpaired surrogates in any string, a mismatched raw `id`, and a missing/unsafe
 nested title. The title must be trimmed, 1–160 UTF-16 code units and free of Unicode
-control/format characters. It retains only identity/title in the JS closure;
-source URLs, status, terms and other values are discarded without being fetched
-or interpreted as availability, entitlement or playability.
+control/format characters. Since #1300 the core's `abema_program_title` reads it
+from the body Kotlin received; source URLs, status, terms and other values are
+discarded without being fetched or interpreted as availability, entitlement or
+playability.
 
 Only fixed **EXACT_EPISODE_METADATA** can leave the runtime, after the worker owner
 reread and confirmed destruction/route cleanup. No identity/title projection API
@@ -687,13 +740,13 @@ another 20 seconds, but that grace never admits requests or publishes an expired
 candidate. The original destroy-before-clear rule and strongly retained poisoned
 runtime/backend apply across both entry points.
 
-Only `FETCH_EPISODE` exposes a JS metadata projection, containing the validated
-public ID and title. Native code independently validates the exact requested
-identity and title, then returns that projection after confirmed destruction,
+`FETCH_EPISODE` reads the program body through the page's fetch wrapper and
+the core's `abema_program_title` (#1300). Native code validates the exact
+requested identity and title, then returns them after confirmed destruction,
 route cleanup and a final worker ownership check. Diagnostic operations retain
 their status/stop-only API. Guest values, profile data, raw response metadata,
 source URLs and licensing information never enter the catalog result. Stopping
-the runtime clears the projection.
+the runtime discards the held bodies.
 
 The existing common catalog/controller/store flow applies the returned title
 to the matching configured entry with UNKNOWN availability and no inferred
@@ -761,6 +814,14 @@ UTF-8/body bounds, HTTP refusal, late body cancellation and timeout. The synthet
 Android fixture executes the actual owned JS with a fixed program response,
 networking blocked and only status/stop exported. These checks do not establish
 real guest bearer acceptance, current endpoint/schema compatibility or CORS.
+Since #1300 the JS fixtures exercise the discovery fetch wrapper (argument
+refusal, closed HTTP categories, chunking, budget, stop and the replay
+selector). The parsing they used to test is covered by the core's conformance
+vectors (`conformance/provider/abema/`) and the coordinator's JVM tests, which
+drive the request chain against synthetic bodies. The opt-in schedule and slot
+shape observations (`AbemaSeasonCandidateDeviceTest`) now read the one answer in
+the page through a test-only hook (`AbemaMetadataObservationHook`) and return
+their marker in place of the completion.
 
 The Android guest fixtures skip in the ordinary instrumentation process before
 any WebView/CookieManager API. To run them, use a temporary test-only instrumentation

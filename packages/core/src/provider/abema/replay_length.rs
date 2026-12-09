@@ -1,14 +1,16 @@
 //! A finished broadcast's real length (#672), read as Android's metadata
-//! runtime reads it (`metadata-runtime.js` `replayLengths` and
-//! `parseManifestSeconds`): the slot's answer says whether the broadcast has
-//! a replay and which playlists the provider's selector chooses from, and
-//! the selected catch-up manifest states the length. A broadcast without
-//! one keeps its listed span.
+//! runtime read it (`metadata-runtime.js` `replayLengths` and
+//! `parseManifestSeconds`) before Android's page became a fetch wrapper
+//! (#1340): the slot's answer says whether the broadcast has a replay and
+//! which playlists the provider's selector chooses from, and the selected
+//! catch-up manifest states the length. A broadcast without one keeps its
+//! listed span.
 //!
-//! Hosts make the requests (a media token, each slot, the provider's
-//! selector and the manifest it selects, checked by
-//! [`abema_replay_length_manifest`]) and pass the answers here. Only whole
-//! seconds leave; no URL, ID or other manifest value.
+//! Hosts make the requests (a media token, read by
+//! [`reveal_abema_media_token`], each slot, the provider's selector and the
+//! manifest it selects, checked by [`abema_replay_length_manifest`]) and
+//! pass the answers here. Only whole seconds leave; no URL, ID or other
+//! manifest value.
 
 use super::reply;
 use super::source::{ANSWER, MAX_SECONDS};
@@ -75,6 +77,24 @@ pub fn abema_replay_length_slot(
         playback: text,
         drm,
     })
+}
+
+/// The longest media token answer, in bytes.
+const MEDIA_TOKEN_BYTES: usize = 64 * 1024;
+/// The longest media token.
+const MAX_MEDIA_TOKEN: usize = 8192;
+
+/// `GET /v1/media/token` (secret): the answer's `token`, 1 to 8,192
+/// printable ASCII characters, as the replay-length run reads it. The answer
+/// is an object of at most 64 KiB; its other fields are not read. `None` for
+/// anything else.
+#[export]
+pub fn reveal_abema_media_token(body_text: String) -> Option<String> {
+    let root = reply::parse(&body_text, reply::reach(MEDIA_TOKEN_BYTES)).ok()?;
+    let token = reply::string(reply::record(Some(&root))?.get("token"))?;
+    ((1..=MAX_MEDIA_TOKEN).contains(&token.len())
+        && token.bytes().all(|byte| (0x21..=0x7e).contains(&byte)))
+    .then(|| token.to_owned())
 }
 
 /// A parsed value as JSON text that parses back to the same value: numbers

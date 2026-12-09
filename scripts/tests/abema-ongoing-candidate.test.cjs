@@ -10,14 +10,26 @@ const root = path.resolve(__dirname, '../..');
 const requestMs = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conformance/provider/abema/request-limits.json'), 'utf8'))
   .cases[0].expected.requestMs;
 const source = fs.readFileSync(path.join(root, 'apps/android/app/src/main/assets/abema/metadata-runtime.js'), 'utf8')
-  .replaceAll('__ABEMA_REQUEST_MS__', String(requestMs));
-const helper = fs.readFileSync(path.join(root,
-  'apps/android/app/src/androidTest/kotlin/net/fstab/tachiai/provider/abema/AbemaScheduleOngoingCandidateObservation.kt'), 'utf8');
+  .replaceAll('__ABEMA_REQUEST_MS__', String(requestMs)).replaceAll('__DASH_MANIFEST_BYTES__', '11322112');
+const kotlin = name => fs.readFileSync(path.join(root,
+  'apps/android/app/src/androidTest/kotlin/net/fstab/tachiai/provider/abema', name), 'utf8');
+const helper = kotlin('AbemaScheduleOngoingCandidateObservation.kt');
 const projection = helper.match(/val TEST_SCHEDULE_PROJECTION = """([\s\S]*?)"""\.trimIndent\(\)/);
 assert.ok(projection, 'one literal test projection is required');
-const anchor = 'return Object.freeze({ slots, truncated: reply.slots.length > slots.length });';
-assert.equal(source.split(anchor).length, 2);
 assert.equal(projection[1].split('__TACHIAI_TEST_ONGOING_NOW_MS__').length, 2);
+// The page is a fetch wrapper (#1300): the test APK's hook reads the one
+// timetable answer in the page and returns its marked projection at completion.
+const hook = kotlin('AbemaMetadataObservationHook.kt');
+const constant = name => JSON.parse(hook.match(new RegExp(`const val ${name} = (".*")`))[1]);
+const prelude = hook.match(/val SCHEDULE = """([\s\S]*?)"""\.trimIndent\(\)/);
+assert.ok(prelude, 'one literal schedule prelude is required');
+const [declaration, answer, complete] = ['DECLARATION', 'ANSWER', 'COMPLETE'].map(constant);
+for (const anchor of [declaration, answer, complete]) assert.equal(source.split(anchor).length, 2);
+const decorate = clock => source.replace(declaration, declaration + '\n  let tachiaiTestProjection = null;')
+  .replace(answer, 'tachiaiTestProjection = (() => { try {\n' + prelude[1] + '\n' +
+    projection[1].replace('__TACHIAI_TEST_ONGOING_NOW_MS__', String(clock)) + '\n} catch { return {}; } })();\n' + answer)
+  .replace(complete, 'replies.clear(); guest = undefined; state = fetchResults[operation];\n' +
+    '        return tachiaiTestProjection === null ? true : stringify(tachiaiTestProjection);');
 const nonce = '1234567890abcdef1234567890abcdef';
 const api = '__tachiaiGuest_' + nonce;
 const address = 'https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet';
@@ -44,27 +56,39 @@ function fixture(schedule, options = {}) {
   }, { codeGeneration: { strings: false, wasm: false } });
   const call = text => vm.runInContext(text, context, { timeout: 1000 });
   call('window=globalThis; window.addEventListener=()=>{}; loaded=[];');
-  call(options.normal ? source : source.replace(anchor,
-    projection[1].replace('__TACHIAI_TEST_ONGOING_NOW_MS__', String(options.clock ?? clock))));
+  call(options.normal ? source : decorate(options.clock ?? clock));
   call(`window.__LOADABLE_LOADED_CHUNKS__.push([[1],{74284(m){loaded.push(74284);
     m.exports={FH:{apiOrigin:'https://api.p-c3-e.abema-tv.com'}}}}],[[2],{}],[[3],{}],[[4],{}]);`);
   return { requests, timers, release, call,
-    start: () => call(`window.__tachiaiStartGuestBootstrap('${nonce}','FETCH_SCHEDULE',undefined,
+    start: () => call(`window.__tachiaiStartGuestBootstrap('${nonce}','FETCH_SCHEDULE',
       {userId:'SYNTHETIC_USER',bearer:'SYNTHETIC_BEARER',expiresAtMs:9000000})`),
     stop: () => call(`window['${api}'].stop()`),
     state: () => JSON.parse(call(`window['${api}'].status()`)),
-    value: () => { const raw = call(`window['${api}'].metadata()`); return raw === null ? null : JSON.parse(raw); },
+    // What Kotlin does: fetch the core-built URL and complete the operation.
+    fetch: () => call(`window['${api}'].fetch('${address}', 8388608, ${requestMs}, false, true)`),
+    reply: handle => JSON.parse(call(`window['${api}'].reply?.(${handle}) ?? 'null'`)),
+    complete: () => call(`window['${api}'].complete?.() ?? null`),
   };
 }
 async function settle() { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); }
+// The page's answer for Kotlin, then its completion: the marked projection, or
+// null once refused or stopped.
+async function run(f) {
+  f.start(); await settle();
+  if (f.state().state !== 'READY') return null;
+  const handle = f.fetch(); await settle();
+  if (f.reply(handle)?.state !== 'DONE') return null;
+  const raw = f.complete();
+  return typeof raw === 'string' ? JSON.parse(raw) : raw;
+}
 async function observe(schedule, options = {}) {
-  const f = fixture(schedule, options); f.start(); await settle();
+  const f = fixture(schedule, options); const value = await run(f);
   assert.deepEqual(f.state(), { state: 'SCHEDULE_SNAPSHOT', failure: 'NONE' });
   assert.equal(f.requests.length, 1); assert.equal(f.requests[0].request.method, 'GET');
   assert.equal(f.requests[0].request.headers.authorization, 'Bearer SYNTHETIC_BEARER');
   assert.equal(f.requests[0].request.credentials, 'omit'); assert.equal(f.timers.size, 0);
   assert.deepEqual(Array.from(f.call('loaded')), [74284]);
-  return { f, value: f.value() };
+  return { f, value };
 }
 
 test('first ongoing public tuple preserves normal Schedule and exports no rights or times', async () => {
@@ -74,8 +98,10 @@ test('first ongoing public tuple preserves normal Schedule and exports no rights
     candidate: { channelId: 'channel-A', slotId: 'slot-1' } });
   assert.doesNotMatch(JSON.stringify(value.tachiaiTestOngoingCandidate), /SYNTHETIC|startAt|endAt|title|flags|https:|Bearer/);
   delete value.tachiaiTestOngoingCandidate;
-  const normal = await observe(schedule, { normal: true }); assert.deepEqual(value, normal.value);
-  f.stop(); assert.equal(f.value(), null);
+  assert.deepEqual(value, { slots: schedule.slots.map(({ id, channelId, title }) => ({ id, channelId, title })), truncated: false });
+  // The unchanged page completes with no marker at all.
+  const normal = await observe(schedule, { normal: true }); assert.equal(normal.value, true);
+  f.stop(); assert.equal(f.complete(), false);
 });
 test('ongoing selection uses inclusive start and ten-minute end with no flag or authority requirement', async () => {
   const cases = [ongoing(), ongoing({ startAt: 1000 }), ongoing({ endAt: 1599 }), ongoing({ endAt: 1000 }),
@@ -103,24 +129,25 @@ test('displayed500 bounds count and exclude retained501st and hidden later rows'
 });
 test('malformed canonical identity or duplicate raw JSON refuses instead of choosing a fallback lead', async () => {
   for (const changes of [{ id: 'bad/id' }, { channelId: ' other ' }, { id: 1 }, { id: 'A'.repeat(65) }]) {
+    // The core refuses the answer in Kotlin; the hook marks nothing.
     const f = fixture(reply([row(0, { ...ongoing(), ...changes }), row(1, ongoing())]));
-    f.start(); await settle(); assert.equal(f.state().state, 'REFUSED'); assert.equal(f.value(), null);
-    assert.equal(f.requests.length, 1);
+    assert.deepEqual(await run(f), {}); assert.equal(f.requests.length, 1);
   }
   const raw = JSON.stringify(reply([row(0, ongoing())]));
   for (const text of [raw.replace('"startAt":1', '"startAt":1,"startAt":1'),
     raw.replace('"startAt":1', '"startAt":1,"start\\u0041t":1'), raw + ' trailing']) {
-    const f = fixture(null, { text }); f.start(); await settle();
-    assert.equal(f.state().state, 'REFUSED'); assert.equal(f.value(), null); assert.equal(f.requests.length, 1);
+    const f = fixture(null, { text });
+    assert.deepEqual(await run(f), {}); assert.equal(f.requests.length, 1);
   }
 });
 test('invalid captured clocks refuse and cancelled late results cannot publish a lead', async () => {
   for (const value of [-1, 8640000000000001, 1.5, NaN]) {
-    const f = fixture(reply([row(0, ongoing())]), { clock: value }); f.start(); await settle();
-    assert.equal(f.state().state, 'REFUSED'); assert.equal(f.value(), null); assert.equal(f.requests.length, 1);
+    const f = fixture(reply([row(0, ongoing())]), { clock: value });
+    assert.deepEqual(await run(f), {}); assert.equal(f.requests.length, 1);
   }
   const f = fixture(reply([row(0, ongoing())]), { delayed: true });
-  f.start(); await settle(); f.stop(); f.release(); await settle();
+  f.start(); await settle(); const handle = f.fetch(); await settle(); f.stop(); f.release(); await settle();
   assert.deepEqual(f.state(), { state: 'STOPPED', failure: 'NONE' });
-  assert.equal(f.value(), null); assert.equal(f.requests.length, 1); assert.equal(f.timers.size, 0);
+  assert.equal(f.reply(handle), null); assert.equal(f.complete(), false);
+  assert.equal(f.requests.length, 1); assert.equal(f.timers.size, 0);
 });

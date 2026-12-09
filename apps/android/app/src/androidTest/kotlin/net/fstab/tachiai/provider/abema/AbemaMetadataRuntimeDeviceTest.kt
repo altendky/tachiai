@@ -158,13 +158,6 @@ class AbemaMetadataRuntimeDeviceTest {
             .put("slots", org.json.JSONArray().put(JSONObject().put("id", "slot-A").put("channelId", "sumo")
                 .put("title", "Future slot").put("startAt", 9999999999L)
                 .put("source", "https://private.invalid/MUST_NOT_FETCH"))).toString())
-        val seriesArgument = searchRequest?.let { ", " + JSONObject().put("query", it.query).put("moduleId", it.moduleId ?: JSONObject.NULL)
-            .put("offset", it.offset).toString() }
-            ?: slotRequest?.let { ", " + JSONObject().put("channelId", it.channelId).put("slotId", it.slotId).toString() }
-            ?: seriesRequest?.let { request -> ", " + JSONObject().put("seriesId", request.seriesId).put("offset", request.offset)
-            .apply { request.seasonId?.let { put("seasonId", it) }; request.groupId?.let { put("groupId", it) }
-                request.viewingTypes?.let { put("viewingTypes", org.json.JSONArray(it)) }; if (request.newest) put("order", "desc") }.toString() }
-            ?: resourceId?.let { ", " + JSONObject.quote(it) } ?: ""
         val before = """
             window.requests = [];
             window.fetch = async (url, options) => {
@@ -205,7 +198,7 @@ class AbemaMetadataRuntimeDeviceTest {
             window.__LOADABLE_LOADED_CHUNKS__.push([[2], {32746(module) { module.exports = {}; }}]);
             window.__LOADABLE_LOADED_CHUNKS__.push([[3], {21470() { throw new Error('SOURCE_MUST_NOT_RUN'); }}]);
             window.__LOADABLE_LOADED_CHUNKS__.push([[4], {75284() { throw new Error('DRM_MUST_NOT_RUN'); }}]);
-            window.__tachiaiStartGuestBootstrap('$nonce', '$operation'$seriesArgument);
+            window.__tachiaiStartGuestBootstrap('$nonce', '$operation');
         """.trimIndent()
         val browser = AtomicReference<WebView>()
         instrumentation.runOnMainSync {
@@ -224,14 +217,53 @@ class AbemaMetadataRuntimeDeviceTest {
             assertTrue(done.await(5, TimeUnit.SECONDS))
             return raw.get()?.let { JSONTokener(it).nextValue() as? String }
         }
+        fun evaluateRaw(expression: String): String? {
+            val done = CountDownLatch(1); val raw = AtomicReference<String?>()
+            instrumentation.runOnMainSync { browser.get().evaluateJavascript(expression) { raw.set(it); done.countDown() } }
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            return raw.get()
+        }
+        // What Kotlin does for a discovery operation (#1300): fetch each
+        // core-built URL through the page and read the body back in chunks.
+        fun read(url: String): String {
+            val handle = checkNotNull(evaluateRaw("window.__tachiaiGuest_$nonce.fetch(${JSONObject.quote(url)}, ${512 * 1024}, " +
+                "$ABEMA_REQUEST_MS, false, true)")).toInt()
+            var reply = JSONObject(checkNotNull(evaluate("window.__tachiaiGuest_$nonce.reply($handle)")))
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (reply.getString("state") == "PENDING" && System.nanoTime() < deadline) {
+                Thread.sleep(20); reply = JSONObject(checkNotNull(evaluate("window.__tachiaiGuest_$nonce.reply($handle)")))
+            }
+            assertEquals("DONE", reply.getString("state"))
+            val text = StringBuilder()
+            while (text.length < reply.getInt("length")) text.append(checkNotNull(evaluate("window.__tachiaiGuest_$nonce.body($handle, ${text.length})")))
+            assertEquals(reply.getInt("length"), text.length)
+            evaluateRaw("window.__tachiaiGuest_$nonce.release($handle)")
+            return text.toString()
+        }
         try {
             var status: JSONObject? = null
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
             while (System.nanoTime() < deadline) {
                 status = evaluate("window.__tachiaiGuest_$nonce?.status() || null")?.let(::JSONObject)
-                if (status?.optString("state") in setOf("PREPARED", "GUEST_PROFILE_BOUND", "EXACT_EPISODE_METADATA", "EXACT_SERIES_PAGE", "EXACT_SLOT_METADATA", "SCHEDULE_SNAPSHOT", "CHALLENGE_VALIDATED_AND_DISCARDED",
+                if (status?.optString("state") in setOf("READY", "PREPARED", "GUEST_PROFILE_BOUND", "EXACT_EPISODE_METADATA", "EXACT_SERIES_PAGE", "EXACT_SLOT_METADATA", "SCHEDULE_SNAPSHOT", "CHALLENGE_VALIDATED_AND_DISCARDED",
                     "ACCOUNT_LINK_READY", "ACCOUNT_VALIDATION_READY", AbemaDeviceTokenObservation.STATE, "REFUSED")) break
                 Thread.sleep(50)
+            }
+            val fetching = AbemaMetadataRuntimePolicy.FETCHING.keys.any { it.name == operation }
+            val bodies = if (!fetching) emptyList() else {
+                assertEquals("READY", status?.optString("state")); assertEquals("NONE", status?.optString("failure"))
+                val urls = when (operation) {
+                    "VERIFY_EPISODE", "FETCH_EPISODE" -> listOf(AbemaMetadataRuntimePolicy.episodeUrl(requested))
+                    "FETCH_SERIES" -> seriesChain
+                    "FETCH_SLOT" -> listOf(checkNotNull(slotRequest).url())
+                    "FETCH_SCHEDULE" -> listOf(AbemaMetadataRuntimePolicy.SCHEDULE)
+                    "FETCH_SEARCH" -> listOf(checkNotNull(searchRequest).url())
+                    else -> error("Unexpected fixture operation")
+                }
+                urls.map(::read).also {
+                    assertEquals("true", evaluateRaw("window.__tachiaiGuest_$nonce.complete()"))
+                    status = evaluate("window.__tachiaiGuest_$nonce.status()")?.let(::JSONObject)
+                }
             }
             assertEquals(expected, status?.optString("state")); assertEquals("NONE", status?.optString("failure"))
             assertEquals(if (operation == "OBSERVE_DEVICE_TOKEN") 6 else 2, status?.length())
@@ -317,7 +349,8 @@ class AbemaMetadataRuntimeDeviceTest {
             assertEquals(operation in setOf("VERIFY_DEVICE_AUTHORIZATION", "OBSERVE_DEVICE_TOKEN", "PREPARE_ACCOUNT_LINK"), observed.getBoolean("challenge"))
             assertEquals(operation == "OBSERVE_DEVICE_TOKEN", observed.getBoolean("token"))
             assertEquals(when (operation) {
-                "FETCH_EPISODE", "FETCH_SERIES", "FETCH_SLOT", "FETCH_SCHEDULE", "FETCH_SEARCH" -> "[\"status\",\"stop\",\"metadata\"]"
+                "VERIFY_EPISODE", "FETCH_EPISODE", "FETCH_SERIES", "FETCH_SLOT", "FETCH_SCHEDULE", "FETCH_SEARCH" ->
+                    "[\"status\",\"stop\",\"fetch\",\"reply\",\"body\",\"release\",\"complete\"]"
                 "PREPARE_ACCOUNT_LINK" -> "[\"status\",\"stop\",\"accountLink\"]"
                 "PREPARE_ACCOUNT_VALIDATION" -> "[\"status\",\"stop\",\"accountValidation\"]"
                 else -> "[\"status\",\"stop\"]"
@@ -328,51 +361,41 @@ class AbemaMetadataRuntimeDeviceTest {
             assertFalse(publicShape.contains("PRIVATE_DEVICE_CODE")); assertFalse(publicShape.contains("PRIVATE_USER_CODE"))
             assertFalse(publicShape.contains("PRIVATE_PROVIDER_MESSAGE"))
             assertFalse(publicShape.contains("PRIVATE_EPISODE_TITLE")); assertFalse(publicShape.contains("394-72"))
-            val metadata = evaluate("window.__tachiaiGuest_$nonce.metadata?.() || null")
+            // The core reads the bodies (#1300); only these results reach the catalog.
             if (operation == "FETCH_EPISODE") {
-                val projection = JSONObject(checkNotNull(metadata))
-                assertEquals(2, projection.length()); assertEquals(requested, projection.getString("id"))
-                assertEquals("PRIVATE_EPISODE_TITLE", projection.getString("title"))
-                assertFalse(metadata.contains("FIXTURE_ACCESS")); assertFalse(metadata.contains("FIXTURE_USER"))
-                assertFalse(metadata.contains("source")); assertFalse(metadata.contains("MUST_NOT_FETCH"))
+                val entry = checkNotNull(abemaEpisodeRead(bodies.single(), requested))
+                assertEquals(requested, entry.resource.identity); assertEquals("PRIVATE_EPISODE_TITLE", entry.title)
             } else if (operation == "FETCH_SLOT") {
-                val value = JSONObject(checkNotNull(metadata)); val expectedSlot = checkNotNull(slotRequest)
-                assertEquals(3, value.length()); assertEquals(expectedSlot.slotId, value.getString("id"))
-                assertEquals(expectedSlot.channelId, value.getString("channelId")); assertEquals("Future slot", value.getString("title"))
-                assertFalse(metadata.contains("FIXTURE_ACCESS")); assertFalse(metadata.contains("FIXTURE_USER"))
-                assertFalse(metadata.contains("source")); assertFalse(metadata.contains("MUST_NOT_FETCH")); assertFalse(metadata.contains("startAt"))
+                val entry = checkNotNull(abemaSlotRead(bodies.single(), checkNotNull(slotRequest)))
+                assertEquals(slotRequest.resource, entry.resource); assertEquals("Future slot", entry.title)
             } else if (operation == "FETCH_SCHEDULE") {
-                val snapshot = decodeAbemaScheduleProjection(checkNotNull(metadata))!!
+                val snapshot = checkNotNull(abemaScheduleRead(bodies.single(), AbemaScheduleRequest()))
                 assertEquals(1, snapshot.entries.size); assertFalse(snapshot.truncated)
                 assertEquals(AbemaSlotRequest("sumo", "slot-A").resource, snapshot.entries.single().resource)
                 assertEquals(net.fstab.tachiai.provider.catalog.CatalogAvailability.UNKNOWN, snapshot.entries.single().availability)
                 assertNull(snapshot.entries.single().scheduledStartEpochMs)
-                assertFalse(metadata.contains("FIXTURE_ACCESS")); assertFalse(metadata.contains("FIXTURE_USER"))
-                assertFalse(metadata.contains("source")); assertFalse(metadata.contains("MUST_NOT_FETCH")); assertFalse(metadata.contains("startAt"))
             } else if (operation == "FETCH_SEARCH") {
-                val reply = decodeAbemaSearchProjection(checkNotNull(metadata), checkNotNull(searchRequest))!!
+                val reply = checkNotNull(abemaSearchRead(bodies.single(), checkNotNull(searchRequest)))
                 assertEquals("fixture-episode-1", reply.modules.single().entries.single().resource.identity)
                 assertEquals(net.fstab.tachiai.provider.catalog.CatalogAvailability.UNKNOWN, reply.modules.single().entries.single().availability)
-                assertFalse(metadata.contains("FIXTURE_ACCESS")); assertFalse(metadata.contains("FIXTURE_USER"))
-                assertFalse(metadata.contains("source")); assertFalse(metadata.contains("MUST_NOT_FETCH"))
             } else if (operation == "FETCH_SERIES") {
-                val page = decodeAbemaSeriesProjection(checkNotNull(metadata), checkNotNull(seriesRequest))
-                assertNotNull(page); assertEquals(seriesRequest.seriesId, page!!.seriesId)
+                val request = checkNotNull(seriesRequest)
+                val structure = if (request.viewingTypes != null) null
+                    else net.fstab.tachiai.core.abemaSeriesStructure(bodies[0], request.seriesId, request.seasonId, request.groupId)
+                val types = request.viewingTypes ?: net.fstab.tachiai.core.abemaSeriesSections(bodies[1])
+                val page = abemaSeriesPage(request, structure, types, net.fstab.tachiai.core.abemaSeriesContents(bodies.last()))
+                assertNotNull(page); assertEquals(request.seriesId, page!!.seriesId)
                 assertEquals(seriesSeason, page.seasonId); assertEquals(seriesGroup, page.groupId)
-                assertEquals(seriesRequest.viewingTypes == null, page.groups != null)
+                assertEquals(request.viewingTypes == null, page.groups != null)
                 assertEquals(listOf(AbemaSlotRequest("sumo", "fixture-slot-1").resource.identity, "fixture-episode-1"),
                     page.entries.map { it.resource.identity })
                 assertTrue(page.entries.all { it.availability == net.fstab.tachiai.provider.catalog.CatalogAvailability.UNKNOWN &&
                     it.scheduledStartEpochMs == null })
-                assertFalse(metadata.contains("PRIVATE_VERSION")); assertFalse(metadata.contains("fixture-event-1"))
-                assertFalse(metadata.contains("FIXTURE_ACCESS")); assertFalse(metadata.contains("FIXTURE_USER"))
-                assertFalse(metadata.contains("source")); assertFalse(metadata.contains("MUST_NOT_FETCH"))
-                assertFalse(metadata.contains("offset"))
-            } else assertNull(metadata)
+            }
             evaluate("window.__tachiaiGuest_$nonce.stop(); window.__tachiaiGuest_$nonce.status()")!!.let {
                 assertEquals("STOPPED", JSONObject(it).getString("state"))
             }
-            assertNull(evaluate("window.__tachiaiGuest_$nonce.metadata?.() || null"))
+            assertNull(evaluate("window.__tachiaiGuest_$nonce.reply?.(1) || null"))
             assertNull(evaluate("window.__tachiaiGuest_$nonce.accountLink?.() || null"))
             assertNull(evaluate("window.__tachiaiGuest_$nonce.accountValidation?.() || null"))
         } finally {

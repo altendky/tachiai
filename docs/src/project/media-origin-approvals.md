@@ -310,7 +310,12 @@ slot's own path, `.mpd` and the closed legacy query. No segment, license,
 image, region or other destination is admitted, and no new origin is added.
 Its route purpose adds the approved CDN family to the series hosts. Manifest
 URLs and tokens are never logged or persisted; only whole seconds leave the
-runtime. See
+isolated process. Under the user's 2026-12-08 decision on
+[#1300](https://github.com/altendky/tachiai/issues/1300) (the shared core is the
+application; information passing into it is not a concern), the token, slot
+answers and manifests now pass from the page to Kotlin and the core in memory
+([#1340](https://github.com/altendky/tachiai/issues/1340)). The destinations,
+their order and their admission are unchanged. See
 [the replay-length operation](abema-metadata-runtime.md#replay-length-operation).
 
 The web and desktop apps' Episodes read the same lengths

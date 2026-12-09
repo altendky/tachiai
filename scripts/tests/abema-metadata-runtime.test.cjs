@@ -292,7 +292,8 @@ function fixture(options = {}) {
       } };
     },
     68610(module) { module.exports = { Y1: { Streaming: 'FIXTURE_STREAMING' } }; },
-    60506(module) { module.exports = { N: { browser: { name: 'FIXTURE_BROWSER' } } }; }
+    60506(module) { if (fake.brokenBrowser) throw new Error('BROKEN');
+      module.exports = { N: { browser: { name: 'FIXTURE_BROWSER' } } }; }
   }]);
   window.__LOADABLE_LOADED_CHUNKS__.push([[4], {
     75284() { throw new Error('DRM_MUST_NOT_LOAD'); }
@@ -300,7 +301,6 @@ function fixture(options = {}) {
   const call = script => vm.runInContext(script, context, { timeout: 1000 });
   return { context, requests, timers, device, release, call,
     start: () => call(`window.__tachiaiStartGuestBootstrap('${nonce}', fake.operation || 'GUEST_ONLY'${
-      Object.hasOwn(options, 'resourceId') || Object.hasOwn(options, 'accountContext') ? ', fake.resourceId' : ''}${
       Object.hasOwn(options, 'accountContext') ? ', fake.accountContext' : ''})`),
     stop: () => call(`window['${apiName}'].stop()`),
     state: () => JSON.parse(call(`window['${apiName}'].status()`)),
@@ -318,29 +318,229 @@ function searchModule(items = [searchItem()], id = 'episode', total = items.leng
 }
 function searchReply() { return { modules: [searchModule()] }; }
 const sharedAccount = () => ({ userId: 'PRIVATE_ACCOUNT', bearer: 'PRIVATE_ACCOUNT_BEARER', expiresAtMs: 2000000 });
-test('all five configured discovery operations use shared account bearer without creating another identity', async () => {
-  for (const [operation, resourceId, state] of [
-    ['FETCH_EPISODE', 'fixture-episode', 'EXACT_EPISODE_METADATA'],
-    ['FETCH_SERIES', { seriesId: 'series-A', offset: 0 }, 'EXACT_SERIES_PAGE'],
-    ['FETCH_SLOT', { channelId: 'channel-A', slotId: 'slot-A' }, 'EXACT_SLOT_METADATA'],
-    ['FETCH_SCHEDULE', undefined, 'SCHEDULE_SNAPSHOT'],
-    ['FETCH_SEARCH', searchRequest(), 'SEARCH_PAGE'],
-  ]) {
-    const f = fixture({ operation, resourceId, accountContext: sharedAccount(), wallMs: 1000 });
-    f.start(); await settle(); await settle();
+// Discovery operations are a fetch wrapper (#1300): Kotlin builds each URL
+// with the shared core, the page fetches it and Kotlin reads the body back in
+// chunks for the core to parse. The parsing itself is tested by the core's
+// conformance vectors and Kotlin's unit tests.
+const api = (f, call) => f.call(`window['${apiName}'].${call}`);
+const programUrl = id => 'https://api.p-c3-e.abema-tv.com/v1/video/programs/' + id;
+const scheduleUrl = 'https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet';
+function startFetch(f, url, { maximum = 512 * 1024, timeout = requestMs, item = false, bearer = true } = {}) {
+  return api(f, `fetch(${JSON.stringify(url)}, ${maximum}, ${timeout}, ${item}, ${bearer})`);
+}
+// What Kotlin does: wait for the reply, then read every chunk and release it.
+async function read(f, url, options) {
+  const handle = startFetch(f, url, options); await settle();
+  const raw = api(f, `reply(${handle})`);
+  const reply = raw === null ? null : JSON.parse(raw);
+  if (reply?.state !== 'DONE') return { handle, reply, text: null };
+  let text = '';
+  while (text.length < reply.length) text += api(f, `body(${handle}, ${text.length})`);
+  api(f, `release(${handle})`);
+  return { handle, reply, text };
+}
+async function ready(options) {
+  const f = fixture(options); f.start(); await settle(); await settle();
+  assert.deepEqual(f.state(), { state: 'READY', failure: 'NONE' });
+  return f;
+}
+
+test('every discovery operation waits for Kotlin, fetches its exact URL and completes only when asked', async () => {
+  const operations = [
+    ['VERIFY_EPISODE', programUrl('394-72_s10_p8529'), 'EXACT_EPISODE_METADATA'],
+    ['FETCH_EPISODE', programUrl('fixture-episode'), 'EXACT_EPISODE_METADATA'],
+    ['FETCH_SERIES', contentlist + 'series/series-A?includes=liveEvent%2Cslot', 'EXACT_SERIES_PAGE'],
+    ['FETCH_SLOT', 'https://api.p-c3-e.abema-tv.com/v1/media/slots/slot-A?include=payperview', 'EXACT_SLOT_METADATA'],
+    ['FETCH_SCHEDULE', scheduleUrl, 'SCHEDULE_SNAPSHOT'],
+    ['FETCH_SEARCH', 'https://api.p-c3-e.abema-tv.com/v1/search/modules?query=x', 'SEARCH_PAGE'],
+  ];
+  for (const [operation, url, state] of operations) {
+    const f = await ready({ operation, resourceId: operation === 'FETCH_EPISODE' ? 'fixture-episode' :
+      { seriesId: 'series-A', channelId: 'channel-A', slotId: 'slot-A' } });
+    // The guest login only: the page asks for nothing until Kotlin does.
+    assert.equal(f.requests.length, 1);
+    assert.deepEqual(Object.keys(f.call(`window['${apiName}']`)), ['status', 'stop', 'fetch', 'reply', 'body', 'release', 'complete']);
+    const { reply, text } = await read(f, url);
+    assert.ok(text?.length > 0, operation + ' ' + JSON.stringify(reply) + ' ' + JSON.stringify(f.state()));
+    assert.equal(f.requests.length, 2); assert.equal(f.requests[1].url, url);
+    const request = f.requests[1].request;
+    assert.equal(request.method, 'GET'); assert.equal(request.mode, 'cors'); assert.equal(request.credentials, 'omit');
+    assert.equal(request.cache, 'no-store'); assert.equal(request.redirect, 'error');
+    assert.equal(request.headers.authorization, 'Bearer FIXTURE_ACCESS'); assert.equal(request.headers.accept, 'application/json');
+    assert.doesNotMatch(f.call(`window['${apiName}'].status()`), /FIXTURE|PRIVATE|https:/);
+    assert.equal(api(f, 'complete()'), true);
     assert.deepEqual(f.state(), { state, failure: 'NONE' });
-    // A first series page is the contentlist series, sections and contents chain.
-    assert.equal(f.requests.length, operation === 'FETCH_SERIES' ? 3 : 1);
-    for (const { request } of f.requests) {
-      assert.equal(request.method, 'GET');
-      assert.equal(request.headers.authorization, 'Bearer PRIVATE_ACCOUNT_BEARER');
-      assert.equal(request.credentials, 'omit');
-    }
+    // Completed: nothing further is fetched or completed.
+    assert.equal(startFetch(f, url), null); assert.equal(api(f, 'complete()'), false);
+    assert.equal(f.requests.length, 2);
+  }
+});
+test('all configured discovery operations use the shared account bearer without creating another identity', async () => {
+  for (const operation of ['FETCH_EPISODE', 'FETCH_SERIES', 'FETCH_SLOT', 'FETCH_SCHEDULE', 'FETCH_SEARCH', 'FETCH_REPLAY_LENGTHS']) {
+    const f = await ready({ operation, accountContext: sharedAccount(), wallMs: 1000 });
+    assert.equal(f.requests.length, 0);
+    const { text } = await read(f, scheduleUrl, { maximum: 8 * 1024 * 1024 });
+    assert.ok(text.length > 0);
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.requests[0].request.headers.authorization, 'Bearer PRIVATE_ACCOUNT_BEARER');
+    assert.equal(f.requests[0].request.credentials, 'omit');
     assert.equal(f.context.generated.length, 0); assert.equal(f.context.serialized.length, 0);
     assert.equal(f.context.loaded.includes(2833), false); assert.equal(f.context.loaded.includes(5304), false);
-    assert.doesNotMatch(f.call(`window['${apiName}'].metadata()`), /PRIVATE_ACCOUNT|bearer|expiresAtMs/);
-    f.stop(); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
+    assert.doesNotMatch(f.call(`window['${apiName}'].status()`), /PRIVATE_ACCOUNT|bearer|expiresAtMs/);
+    f.stop(); assert.equal(startFetch(f, scheduleUrl), null); assert.equal(f.requests.length, 1);
   }
+});
+test('account expiry during a request or before completion ends the operation without an anonymous retry', async () => {
+  const refusal = await ready({ operation: 'FETCH_EPISODE', accountContext: sharedAccount(), wallMs: 1000, episodeStatus: 403 });
+  const { reply } = await read(refusal, programUrl('fixture-episode'));
+  assert.equal(reply, null); assert.equal(refusal.requests.length, 1);
+  assert.deepEqual(refusal.state(), { state: 'REFUSED', failure: 'EPISODE_HTTP_403' });
+  for (const duringResponse of [true, false]) {
+    const options = { operation: 'FETCH_EPISODE', accountContext: sharedAccount(), wallMs: 1000, delayedEpisode: duringResponse };
+    const f = await ready(options);
+    const handle = startFetch(f, programUrl('fixture-episode')); await settle(); options.wallMs = 2000000;
+    if (duringResponse) { f.release(); await settle(); }
+    else assert.equal(api(f, 'complete()'), false);
+    assert.equal(api(f, `reply(${handle})`), null);
+    assert.deepEqual(f.state(), { state: 'REFUSED', failure: 'RUNTIME' });
+    assert.equal(f.requests.length, 1);
+  }
+});
+test('a fetch outside its operation, limits or arguments is refused before any request', async () => {
+  const f = await ready({ operation: 'FETCH_SCHEDULE', accountContext: sharedAccount(), wallMs: 1000 });
+  for (const call of [`fetch(1, 1, ${requestMs}, false, true)`, `fetch('', 1, ${requestMs}, false, true)`,
+    `fetch(${JSON.stringify('https://x.invalid/' + 'a'.repeat(4096))}, 1, ${requestMs}, false, true)`,
+    `fetch('${scheduleUrl}', 0, ${requestMs}, false, true)`, `fetch('${scheduleUrl}', ${manifestBytes + 1}, ${requestMs}, false, true)`,
+    `fetch('${scheduleUrl}', 1.5, ${requestMs}, false, true)`, `fetch('${scheduleUrl}', 1, 0, false, true)`,
+    `fetch('${scheduleUrl}', 1, ${requestMs + 1}, false, true)`, `fetch('${scheduleUrl}', 1, ${requestMs}, 'false', true)`,
+    `fetch('${scheduleUrl}', 1, ${requestMs}, false, 1)`, `fetch('not a URL', 1, ${requestMs}, false, false)`,
+    // The bearer goes to the API origin only, and every API request carries it.
+    `fetch('${scheduleUrl}', 1, ${requestMs}, false, false)`,
+    `fetch('https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd', 1, ${requestMs}, false, true)`,
+    // Only a replay-length run has optional items.
+    `fetch('${scheduleUrl}', 1, ${requestMs}, true, true)`]) assert.equal(api(f, call), null);
+  assert.equal(f.requests.length, 0); assert.deepEqual(f.state(), { state: 'READY', failure: 'NONE' });
+  // The page's own fetch stays closed to provider modules.
+  f.call('window.fetch("https://abema.tv/").catch(() => {})'); await settle();
+  assert.deepEqual(f.state(), { state: 'REFUSED', failure: 'POLICY' });
+  assert.equal(startFetch(f, scheduleUrl), null); assert.equal(f.requests.length, 0);
+  // Nothing is fetched before the guest is ready.
+  const early = fixture({ operation: 'FETCH_SCHEDULE', delayed: true }); early.start(); await settle();
+  assert.equal(startFetch(early, scheduleUrl), null); assert.equal(early.requests.length, 1);
+});
+test('operation request refusals end the operation with closed categories and never open refusal bodies', async () => {
+  for (const [options, failure] of [
+    [{ scheduleStatus: 401 }, 'SCHEDULE_HTTP_401'], [{ scheduleStatus: 429 }, 'SCHEDULE_HTTP_429'],
+    [{ scheduleStatus: 302 }, 'SCHEDULE_HTTP_3XX'], [{ scheduleStatus: 418 }, 'SCHEDULE_HTTP_4XX'],
+    [{ scheduleStatus: 503 }, 'SCHEDULE_HTTP_5XX'], [{ scheduleStatus: 1000 }, 'SCHEDULE_RESPONSE'],
+    [{ scheduleRedirected: true }, 'SCHEDULE_REDIRECT'], [{ scheduleNetworkFailure: true }, 'SCHEDULE_TRANSPORT'],
+    [{ scheduleBytes: new Uint8Array([0xff]) }, 'SCHEDULE_RESPONSE'],
+    [{ scheduleText: 'x'.repeat(65) }, 'SCHEDULE_RESPONSE'],
+  ]) {
+    const f = await ready({ operation: 'FETCH_SCHEDULE', ...options });
+    const { reply } = await read(f, scheduleUrl, { maximum: 64 });
+    assert.equal(reply, null); assert.deepEqual(f.state(), { state: 'REFUSED', failure });
+    assert.equal(f.context.fake.refusedBodyRead, undefined); assert.equal(f.requests.length, 2);
+    assert.equal(api(f, 'complete()'), false); assert.equal(startFetch(f, scheduleUrl), null);
+  }
+  const series = await ready({ operation: 'FETCH_SERIES', resourceId: { seriesId: 'series-A' }, seriesStatus: 404 });
+  await read(series, contentlist + 'series/series-A?includes=liveEvent%2Cslot');
+  assert.deepEqual(series.state(), { state: 'REFUSED', failure: 'SERIES_HTTP_404' });
+  const timeout = await ready({ operation: 'FETCH_SCHEDULE', delayedSchedule: true });
+  startFetch(timeout, scheduleUrl, { timeout: 5 }); await settle();
+  for (const action of timeout.timers.values()) action();
+  timeout.release(); await settle();
+  assert.deepEqual(timeout.state(), { state: 'REFUSED', failure: 'SCHEDULE_TIMEOUT' });
+});
+test('the operation budget covers every request Kotlin asks for', async () => {
+  const options = { operation: 'FETCH_SEARCH' };
+  const f = await ready(options);
+  await read(f, 'https://api.p-c3-e.abema-tv.com/v1/search/modules?query=x');
+  options.elapsedMs = 45000;
+  assert.equal(startFetch(f, 'https://api.p-c3-e.abema-tv.com/v1/search/modules?query=x'), null);
+  assert.deepEqual(f.state(), { state: 'REFUSED', failure: 'SEARCH_TIMEOUT' }); assert.equal(f.requests.length, 2);
+  const late = { operation: 'FETCH_SCHEDULE', delayedSchedule: true };
+  const g = await ready(late); const handle = startFetch(g, scheduleUrl); await settle();
+  late.elapsedMs = 45000; g.release(); await settle();
+  assert.equal(api(g, `reply(${handle})`), null);
+  assert.deepEqual(g.state(), { state: 'REFUSED', failure: 'SCHEDULE_TIMEOUT' });
+});
+test('bodies return in chunks that never split a surrogate pair and only while held', async () => {
+  // The first chunk would end inside the first emoji.
+  const text = JSON.stringify({ slots: [], pad: 'a'.repeat(262124) + '😀'.repeat(4) });
+  const f = await ready({ operation: 'FETCH_SCHEDULE', scheduleText: text });
+  const handle = startFetch(f, scheduleUrl, { maximum: 8 * 1024 * 1024 });
+  assert.deepEqual(JSON.parse(api(f, `reply(${handle})`)), { state: 'PENDING' });
+  assert.equal(api(f, `body(${handle}, 0)`), null);
+  await settle();
+  assert.deepEqual(JSON.parse(api(f, `reply(${handle})`)), { state: 'DONE', length: text.length });
+  const chunks = [];
+  while (chunks.join('').length < text.length) chunks.push(api(f, `body(${handle}, ${chunks.join('').length})`));
+  assert.equal(chunks.join(''), text); assert.equal(chunks.length, 2);
+  for (const chunk of chunks) assert.ok(chunk.length <= 262144 && !/[\ud800-\udbff]$/.test(chunk));
+  for (const offset of [-1, 1.5, text.length + 1, '"0"']) assert.equal(api(f, `body(${handle}, ${offset})`), null);
+  assert.equal(api(f, `body(${handle}, ${text.length})`), '');
+  assert.equal(api(f, `reply(${handle + 1})`), null);
+  api(f, `release(${handle})`);
+  assert.equal(api(f, `reply(${handle})`), null); assert.equal(api(f, `body(${handle}, 0)`), null);
+  assert.equal(api(f, 'complete()'), true);
+});
+test('stop discards held and late replies and refuses further requests', async () => {
+  const f = await ready({ operation: 'FETCH_SCHEDULE', delayedSchedule: true });
+  const done = startFetch(f, scheduleUrl);
+  const handle = startFetch(f, scheduleUrl); await settle();
+  f.stop(); f.release(); await settle();
+  assert.equal(api(f, `reply(${handle})`), null); assert.equal(api(f, `reply(${done})`), null);
+  assert.equal(api(f, `body(${handle}, 0)`), null); assert.equal(api(f, 'complete()'), false);
+  assert.equal(startFetch(f, scheduleUrl), null);
+  assert.deepEqual(f.state(), { state: 'STOPPED', failure: 'NONE' }); assert.equal(f.timers.size, 0);
+});
+
+const mediaTokenUrl = 'https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=';
+test('a replay-length run reads the media token, slot items and the provider selector\'s manifest choice', async () => {
+  const f = await ready({ operation: 'FETCH_REPLAY_LENGTHS', accountContext: sharedAccount(), wallMs: 1000,
+    replaySlots: { missing: 404 } });
+  assert.deepEqual(Object.keys(f.call(`window['${apiName}']`)),
+    ['status', 'stop', 'fetch', 'token', 'reply', 'body', 'release', 'select', 'complete']);
+  const tokenHandle = api(f, 'token()'); await settle();
+  assert.ok(f.requests[0].url.startsWith(mediaTokenUrl)); assert.match(f.requests[0].url, /&appVersion=v26\.1126\.0$/);
+  assert.equal(f.requests[0].request.headers.authorization, 'Bearer PRIVATE_ACCOUNT_BEARER');
+  assert.equal(JSON.parse(api(f, `reply(${tokenHandle})`)).state, 'DONE');
+  const slot = await read(f, 'https://api.p-c3-e.abema-tv.com/v1/media/slots/slot-A?include=payperview', { item: true, timeout: 7000 });
+  const playback = JSON.stringify(JSON.parse(slot.text).slot.playback);
+  const chosen = JSON.parse(api(f, `select(${JSON.stringify(playback)}, false, 'slot-A', 'PRIVATE_MEDIA_TOKEN')`));
+  assert.match(chosen.uri, /^https:\/\/vod-abematv\.akamaized\.net\/slot\/slot-A\/playlist\.mpd\?t=PRIVATE_MEDIA_TOKEN&enc=clear/);
+  const config = f.context.selected[0];
+  assert.deepEqual({ ...config.sourceParam, playlists: undefined }, { type: 'FIXTURE_STREAMING', playlists: undefined, isDrm: false,
+    contentId: 'slot-A', mediaToken: 'PRIVATE_MEDIA_TOKEN', cffId: 0, dtid: null });
+  assert.equal(config.preferDashPlaylist, true); assert.equal(config.enforcePlainStream, false);
+  // The manifest goes without the account bearer.
+  const manifest = await read(f, chosen.uri, { item: true, bearer: false, timeout: 7000, maximum: manifestBytes });
+  assert.match(manifest.text, /mediaPresentationDuration/);
+  assert.equal(f.requests.at(-1).request.headers, undefined);
+  // A refused item is Kotlin's to skip; the run continues.
+  const refused = await read(f, 'https://api.p-c3-e.abema-tv.com/v1/media/slots/missing?include=payperview', { item: true });
+  assert.deepEqual(refused.reply, { state: 'FAILED' }); assert.deepEqual(f.state(), { state: 'READY', failure: 'NONE' });
+  assert.equal(api(f, 'complete()'), true); assert.deepEqual(f.state(), { state: 'REPLAY_LENGTHS', failure: 'NONE' });
+});
+test('a selector refusal keeps the slot unread while a malformed playback call is refused', async () => {
+  const f = await ready({ operation: 'FETCH_REPLAY_LENGTHS', accountContext: sharedAccount(), wallMs: 1000 });
+  assert.deepEqual(JSON.parse(api(f, `select('{}', false, 'slot-A', 'token')`)), { uri: null });
+  assert.deepEqual(JSON.parse(api(f, `select('[]', false, 'slot-A', 'token')`)), { uri: null });
+  assert.deepEqual(JSON.parse(api(f, `select('not json', false, 'slot-A', 'token')`)), { uri: null });
+  for (const call of [`select(1, false, 'slot-A', 'token')`, `select('{}', 'false', 'slot-A', 'token')`,
+    `select('{}', false, 1, 'token')`, `select('{}', false, 'slot-A', null)`]) assert.equal(api(f, call), null);
+  assert.deepEqual(f.state(), { state: 'READY', failure: 'NONE' });
+  f.stop(); assert.equal(api(f, `select('{}', false, 'slot-A', 'token')`), null);
+  // A selector module that cannot load ends the run instead of skipping every slot.
+  const broken = await ready({ operation: 'FETCH_REPLAY_LENGTHS', accountContext: sharedAccount(), wallMs: 1000,
+    brokenBrowser: true });
+  assert.equal(api(broken, `select('{}', false, 'slot-A', 'token')`), null);
+  assert.deepEqual(broken.state(), { state: 'REFUSED', failure: 'RUNTIME' });
+  // Other operations have no token, selector or optional items.
+  const schedule = await ready({ operation: 'FETCH_SCHEDULE' });
+  assert.equal(schedule.call(`window['${apiName}'].token`), undefined);
+  assert.equal(schedule.call(`window['${apiName}'].select`), undefined);
 });
 test('malformed or expired supplied account and diagnostic misuse refuse before helper or network without guest fallback', async () => {
   for (const accountContext of [null, {}, sharedAccount().bearer, { ...sharedAccount(), extra: true },
@@ -355,271 +555,8 @@ test('malformed or expired supplied account and diagnostic misuse refuse before 
   diagnostic.start(); await settle(); assert.equal(diagnostic.requests.length, 0);
   assert.equal(diagnostic.call(`typeof window['${apiName}']`), 'undefined');
 });
-test('account metadata rejection and expiry during response or projection never retry anonymously', async () => {
-  const refusal = fixture({ operation: 'FETCH_EPISODE', resourceId: 'fixture-episode', accountContext: sharedAccount(),
-    wallMs: 1000, episodeStatus: 403 });
-  refusal.start(); await settle(); assert.equal(refusal.requests.length, 1);
-  assert.deepEqual(refusal.state(), { state: 'REFUSED', failure: 'EPISODE_HTTP_403' });
-  for (const duringResponse of [true, false]) {
-    const options = { operation: 'FETCH_EPISODE', resourceId: 'fixture-episode', accountContext: sharedAccount(),
-      wallMs: 1000, delayedEpisode: duringResponse };
-    const f = fixture(options); f.start(); await settle(); options.wallMs = 2000000;
-    if (duringResponse) { f.release(); await settle(); }
-    assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-    assert.deepEqual(f.state(), { state: 'REFUSED', failure: 'RUNTIME' });
-    assert.equal(f.requests.length, 1);
-  }
-});
-test('global search summary binds one exact encoded GET and preserves all five distinct resource kinds without account or playback data', async () => {
-  const module = searchModule([searchItem(1), searchItem(2, 'season-A'), searchItem(3, 'series-A'),
-    searchItem(4, 'slot-A'), searchItem(5, 'event-A')], 'package', 100);
-  const f = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(), search: { modules: [module,
-    { id: 'genres', moduleType: 'MODULE_TYPE_SPOT', items: { spot: { results: [] } } }] } });
-  f.start(); await settle();
-  assert.deepEqual(f.state(), { state: 'SEARCH_PAGE', failure: 'NONE' });
-  assert.deepEqual(f.requests.map(r => r.url), ['https://abema.tv/api/auth/login/guest',
-    'https://api.p-c3-e.abema-tv.com/v1/search/modules?query=Sumo+%E9%9B%AA+%2B+%2F&device=WEB_MOBILE&itemLimit=8']);
-  const rows = JSON.parse(f.call(`window['${apiName}'].metadata()`));
-  assert.deepEqual(rows.modules[0].entries.map(e => [e.kind, e.id]), [['episode', 'episode-A'], ['season', 'series-A/season-A'],
-    ['series', 'series-A'], ['slot', 'channel-A/slot-A'], ['live_event', 'event-A']]);
-  assert.equal(rows.modules[0].total, 100); assert.equal(rows.modules.length, 1);
-  assert.doesNotMatch(JSON.stringify(rows), /PRIVATE|startAt|label|source|seriesId|account|access/);
-  assert.ok(f.requests.every(r => r.request.credentials === 'omit' && r.request.redirect === 'error' && r.request.cache === 'no-store'));
-  assert.equal(f.requests[1].request.method, 'GET'); assert.equal(f.requests[1].request.headers.authorization, 'Bearer FIXTURE_ACCESS');
-  assert.equal(f.call(`typeof window['${apiName}'].accountLink`), 'undefined');
-  f.stop(); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-});
-test('search detail uses the canonical raw offset with symbolic enums and no summary request or automatic pagination', async () => {
-  const item = searchItem(); item.contentType = 'CONTENT_TYPE_VIDEO_EPISODE';
-  const module = searchModule([item], 'episode', 200); module.moduleType = 'MODULE_TYPE_CONTENT';
-  const f = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest('episode', 20), search: { module } });
-  f.start(); await settle(); assert.equal(f.state().state, 'SEARCH_PAGE');
-  assert.match(f.requests[1].url, /\/modules\/episode\?query=.*&device=WEB_MOBILE&limit=20&offset=20$/);
-  assert.equal(f.requests.length, 2); assert.equal(JSON.parse(f.call(`window['${apiName}'].metadata()`)).modules[0].entries.length, 1);
-});
-test('strict search roots module counts arm joins and exact parents refuse malformed replies instead of appearing empty', async () => {
-  const mutations = [reply => { delete reply.modules; reply.other = true; }, reply => { reply.modules = null; }, reply => { reply.modules[0].id = 'unknown'; },
-    reply => { reply.modules[0].totalItemCount = '1'; }, reply => { reply.modules[0].totalItemCount = 1000001; },
-    reply => { reply.modules[0].displayName = 1; }, reply => { reply.modules[0].moduleType = 0; },
-    reply => { reply.modules[0].items = {}; }, reply => { reply.modules[0].items.content.results = null; },
-    reply => { reply.modules[0].items.content.results = Array.from({ length: 9 }, (_, i) => searchItem(1, 'item-' + i)); reply.modules[0].totalItemCount = 9; },
-    reply => { reply.modules[0].items.content.results[0].contentType = 99; },
-    reply => { reply.modules[0].items.content.results[0].contentId = 1; },
-    reply => { reply.modules[0].items.content.results[0].contentData.videoSeries = { title: 'Other' }; },
-    reply => { reply.modules[0].items.content.results[0].contentData.videoEpisode.title = '\ud800'; },
-    reply => { reply.modules[0].items.content.results = [searchItem(2)]; delete reply.modules[0].items.content.results[0].contentData.videoSeason.seriesId; },
-    reply => { reply.modules[0].items.content.results = [searchItem(4)]; delete reply.modules[0].items.content.results[0].contentData.slot.channelId; },
-    reply => { reply.modules.push(reply.modules[0]); }, reply => { reply.modules[0].items.content.results.push(searchItem()); reply.modules[0].totalItemCount = 2; }];
-  for (const mutate of mutations) {
-    const reply = searchReply(); mutate(reply);
-    const f = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(), search: reply }); f.start(); await settle();
-    assert.deepEqual(f.state(), { state: 'REFUSED', failure: 'SEARCH_RESPONSE' }); assert.equal(f.requests.length, 2);
-    assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-  }
-  for (const search of [{ modules: [] }, { modules: [searchModule([], 'episode', 0)] }]) {
-    const f = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(), search }); f.start(); await settle();
-    assert.equal(f.state().state, 'SEARCH_PAGE');
-  }
-  const f = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest('episode'), search: { module: searchModule([], 'package', 0) } });
-  f.start(); await settle(); assert.equal(f.state().failure, 'SEARCH_RESPONSE');
-});
-test('search normalizes omitted protobuf empty fields without masking malformed or nonempty replies', async () => {
-  const empty = { id: 'timeshift', displayName: 'Empty results', moduleType: 1, items: { content: {} } };
-  const spot = { id: 'genres', moduleType: 2, items: { spot: {} } };
-  const f = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(),
-    search: { modules: [searchModule(), empty, spot] } });
-  f.start(); await settle(); assert.deepEqual(f.state(), { state: 'SEARCH_PAGE', failure: 'NONE' });
-  const modules = JSON.parse(f.call(`window['${apiName}'].metadata()`)).modules;
-  assert.equal(modules[0].entries.length, 1);
-  assert.deepEqual(modules[1], { id: 'timeshift', title: 'Empty results', total: 0, entries: [] });
-  assert.equal(modules.length, 2);
-  for (const search of [{}, { modules: [] }]) {
-    const valid = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(), search });
-    valid.start(); await settle(); assert.equal(valid.state().state, 'SEARCH_PAGE');
-    assert.deepEqual(JSON.parse(valid.call(`window['${apiName}'].metadata()`)), { modules: [] });
-  }
-  const detail = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest('timeshift'), search: { module: empty } });
-  detail.start(); await settle(); assert.equal(detail.state().state, 'SEARCH_PAGE');
-  const mutations = [
-    module => { module.totalItemCount = null; }, module => { module.totalItemCount = '0'; },
-    module => { module.totalItemCount = -1; }, module => { module.items.content.results = null; },
-    module => { module.items.content.results = {}; }, module => { module.items.content.results = ''; },
-    module => { module.items.content.results = [searchItem()]; }, module => { delete module.items.content; },
-    module => { module.items.content = null; }
-  ];
-  for (const mutate of mutations) {
-    const module = JSON.parse(JSON.stringify(empty)); mutate(module);
-    const refused = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(), search: { modules: [searchModule(), module] } });
-    refused.start(); await settle(); assert.equal(refused.state().failure, 'SEARCH_RESPONSE');
-    assert.equal(refused.call(`window['${apiName}'].metadata()`), null);
-  }
-  for (const results of [null, {}, '']) {
-    const refused = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(),
-      search: { modules: [{ ...spot, items: { spot: { results } } }] } });
-    refused.start(); await settle(); assert.equal(refused.state().failure, 'SEARCH_RESPONSE');
-  }
-  const missing = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest('episode'), search: {} });
-  missing.start(); await settle(); assert.equal(missing.state().failure, 'SEARCH_RESPONSE');
-});
-test('search whole response bounds strict UTF8 duplicate keys and conflicting cross-module identities refuse', async () => {
-  const nodes = JSON.stringify({ modules: [], ignored: Array.from({ length: 1000 }, () =>
-    Object.fromEntries(Array.from({ length: 50 }, (_, index) => ['k' + index, 0]))) });
-  assert.ok(Buffer.byteLength(nodes) < 512 * 1024);
-  for (const searchText of ['{"modules":[],"\\u006dodules":[]}', JSON.stringify(searchReply()) + 'true',
-    '{"modules":[],"ignored":"\\ud800"}', '['.repeat(26) + '0' + ']'.repeat(26), ' '.repeat(512 * 1024 + 1),
-    JSON.stringify({ modules: [], ignored: Array(1001).fill(0) }), nodes]) {
-    const f = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(), searchText }); f.start(); await settle();
-    assert.equal(f.state().failure, 'SEARCH_RESPONSE');
-  }
-  const f = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(), searchBytes: Uint8Array.from([0xff]) });
-  f.start(); await settle(); assert.equal(f.state().failure, 'SEARCH_RESPONSE');
-  const other = searchItem(); other.contentData.videoEpisode.title = 'Conflicting';
-  const conflict = fixture({ operation: 'FETCH_SEARCH', resourceId: searchRequest(), search: {
-    modules: [searchModule(), searchModule([other], 'timeshift')] } });
-  conflict.start(); await settle(); assert.equal(conflict.state().failure, 'SEARCH_RESPONSE');
-});
-test('search closed refusals leave bodies unread and never retry or touch account endpoints', async () => {
-  for (const [options, failure] of [[{ searchStatus: 401 }, 'SEARCH_HTTP_401'], [{ searchStatus: 403 }, 'SEARCH_HTTP_403'],
-    [{ searchStatus: 429 }, 'SEARCH_HTTP_429'], [{ searchNetworkFailure: true }, 'SEARCH_TRANSPORT'], [{ searchRedirected: true }, 'SEARCH_REDIRECT']]) {
-    const input = { operation: 'FETCH_SEARCH', resourceId: searchRequest(), ...options };
-    const f = fixture(input); f.start(); await settle(); assert.deepEqual(f.state(), { state: 'REFUSED', failure });
-    assert.equal(input.refusedBodyRead, undefined); assert.equal(f.requests.length, 2); assert.doesNotMatch(JSON.stringify(f.state()), /PRIVATE/);
-  }
-});
-test('search cancellation during held headers or body and original aggregate deadline discard late results', async () => {
-  for (const delay of ['delayedSearch', 'delayedSearchRead']) for (const cancel of [true, false]) {
-    const options = { operation: 'FETCH_SEARCH', resourceId: searchRequest(), elapsedMs: 0, [delay]: true };
-    const f = fixture(options); f.start(); await settle(); assert.equal(f.state().state, 'SEARCH');
-    if (cancel) f.stop(); else options.elapsedMs = 45000;
-    f.release(); await settle(); assert.deepEqual(f.state(), cancel ? { state: 'STOPPED', failure: 'NONE' } : { state: 'REFUSED', failure: 'SEARCH_TIMEOUT' });
-    assert.equal(f.requests.length, 2); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-  }
-});
-test('search immutable request rejects arbitrary module offset URL fields and malformed query before dispatch', async () => {
-  for (const resourceId of [{ ...searchRequest(), query: '' }, { ...searchRequest(), query: '\u202eprivate' },
-    { ...searchRequest(), moduleId: 'unknown' }, { ...searchRequest(), offset: 20 }, searchRequest('episode', 1), searchRequest('episode', 10000),
-    { ...searchRequest(), url: 'https://private.invalid/' }]) {
-    const f = fixture({ operation: 'FETCH_SEARCH', resourceId }); f.start(); await settle();
-    assert.equal(f.requests.length, 0); assert.equal(f.call(`typeof window['${apiName}']`), 'undefined');
-  }
-  const original = searchRequest(); const frozen = fixture({ operation: 'FETCH_SEARCH', resourceId: original });
-  frozen.start(); original.query = 'Changed'; original.moduleId = 'timeshift'; original.offset = 40;
-  await settle(); assert.equal(frozen.state().state, 'SEARCH_PAGE');
-  assert.match(frozen.requests[1].url, /\?query=Sumo\+%E9%9B%AA\+%2B\+%2F&device=WEB_MOBILE&itemLimit=8$/);
-});
-test('schedule slots project their scheduled length only from valid start and end seconds (#608)', async () => {
-  const schedule = scheduleReply();
-  const base = schedule.slots[0];
-  const slot = (id, startAt, endAt) => ({ ...base, id, startAt, endAt });
-  schedule.slots = [slot('slot-0', 1000, 2800), slot('slot-1', 1000, 1000), slot('slot-2', 2800, 1000),
-    slot('slot-3', 'PRIVATE_UNVERIFIED', 2800), slot('slot-4', 0, 604801), slot('slot-5', 1.5, 1801)];
-  const value = fixture({ operation: 'FETCH_SCHEDULE', schedule }); value.start(); await settle();
-  assert.equal(value.state().state, 'SCHEDULE_SNAPSHOT');
-  const projection = JSON.parse(value.call(`window['${apiName}'].metadata()`));
-  assert.deepEqual(projection.slots.map(s => s.durationSeconds), [1800, undefined, undefined, undefined, undefined, undefined]);
-  assert.doesNotMatch(JSON.stringify(projection), /PRIVATE_|startAt|endAt/);
-});
-test('only channel programs project their valid start and end seconds, otherwise both null (#560)', async () => {
-  const schedule = scheduleReply();
-  const base = schedule.slots[0];
-  const slot = (id, startAt, endAt, channelId = 'fixture-channel') => ({ ...base, id, channelId, startAt, endAt });
-  schedule.slots = [slot('slot-0', 1000, 2800), slot('slot-1', 1000, 1000), slot('slot-2', 2800, 1000),
-    slot('slot-3', 'PRIVATE_UNVERIFIED', 2800), slot('slot-4', 0, 1800), slot('slot-5', 1.5, 1801),
-    slot('slot-6', 99999999000, 100000000000), slot('slot-7', 1000, 605801), slot('slot-8', 5000, 6800, 'unrelated')];
-  const filtered = fixture({ operation: 'FETCH_SCHEDULE', resourceId: { channelId: 'fixture-channel' }, schedule });
-  filtered.start(); await settle();
-  assert.equal(filtered.state().state, 'SCHEDULE_SNAPSHOT');
-  const programs = JSON.parse(filtered.call(`window['${apiName}'].metadata()`));
-  assert.deepEqual(programs.slots.map(s => [s.id, s.startAt, s.endAt]), [['slot-0', 1000, 2800], ['slot-1', null, null],
-    ['slot-2', null, null], ['slot-3', null, null], ['slot-4', null, null], ['slot-5', null, null],
-    ['slot-6', null, null], ['slot-7', null, null]]);
-  assert.ok(programs.slots.every(s => Object.hasOwn(s, 'startAt') && Object.hasOwn(s, 'endAt')));
-  assert.deepEqual(programs.slots[0], { id: 'slot-0', channelId: 'fixture-channel', title: base.title, durationSeconds: 1800,
-    startAt: 1000, endAt: 2800 });
-  assert.doesNotMatch(JSON.stringify(programs), /PRIVATE_|timeshift|unrelated/);
-  const browsable = fixture({ operation: 'FETCH_SCHEDULE', schedule }); browsable.start(); await settle();
-  assert.equal(browsable.state().state, 'SCHEDULE_SNAPSHOT');
-  assert.doesNotMatch(browsable.call(`window['${apiName}'].metadata()`), /startAt|endAt/);
-});
 
-const slotRequest = (channelId = 'channel-A', slotId = 'slot-A') => ({ channelId, slotId });
-test('slot operation binds two exact channel and slot identities and discards timing sources and private metadata', async () => {
-  for (const resourceId of [slotRequest(), slotRequest('channel-B', 'slot-B_2')]) {
-    const f = fixture({ operation: 'FETCH_SLOT', resourceId }); f.start(); await settle();
-    assert.deepEqual(f.state(), { state: 'EXACT_SLOT_METADATA', failure: 'NONE' });
-    assert.deepEqual(f.requests.map(r => r.url), ['https://abema.tv/api/auth/login/guest',
-      `https://api.p-c3-e.abema-tv.com/v1/media/slots/${resourceId.slotId}?include=payperview`]);
-    assert.deepEqual(JSON.parse(f.call(`window['${apiName}'].metadata()`)), {
-      id: resourceId.slotId, channelId: resourceId.channelId, title: 'Future slot',
-    });
-    assert.ok(f.requests.every(r => r.request.credentials === 'omit' && r.request.redirect === 'error' && r.request.cache === 'no-store'));
-    assert.equal(f.requests[1].request.method, 'GET'); assert.equal(f.requests[1].request.headers.authorization, 'Bearer FIXTURE_ACCESS');
-    assert.ok(!Array.from(f.context.loaded).includes(17046));
-    assert.equal(f.call(`typeof window['${apiName}'].accountLink`), 'undefined');
-    assert.equal(f.call(`typeof window['${apiName}'].accountValidation`), 'undefined');
-    f.stop(); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-  }
-});
-test('slot admission rejects mismatched missing malformed and oversized raw identities and titles', async () => {
-  const good = { id: 'slot-A', channelId: 'channel-A', title: 'Slot 雪 😀' };
-  for (const value of [null, [], {}, { ...good, id: 'other' }, { ...good, channelId: 'other' },
-    { ...good, id: 1 }, { ...good, channelId: 2 }, { ...good, title: null }, { ...good, title: '' },
-    { ...good, title: ' title ' }, { ...good, title: '\u202eprivate' }, { ...good, title: '\ud800' },
-    { ...good, title: 'x'.repeat(161) }]) {
-    const f = fixture({ operation: 'FETCH_SLOT', resourceId: slotRequest(), slotText: JSON.stringify({ slot: value }) });
-    f.start(); await settle(); assert.deepEqual(f.state(), { state: 'REFUSED', failure: 'SLOT_RESPONSE' });
-    assert.equal(f.call(`window['${apiName}'].metadata()`), null); assert.equal(f.requests.length, 2);
-  }
-});
-test('slot whole JSON strict duplicates UTF8 bounds and nesting refuse before normalized publication', async () => {
-  for (const extra of [
-    { slotText: '{"slot":{"id":"slot-A","i\\u0064":"slot-A","channelId":"channel-A","title":"Slot"}}' },
-    { slotText: '{"slot":{"id":"slot-A","channelId":"channel-A","title":"Slot"}} trailing' },
-    { slotText: '{"slot":{"id":"slot-A","channelId":"channel-A","title":"Slot"},"x":' + '['.repeat(18) + '1' + ']'.repeat(18) + '}' },
-    { slotBytes: new Uint8Array([0xff]) }, { slotText: ' '.repeat(512 * 1024 + 1) },
-  ]) {
-    const f = fixture({ operation: 'FETCH_SLOT', resourceId: slotRequest(), ...extra }); f.start(); await settle();
-    assert.equal(f.state().failure, 'SLOT_RESPONSE'); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-  }
-});
-test('slot non200 refusal and redirect leave bodies unread and never retry or switch identity', async () => {
-  for (const status of [401, 403, 404, 410, 429, 503, 302, NaN]) {
-    const options = { operation: 'FETCH_SLOT', resourceId: slotRequest(), slotStatus: status };
-    const f = fixture(options); f.start(); await settle();
-    assert.equal(f.state().failure, status === 503 ? 'SLOT_HTTP_5XX' : status === 302 ? 'SLOT_HTTP_3XX' :
-      Number.isNaN(status) ? 'SLOT_RESPONSE' : `SLOT_HTTP_${status}`);
-    assert.equal(options.refusedBodyRead, undefined); assert.equal(f.requests.length, 2);
-  }
-  for (const [extra, expected] of [[{ slotNetworkFailure: true }, 'SLOT_TRANSPORT'], [{ slotRedirected: true }, 'SLOT_REDIRECT']]) {
-    const options = { operation: 'FETCH_SLOT', resourceId: slotRequest(), ...extra };
-    const f = fixture(options); f.start(); await settle(); assert.equal(f.state().failure, expected);
-    assert.equal(options.refusedBodyRead, undefined);
-  }
-});
-test('slot cancellation and original deadline suppress delayed reads and metadata with no second attempt', async () => {
-  for (const delay of ['delayedSlot', 'delayedSlotRead']) {
-    const f = fixture({ operation: 'FETCH_SLOT', resourceId: slotRequest(), [delay]: true });
-    f.start(); await settle(); f.stop(); f.release(); await settle();
-    assert.equal(f.call(`window['${apiName}'].metadata()`), null); assert.equal(f.requests.length, 2);
-  }
-  const options = { operation: 'FETCH_SLOT', resourceId: slotRequest(), delayedSlot: true };
-  const late = fixture(options); late.start(); await settle(); options.elapsedMs = 45000; late.release(); await settle();
-  assert.equal(late.state().failure, 'SLOT_TIMEOUT'); assert.equal(late.call(`window['${apiName}'].metadata()`), null);
-});
-test('slot immutable request and coherent modern origin refuse unsupported controls before any provider dispatch', async () => {
-  for (const resourceId of [undefined, slotRequest('../bad'), slotRequest('channel-A', 'x'.repeat(65)),
-    { ...slotRequest(), url: 'https://private.invalid/' }, { seriesId: 'series-A', offset: 0, version: null }]) {
-    const f = fixture({ operation: 'FETCH_SLOT', resourceId }); f.start(); await settle(); assert.equal(f.requests.length, 0);
-  }
-  const f = fixture({ operation: 'FETCH_SLOT', resourceId: slotRequest(), apiOrigin: 'https://api.abema.io' });
-  f.start(); await settle(); assert.equal(f.state().failure, 'POLICY'); assert.equal(f.requests.length, 0);
-});
-const seriesRequest = (seriesId = 'series-A', extra = {}) => ({ seriesId, offset: 0, ...extra });
 const contentlist = 'https://api.p-c3-e.abema-tv.com/v1/contentlist/';
-const seriesUrls = (seriesId = 'series-A', group = seriesId + '_eg1', season = seriesId + '_s10', order = 'asc', offset = 0, types = '1') => [
-  `${contentlist}series/${seriesId}?includes=liveEvent%2Cslot`,
-  `${contentlist}episodeGroups/${group}/sections?seasonId=${season}&premiumUser=false`,
-  `${contentlist}episodeGroups/${group}/contents?seasonId=${season}&orderType=${order}&limit=20&offset=${offset}&includes=liveEvent%2Cslot&viewingTypes=${types}`];
 function seriesStructure(seriesId = 'series-A') {
   return { id: seriesId, title: 'PRIVATE_SERIES_TITLE', version: 'PRIVATE_VERSION', seasons: [
     { id: seriesId + '_s10', sequence: 1, name: 'Season 雪', order: 1, thumbnail: 'PRIVATE_IMAGE',
@@ -631,184 +568,6 @@ const slotContent = (id = 'slot-A', extra = {}) => ({ id, type: 3, episode: { ti
   source: 'PRIVATE_SOURCE', ...extra });
 const episodeContent = (id = 'series-A_s10_p1', extra = {}) => ({ id, type: 1, episode: { number: 4, title: 'Episode ' + id },
   info: { duration: 584 }, label: { free: true }, ...extra });
-const seriesMetadata = f => JSON.parse(f.call(`window['${apiName}'].metadata()`));
-test('a first series page follows only the series, sections and contents chain and projects groups with mixed rows', async () => {
-  for (const parent of ['series-A', '394-72']) {
-    const resourceId = seriesRequest(parent);
-    const contents = { episodeGroupContents: [slotContent(), episodeContent(parent + '_s10_p1')] };
-    const f = fixture({ operation: 'FETCH_SERIES', resourceId, contents }); f.start(); await settle(); await settle();
-    assert.deepEqual(f.state(), { state: 'EXACT_SERIES_PAGE', failure: 'NONE' });
-    assert.deepEqual(f.requests.map(r => r.url), ['https://abema.tv/api/auth/login/guest', ...seriesUrls(parent)]);
-    assert.deepEqual(seriesMetadata(f), { seriesId: parent, seasonId: parent + '_s10', seasonName: 'Season 雪',
-      groups: [{ id: parent + '_eg1', name: '生中継・見逃し' }, { id: parent + '_eg5', name: 'Highlights' }], groupId: parent + '_eg1',
-      viewingTypes: [1], items: [
-        { kind: 'slot', id: 'slot-A', channelId: 'sumo', title: 'Broadcast 雪 😀 slot-A', durationSeconds: 17100 },
-        { kind: 'episode', id: parent + '_s10_p1', title: 'Episode ' + parent + '_s10_p1', durationSeconds: 584 }], more: false });
-    for (const { request } of f.requests.slice(1)) {
-      assert.equal(request.method, 'GET'); assert.equal(request.mode, 'cors'); assert.equal(request.headers.authorization, 'Bearer FIXTURE_ACCESS');
-      assert.ok(request.credentials === 'omit' && request.redirect === 'error' && request.cache === 'no-store');
-    }
-    assert.doesNotMatch(f.call(`window['${apiName}'].metadata()`), /PRIVATE|FIXTURE|startAt|timeshift|label|number/);
-    assert.ok(!Array.from(f.context.loaded).includes(17046));
-    f.stop(); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-  }
-});
-test('series tabs, seasons, order and continuations request only what they do not already know', async () => {
-  const tab = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest('series-A', { groupId: 'series-A_eg5', order: 'desc' }) });
-  tab.start(); await settle(); await settle();
-  assert.deepEqual(tab.requests.slice(1).map(r => r.url), seriesUrls('series-A', 'series-A_eg5', 'series-A_s10', 'desc'));
-  assert.equal(seriesMetadata(tab).groupId, 'series-A_eg5'); assert.equal(seriesMetadata(tab).groups.length, 2);
-  const season = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest('series-A', { seasonId: 'series-A_s11' }) });
-  season.start(); await settle(); await settle();
-  assert.deepEqual(season.requests.slice(1).map(r => r.url), seriesUrls('series-A', 'series-A_eg9', 'series-A_s11'));
-  assert.deepEqual(seriesMetadata(season).groups, [{ id: 'series-A_eg9', name: 'Other' }]);
-  const sections = { sections: [{ viewingTypes: [1, 2] }, { viewingTypes: [2, 4], partnerContentViewingAuthorityIds: ['PRIVATE'] }] };
-  const union = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), sections }); union.start(); await settle(); await settle();
-  assert.equal(union.requests[3].url, seriesUrls('series-A', undefined, undefined, 'asc', 0, '1%2C2%2C4')[2]);
-  assert.deepEqual(seriesMetadata(union).viewingTypes, [1, 2, 4]);
-  const continuation = seriesRequest('series-A', { offset: 40, seasonId: 'series-A_s10', groupId: 'series-A_eg1', viewingTypes: [1, 2], order: 'desc' });
-  const next = fixture({ operation: 'FETCH_SERIES', resourceId: continuation, failStep: 'contents' }); next.start(); await settle();
-  assert.deepEqual(next.requests.map(r => r.url), ['https://abema.tv/api/auth/login/guest',
-    seriesUrls('series-A', 'series-A_eg1', 'series-A_s10', 'desc', 40, '1%2C2')[2]]);
-  const page = seriesMetadata(next);
-  assert.equal(Object.hasOwn(page, 'groups'), false); assert.deepEqual(page.viewingTypes, [1, 2]); assert.equal(page.groupId, 'series-A_eg1');
-});
-test('series contents skip live events and unknown kinds, keep provider order and report a full page', async () => {
-  const raw = [slotContent('slot-0'), { id: 'event-A', type: 2, episode: { title: 'Live event' } }, episodeContent('episode-A'),
-    { id: 'unknown-A', type: 7, whatever: 'PRIVATE' }, { id: 'named-A', type: 'GROUP_CONTENT_SLOT', episode: { title: 'Named' } },
-    { id: 'none-A', episode: { title: 'Untyped' } }];
-  const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), contents: { episodeGroupContents: raw } });
-  f.start(); await settle(); await settle();
-  assert.deepEqual(seriesMetadata(f).items.map(item => [item.kind, item.id]), [['slot', 'slot-0'], ['episode', 'episode-A']]);
-  assert.equal(seriesMetadata(f).more, false);
-  const full = Array.from({ length: 20 }, (_, i) => i % 5 === 0 ? { id: 'event-' + i, type: 2 } : slotContent('slot-' + i));
-  const twenty = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), contents: { episodeGroupContents: full } });
-  twenty.start(); await settle(); await settle();
-  assert.equal(seriesMetadata(twenty).items.length, 16); assert.equal(seriesMetadata(twenty).more, true);
-  const empty = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), contents: {} }); empty.start(); await settle(); await settle();
-  assert.deepEqual(seriesMetadata(empty).items, []); assert.equal(seriesMetadata(empty).more, false);
-  const durations = [slotContent('slot-a', { info: {} }), slotContent('slot-b', { info: { duration: 0 } }),
-    slotContent('slot-c', { info: { duration: '584' }, slot: { channelId: 'sumo', startAt: 1, endAt: 'x' } }),
-    episodeContent('episode-b', { info: { duration: 604801 } }), episodeContent('episode-c', { info: null })];
-  const length = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), contents: { episodeGroupContents: durations } });
-  length.start(); await settle(); await settle();
-  assert.deepEqual(seriesMetadata(length).items.map(item => item.durationSeconds), [18100 - 1000, 18100 - 1000, undefined, undefined, undefined]);
-});
-test('series without seasons or groups or viewing types publish an empty page without further requests', async () => {
-  for (const [structure, requests, expected] of [
-    [{ id: 'series-A' }, 2, { seriesId: 'series-A', groups: [], viewingTypes: [], items: [], more: false }],
-    [{ id: 'series-A', seasons: [{ id: 'series-A_s1' }] }, 2,
-      { seriesId: 'series-A', seasonId: 'series-A_s1', groups: [], viewingTypes: [], items: [], more: false }]]) {
-    const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), series: structure }); f.start(); await settle(); await settle();
-    assert.equal(f.requests.length, requests); assert.deepEqual(seriesMetadata(f), expected);
-  }
-  const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), sections: {} }); f.start(); await settle(); await settle();
-  assert.equal(f.requests.length, 3); assert.deepEqual(seriesMetadata(f).viewingTypes, []); assert.equal(seriesMetadata(f).groupId, 'series-A_eg1');
-});
-test('series structure refuses foreign, duplicate or malformed seasons and groups and missing requested ones', async () => {
-  const base = () => seriesStructure();
-  const group = (id, name = 'Group') => ({ id, name });
-  const bad = [null, [], { ...base(), id: 'series-B' }, { ...base(), seasons: null }, { ...base(), seasons: [null] },
-    { ...base(), seasons: [{ id: 'other_s1' }] }, { ...base(), seasons: [{ id: 'series-A_' }] },
-    { ...base(), seasons: [{ id: 'series-A_s1' }, { id: 'series-A_s1' }] },
-    { ...base(), seasons: [{ id: 'series-A_s1', episodeGroups: [group('series-B_eg1')] }] },
-    { ...base(), seasons: [{ id: 'series-A_s1', episodeGroups: [group('series-A_eg1'), group('series-A_eg1')] }] },
-    { ...base(), seasons: [{ id: 'series-A_s1', episodeGroups: [group('series-A_eg1', ' ')] }] },
-    { ...base(), seasons: [{ id: 'series-A_s1', episodeGroups: [group('series-A_eg1', 'x'.repeat(65))] }] },
-    { ...base(), seasons: [{ id: 'series-A_s1', episodeGroups: [group('series-A_eg1', '‮private')] }] },
-    { ...base(), seasons: [{ id: 'series-A_s1', name: 5, episodeGroups: [group('series-A_eg1')] }] },
-    { ...base(), seasons: [{ id: 'series-A_s1', episodeGroups: Array.from({ length: 17 }, (_, i) => group('series-A_eg' + i)) }] }];
-  for (const series of bad) {
-    const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), seriesText: JSON.stringify(series) });
-    f.start(); await settle(); await settle();
-    assert.deepEqual(f.state(), { state: 'REFUSED', failure: 'SERIES_RESPONSE' }); assert.equal(f.requests.length, 2);
-    assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-  }
-  for (const extra of [{ seasonId: 'series-A_s99' }, { groupId: 'series-A_eg99' }, { seasonId: 'series-A_s11', groupId: 'series-A_eg1' }]) {
-    const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest('series-A', extra) }); f.start(); await settle(); await settle();
-    assert.equal(f.state().failure, 'SERIES_RESPONSE'); assert.equal(f.requests.length, 2);
-  }
-});
-test('series sections and contents refuse malformed viewing types and rows', async () => {
-  for (const sections of [null, { sections: null }, { sections: [null] }, { sections: [{ viewingTypes: ['1'] }] },
-    { sections: [{ viewingTypes: [0] }] }, { sections: [{ viewingTypes: [100] }] }, { sections: [{ viewingTypes: [1.5] }] },
-    { sections: [{ viewingTypes: [1, 2, 3] }, { viewingTypes: [4, 5] }] }]) {
-    const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), sectionsText: JSON.stringify(sections) });
-    f.start(); await settle(); await settle();
-    assert.equal(f.state().failure, 'SERIES_RESPONSE'); assert.equal(f.requests.length, 3);
-  }
-  const rows = [[null], [slotContent('slot-A', { slot: null })], [slotContent('slot-A', { slot: { channelId: '../x' } })],
-    [slotContent('x'.repeat(65))], [episodeContent('../bad')], [episodeContent('episode-A', { episode: null })],
-    [episodeContent('episode-A', { episode: { title: '\ud800' } })], [episodeContent('episode-A', { episode: { title: 'x'.repeat(161) } })],
-    [slotContent('slot-A'), slotContent('slot-A')], [episodeContent('episode-A'), episodeContent('episode-A')],
-    Array.from({ length: 21 }, (_, i) => slotContent('slot-' + i))];
-  for (const raw of [null, { episodeGroupContents: null }, ...rows.map(episodeGroupContents => ({ episodeGroupContents }))]) {
-    const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), contentsText: JSON.stringify(raw) });
-    f.start(); await settle(); await settle();
-    assert.equal(f.state().failure, 'SERIES_RESPONSE'); assert.equal(f.requests.length, 4);
-    assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-  }
-  const twice = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), contents: { episodeGroupContents: [
-    slotContent('same-A'), episodeContent('same-A')] } });
-  twice.start(); await settle(); await settle(); assert.equal(seriesMetadata(twice).items.length, 2);
-});
-test('series raw JSON rejects escaped duplicates trailing data invalid UTF8 and body bounds at every step', async () => {
-  for (const [step, extra] of [
-    ['series', { seriesText: '{"id":"series-A","i\\u0064":"series-A"}' }], ['series', { seriesText: '{"id":"series-A"} trailing' }],
-    ['series', { seriesBytes: new Uint8Array([0xff]) }], ['series', { seriesText: ' '.repeat(256 * 1024 + 1) }],
-    ['sections', { sectionsText: ' '.repeat(64 * 1024 + 1) }], ['sections', { sectionsText: '{"sections":[],"s\\u0065ctions":[]}' }],
-    ['contents', { contentsText: ' '.repeat(512 * 1024 + 1) }],
-    ['contents', { contentsText: '{"x":' + '['.repeat(26) + '1' + ']'.repeat(26) + '}' }]]) {
-    const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), ...extra }); f.start(); await settle(); await settle();
-    assert.equal(f.state().failure, 'SERIES_RESPONSE', step); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-    assert.equal(f.requests.length, { series: 2, sections: 3, contents: 4 }[step]);
-  }
-});
-test('series HTTP refusals at any step stay body-unread, stop the chain and have closed categories', async () => {
-  for (const [failStep, count] of [['series', 2], ['sections', 3], ['contents', 4]]) {
-    for (const status of [401, 403, 404, 410, 429, 503]) {
-      const options = { operation: 'FETCH_SERIES', resourceId: seriesRequest(), seriesStatus: status, failStep };
-      const f = fixture(options); f.start(); await settle(); await settle();
-      assert.equal(f.state().failure, status === 503 ? 'SERIES_HTTP_5XX' : `SERIES_HTTP_${status}`);
-      assert.equal(options.refusedBodyRead, undefined); assert.equal(f.requests.length, count);
-    }
-    for (const [extra, expected] of [[{ seriesNetworkFailure: true }, 'SERIES_TRANSPORT'], [{ seriesRedirected: true }, 'SERIES_REDIRECT']]) {
-      const options = { operation: 'FETCH_SERIES', resourceId: seriesRequest(), failStep, ...extra };
-      const f = fixture(options); f.start(); await settle(); await settle(); assert.equal(f.state().failure, expected);
-      assert.equal(options.refusedBodyRead, undefined); assert.equal(f.requests.length, count);
-    }
-  }
-});
-test('series cancellation and original deadline refuse delayed publication without another request', async () => {
-  for (const [failStep, count] of [['series', 2], ['contents', 4]]) {
-    const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), delayedSeriesRead: true, failStep });
-    f.start(); await settle(); await settle(); f.stop(); f.release(); await settle(); await settle();
-    assert.equal(f.call(`window['${apiName}'].metadata()`), null); assert.equal(f.requests.length, count);
-    const options = { operation: 'FETCH_SERIES', resourceId: seriesRequest(), delayedSeries: true, failStep };
-    const late = fixture(options); late.start(); await settle(); await settle(); options.elapsedMs = 45000; late.release(); await settle(); await settle();
-    assert.equal(late.state().failure, 'SERIES_TIMEOUT'); assert.equal(late.call(`window['${apiName}'].metadata()`), null);
-    assert.equal(late.requests.length, count);
-  }
-});
-test('series invalid immutable request and incoherent origin refuse before provider dispatch', async () => {
-  for (const resourceId of [undefined, seriesRequest('../bad'), seriesRequest('series-A', { offset: 1 }), seriesRequest('series-A', { offset: 20 }),
-    seriesRequest('series-A', { version: null }), seriesRequest('series-A', { order: '-seq' }), seriesRequest('series-A', { order: 'asc' }),
-    seriesRequest('series-A', { seasonId: 'other_s1' }), seriesRequest('series-A', { groupId: 'series-A_' }),
-    seriesRequest('series-A', { groupId: 'series-B_eg1' }), seriesRequest('series-A', { viewingTypes: [1] }),
-    seriesRequest('series-A', { seasonId: 'series-A_s1', groupId: 'series-A_eg1', viewingTypes: [] }),
-    seriesRequest('series-A', { seasonId: 'series-A_s1', groupId: 'series-A_eg1', viewingTypes: [1, 1] }),
-    seriesRequest('series-A', { seasonId: 'series-A_s1', groupId: 'series-A_eg1', viewingTypes: [1, 2, 3, 4, 5] }),
-    seriesRequest('series-A', { seasonId: 'series-A_s1', groupId: 'series-A_eg1', viewingTypes: ['1'] }),
-    seriesRequest('series-A', { offset: 10000, seasonId: 'series-A_s1', groupId: 'series-A_eg1', viewingTypes: [1] })]) {
-    const f = fixture({ operation: 'FETCH_SERIES', resourceId }); f.start(); await settle(); assert.equal(f.requests.length, 0);
-  }
-  const f = fixture({ operation: 'FETCH_SERIES', resourceId: seriesRequest(), apiOrigin: 'https://api.abema.io' });
-  f.start(); await settle(); assert.equal(f.state().failure, 'POLICY'); assert.equal(f.requests.length, 0);
-  const original = seriesRequest('series-A', { offset: 20, seasonId: 'series-A_s10', groupId: 'series-A_eg1', viewingTypes: [1] });
-  const frozen = fixture({ operation: 'FETCH_SERIES', resourceId: original, failStep: 'contents' });
-  frozen.start(); original.viewingTypes.push(2); original.groupId = 'series-A_eg5'; await settle();
-  assert.equal(frozen.requests[1].url, seriesUrls('series-A', 'series-A_eg1', 'series-A_s10', 'asc', 20, '1')[2]);
-});
 function challengeReply() {
   return { device_code: 'PRIVATE_DEVICE_CODE', user_code: 'PRIVATE_USER_CODE',
     verification_uri: 'https://abema.tv/account/transfer',
@@ -824,404 +583,23 @@ function scheduleReply(count = 1) {
     })) };
 }
 
-test('public schedule fetches one canonical guest GET and projects only exact identities with no account or playback claims', async () => {
-  const value = fixture({ operation: 'FETCH_SCHEDULE' }); value.start(); await settle();
-  assert.deepEqual(value.state(), { state: 'SCHEDULE_SNAPSHOT', failure: 'NONE' });
-  assert.deepEqual(value.requests.map(({ url }) => url), ['https://abema.tv/api/auth/login/guest',
-    'https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet']);
-  const request = value.requests[1].request;
-  assert.equal(request.method, 'GET'); assert.equal(request.credentials, 'omit'); assert.equal(request.cache, 'no-store');
-  assert.equal(request.redirect, 'error'); assert.equal(request.headers.authorization, 'Bearer FIXTURE_ACCESS');
-  const projection = JSON.parse(value.call(`window['${apiName}'].metadata()`));
-  assert.deepEqual(projection, { slots: [{ id: 'slot-0', channelId: 'fixture-channel', title: 'Future 雪 😀 0' }], truncated: false });
-  assert.doesNotMatch(JSON.stringify(projection), /PRIVATE_|startAt|endAt|timeshift|Bearer|https:|availableDates/);
-  assert.equal(value.timers.size, 0);
-  value.stop(); assert.equal(value.call(`window['${apiName}'].metadata()`), null);
-});
 
-test('schedule keeps exact slots when annotations are missing and does not coerce raw times into availability', async () => {
-  const schedule = scheduleReply(); schedule.channels = []; schedule.availableDates = [];
-  schedule.slots[0].title = '  Future slot  '; schedule.slots[0].startAt = 'PRIVATE_UNVERIFIED';
-  const value = fixture({ operation: 'FETCH_SCHEDULE', schedule }); value.start(); await settle();
-  assert.equal(value.state().state, 'SCHEDULE_SNAPSHOT');
-  assert.deepEqual(JSON.parse(value.call(`window['${apiName}'].metadata()`)), {
-    slots: [{ id: 'slot-0', channelId: 'fixture-channel', title: 'Future slot' }], truncated: false });
-  for (const resourceId of ['slot-0', {}, { url: 'https://other.invalid' }]) {
-    const refused = fixture({ operation: 'FETCH_SCHEDULE', resourceId }); refused.start(); await settle();
-    assert.equal(refused.requests.length, 0); assert.equal(refused.context.loaded.length, 0);
-  }
-});
 
-test('channel programs filter before the bounded prefix and retain the requested binding even when empty', async () => {
-  const schedule = scheduleReply(1105);
-  schedule.slots.slice(0, 602).forEach(slot => { slot.channelId = 'unrelated'; });
-  const value = fixture({ operation: 'FETCH_SCHEDULE', resourceId: { channelId: 'fixture-channel' }, schedule });
-  value.start(); await settle();
-  const projection = JSON.parse(value.call(`window['${apiName}'].metadata()`));
-  assert.equal(projection.channelId, 'fixture-channel');
-  assert.equal(projection.slots.length, 501); assert.equal(projection.truncated, true);
-  assert.equal(projection.slots[0].id, 'slot-602'); assert.equal(projection.slots[500].id, 'slot-1102');
-  assert.ok(projection.slots.every(slot => slot.channelId === 'fixture-channel'));
-  const empty = fixture({ operation: 'FETCH_SCHEDULE', resourceId: { channelId: 'not-present' }, schedule });
-  empty.start(); await settle();
-  assert.deepEqual(JSON.parse(empty.call(`window['${apiName}'].metadata()`)),
-    { slots: [], truncated: false, channelId: 'not-present' });
-  const short = fixture({ operation: 'FETCH_SCHEDULE', resourceId: { channelId: 'fixture-channel' }, schedule: scheduleReply(1) });
-  short.start(); await settle();
-  assert.equal(JSON.parse(short.call(`window['${apiName}'].metadata()`)).truncated, false);
-});
 
-test('channel filtering still validates unrelated and hidden raw slots and rejects malformed filter requests', async () => {
-  const malformed = scheduleReply(1105); malformed.slots[1104].channelId = 'unrelated'; malformed.slots[1104].title = '\ud800';
-  const duplicate = scheduleReply(1105); duplicate.slots[1104].channelId = 'unrelated'; duplicate.slots[1104].id = 'slot-0';
-  for (const schedule of [malformed, duplicate]) {
-    const value = fixture({ operation: 'FETCH_SCHEDULE', resourceId: { channelId: 'fixture-channel' }, schedule });
-    value.start(); await settle(); assert.equal(value.state().failure, 'SCHEDULE_RESPONSE');
-    assert.equal(value.call(`window['${apiName}'].metadata()`), null);
-  }
-  for (const resourceId of [null, {}, [], { channelId: '' }, { channelId: 'bad/id' },
-    { channelId: 1 }, { channelId: 'fixture-channel', url: 'https://other.invalid' }]) {
-    const value = fixture({ operation: 'FETCH_SCHEDULE', resourceId }); value.start(); await settle();
-    assert.equal(value.call(`typeof window['${apiName}']`), 'undefined'); assert.equal(value.requests.length, 0);
-  }
-});
 
-test('channel snapshot cancellation discards a delayed result without retry or changing channel', async () => {
-  const value = fixture({ operation: 'FETCH_SCHEDULE', resourceId: { channelId: 'fixture-channel' }, delayedSchedule: true });
-  value.start(); await settle(); value.stop(); value.release(); await settle();
-  assert.equal(value.call(`window['${apiName}'].metadata()`), null);
-  assert.equal(value.requests.filter(({ url }) => url.endsWith('/timetable/dataSet')).length, 1);
-});
 
-test('schedule validates the entire raw snapshot before returning its bounded501 distinct prefix', async () => {
-  for (const count of [0, 500, 501, 1500]) {
-    const value = fixture({ operation: 'FETCH_SCHEDULE', schedule: scheduleReply(count) }); value.start(); await settle();
-    assert.equal(value.state().state, 'SCHEDULE_SNAPSHOT');
-    const projection = JSON.parse(value.call(`window['${apiName}'].metadata()`));
-    assert.equal(projection.slots.length, Math.min(count, 501)); assert.equal(projection.truncated, count > 501);
-    assert.equal(value.requests.length, 2);
-  }
-  const duplicate = scheduleReply(502); duplicate.slots[501].id = 'slot-0'; duplicate.slots[501].channelId = 'other-channel';
-  const invalid = scheduleReply(502); invalid.slots[501].title = '\ud800';
-  for (const schedule of [duplicate, invalid]) {
-    const value = fixture({ operation: 'FETCH_SCHEDULE', schedule }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'SCHEDULE_RESPONSE' });
-    assert.equal(value.call(`window['${apiName}'].metadata()`), null);
-  }
-});
 
-test('schedule refuses wrapper drift, identity conflicts, malformed dates, types and duplicate JSON keys', async () => {
-  const mutations = [reply => ({ dataSet: reply }), reply => ({ ...reply, slots: {} }), reply => ({ ...reply, channels: null }),
-    reply => ({ ...reply, availableDates: [20261011] }), reply => ({ ...reply, availableDates: ['2026-10-11'] }),
-    reply => ({ ...reply, availableDates: ['20260229'] }), reply => ({ ...reply, availableDates: ['20261011', '20261011'] }),
-    reply => ({ ...reply, channels: [reply.channels[0], { ...reply.channels[0], name: 'Conflict' }] }),
-    reply => ({ ...reply, channels: [{ id: 1 }] }), reply => ({ ...reply, slots: [{ ...reply.slots[0], channelId: '../bad' }] }),
-    reply => ({ ...reply, slots: [{ ...reply.slots[0], title: '' }] }),
-    reply => ({ ...reply, slots: [{ ...reply.slots[0], id: 1 }] })];
-  for (const mutate of mutations) {
-    const value = fixture({ operation: 'FETCH_SCHEDULE', schedule: mutate(scheduleReply()) }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'SCHEDULE_RESPONSE' }); assert.equal(value.requests.length, 2);
-  }
-  for (const scheduleText of ['{"slots":[],"channels":[],"availableDates":[],"\\u0073lots":[]}',
-    JSON.stringify(scheduleReply()) + ' true', '{"slots":[],"channels":[],"availableDates":[],"extra":1e999}',
-    '{"slots":[],"channels":[],"availableDates":[],"extra":"\\ud800"}']) {
-    const value = fixture({ operation: 'FETCH_SCHEDULE', scheduleText }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'SCHEDULE_RESPONSE' });
-  }
-  const leap = fixture({ operation: 'FETCH_SCHEDULE', schedule: { ...scheduleReply(), availableDates: ['20240229'] } });
-  leap.start(); await settle(); assert.equal(leap.state().state, 'SCHEDULE_SNAPSHOT');
-});
 
-test('schedule enforces local raw byte tree array and strict UTF8 admission without changing older metadata bounds', async () => {
-  const texts = [' '.repeat(8 * 1024 * 1024 + 1),
-    JSON.stringify({ ...scheduleReply(), unrelated: Array.from({ length: 20001 }, () => 0) }),
-    JSON.stringify({ ...scheduleReply(), unrelated: Array.from({ length: 24 }, () => 0).reduce(value => [value], 0) })];
-  for (const scheduleText of texts) {
-    const value = fixture({ operation: 'FETCH_SCHEDULE', scheduleText }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'SCHEDULE_RESPONSE' });
-  }
-  const invalid = fixture({ operation: 'FETCH_SCHEDULE', scheduleBytes: Uint8Array.from([123, 34, 0xff, 34, 125]) });
-  invalid.start(); await settle(); assert.equal(invalid.state().failure, 'SCHEDULE_RESPONSE');
-});
 
-test('schedule aggregate300k node ceiling refuses a shallow sub8MiB document with individually admitted arrays', async () => {
-  const unrelated = Object.fromEntries(Array.from({ length: 16 }, (_, index) =>
-    ['array' + index, Array.from({ length: 20000 }, () => 0)]));
-  const scheduleText = JSON.stringify({ ...scheduleReply(), unrelated });
-  assert.ok(new TextEncoder().encode(scheduleText).byteLength < 8 * 1024 * 1024);
-  const value = fixture({ operation: 'FETCH_SCHEDULE', scheduleText }); value.start(); await settle();
-  assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'SCHEDULE_RESPONSE' });
-  assert.equal(value.call(`window['${apiName}'].metadata()`), null); assert.equal(value.requests.length, 2);
-  // Schedule-specific ceilings do not enlarge the old 1,000-item bound.
-  const slotText = JSON.stringify({ slot: { id: 'slot-A', channelId: 'channel-A', title: 'Future slot' },
-    unrelated: Array.from({ length: 1001 }, () => 0) });
-  const older = fixture({ operation: 'FETCH_SLOT', resourceId: { channelId: 'channel-A', slotId: 'slot-A' }, slotText });
-  older.start(); await settle(); assert.deepEqual(older.state(), { state: 'REFUSED', failure: 'SLOT_RESPONSE' });
-  assert.equal(older.call(`window['${apiName}'].metadata()`), null);
-});
 
-test('schedule closed failures never open refusal bodies, retry, expose details or retain cancelled late results', async () => {
-  for (const [scheduleStatus, suffix] of [[401, 'HTTP_401'], [403, 'HTTP_403'], [404, 'HTTP_404'], [410, 'HTTP_410'],
-    [429, 'HTTP_429'], [500, 'HTTP_5XX'], [302, 'HTTP_3XX']]) {
-    const options = { operation: 'FETCH_SCHEDULE', scheduleStatus }; const value = fixture(options); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'SCHEDULE_' + suffix });
-    assert.equal(options.refusedBodyRead, undefined); assert.equal(value.requests.length, 2);
-  }
-  for (const [options, failure] of [[{ scheduleNetworkFailure: true }, 'SCHEDULE_TRANSPORT'], [{ scheduleRedirected: true }, 'SCHEDULE_REDIRECT']]) {
-    const value = fixture({ operation: 'FETCH_SCHEDULE', ...options }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure }); assert.equal(value.requests.length, 2);
-  }
-  for (const delay of ['delayedSchedule', 'delayedScheduleRead']) for (const action of ['stop', 'timeout', 'budget']) {
-    const options = { operation: 'FETCH_SCHEDULE', [delay]: true }; const value = fixture(options); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'SCHEDULE', failure: 'NONE' });
-    if (action === 'stop') value.stop(); else if (action === 'timeout') for (const callback of value.timers.values()) callback();
-    else options.elapsedMs = 45000;
-    value.release(); await settle();
-    assert.deepEqual(value.state(), action === 'stop' ? { state: 'STOPPED', failure: 'NONE' } : { state: 'REFUSED', failure: 'SCHEDULE_TIMEOUT' });
-    assert.equal(value.call(`window['${apiName}'].metadata()`), null); assert.equal(value.requests.length, 2);
-    if (action !== 'budget') assert.equal(value.requests[1].request.signal.aborted, true);
-  }
-});
 
 // Execute the exact test-APK decorator so the device and Node observations cannot drift.
-function scheduleShapeSource(clock = Date.parse('2026-10-12T00:00:00Z')) {
-  const helper = fs.readFileSync(path.resolve(__dirname,
-    '../../apps/android/app/src/androidTest/kotlin/net/fstab/tachiai/provider/abema/AbemaScheduleShapeObservation.kt'), 'utf8');
-  const match = helper.match(/val TEST_SCHEDULE_PROJECTION = """([\s\S]*?)"""\.trimIndent\(\)/);
-  assert.ok(match, 'test-only decorator must have one named literal');
-  const anchor = 'return Object.freeze({ slots, truncated: reply.slots.length > slots.length });';
-  assert.equal(source.split(anchor).length, 2, 'production anchor must occur exactly once');
-  assert.equal(match[1].split('__TACHIAI_TEST_SCHEDULE_NOW_MS__').length, 2);
-  return source.replace(anchor, match[1].replace('__TACHIAI_TEST_SCHEDULE_NOW_MS__', String(clock)));
-}
 
-async function scheduleShape(schedule, clock) {
-  const value = fixture({ operation: 'FETCH_SCHEDULE', schedule, controlSource: scheduleShapeSource(clock) });
-  value.start(); await settle();
-  assert.deepEqual(value.state(), { state: 'SCHEDULE_SNAPSHOT', failure: 'NONE' });
-  assert.deepEqual(value.requests.map(({ url }) => url), ['https://abema.tv/api/auth/login/guest',
-    'https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet']);
-  assert.equal(value.timers.size, 0);
-  return JSON.parse(value.call(`window['${apiName}'].metadata()`));
-}
 
-function catchupCandidateSource(clock = 1000000) {
-  const helper = fs.readFileSync(path.resolve(__dirname,
-    '../../apps/android/app/src/androidTest/kotlin/net/fstab/tachiai/provider/abema/AbemaScheduleCatchupCandidateObservation.kt'), 'utf8');
-  const match = helper.match(/val TEST_SCHEDULE_PROJECTION = """([\s\S]*?)"""\.trimIndent\(\)/);
-  assert.ok(match, 'test-only candidate decorator must have one named literal');
-  const anchor = 'return Object.freeze({ slots, truncated: reply.slots.length > slots.length });';
-  assert.equal(source.split(anchor).length, 2);
-  assert.equal(match[1].split('__TACHIAI_TEST_CATCHUP_NOW_MS__').length, 2);
-  return source.replace(anchor, match[1].replace('__TACHIAI_TEST_CATCHUP_NOW_MS__', String(clock)));
-}
-const candidateRow = (changes = {}) => ({ startAt: 1, endAt: 1000,
-  timeshiftEndAt: 1800, flags: { timeshift: true, timeshiftFree: true }, ...changes });
-async function catchupCandidate(schedule, options = {}) {
-  const f = fixture({ operation: 'FETCH_SCHEDULE', schedule, controlSource: catchupCandidateSource(options.clock), ...options });
-  f.start(); await settle();
-  assert.deepEqual(f.state(), { state: 'SCHEDULE_SNAPSHOT', failure: 'NONE' });
-  assert.equal(f.requests.length, options.accountContext ? 1 : 2);
-  return { f, value: JSON.parse(f.call(`window['${apiName}'].metadata()`)) };
-}
-test('catchup lead selects the first displayed eligible identity and leaves the normal schedule projection unchanged', async () => {
-  const schedule = scheduleReply(4);
-  Object.assign(schedule.slots[1], candidateRow()); Object.assign(schedule.slots[3], candidateRow({ timeshiftFreeEndAt: 1800 }));
-  const { f, value } = await catchupCandidate(schedule);
-  assert.deepEqual(value.tachiaiTestCatchupCandidate, { version: 1, eligibleRows: 2,
-    candidate: { channelId: 'fixture-channel', slotId: 'slot-1' } });
-  assert.deepEqual(Object.keys(value.tachiaiTestCatchupCandidate).sort(), ['candidate', 'eligibleRows', 'version']);
-  assert.doesNotMatch(JSON.stringify(value.tachiaiTestCatchupCandidate), /PRIVATE|startAt|endAt|timeshift|title|https:|Bearer/);
-  delete value.tachiaiTestCatchupCandidate;
-  const normal = fixture({ operation: 'FETCH_SCHEDULE', schedule }); normal.start(); await settle();
-  assert.deepEqual(value, JSON.parse(normal.call(`window['${apiName}'].metadata()`)));
-  assert.equal(f.requests.filter(({ url }) => url.includes('/media/slots/')).length, 0);
-  f.stop(); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-});
-test('catchup lead honors displayed500 boundary and never selects retained501st or hidden later rows', async () => {
-  for (const [rows, eligibleIndex, expected] of [[0, null, null], [500, 499, 'slot-499'],
-    [501, 500, null], [502, 501, null]]) {
-    const schedule = scheduleReply(rows);
-    if (eligibleIndex !== null) Object.assign(schedule.slots[eligibleIndex], candidateRow());
-    const { value } = await catchupCandidate(schedule);
-    assert.equal(value.tachiaiTestCatchupCandidate.candidate?.slotId ?? null, expected);
-    assert.equal(value.tachiaiTestCatchupCandidate.eligibleRows, expected ? 1 : 0);
-    assert.equal(value.slots.length, Math.min(rows, 501)); assert.equal(value.truncated, rows > 501);
-  }
-  const schedule = scheduleReply(501); schedule.slots.forEach(row => Object.assign(row, candidateRow()));
-  const { value } = await catchupCandidate(schedule);
-  assert.equal(value.tachiaiTestCatchupCandidate.eligibleRows, 500);
-  assert.equal(value.tachiaiTestCatchupCandidate.candidate.slotId, 'slot-0');
-});
-test('catchup lead requires explicit flags ended ordered seconds and strictly open ten-minute headroom', async () => {
-  const shapes = [
-    [{}, true], [{ timeshiftFreeEndAt: 0 }, true], [{ timeshiftFreeEndAt: 1601 }, true],
-    [{ flags: {} }, false], [{ flags: { timeshiftFree: true } }, false],
-    [{ flags: { timeshift: true, timeshiftFree: 'true' } }, false], [{ flags: [] }, false],
-    [{ flags: null, timeshift: true, timeshiftFree: true }, false],
-    [{ startAt: 1000 }, false], [{ startAt: 1001, endAt: 1002 }, false],
-    [{ startAt: null }, false], [{ startAt: 0 }, false], [{ startAt: 1.5 }, false],
-    [{ endAt: '1000' }, false], [{ endAt: 1001 }, false], [{ endAt: 100000000000 }, false],
-    [{ timeshiftEndAt: 1301 }, false], [{ timeshiftEndAt: 1600 }, false], [{ timeshiftEndAt: 1601 }, true],
-    [{ timeshiftEndAt: null }, false], [{ timeshiftEndAt: 0 }, false], [{ timeshiftEndAt: '1800' }, false],
-    [{ timeshiftFreeEndAt: 1301 }, false], [{ timeshiftFreeEndAt: 1600 }, false], [{ timeshiftFreeEndAt: null }, false],
-    [{ timeshiftFreeEndAt: -1 }, false], [{ timeshiftFreeEndAt: '0' }, false],
-  ];
-  for (const [changes, expected] of shapes) {
-    const schedule = scheduleReply(); Object.assign(schedule.slots[0], candidateRow(changes));
-    const { value } = await catchupCandidate(schedule);
-    assert.equal(value.tachiaiTestCatchupCandidate.eligibleRows, expected ? 1 : 0);
-    assert.deepEqual(value.tachiaiTestCatchupCandidate.candidate,
-      expected ? { channelId: 'fixture-channel', slotId: 'slot-0' } : null);
-  }
-});
-test('catchup lead skips first rows between five and ten minutes and chooses only a later row with both windows safe', async () => {
-  for (const freeEnd of [undefined, 0, 1601]) {
-    const schedule = scheduleReply(4);
-    Object.assign(schedule.slots[0], candidateRow({ timeshiftEndAt: 1450 }));
-    Object.assign(schedule.slots[1], candidateRow({ timeshiftEndAt: 1800, timeshiftFreeEndAt: 1450 }));
-    Object.assign(schedule.slots[2], candidateRow({ timeshiftEndAt: 1600, timeshiftFreeEndAt: 1800 }));
-    Object.assign(schedule.slots[3], candidateRow({ timeshiftEndAt: 1601 }));
-    if (freeEnd !== undefined) schedule.slots[3].timeshiftFreeEndAt = freeEnd;
-    const { value } = await catchupCandidate(schedule);
-    assert.deepEqual(value.tachiaiTestCatchupCandidate, { version: 1, eligibleRows: 1,
-      candidate: { channelId: 'fixture-channel', slotId: 'slot-3' } });
-  }
-});
-test('catchup candidate rejects malformed schedule identity/duplicates and invalid clock without another endpoint', async () => {
-  const schedule = scheduleReply(); Object.assign(schedule.slots[0], candidateRow());
-  const invalid = [
-    { schedule: { ...schedule, slots: [{ ...schedule.slots[0], id: 'bad/id' }] } },
-    { schedule: { ...schedule, slots: [{ ...schedule.slots[0], channelId: 'bad/id' }] } },
-    { scheduleText: JSON.stringify(schedule).replace('"flags":', '"flags":{},"flags":') },
-    { scheduleText: JSON.stringify(schedule).replace('"slots":', '"slots":[],"slo\\u0074s":') },
-    { scheduleText: JSON.stringify(schedule) + ' trailing' },
-  ];
-  for (const options of invalid) {
-    const f = fixture({ operation: 'FETCH_SCHEDULE', controlSource: catchupCandidateSource(), ...options });
-    f.start(); await settle(); assert.equal(f.state().failure, 'SCHEDULE_RESPONSE');
-    assert.equal(f.call(`window['${apiName}'].metadata()`), null); assert.equal(f.requests.length, 2);
-  }
-  for (const clock of [-1, 8640000000000001, NaN]) {
-    const f = fixture({ operation: 'FETCH_SCHEDULE', schedule, controlSource: catchupCandidateSource(clock) });
-    f.start(); await settle(); assert.equal(f.state().failure, 'SCHEDULE_RESPONSE');
-    assert.equal(f.call(`window['${apiName}'].metadata()`), null); assert.equal(f.requests.length, 2);
-  }
-});
-test('catchup candidate follows shared account context and discards cancelled late schedule results', async () => {
-  const schedule = scheduleReply(); Object.assign(schedule.slots[0], candidateRow());
-  const { f, value } = await catchupCandidate(schedule, { accountContext: sharedAccount(), wallMs: 1000 });
-  assert.equal(value.tachiaiTestCatchupCandidate.candidate.slotId, 'slot-0');
-  assert.equal(f.requests[0].request.headers.authorization, 'Bearer PRIVATE_ACCOUNT_BEARER');
-  f.stop(); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-  const late = fixture({ operation: 'FETCH_SCHEDULE', schedule, delayedSchedule: true, controlSource: catchupCandidateSource() });
-  late.start(); await settle(); late.stop(); late.release(); await settle();
-  assert.equal(late.call(`window['${apiName}'].metadata()`), null); assert.equal(late.requests.length, 2);
-  assert.deepEqual(late.state(), { state: 'STOPPED', failure: 'NONE' });
-});
 
-test('schedule test decorator retains exact normal projection and separates all,501 and500 rows', async () => {
-  for (const count of [0, 500, 501, 502]) {
-    const schedule = scheduleReply(count);
-    if (count) Object.assign(schedule.slots[count - 1], { startAt: 1, endAt: 2, flags: { timeshiftFree: true } });
-    const decorated = await scheduleShape(schedule);
-    const marker = decorated.tachiaiTestScheduleShape; delete decorated.tachiaiTestScheduleShape;
-    const normal = fixture({ operation: 'FETCH_SCHEDULE', schedule }); normal.start(); await settle();
-    assert.deepEqual(decorated, JSON.parse(normal.call(`window['${apiName}'].metadata()`)));
-    assert.deepEqual(Object.keys(marker).sort(), ['version', 'rawRows', 'projectedRows', 'displayedRows',
-      'channelCount', 'dateCount', 'truncated', 'displayTruncated', 'all', 'projected', 'displayed', 'horizon'].sort());
-    assert.equal(marker.version, 1); assert.equal(marker.rawRows, count);
-    assert.equal(marker.projectedRows, Math.min(count, 501)); assert.equal(marker.displayedRows, Math.min(count, 500));
-    assert.equal(marker.truncated, count > 501); assert.equal(marker.displayTruncated, count > 500);
-    assert.equal(marker.all.endedExplicitFree, count ? 1 : 0);
-    assert.equal(marker.projected.endedExplicitFree, count && count <= 501 ? 1 : 0);
-    assert.equal(marker.displayed.endedExplicitFree, count && count <= 500 ? 1 : 0);
-    for (const [scope, rows] of [['all', count], ['projected', Math.min(count, 501)], ['displayed', Math.min(count, 500)]]) {
-      assert.equal(marker[scope].rows, rows);
-      for (const field of ['startAt', 'endAt', 'timeshiftEndAt', 'timeshiftFreeEndAt', 'timeshift', 'timeshiftFree', 'interval'])
-        assert.equal(Object.values(marker[scope][field]).reduce((a, b) => a + b, 0), rows);
-    }
-    assert.doesNotMatch(JSON.stringify(marker), /PRIVATE_|slot-|fixture-channel|Future|https:|Bearer|202610/);
-  }
-});
 
-test('schedule test observation keeps absent,null,zero,seconds and invalid times distinct and reads only flags', async () => {
-  const schedule = scheduleReply(7);
-  const clock = 1_000_000;
-  const shapes = [
-    {}, { startAt: null, endAt: null, flags: {} },
-    { startAt: 0, endAt: 0, flags: { timeshift: null, timeshiftFree: null } },
-    { startAt: 100, endAt: 1000, flags: { timeshift: true, timeshiftFree: true } },
-    { startAt: 1001, endAt: 1002, flags: { timeshift: false, timeshiftFree: false } },
-    { startAt: 999, endAt: 1001, flags: { timeshift: 'true', timeshiftFree: 1 } },
-    { startAt: 1_700_000_000_000, endAt: -1, flags: [] },
-  ];
-  schedule.slots.forEach((slot, index) => {
-    delete slot.startAt; delete slot.endAt;
-    Object.assign(slot, shapes[index], { timeshift: { free: true }, timeshiftFree: true });
-    // This legacy-looking sibling must not substitute for the verified raw flags object.
-  });
-  const counts = (await scheduleShape(schedule, clock)).tachiaiTestScheduleShape.all;
-  assert.deepEqual(counts.startAt, { ABSENT: 1, NULL: 1, ZERO: 1, POSITIVE_SECONDS: 3, INVALID: 1 });
-  assert.deepEqual(counts.endAt, counts.startAt);
-  assert.deepEqual(counts.timeshiftEndAt, { ABSENT: 7, NULL: 0, ZERO: 0, POSITIVE_SECONDS: 0, INVALID: 0 });
-  assert.deepEqual(counts.timeshiftFreeEndAt, counts.timeshiftEndAt);
-  assert.deepEqual(counts.timeshift, { PARENT_UNAVAILABLE: 2, ABSENT: 1, NULL: 1, TRUE: 1, FALSE: 1, INVALID: 1 });
-  assert.deepEqual(counts.timeshiftFree, counts.timeshift);
-  assert.deepEqual(counts.interval, { UNAVAILABLE: 4, INVALID_ORDER: 0, ENDED: 1, FUTURE: 1, CONTAINS_DEVICE_CLOCK: 1 });
-  assert.equal(counts.endedExplicitFree, 1);
-  const windows = scheduleReply(7);
-  const endValues = [undefined, null, 0, 1, -1, '1', 1_700_000_000_000];
-  windows.slots.forEach((slot, index) => {
-    if (index) slot.timeshiftEndAt = endValues[index];
-    slot.timeshiftFreeEndAt = [[], {}, false, 1.5, 253402300800, 253402300799, null][index];
-  });
-  const windowCounts = (await scheduleShape(windows, clock)).tachiaiTestScheduleShape.all;
-  assert.deepEqual(windowCounts.timeshiftEndAt, { ABSENT: 1, NULL: 1, ZERO: 1, POSITIVE_SECONDS: 1, INVALID: 3 });
-  assert.deepEqual(windowCounts.timeshiftFreeEndAt, { ABSENT: 0, NULL: 1, ZERO: 0, POSITIVE_SECONDS: 1, INVALID: 5 });
-  const boundary = scheduleReply(3);
-  boundary.slots.forEach((slot, index) => Object.assign(slot, { startAt: 1000, endAt: [999, 1000, 1001][index],
-    flags: { timeshiftFree: true } }));
-  const intervals = (await scheduleShape(boundary, clock)).tachiaiTestScheduleShape.all;
-  assert.deepEqual(intervals.interval, { UNAVAILABLE: 0, INVALID_ORDER: 2, ENDED: 0, FUTURE: 0, CONTAINS_DEVICE_CLOCK: 1 });
-  assert.equal(intervals.endedExplicitFree, 0);
-});
 
-test('schedule test horizon uses one captured Tokyo day including midnight and Gregorian years below100', async () => {
-  const schedule = scheduleReply(0); schedule.availableDates = ['20261011', '20261012', '20261013'];
-  const before = Date.parse('2026-10-12T14:59:59.999Z');
-  assert.deepEqual((await scheduleShape(schedule, before)).tachiaiTestScheduleShape.horizon,
-    { past: 1, today: 1, future: 1, minOffset: -1, maxOffset: 1 });
-  assert.deepEqual((await scheduleShape(schedule, before + 1)).tachiaiTestScheduleShape.horizon,
-    { past: 2, today: 1, future: 0, minOffset: -2, maxOffset: 0 });
-  schedule.availableDates = [];
-  assert.deepEqual((await scheduleShape(schedule, 0)).tachiaiTestScheduleShape.horizon,
-    { past: 0, today: 0, future: 0, minOffset: null, maxOffset: null });
-  schedule.availableDates = ['00000101', '00000229', '00990101', '20000229', '99991231'];
-  const horizon = (await scheduleShape(schedule, 0)).tachiaiTestScheduleShape.horizon;
-  assert.deepEqual(horizon, { past: 3, today: 0, future: 2, minOffset: -719528, maxOffset: 2932896 });
-});
 
-test('schedule test marker follows whole-response refusal and delayed cancellation without further requests', async () => {
-  const controlSource = scheduleShapeSource();
-  const invalid = scheduleReply(502); invalid.slots[501].id = invalid.slots[0].id;
-  for (const options of [{ schedule: invalid }, { scheduleText: '{"slots":[],"slots":[],"channels":[],"availableDates":[]}' },
-    { scheduleStatus: 403 }, { scheduleRedirected: true }]) {
-    const value = fixture({ operation: 'FETCH_SCHEDULE', controlSource, ...options }); value.start(); await settle();
-    assert.equal(value.state().state, 'REFUSED'); assert.equal(value.call(`window['${apiName}'].metadata()`), null);
-    assert.equal(value.requests.length, 2);
-  }
-  for (const delay of ['delayedSchedule', 'delayedScheduleRead']) for (const action of ['stop', 'timeout', 'budget']) {
-    const options = { operation: 'FETCH_SCHEDULE', controlSource, [delay]: true };
-    const value = fixture(options); value.start(); await settle();
-    if (action === 'stop') value.stop(); else if (action === 'timeout') for (const callback of value.timers.values()) callback();
-    else options.elapsedMs = 45000;
-    value.release(); await settle();
-    assert.deepEqual(value.state(), action === 'stop' ? { state: 'STOPPED', failure: 'NONE' } : { state: 'REFUSED', failure: 'SCHEDULE_TIMEOUT' });
-    assert.equal(value.call(`window['${apiName}'].metadata()`), null); assert.equal(value.requests.length, 2);
-    if (action !== 'budget') assert.equal(value.requests[1].request.signal.aborted, true);
-  }
-});
 
 test('account validation creates only one fresh guest and matching profile with a separate private two-field context', async () => {
   const f = fixture({ operation: 'PREPARE_ACCOUNT_VALIDATION', challengeEndpoint: 'https://unsafe.invalid/',
@@ -1454,8 +832,8 @@ test('owned document has only the reviewed four external-code slots and no media
   assert.equal((html.match(/<script /g) || []).length, 6);
   assert.doesNotMatch(html, /<video|<audio|<iframe|<form|https:\/\//);
   const initialize = fs.readFileSync(path.join(assets, 'metadata-runtime-initialize.js'), 'utf8');
-  assert.equal(initialize.trim(), "window.__tachiaiStartGuestBootstrap('__NONCE__', '__OPERATION__'__RESOURCE_ARGUMENT__);");
-  assert.equal(initialize.replace('__RESOURCE_ARGUMENT__', '').trim(),
+  assert.equal(initialize.trim(), "window.__tachiaiStartGuestBootstrap('__NONCE__', '__OPERATION__'__ACCOUNT_ARGUMENT__);");
+  assert.equal(initialize.replace('__ACCOUNT_ARGUMENT__', '').trim(),
     "window.__tachiaiStartGuestBootstrap('__NONCE__', '__OPERATION__');");
 });
 
@@ -1540,184 +918,16 @@ test('profile timeout and repeated start abort pending work without granting a b
   assert.equal(again.state().state, 'REFUSED'); assert.equal(again.requests.length, 2);
 });
 
-test('episode verification requests exactly one fixed program after a fresh guest and exports only status', async () => {
-  const value = fixture({ operation: 'VERIFY_EPISODE' }); value.start(); await settle();
-  assert.deepEqual(value.state(), { state: 'EXACT_EPISODE_METADATA', failure: 'NONE' });
-  assert.equal(value.requests.length, 2); assert.ok(value.context.loaded.includes(74284));
-  const { url, request } = value.requests[1];
-  assert.equal(url, 'https://api.p-c3-e.abema-tv.com/v1/video/programs/394-72_s10_p8529');
-  assert.equal(request.method, 'GET'); assert.equal(request.mode, 'cors');
-  assert.equal(request.credentials, 'omit'); assert.equal(request.cache, 'no-store'); assert.equal(request.redirect, 'error');
-  assert.deepEqual(JSON.parse(JSON.stringify(request.headers)), { accept: 'application/json', authorization: 'Bearer FIXTURE_ACCESS' });
-  assert.deepEqual(Array.from(value.call(`Object.keys(window['${apiName}'])`)), ['status', 'stop']);
-  assert.doesNotMatch(JSON.stringify(value.state()), /394-72|PRIVATE_|FIXTURE_|source|title|access/);
-  value.stop(); assert.deepEqual(value.state(), { state: 'STOPPED', failure: 'NONE' });
-});
 
-test('episode identity and nested title are exact, bounded and safe Unicode, without interpreting unrelated fields', async () => {
-  for (const episode of [null, [], {}, { id: 'OTHER', episode: { title: 'Title' } },
-    { id: '394-72_s10_p8529', title: 'Title' }, { id: '394-72_s10_p8529', episode: [] },
-    ...[null, 42, [], '', 'x'.repeat(161), ' leading', 'trailing ', 'line\nbreak', 'x\u200dy', '\ud800', '\udc00'].map(title =>
-      ({ id: '394-72_s10_p8529', episode: { title } }))]) {
-    const value = fixture({ operation: 'VERIFY_EPISODE', episodeText: JSON.stringify(episode) });
-    value.start(); await settle(); assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'EPISODE_RESPONSE' });
-    assert.equal(value.requests.length, 2);
-  }
-  const valid = fixture({ operation: 'VERIFY_EPISODE', episode: {
-    id: '394-72_s10_p8529', episode: { title: 'Fixture \ud83d\ude00' },
-    source: { url: 'https://private.invalid/MUST_NOT_FETCH' }, term: null, status: 'UNKNOWN',
-  } });
-  valid.start(); await settle(); assert.equal(valid.state().state, 'EXACT_EPISODE_METADATA');
-  assert.equal(valid.requests.length, 2);
-  const maximumTitle = fixture({ operation: 'VERIFY_EPISODE', episode: {
-    id: '394-72_s10_p8529', episode: { title: 'x'.repeat(160) },
-  } });
-  maximumTitle.start(); await settle(); assert.equal(maximumTitle.state().state, 'EXACT_EPISODE_METADATA');
-});
 
-test('episode validates entire JSON for duplicate keys, structure limits, trailing data and malformed values', async () => {
-  const prefix = '"id":"394-72_s10_p8529","episode":{"title":"Title"}';
-  for (const episodeText of [
-    '{' + prefix + ',"id":"394-72_s10_p8529"}',
-    '{' + prefix + ',"\\u0069d":"394-72_s10_p8529"}',
-    '{"id":"394-72_s10_p8529","episode":{"title":"Title","\\u0074itle":"Title"}}',
-    '{' + prefix + ',"ignored":{"key":1,"key":2}}',
-    '{' + prefix + '}true', '{' + prefix + ',}', '{' + prefix + ',"ignored":01}',
-    '{' + prefix + ',"ignored":1e999}', '{' + prefix + ',"ignored":"\\ud800"}',
-    '{' + prefix + ',"deep":' + '['.repeat(17) + '0' + ']'.repeat(17) + '}',
-    JSON.stringify({ id: '394-72_s10_p8529', episode: { title: 'Title' }, other: Array(1001).fill(0) }),
-    JSON.stringify({ id: '394-72_s10_p8529', episode: { title: 'Title' }, other: Array(5).fill(Array(1000).fill(0)) }),
-  ]) {
-    const value = fixture({ operation: 'VERIFY_EPISODE', episodeText }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'EPISODE_RESPONSE' }); assert.equal(value.requests.length, 2);
-  }
-});
 
-test('episode has a separate 512KiB strict UTF-8 bound while original profile remains 64KiB', async () => {
-  const document = { id: '394-72_s10_p8529', episode: { title: 'Title' }, ignored: 'x'.repeat(70000) };
-  const accepted = fixture({ operation: 'VERIFY_EPISODE', episode: document }); accepted.start(); await settle();
-  assert.equal(accepted.state().state, 'EXACT_EPISODE_METADATA');
-  for (const episodeBytes of [JSON.stringify({ ...document, ignored: 'x'.repeat(512 * 1024) }),
-    Uint8Array.from([123, 34, 0xff, 34, 125])]) {
-    const value = fixture({ operation: 'VERIFY_EPISODE', episodeBytes }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'EPISODE_RESPONSE' });
-  }
-  const profile = fixture({ operation: 'VERIFY_PROFILE', profile: { profile: { userId: 'FIXTURE_USER' }, ignored: 'x'.repeat(70000) } });
-  profile.start(); await settle(); assert.equal(profile.state().failure, 'PROFILE_RESPONSE');
-});
 
-test('episode refusal never retries, substitutes origin, fetches a profile or exposes exception text', async () => {
-  for (const [options, expected] of [
-    ...[401, 403, 404, 410, 429].map(episodeStatus => [{ episodeStatus }, 'EPISODE_HTTP_' + episodeStatus]),
-    ...[300, 301, 302, 399].map(episodeStatus => [{ episodeStatus }, 'EPISODE_HTTP_3XX']),
-    ...[400, 402, 409, 499].map(episodeStatus => [{ episodeStatus }, 'EPISODE_HTTP_4XX']),
-    ...[500, 503, 599].map(episodeStatus => [{ episodeStatus }, 'EPISODE_HTTP_5XX']),
-    ...[100, 199, 201, 204, 299].map(episodeStatus => [{ episodeStatus }, 'EPISODE_HTTP_OTHER']),
-    [{ episodeNetworkFailure: true }, 'EPISODE_TRANSPORT'], [{ episodeRedirected: true }, 'EPISODE_REDIRECT'],
-  ]) {
-    const fixtureOptions = { operation: 'VERIFY_EPISODE', ...options };
-    const value = fixture(fixtureOptions); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure: expected }); assert.equal(value.requests.length, 2);
-    assert.notEqual(fixtureOptions.refusedBodyRead, true);
-    assert.doesNotMatch(JSON.stringify(value.state()), /PRIVATE_|FIXTURE_|394-72/);
-  }
-  for (const apiOrigin of ['https://api.abema.io', 'https://other.invalid', 'https://api.p-c3-e.abema-tv.com/']) {
-    const value = fixture({ operation: 'VERIFY_EPISODE', apiOrigin }); value.start(); await settle();
-    assert.equal(value.requests.length, 0); assert.equal(value.state().failure, 'POLICY');
-  }
-});
 
-test('episode malformed HTTP status and absent success body are response failures without opening refusal data', async () => {
-  for (const options of [...[undefined, null, 0, 99, 600, 200.5, '401', NaN, Infinity].map(episodeStatus => ({ episodeStatus })),
-    { episodeMissingBody: true }]) {
-    const fixtureOptions = { operation: 'VERIFY_EPISODE', ...options };
-    const value = fixture(fixtureOptions); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'REFUSED', failure: 'EPISODE_RESPONSE' });
-    assert.equal(value.requests.length, 2); assert.notEqual(fixtureOptions.refusedBodyRead, true);
-  }
-});
 
-test('episode late response/body, timeout and repeated start cannot publish or dispatch more requests', async () => {
-  for (const delay of ['delayedEpisode', 'delayedEpisodeRead']) {
-    const value = fixture({ operation: 'VERIFY_EPISODE', [delay]: true }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'EPISODE', failure: 'NONE' });
-    value.stop(); assert.equal(value.requests[1].request.signal.aborted, true);
-    value.release(); await settle(); assert.deepEqual(value.state(), { state: 'STOPPED', failure: 'NONE' });
-    assert.equal(value.requests.length, 2); assert.equal(value.timers.size, 0);
-  }
-  for (const delay of ['delayedEpisode', 'delayedEpisodeRead']) {
-    const timeout = fixture({ operation: 'VERIFY_EPISODE', [delay]: true }); timeout.start(); await settle();
-    for (const callback of timeout.timers.values()) callback();
-    assert.equal(timeout.requests[1].request.signal.aborted, true); timeout.release(); await settle();
-    assert.deepEqual(timeout.state(), { state: 'REFUSED', failure: 'EPISODE_TIMEOUT' });
-  }
-  const again = fixture({ operation: 'VERIFY_EPISODE', delayedEpisode: true }); again.start(); await settle(); again.start();
-  assert.equal(again.requests[1].request.signal.aborted, true); again.release(); await settle();
-  assert.equal(again.state().state, 'REFUSED'); assert.equal(again.requests.length, 2);
-});
 
-test('catalog fetch binds two arbitrary exact episodes and projects only validated public identity/title', async () => {
-  for (const resourceId of ['fixture-A_123', '9'.repeat(128)]) {
-    const value = fixture({ operation: 'FETCH_EPISODE', resourceId }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'EXACT_EPISODE_METADATA', failure: 'NONE' });
-    assert.equal(value.requests.length, 2);
-    assert.equal(value.requests[1].url, 'https://api.p-c3-e.abema-tv.com/v1/video/programs/' + resourceId);
-    assert.equal(value.requests[1].request.credentials, 'omit'); assert.equal(value.requests[1].request.cache, 'no-store');
-    assert.equal(value.requests[1].request.redirect, 'error');
-    assert.deepEqual(Array.from(value.call(`Object.keys(window['${apiName}'])`)), ['status', 'stop', 'metadata']);
-    const projection = JSON.parse(value.call(`window['${apiName}'].metadata()`));
-    assert.deepEqual(projection, { id: resourceId, title: 'PRIVATE_EPISODE_TITLE' });
-    assert.doesNotMatch(JSON.stringify(projection), /FIXTURE_ACCESS|FIXTURE_USER|source|status|device|application/);
-    assert.doesNotMatch(JSON.stringify(value.state()), /fixture-A|PRIVATE_|FIXTURE_|source|title|access/);
-    projection.title = 'Changed by caller';
-    assert.equal(JSON.parse(value.call(`window['${apiName}'].metadata()`)).title, 'PRIVATE_EPISODE_TITLE');
-    value.stop(); assert.equal(value.call(`window['${apiName}'].metadata()`), null);
-  }
-});
 
-test('catalog fetch requires canonical bounded explicit identity while diagnostics cannot accept another resource', async () => {
-  for (const resourceId of [undefined, null, 42, [], {}, '', '-first', '_first', 'x'.repeat(129),
-    'leading ', ' trailing', 'has space', 'has\nline', '日本', 'a/b', 'a.b', 'a%2fb', 'a?query', 'a#fragment']) {
-    const value = fixture({ operation: 'FETCH_EPISODE', resourceId }); value.start(); await settle();
-    assert.equal(value.requests.length, 0); assert.equal(value.context.loaded.length, 0);
-    assert.equal(value.call(`typeof window['${apiName}']`), 'undefined');
-  }
-  const missing = fixture({ operation: 'FETCH_EPISODE' }); missing.start(); await settle();
-  assert.equal(missing.requests.length, 0);
-  for (const operation of ['GUEST_ONLY', 'VERIFY_PROFILE', 'VERIFY_EPISODE']) {
-    const value = fixture({ operation, resourceId: 'fixture-A' }); value.start(); await settle();
-    assert.equal(value.requests.length, 0); assert.equal(value.context.loaded.length, 0);
-    assert.equal(value.call(`typeof window['${apiName}']`), 'undefined');
-  }
-});
 
-test('catalog fetch never substitutes the diagnostic episode or publishes invalid/refused metadata', async () => {
-  const resourceId = 'fixture-B';
-  for (const options of [
-    { episode: { id: '394-72_s10_p8529', episode: { title: 'Sample' } } },
-    { episodeText: '{"id":"fixture-B","episode":{"title":"A","title":"B"}}' },
-    { episode: { id: resourceId, episode: { title: '\ud800' } } },
-    { episodeStatus: 401 }, { episodeStatus: 404 }, { episodeStatus: 429 }, { episodeNetworkFailure: true },
-  ]) {
-    const value = fixture({ operation: 'FETCH_EPISODE', resourceId, ...options }); value.start(); await settle();
-    assert.equal(value.state().state, 'REFUSED'); assert.equal(value.call(`window['${apiName}'].metadata()`), null);
-    assert.equal(value.requests.length, 2);
-    assert.equal(value.requests[1].url, 'https://api.p-c3-e.abema-tv.com/v1/video/programs/' + resourceId);
-  }
-});
 
-test('catalog projection stays unavailable before completion and after cancellation or timeout including late replies', async () => {
-  for (const [delay, timeout] of [['delayedEpisode', false], ['delayedEpisodeRead', false], ['delayedEpisode', true]]) {
-    const value = fixture({ operation: 'FETCH_EPISODE', resourceId: 'fixture-C', [delay]: true }); value.start(); await settle();
-    assert.deepEqual(value.state(), { state: 'EPISODE', failure: 'NONE' });
-    assert.equal(value.call(`window['${apiName}'].metadata()`), null);
-    if (timeout) for (const callback of value.timers.values()) callback(); else value.stop();
-    value.release(); await settle();
-    assert.equal(value.call(`window['${apiName}'].metadata()`), null); assert.equal(value.requests.length, 2);
-    assert.equal(value.state().state, timeout ? 'REFUSED' : 'STOPPED');
-    assert.equal(value.timers.size, 0);
-  }
-});
 
 test('challenge binds the matched server profile through the unchanged pure DTO and discards all private fields', async () => {
   const value = fixture({ operation: 'VERIFY_DEVICE_AUTHORIZATION' }); value.start(); await settle();
@@ -1757,7 +967,7 @@ test('challenge requires matching profile and exact endpoint and DTO before disp
     if (challengeEndpoint.includes(':443')) assert.equal(value.state().state, 'CHALLENGE_VALIDATED_AND_DISCARDED');
     else { assert.equal(value.state().failure, 'CHALLENGE_POLICY'); assert.equal(value.requests.length, 0); }
   }
-  const override = fixture({ operation: 'VERIFY_DEVICE_AUTHORIZATION', resourceId: 'fixture-episode' });
+  const override = fixture({ operation: 'VERIFY_DEVICE_AUTHORIZATION', accountContext: sharedAccount(), wallMs: 1000 });
   override.start(); await settle(); assert.equal(override.call(`window['${apiName}']`), undefined); assert.equal(override.requests.length, 0);
 });
 
@@ -1917,7 +1127,8 @@ test('token request requires exact endpoint, own DTO fields and independently ma
     const value = fixture({ operation: 'OBSERVE_DEVICE_TOKEN', ...options }); value.start(); await settle();
     assert.equal(value.state().state, 'REFUSED'); assert.ok(value.requests.length <= 3);
   }
-  const resource = fixture({ operation: 'OBSERVE_DEVICE_TOKEN', resourceId: 'fixture-episode' }); resource.start(); await settle();
+  const resource = fixture({ operation: 'OBSERVE_DEVICE_TOKEN', accountContext: sharedAccount(), wallMs: 1000 });
+  resource.start(); await settle();
   assert.equal(resource.requests.length, 0); assert.equal(resource.context.loaded.length, 0);
   assert.equal(resource.call(`window['${apiName}']`), undefined);
 });
@@ -2070,109 +1281,3 @@ function replayManifest(root = 'type="static" mediaPresentationDuration="PT3H24M
       '<AdaptationSet mimeType="video/mp4"><SegmentTemplate media="$Number$.m4s" initialization="init.mp4"/></AdaptationSet></Period>').join('') +
     '</MPD>';
 }
-const replayRequest = (...ids) => ({ slots: ids.map(slotId => ({ channelId: 'sumo', slotId })) });
-const replayLengths = f => JSON.parse(f.call(`window['${apiName}'].metadata()`));
-test('replay lengths read one media token, each slot and only its manifest, and project whole seconds', async () => {
-  const f = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest('day15', 'day3'), wallMs: 3000000,
-    manifests: { day3: replayManifest('mediaPresentationDuration="PT2H27M33.109S"') } });
-  f.start(); await settle(); await settle();
-  assert.deepEqual(f.state(), { state: 'REPLAY_LENGTHS', failure: 'NONE' });
-  assert.deepEqual(replayLengths(f), { lengths: [{ channelId: 'sumo', slotId: 'day15', durationSeconds: 12240 },
-    { channelId: 'sumo', slotId: 'day3', durationSeconds: 8853 }], unread: 0 });
-  const urls = f.requests.map(r => r.url);
-  assert.equal(urls[0], 'https://abema.tv/api/auth/login/guest');
-  assert.match(urls[1], /^https:\/\/api\.p-c3-e\.abema-tv\.com\/v1\/media\/token\?osName=pc&osVersion=1\.0\.0&osLang=ja-JP&osTimezone=[^&]+&appVersion=v26\.1126\.0$/);
-  assert.deepEqual(urls.slice(2).filter(url => url.includes('/v1/media/slots/')).sort(), [
-    'https://api.p-c3-e.abema-tv.com/v1/media/slots/day15?include=payperview', 'https://api.p-c3-e.abema-tv.com/v1/media/slots/day3?include=payperview']);
-  const manifests = f.requests.filter(r => r.url.includes('akamaized.net'));
-  assert.deepEqual(manifests.map(r => r.url).sort(), ['day15', 'day3'].map(id =>
-    `https://vod-abematv.akamaized.net/slot/${id}/playlist.mpd?t=PRIVATE_MEDIA_TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0`));
-  for (const { request } of manifests) {
-    assert.equal(request.headers, undefined); assert.ok(request.credentials === 'omit' && request.redirect === 'error' && request.cache === 'no-store');
-  }
-  // Nothing but the token, the two slots and their manifests: no license, segment, base URL or HLS.
-  assert.equal(f.requests.length, 6);
-  for (const { request } of f.requests.slice(1, 4)) assert.equal(request.headers.authorization, 'Bearer FIXTURE_ACCESS');
-  assert.equal(f.context.selected[0].sourceParam.mediaToken, 'PRIVATE_MEDIA_TOKEN');
-  assert.doesNotMatch(f.call(`window['${apiName}'].metadata()`), /PRIVATE|FIXTURE|akamaized|token|startAt/);
-  f.stop(); assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-});
-test('replay lengths sum period durations when the manifest has no total and refuse unusable manifests', async () => {
-  // 2026-11-22 幕内: seven contiguous periods totalling 12240.427 s.
-  const periods = ['PT18M37.116S', 'PT10M56.656S', 'PT41M0.925S', 'PT14.981S', 'PT1H12M33.382S', 'PT1H0M28.191S', 'PT9.176S'];
-  const bad = { doctype: '<!DOCTYPE MPD [<!ENTITY x "y">]>' + replayManifest(), dynamic: replayManifest('type="dynamic"'),
-    missing: replayManifest('', ['PT1H', '']), none: replayManifest('', []), malformed: replayManifest('mediaPresentationDuration="3 hours"'),
-    duplicate: replayManifest('type="static" type="static" mediaPresentationDuration="PT1H"'),
-    namespace: replayManifest().replace('urn:mpeg:dash:schema:mpd:2011', 'urn:private'), long: replayManifest('mediaPresentationDuration="P8D"'),
-    zero: replayManifest('mediaPresentationDuration="PT0.4S"'), two: replayManifest() + replayManifest(), text: 'PRIVATE not xml',
-    status: 403, large: replayManifest().replace('<!-- generated -->', '<!--' + ' '.repeat(manifestBytes) + '-->') };
-  // A long replay's manifest within the core's byte limit (#1276) is read.
-  const long = replayManifest('type="static" mediaPresentationDuration="PT7H40M"').replace('<!-- generated -->', '<!--' + ' '.repeat(1024 * 1024) + '-->');
-  const ids = ['sum', 'eight', ...Object.keys(bad)];
-  const f = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest(...ids), wallMs: 3000000,
-    manifests: { sum: replayManifest('type="static"', periods), eight: long, ...bad } });
-  f.start(); await settle(); await settle(); await settle();
-  assert.deepEqual(f.state(), { state: 'REPLAY_LENGTHS', failure: 'NONE' });
-  assert.deepEqual(replayLengths(f), { lengths: [{ channelId: 'sumo', slotId: 'sum', durationSeconds: 12240 },
-    { channelId: 'sumo', slotId: 'eight', durationSeconds: 27600 }], unread: 0 });
-  assert.equal(f.requests.filter(r => r.url.includes('akamaized.net')).length, ids.length);
-});
-test('replay lengths exclude live, in-progress, upcoming and unavailable broadcasts before their manifest', async () => {
-  const replaySlots = { live: replaySlot('live', { startAt: 1000, endAt: 4000 }), upcoming: replaySlot('upcoming', { startAt: 3500, endAt: 4000 }),
-    closed: replaySlot('closed', { flags: { timeshift: false } }), drm: replaySlot('drm', { mark: { drm: true } }),
-    foreign: replaySlot('foreign', { channelId: 'other' }), noplay: replaySlot('noplay', { playback: null }),
-    host: replaySlot('host', { playback: { dash: 'https://private.example/slot/host/playlist.mpd' } }), missing: 404, done: replaySlot('done') };
-  const f = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest(...Object.keys(replaySlots)), wallMs: 3000000, replaySlots });
-  f.start(); await settle(); await settle(); await settle();
-  assert.deepEqual(f.state(), { state: 'REPLAY_LENGTHS', failure: 'NONE' });
-  assert.deepEqual(replayLengths(f).lengths.map(length => length.slotId), ['done']);
-  assert.deepEqual(f.requests.filter(r => r.url.includes('akamaized.net')).map(r => new URL(r.url).pathname), ['/slot/done/playlist.mpd']);
-  assert.ok(!f.requests.some(r => r.url.includes('private.example')));
-  const none = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest('live'), wallMs: 3000000,
-    replaySlots: { live: replaySlots.live } });
-  none.start(); await settle(); await settle();
-  assert.deepEqual(replayLengths(none), { lengths: [], unread: 0 });
-});
-test('replay lengths refuse a failed media token without slot requests and keep the selected manifest closed', async () => {
-  const f = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest('day15'), wallMs: 3000000, mediaTokenStatus: 403 });
-  f.start(); await settle(); await settle();
-  assert.deepEqual(f.state(), { state: 'REFUSED', failure: 'REPLAY_HTTP_403' }); assert.equal(f.requests.length, 2);
-  assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-  for (const selectedURL of ['https://vod-abematv.akamaized.net/slot/day15/playlist.mpd?t=OTHER&enc=clear&dt=pc_chrome&ut=1&ccf=0',
-    'https://vod-abematv.akamaized.net/slot/day15/playlist.mpd?t=PRIVATE_MEDIA_TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0&extra=1',
-    'https://vod-abematv.akamaized.net/slot/other/playlist.mpd?t=PRIVATE_MEDIA_TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0',
-    'https://evil-abematv.akamaized.net.invalid/slot/day15/playlist.mpd?t=PRIVATE_MEDIA_TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0']) {
-    const g = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest('day15'), wallMs: 3000000, selectedURL });
-    g.start(); await settle(); await settle();
-    assert.deepEqual(replayLengths(g), { lengths: [], unread: 0 }); assert.equal(g.requests.length, 3);
-  }
-});
-test('replay lengths accept only one listing page of distinct exact slots and use a shared account bearer', async () => {
-  for (const resourceId of [undefined, { slots: [] }, replayRequest('a', 'a'), replayRequest(...Array.from({ length: 21 }, (_, i) => 's' + i)),
-    replayRequest('../x'), { slots: [{ channelId: 'sumo', slotId: 'a', url: 'https://private.invalid/' }] }, { ...replayRequest('a'), extra: 1 }]) {
-    const f = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId }); f.start(); await settle();
-    assert.equal(f.requests.length, 0);
-  }
-  const account = { userId: 'PRIVATE_ACCOUNT', bearer: 'PRIVATE_ACCOUNT_BEARER', expiresAtMs: 9000000 };
-  const f = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest('day15'), accountContext: account, wallMs: 3000000 });
-  f.start(); await settle(); await settle();
-  assert.deepEqual(replayLengths(f).lengths.map(length => length.durationSeconds), [12240]);
-  assert.equal(f.requests.length, 3); assert.equal(f.context.generated.length, 0);
-  for (const { request } of f.requests.slice(0, 2)) assert.equal(request.headers.authorization, 'Bearer PRIVATE_ACCOUNT_BEARER');
-});
-test('replay lengths start nothing after their time limit and report the unstarted suffix as unread', async () => {
-  const options = { operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest('s0', 's1', 's2', 's3', 's4', 's5', 's6'),
-    wallMs: 3000000, delayedManifest: true, elapsedMs: 0 };
-  const f = fixture(options); f.start(); await settle(); await settle();
-  // Five workers each hold one manifest; the clock passes the start limit before they finish.
-  options.elapsedMs = 16000; f.release(); await settle(); await settle();
-  assert.deepEqual(f.state(), { state: 'REPLAY_LENGTHS', failure: 'NONE' });
-  assert.deepEqual(replayLengths(f), { lengths: ['s0', 's1', 's2', 's3', 's4'].map(slotId =>
-    ({ channelId: 'sumo', slotId, durationSeconds: 12240 })), unread: 2 });
-  assert.ok(!f.requests.some(r => r.url.includes('/s5') || r.url.includes('/s6')));
-});
-test('replay length cancellation suppresses delayed manifests and metadata', async () => {
-  const f = fixture({ operation: 'FETCH_REPLAY_LENGTHS', resourceId: replayRequest('day15'), wallMs: 3000000, delayedManifest: true });
-  f.start(); await settle(); f.stop(); f.release(); await settle();
-  assert.equal(f.call(`window['${apiName}'].metadata()`), null);
-});

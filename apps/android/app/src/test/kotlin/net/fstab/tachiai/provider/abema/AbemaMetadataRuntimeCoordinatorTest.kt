@@ -47,13 +47,20 @@ class AbemaMetadataRuntimeCoordinatorTest {
         var reads = 0
         var metadataTitle = "Exact episode"
         var seriesParent = "series-A"
-        var seriesProjection: String? = null
+        // Provider answers the page fetches for Kotlin (#1300), by request.
+        var seriesBody: String? = null
         var slotRequest = AbemaSlotRequest("channel-A", "slot-A")
         var scheduleRequest = AbemaScheduleRequest()
-        var slotProjection: String? = null
-        var scheduleProjection: String? = null
+        var slotBody: String? = null
+        var scheduleBody: String? = null
         var searchRequest = AbemaSearchRequest("Public query")
-        var searchProjection: String? = null
+        var searchBody: String? = null
+        var replayRequest = AbemaReplayLengthRequest(listOf(AbemaSlotRequest("sumo", "slot-A"), AbemaSlotRequest("sumo", "slot-B")))
+        var replayAnswers = mutableMapOf<String, String?>()
+        var chunk = 64
+        var onFetch: (String) -> Unit = {}
+        var completion = "true"
+        val fetched = mutableListOf<String>()
         var statusState: String? = null
         var statusFailure = "NONE"
         var statusOverride: JSONObject? = null
@@ -77,11 +84,8 @@ class AbemaMetadataRuntimeCoordinatorTest {
                     AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN -> AbemaDeviceTokenObservation.STATE
                     AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK -> "ACCOUNT_LINK_READY"
                     AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION -> "ACCOUNT_VALIDATION_READY"
-                    AbemaMetadataRuntimeOperation.FETCH_SERIES -> "EXACT_SERIES_PAGE"
-                    AbemaMetadataRuntimeOperation.FETCH_SLOT -> "EXACT_SLOT_METADATA"
-                    AbemaMetadataRuntimeOperation.FETCH_SCHEDULE -> "SCHEDULE_SNAPSHOT"
-                    AbemaMetadataRuntimeOperation.FETCH_SEARCH -> "SEARCH_PAGE"
-                    else -> "EXACT_EPISODE_METADATA"
+                    // Kotlin then drives the page's requests (#1300).
+                    else -> "READY"
                 }
                 val value = statusOverride ?: JSONObject().put("state", state).put("failure", statusFailure).apply {
                     if (state == AbemaDeviceTokenObservation.STATE) put("http", "HTTP_400").put("schema", "FLAT_CODE_MESSAGE_REASON")
@@ -89,21 +93,62 @@ class AbemaMetadataRuntimeCoordinatorTest {
                 }
                 return JSONObject.quote(value.toString())
             }
-            override fun metadata(callback: (String?) -> Unit) {
+            private val bodies = mutableMapOf<Int, String?>()
+            // A replay answer given as null is a refused request.
+            private fun replayed(key: String, default: () -> String) = if (key in replayAnswers) replayAnswers[key] else default()
+            private fun answer(url: String): String? = when {
+                url.contains("/v1/video/programs/") -> JSONObject().put("id", request.episodeId ?: AbemaMetadataRuntimePolicy.EPISODE_ID)
+                    .put("episode", JSONObject().put("title", metadataTitle)).toString()
+                url.contains("/v1/media/token") -> replayed("token") { "{\"token\":\"PRIVATE_MEDIA_TOKEN\"}" }
+                operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS && url.contains("/v1/media/slots/") -> {
+                    val slot = url.substringAfter("/v1/media/slots/").substringBefore('?')
+                    replayed(slot) { "{\"slot\":{\"id\":\"$slot\",\"channelId\":\"sumo\",\"startAt\":1000,\"endAt\":2000," +
+                        "\"flags\":{\"timeshift\":true},\"playback\":{\"dash\":\"private\"}}}" }
+                }
+                url.contains("akamaized.net") -> replayed("manifest:" + url.split('/')[4]) {
+                    "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT1H58M3S\"/>" }
+                url.contains("/v1/media/slots/") -> slotBody ?: JSONObject().put("slot", JSONObject().put("id", slotRequest.slotId)
+                    .put("channelId", slotRequest.channelId).put("title", "Future slot")).toString()
+                url.contains("/v1/timetable/") -> scheduleBody ?: "{\"slots\":[{\"id\":\"slot-A\",\"channelId\":\"channel-A\"," +
+                    "\"title\":\"Future slot\"}],\"channels\":[],\"availableDates\":[]}"
+                url.contains("/v1/search/") -> searchBody ?: "{\"modules\":[{\"id\":\"episode\",\"moduleType\":1,\"displayName\":\"Episodes\"," +
+                    "\"totalItemCount\":1,\"items\":{\"content\":{\"results\":[{\"contentId\":\"episode-A\",\"contentType\":1," +
+                    "\"contentData\":{\"videoEpisode\":{\"title\":\"Future episode\"}}}]}}}]}"
+                url.contains("/contentlist/series/") -> seriesBody ?: "{\"id\":\"$seriesParent\",\"seasons\":[{\"id\":\"${seriesParent}_s1\"," +
+                    "\"episodeGroups\":[{\"id\":\"${seriesParent}_eg1\",\"name\":\"Live\"}]}]}"
+                url.contains("/sections") -> "{\"sections\":[{\"viewingTypes\":[1]}]}"
+                url.contains("/contents") -> "{\"episodeGroupContents\":[{\"type\":3,\"id\":\"slot-A\",\"episode\":{\"title\":" +
+                    "\"Future broadcast\"},\"slot\":{\"channelId\":\"sumo\"}},{\"type\":1,\"id\":\"episode-A\",\"episode\":" +
+                    "{\"title\":\"Future episode\"}}]}"
+                else -> error("Unexpected fixture request")
+            }
+            private fun start(url: String, callback: (String?) -> Unit) {
+                events += "fetch"; fetched += url; onFetch(url)
+                val handle = bodies.size + 1
+                bodies[handle] = answer(url)
+                callback(handle.toString())
+            }
+            override fun fetch(url: String, maximum: Int, timeoutMs: Int, item: Boolean, bearer: Boolean, callback: (String?) -> Unit) =
+                start(url, callback)
+            override fun mediaToken(callback: (String?) -> Unit) = start("https://api.p-c3-e.abema-tv.com/v1/media/token", callback)
+            override fun reply(handle: Int, callback: (String?) -> Unit) {
+                val body = bodies.getValue(handle)
+                callback(JSONObject.quote((if (body == null) JSONObject().put("state", "FAILED")
+                    else JSONObject().put("state", "DONE").put("length", body.length)).toString()))
+            }
+            override fun body(handle: Int, offset: Int, callback: (String?) -> Unit) {
+                val body = checkNotNull(bodies.getValue(handle))
+                callback(JSONObject.quote(body.substring(offset, minOf(body.length, offset + chunk))))
+            }
+            override fun select(playback: String, drm: Boolean, slotId: String, mediaToken: String, callback: (String?) -> Unit) {
+                events += "select"
+                callback(JSONObject.quote(JSONObject().put("uri", "https://vod-abematv.akamaized.net/slot/$slotId/playlist.mpd?t=$mediaToken" +
+                    "&enc=clear&dt=pc_chrome&ut=1&ccf=0").toString()))
+            }
+            override fun complete(callback: (String?) -> Unit) {
                 events += "projection"
                 onProjection()
-                callback(JSONObject.quote(if (operation == AbemaMetadataRuntimeOperation.FETCH_SLOT)
-                    slotProjection ?: JSONObject().put("id", slotRequest.slotId).put("channelId", slotRequest.channelId)
-                        .put("title", "Future slot").toString()
-                    else if (operation == AbemaMetadataRuntimeOperation.FETCH_SCHEDULE)
-                    scheduleProjection ?: "{\"slots\":[{\"id\":\"slot-A\",\"channelId\":\"channel-A\",\"title\":\"Future slot\"}],\"truncated\":false}"
-                    else if (operation == AbemaMetadataRuntimeOperation.FETCH_SEARCH)
-                    searchProjection ?: "{\"modules\":[{\"id\":\"episode\",\"title\":\"Episodes\",\"total\":1,\"entries\":[{\"kind\":\"episode\",\"id\":\"episode-A\",\"title\":\"Future episode\"}]}]}"
-                    else if (operation == AbemaMetadataRuntimeOperation.FETCH_SERIES)
-                    seriesProjection ?: "{\"seriesId\":\"$seriesParent\",\"seasonId\":\"${seriesParent}_s1\",\"groups\":[{\"id\":\"${seriesParent}_eg1\"," +
-                        "\"name\":\"Live\"}],\"groupId\":\"${seriesParent}_eg1\",\"viewingTypes\":[1],\"items\":[{\"kind\":\"slot\",\"id\":\"slot-A\"," +
-                        "\"channelId\":\"sumo\",\"title\":\"Future broadcast\"},{\"kind\":\"episode\",\"id\":\"episode-A\",\"title\":\"Future episode\"}],\"more\":false}"
-                    else JSONObject().put("id", request.episodeId).put("title", metadataTitle).toString()))
+                callback(completion)
             }
             override fun accountLink(callback: (String?) -> Unit) {
                 events += "private-projection"
@@ -157,14 +202,16 @@ class AbemaMetadataRuntimeCoordinatorTest {
             }
             override fun report(error: Throwable) { events += "safe-failure" }
         }
-        val runtime = AbemaMetadataRuntimeCoordinator(environment, main, worker, cleanup) { main.now }
+        var wallNow = 1_800_000_000_000L
+        val runtime = AbemaMetadataRuntimeCoordinator(environment, main, worker, cleanup, { main.now }, { wallNow })
         fun request(selectedNonce: String = nonce) = AbemaMetadataRuntimeRequest(id, operation,
             if (operation == AbemaMetadataRuntimeOperation.FETCH_EPISODE) "fixture-episode" else null,
             selectedNonce, requestedOwnerProof, main.now + 45_000,
             seriesRequest = if (operation == AbemaMetadataRuntimeOperation.FETCH_SERIES) AbemaSeriesPageRequest(seriesParent) else null,
             slotRequest = if (operation == AbemaMetadataRuntimeOperation.FETCH_SLOT) slotRequest else null,
             searchRequest = if (operation == AbemaMetadataRuntimeOperation.FETCH_SEARCH) searchRequest else null,
-            scheduleRequest = scheduleRequest) { foreground }
+            scheduleRequest = scheduleRequest,
+            replayRequest = if (operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS) replayRequest else null) { foreground }
         fun start(selectedNonce: String = nonce) = runtime.start(request(selectedNonce), completed = results::add)
         fun pump() {
             repeat(100) {
@@ -211,7 +258,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
         assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend"))
     }
     @Test fun searchMalformedCrossModeOwnerDeadlineAndCleanupFailuresCannotExportRows() {
-        val malformed = Fixture(AbemaMetadataRuntimeOperation.FETCH_SEARCH).apply { searchProjection = "{\"modules\":[],\"account\":\"private\"}" }
+        val malformed = Fixture(AbemaMetadataRuntimeOperation.FETCH_SEARCH).apply { searchBody = "{\"modules\":[{\"id\":\"episode\"}],\"account\":\"private\"}" }
         assertTrue(malformed.start()); malformed.pump(); assertEquals("GUEST_SEARCH_RESPONSE", malformed.results.single().category)
         assertNull(malformed.results.single().searchReply)
         for (mode in 0..3) {
@@ -249,25 +296,25 @@ class AbemaMetadataRuntimeCoordinatorTest {
         assertNull(result.entry); assertNull(result.seriesPage); assertNull(result.accountChallenge); assertNull(result.accountValidation)
         assertTrue(f.events.lastIndexOf("check-owner") > f.events.indexOf("close-backend"))
     }
-    @Test fun channelSnapshotBindingSurvivesCleanupAndRejectsWrongEmptyProjection() {
-        for (projection in listOf(
-            """{"slots":[],"truncated":false,"channelId":"channel-A"}""",
-            """{"slots":[],"truncated":false,"channelId":"channel-B"}""",
-            """{"slots":[],"truncated":false}""")) {
+    @Test fun channelSnapshotKeepsOnlyTheRequestedChannelAndSurvivesCleanup() {
+        val timetable = """{"slots":[{"id":"slot-A","channelId":"channel-A","title":"A","startAt":1000,"endAt":2000},""" +
+            """{"id":"slot-B","channelId":"channel-B","title":"B"}],"channels":[],"availableDates":[]}"""
+        for (channel in listOf("channel-A", "channel-C")) {
             val f = Fixture(AbemaMetadataRuntimeOperation.FETCH_SCHEDULE).apply {
-                scheduleRequest = AbemaScheduleRequest("channel-A"); scheduleProjection = projection; holdClear = true
+                scheduleRequest = AbemaScheduleRequest(channel); scheduleBody = timetable; holdClear = true
             }
             assertTrue(f.start()); f.pump(); assertTrue(f.results.isEmpty())
             f.clearCallback!!.invoke(); f.pump()
-            val result = f.results.single()
-            if (projection.contains("channel-A")) {
-                assertEquals("SCHEDULE_SNAPSHOT", result.category); assertEquals(f.scheduleRequest, result.scheduleSnapshot!!.request)
-            } else { assertEquals("GUEST_SCHEDULE_RESPONSE", result.category); assertNull(result.scheduleSnapshot) }
+            val result = f.results.single(); val snapshot = checkNotNull(result.scheduleSnapshot)
+            assertEquals("SCHEDULE_SNAPSHOT", result.category); assertEquals(f.scheduleRequest, snapshot.request)
+            if (channel == "channel-A") {
+                assertEquals(listOf("channel-A/slot-A"), snapshot.entries.map { it.resource.identity })
+                assertEquals(listOf(AbemaSlotTimes(1000, 2000)), snapshot.times)
+            } else assertTrue(snapshot.entries.isEmpty())
         }
         for (mode in 0..2) {
             val f = Fixture(AbemaMetadataRuntimeOperation.FETCH_SCHEDULE).apply {
-                scheduleRequest = AbemaScheduleRequest("channel-A")
-                scheduleProjection = """{"slots":[],"truncated":false,"channelId":"channel-A"}"""; holdClear = true
+                scheduleRequest = AbemaScheduleRequest("channel-A"); scheduleBody = timetable; holdClear = true
             }
             assertTrue(f.start()); f.pump()
             when (mode) { 0 -> f.foreground = false; 1 -> f.matching = false; else -> f.main.now += 45000 }
@@ -275,7 +322,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
         }
     }
     @Test fun scheduleMalformedCrossModeOwnerForegroundExpiryAndCleanupFailuresNeverExportSnapshot() {
-        val malformed = Fixture(AbemaMetadataRuntimeOperation.FETCH_SCHEDULE).apply { scheduleProjection = "{\"slots\":[],\"truncated\":true}" }
+        val malformed = Fixture(AbemaMetadataRuntimeOperation.FETCH_SCHEDULE).apply { scheduleBody = "{\"slots\":[],\"truncated\":true}" }
         assertTrue(malformed.start()); malformed.pump(); assertEquals("GUEST_SCHEDULE_RESPONSE", malformed.results.single().category)
         assertNull(malformed.results.single().scheduleSnapshot)
         for (mode in 0..2) {
@@ -310,9 +357,9 @@ class AbemaMetadataRuntimeCoordinatorTest {
         }
     }
     @Test fun slotWrongParentLateOwnerDeadlineAndCleanupFailuresNeverExportMetadata() {
-        for (projection in listOf("{\"id\":\"slot-A\",\"channelId\":\"other\",\"title\":\"Title\"}",
-            "{\"id\":\"slot-A\",\"title\":\"Title\"}", "{\"id\":\"slot-A\",\"channelId\":\"channel-A\",\"title\":\"Title\",\"source\":\"private\"}")) {
-            val f = Fixture(AbemaMetadataRuntimeOperation.FETCH_SLOT).apply { slotProjection = projection }
+        for (slot in listOf("{\"id\":\"slot-A\",\"channelId\":\"other\",\"title\":\"Title\"}",
+            "{\"id\":\"slot-A\",\"title\":\"Title\"}", "{\"id\":\"slot-A\",\"channelId\":\"channel-A\",\"title\":\" Title\"}")) {
+            val f = Fixture(AbemaMetadataRuntimeOperation.FETCH_SLOT).apply { slotBody = "{\"slot\":$slot}" }
             assertTrue(f.start()); f.pump(); assertEquals("GUEST_SLOT_RESPONSE", f.results.single().category); assertNull(f.results.single().entry)
         }
         for (mode in 0..2) {
@@ -348,7 +395,7 @@ class AbemaMetadataRuntimeCoordinatorTest {
     }
     @Test fun seriesWrongParentAndCleanupOwnerDeadlineLossNeverExportRows() {
         val malformed = Fixture(AbemaMetadataRuntimeOperation.FETCH_SERIES).apply {
-            seriesProjection = "{\"seriesId\":\"other\",\"groups\":[],\"viewingTypes\":[],\"items\":[],\"more\":false}"
+            seriesBody = "{\"id\":\"other\",\"seasons\":[]}"
         }
         assertTrue(malformed.start()); malformed.pump(); assertEquals("GUEST_SERIES_RESPONSE", malformed.results.single().category)
         assertNull(malformed.results.single().seriesPage)
@@ -363,6 +410,75 @@ class AbemaMetadataRuntimeCoordinatorTest {
         assertTrue(failed.start()); failed.pump(); assertEquals("CLEANUP_FAILED", failed.results.single().category)
         assertNull(failed.results.single().seriesPage); assertTrue(failed.runtime.unavailable)
         assertFalse("clear-dispatched" in failed.events); assertFalse("close-backend" in failed.events)
+    }
+
+    // Kotlin drives the page's requests with core-built URLs and the core
+    // reads each answer (#1300): the series chain in order, chunk by chunk.
+    @Test fun seriesChainRequestsCoreBuiltUrlsInOrderAndReadsChunkedAnswers() {
+        val request = AbemaSeriesPageRequest("series-A")
+        for (chunk in listOf(1, 7, 4096)) {
+            val f = Fixture(AbemaMetadataRuntimeOperation.FETCH_SERIES).apply { this.chunk = chunk }
+            assertTrue(f.start()); f.pump()
+            assertEquals("EXACT_SERIES_PAGE", f.results.single().category)
+            assertEquals(listOf(request.seriesUrl(), request.sectionsUrl("series-A_eg1", "series-A_s1"),
+                request.contentsUrl("series-A_eg1", "series-A_s1", listOf(1))), f.fetched)
+            assertEquals(listOf("Future broadcast", "Future episode"), f.results.single().seriesPage!!.entries.map { it.title })
+        }
+        val empty = Fixture(AbemaMetadataRuntimeOperation.FETCH_SERIES).apply { seriesBody = "{\"id\":\"series-A\"}" }
+        assertTrue(empty.start()); empty.pump()
+        assertEquals("EXACT_SERIES_PAGE", empty.results.single().category); assertEquals(listOf(request.seriesUrl()), empty.fetched)
+        assertTrue(empty.results.single().seriesPage!!.entries.isEmpty())
+    }
+    @Test fun refusedAnswersAndCompletionEndTheOperationWithItsResponseCategory() {
+        for ((operation, category) in listOf(AbemaMetadataRuntimeOperation.FETCH_SLOT to "GUEST_SLOT_RESPONSE",
+            AbemaMetadataRuntimeOperation.FETCH_SCHEDULE to "GUEST_SCHEDULE_RESPONSE",
+            AbemaMetadataRuntimeOperation.FETCH_SEARCH to "GUEST_SEARCH_RESPONSE")) {
+            val f = Fixture(operation).apply { slotBody = "{}"; scheduleBody = "{}"; searchBody = "[]" }
+            assertTrue(f.start()); f.pump(); assertEquals(category, f.results.single().category)
+            assertFalse(f.events.contains("projection"))
+        }
+        val incomplete = Fixture().apply { completion = "null" }
+        assertTrue(incomplete.start()); incomplete.pump()
+        assertEquals("GUEST_EPISODE_RESPONSE", incomplete.results.single().category); assertNull(incomplete.results.single().entry)
+        // A page that refuses completion keeps its own category.
+        val refused = Fixture().apply { completion = "false"; onProjection = { statusState = "REFUSED"; statusFailure = "EPISODE_TIMEOUT" } }
+        assertTrue(refused.start()); refused.pump()
+        assertEquals("GUEST_EPISODE_TIMEOUT", refused.results.single().category); assertNull(refused.results.single().entry)
+    }
+    // Replay lengths (#672, #1340): one media token, then each slot's answer,
+    // the page's selector and the manifest it chose, read by the core.
+    @Test fun replayLengthsReadSlotsAndSelectedManifestsThroughTheCore() {
+        val f = Fixture(AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS)
+        assertTrue(f.start()); f.pump()
+        val result = f.results.single(); assertEquals("REPLAY_LENGTHS", result.category)
+        assertEquals(listOf(7083L, 7083L), f.replayRequest.slots.map { result.replayLengths!!.seconds.getValue(it.resource) })
+        assertTrue(result.replayLengths!!.unread.isEmpty())
+        assertEquals("https://api.p-c3-e.abema-tv.com/v1/media/token", f.fetched.first())
+        assertEquals(f.replayRequest.slots.map { it.url() }.toSet(), f.fetched.filter { it.contains("/v1/media/slots/") }.toSet())
+        assertEquals(2, f.fetched.count { it.contains("akamaized.net") })
+        // A refused, live or unreadable slot keeps its listed span.
+        val partial = Fixture(AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS).apply {
+            replayAnswers["manifest:slot-A"] = null
+            replayAnswers["slot-B"] = "{\"slot\":{\"id\":\"slot-B\",\"channelId\":\"sumo\",\"startAt\":1000,\"endAt\":1900000000," +
+                "\"flags\":{\"timeshift\":true},\"playback\":{}}}"
+        }
+        assertTrue(partial.start()); partial.pump()
+        assertEquals("REPLAY_LENGTHS", partial.results.single().category)
+        assertTrue(partial.results.single().replayLengths!!.seconds.isEmpty())
+        assertEquals(1, partial.events.count { it == "select" })
+        val token = Fixture(AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS).apply { replayAnswers["token"] = "{\"token\":\"\"}" }
+        assertTrue(token.start()); token.pump()
+        assertEquals("GUEST_REPLAY_RESPONSE", token.results.single().category); assertEquals(1, token.fetched.size)
+    }
+    @Test fun replayLengthsStartNothingAfterTheirTimeLimitAndReportTheRestUnread() {
+        val f = Fixture(AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS).apply {
+            replayRequest = AbemaReplayLengthRequest((1..8).map { AbemaSlotRequest("sumo", "slot-$it") })
+            onFetch = { url -> if (url.contains("/v1/media/slots/slot-5")) main.now += 16_000 }
+        }
+        assertTrue(f.start()); f.pump()
+        val lengths = f.results.single().replayLengths!!
+        assertEquals(f.replayRequest.slots.drop(5), lengths.unread)
+        assertEquals(f.replayRequest.slots.take(5).map { it.resource }.toSet(), lengths.seconds.keys)
     }
 
     @Test fun exactProjectionPublishesOnlyAfterDestroyClearBackendCloseAndFinalOwnerRead() {

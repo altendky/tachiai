@@ -815,7 +815,10 @@ authorization endpoints' limits are the shared core's account schedules, as
 on Android (#991). A fetch cannot tell connecting from waiting for Twitch's
 answer, so Android's 10-second connect and 15-second read timeouts become 25
 seconds for the answer to begin and 15 seconds for each later read, within
-the same 30-second budget. Native
+the same 30-second budget. Its Helix and GraphQL requests take Android's
+limits from the core the same way (`twitch_request_limits`, #1372): Helix
+as the authorization endpoints, and GraphQL 20 seconds for the answer to
+begin and 10 for each later read, with no overall budget. Native
 Android uses its encrypted no-backup stores and Keystore. Browser origin storage is not an OS keystore;
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.

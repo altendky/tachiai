@@ -16,7 +16,8 @@ import { coreFailure, engineFailure, type AppRouteRun, type AppRoutes } from './
 import { PageAppRoutes } from './app-route-page';
 import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
-import type { PlayerSession, TimingCore } from './player';
+import type { Observation, PlayerSession, TimingCore } from './player';
+import type { RunFeedSample } from './route-engine-host';
 import type { Side } from './pair';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
 import type { QualityDefaults, QualityStore } from './quality-store';
@@ -92,9 +93,19 @@ interface FeedRoute {
   // The next attempt only shows the engine's failure, or carries the user's
   // Retry after every route failed (the core's retry plan) to the engine.
   showing?: boolean; routeRetry?: boolean;
-  session?: RoutedSession; controller: AbortController; playingSince?: number; lastPlaying?: number; sustained: boolean;
+  session?: RoutedSession; controller: AbortController;
 }
-const SUSTAINED_MS = 60000;
+
+// A feed's player for its retry burst, as Android's diagnostic snapshot: its
+// own clock (content time on a live window, the position on a replay) and
+// whether it plays as asked. A failure without a player is an idle error.
+function feedSample(feed: Observation | undefined, failed: boolean, playWhenReady: boolean): RunFeedSample | null {
+  if (!feed) return failed ? { activity: 'idle', playing: false, playWhenReady, error: true, clockMs: null, liveClock: null } : null;
+  const clock = feed.positionMs === undefined ? undefined : Math.round((feed.windowStartMs ?? 0) + feed.positionMs);
+  return { activity: feed.state === 'ready' ? 'ready' : feed.state === 'loading' ? 'buffering' : 'idle',
+    playing: feed.state === 'ready' && !feed.paused, playWhenReady, error: feed.state === 'failed',
+    clockMs: clock !== undefined && Number.isSafeInteger(clock) && clock >= 0 ? clock : null, liveClock: feed.live ?? null };
+}
 
 export class BrowserAppPlayback implements AppPlayback {
   private viewer?: AppViewer;
@@ -190,7 +201,7 @@ export class BrowserAppPlayback implements AppPlayback {
     for (const feed of feeds) catalogue.set(feed.id, structuredClone(feed.source));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
     const routed = new Map<string, FeedRoute>(slots.map(slot => [slot.id, { side: slot.side, feed: slot.feed, feedId: slot.id, source: slot.source,
-      attempt: 0, controller: new AbortController(), sustained: false }]));
+      attempt: 0, controller: new AbortController() }]));
     const byFeed = (feed: number) => [...routed.values()].find(entry => entry.feed === feed);
     const retiredByAccount = new Set<string>();
     // An episode keeps its collection item's quality defaults.
@@ -277,7 +288,7 @@ export class BrowserAppPlayback implements AppPlayback {
         timing = core;
         const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId), entry = routed.get(publicSource.id);
         if (publicSource.kind !== 'provider' || !source || !entry || !current()) throw Error('Selected stream unavailable.');
-        entry.attempt++; entry.playingSince = undefined; entry.sustained = false; entry.session = undefined;
+        entry.attempt++; entry.session = undefined;
         // The engine's failure for this feed stands until it retries it; the
         // user's Retry after every route failed walks them again.
         const imposed = run.failure(entry.feed), showing = entry.showing, routeRetry = entry.routeRetry;
@@ -358,30 +369,24 @@ export class BrowserAppPlayback implements AppPlayback {
       viewer.refresh();
     }));
     subscriptions.push(run.onViews(() => viewer.refresh()));
-    // What each feed does, for the engine: ready, failed (with the retry
-    // burst's "recently played" evidence), a minute of sustained playback,
-    // and the viewer's pause.
+    // What each feed does, for the engine: each observation of its player
+    // (its retry burst's evidence of recent and sustained playback, which
+    // the core judges), ready, failed, and the viewer's pause.
     let paused = false;
     const observe = () => {
       const state = viewer.observe();
       if (!current() || state?.mode !== 'viewer') return;
       if (paused !== !state.desiredPlaying) { paused = !state.desiredPlaying; run.event({ kind: 'paused', paused }); }
-      const now = performance.now();
       for (const entry of routed.values()) {
         const feed = state.feeds[entry.side], failure = state.feedFailures[entry.side];
-        if (state.selected[entry.side] !== entry.feedId || entry.attempt === 0 || state.retrying[entry.side]) continue;
+        const attempt = state.selected[entry.side] === entry.feedId && entry.attempt !== 0 && !state.retrying[entry.side];
+        run.event({ kind: 'feedObserved', feed: entry.feed, blocked: state.busy,
+          sample: attempt ? feedSample(feed, failure !== undefined, state.desiredPlaying) : null });
+        if (!attempt) continue;
         if (feed?.state === 'ready') {
           if (entry.reported?.attempt !== entry.attempt) {
             entry.reported = { attempt: entry.attempt, state: 'ready' }; run.event({ kind: 'feedReady', feed: entry.feed });
             diagnostic('viewer', [['slot', entry.side], ['provider', entry.source.service], ['event', 'READY'], ['attempt', entry.attempt]]);
-          }
-          if (feed.paused) entry.playingSince = undefined;
-          else {
-            entry.lastPlaying = now; entry.playingSince ??= now;
-            if (!entry.sustained && now - entry.playingSince >= SUSTAINED_MS) {
-              entry.sustained = true; run.event({ kind: 'feedHealthy', feed: entry.feed, sustained: true });
-              diagnostic('viewer', [['slot', entry.side], ['provider', entry.source.service], ['event', 'SUSTAINED'], ['attempt', entry.attempt]]);
-            }
           }
         } else if ((feed?.state === 'failed' || !feed && failure) && failure && entry.imposed !== entry.attempt &&
             !(entry.reported?.attempt === entry.attempt && entry.reported.state === 'failed')) {
@@ -392,8 +397,7 @@ export class BrowserAppPlayback implements AppPlayback {
             ['http', reported.httpStatus ?? 0], ['attempt', entry.attempt]]);
           run.event({ kind: 'feedFailed', feed: entry.feed, failure: reported,
             waiting: timing?.feedWaitingSignal(failure, entry.source.resource.intent === 'CHANNEL') != null,
-            retryable: current(), live: entry.source.resource.intent !== 'VIDEO', playedAgoMs: entry.lastPlaying === undefined ? null : Math.round(now - entry.lastPlaying) });
-          entry.lastPlaying = undefined; entry.playingSince = undefined;
+            retryable: current(), live: entry.source.resource.intent !== 'VIDEO' });
         }
       }
     };

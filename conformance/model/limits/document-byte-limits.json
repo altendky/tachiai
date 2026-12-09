@@ -1,0 +1,22 @@
+{
+  "function": "document_byte_limits",
+  "description": "Each stored document's largest canonical size in bytes, as the bindings read them.",
+  "cases": [
+    {
+      "name": "all document limits",
+      "input": {},
+      "expected": {
+        "providerRegistry": 262144,
+        "streamList": 65536,
+        "viewerSelection": 4096,
+        "textSettings": 16384,
+        "pairOffsets": 262144,
+        "replayPositions": 32768,
+        "routeInventory": 262144,
+        "abemaGrant": 16384,
+        "twitchGrant": 16384,
+        "setupBundle": 1048576
+      }
+    }
+  ]
+}

@@ -1,8 +1,12 @@
 package net.fstab.tachiai.presentation
 
-import java.util.Base64
 import java.util.UUID
+import net.fstab.tachiai.core.PickerChoice
+import net.fstab.tachiai.core.pickerChoiceDecode
+import net.fstab.tachiai.core.pickerChoiceEncode
 import net.fstab.tachiai.model.EpisodeChoice
+import net.fstab.tachiai.model.decodeAndroidEpisodeChoice
+import net.fstab.tachiai.model.encodeAndroidEpisodeChoice
 import net.fstab.tachiai.model.episodeChoiceProblem
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
 import net.fstab.tachiai.provider.catalog.*
@@ -41,33 +45,30 @@ internal data class ConfiguredFeedChoice(val itemId: String, val instanceId: Str
 internal data class ConfiguredEpisodeChoice(val collection: CatalogResource, val episode: CatalogResource, val title: String) {
     init {
         // The model's rule: a collection and a video or broadcast, titled under the text rule.
-        require(collection.providerId == episode.providerId && wellFormedUtf16(title) && episodeChoiceProblem(
-            EpisodeChoice(collection.providerId.value, collection.model(), episode.model(), title)) == null)
+        require(collection.providerId == episode.providerId && wellFormedUtf16(title) &&
+            episodeChoiceProblem(modelChoice()) == null)
     }
     fun sameEpisode(other: ConfiguredEpisodeChoice) = collection == other.collection && episode == other.episode
 
-    // ASCII-only, for saved state and the recovery checkpoint. A video keeps
-    // the original e1 form byte for byte; e2 adds the child's intent.
-    fun encode(): String = (listOf(if (episode.intent == CatalogIntent.VIDEO) "e1" else "e2", collection.providerId.value,
-        collection.kind, collection.identity, episode.kind, episode.identity) +
-        (if (episode.intent == CatalogIntent.VIDEO) emptyList() else listOf(episode.intent.name)) +
-        Base64.getUrlEncoder().withoutPadding().encodeToString(title.toByteArray(Charsets.UTF_8))).joinToString("|")
+    private fun modelChoice() = EpisodeChoice(collection.providerId.value, collection.model(), episode.model(), title)
+
+    // ASCII-only, for saved state and the recovery checkpoint: the model's
+    // Android episode string (e1 for a video, e2 with the child's intent).
+    fun encode(): String = encodeAndroidEpisodeChoice(modelChoice())
 
     companion object {
         const val MAX_ENCODED = 1024
         // A listed child that can be chosen, or null for one that cannot.
         fun of(collection: CatalogResource, entry: CatalogEntry): ConfiguredEpisodeChoice? =
             runCatching { ConfiguredEpisodeChoice(collection, entry.resource, entry.title) }.getOrNull()
+        // The model decodes and checks the string, at most MAX_ENCODED units.
         fun decode(encoded: String?): ConfiguredEpisodeChoice? {
-            if (encoded == null || encoded.length > MAX_ENCODED) return null
+            if (encoded == null || !wellFormedUtf16(encoded)) return null
+            val choice = decodeAndroidEpisodeChoice(encoded) ?: return null
             return runCatching {
-                val parts = encoded.split('|')
-                check(parts.size == 7 && parts[0] == "e1" || parts.size == 8 && parts[0] == "e2")
-                val intent = if (parts[0] == "e1") CatalogIntent.VIDEO else CatalogIntent.valueOf(parts[6])
-                val provider = ProviderId(parts[1])
-                val title = String(Base64.getUrlDecoder().decode(parts.last()), Charsets.UTF_8)
-                ConfiguredEpisodeChoice(CatalogResource(provider, parts[2], parts[3], CatalogIntent.COLLECTION),
-                    CatalogResource(provider, parts[4], parts[5], intent), title).takeIf { it.encode() == encoded }
+                val provider = ProviderId(choice.provider)
+                ConfiguredEpisodeChoice(checkNotNull(choice.collection.catalog(provider)),
+                    checkNotNull(choice.episode.catalog(provider)), choice.title)
             }.getOrNull()
         }
     }
@@ -136,17 +137,12 @@ internal fun configuredSourceDisplayTitle(source: ConfiguredSource): String {
     return if (legacy != null && source.entry.title == legacy.title) legacy.optionTitle else source.entry.title
 }
 
+// The core's saved feed choice: v2, or a former built-in source's choice.
 internal fun encodeConfiguredFeedChoice(choice: ConfiguredFeedChoice?): String? =
-    choice?.let { "v2|${it.itemId}|${it.instanceId}" }
+    choice?.let { pickerChoiceEncode(PickerChoice(it.itemId, it.instanceId)) }
 
-internal fun decodeConfiguredFeedChoice(encoded: String?): ConfiguredFeedChoice? {
-    if (encoded == null || encoded.length > 77) return null
-    if (!encoded.startsWith("v2|")) return decodePrototypeFeedChoice(encoded)?.let(::configuredChoice)
-    return runCatching {
-        val parts = encoded.split('|'); check(parts.size == 3)
-        ConfiguredFeedChoice(parts[1], parts[2])
-    }.getOrNull()
-}
+internal fun decodeConfiguredFeedChoice(encoded: String?): ConfiguredFeedChoice? =
+    encoded?.takeIf(::wellFormedUtf16)?.let(::pickerChoiceDecode)?.let { ConfiguredFeedChoice(it.stream, it.instance) }
 
 // There is no first-run default pair: without saved state both slots are empty.
 internal fun restoreConfiguredFeedAssignments(savedStatePresent: Boolean, a: String?, b: String?,

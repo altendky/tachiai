@@ -199,7 +199,7 @@ Map the Twitch implementation to the shared contract from
 - Resource identity, content availability and access state remain separate.
   Unsupported, not-verified and access-required outcomes are explicit.
 
-Adapters own selected-route transport and account lifecycle. Opaque cursors
+Adapters carry out selected-route transport and account lifecycle effects. Opaque cursors
 belong to the current instance, account/session revision, query and parent;
 never persist them as configured identities or diagnostic evidence.
 

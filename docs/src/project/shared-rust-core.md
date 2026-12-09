@@ -49,9 +49,12 @@ core's own messages into the core. The principles for everything that moves in:
    is never a field of an exported record: records holding secrets cross the
    bindings as opaque handles, and named `reveal_*` functions return a value
    only for the native effect that needs it.
-4. **Normalized inputs.** Platform specifics such as Media3 states and player
-   codes, Shaka errors and Electron details are mapped to neutral categories
-   before they reach the core.
+4. **Hosts pass in what the core needs.** The core is the application, and
+   information passing into it is not a concern (user decision, 2026-12-08):
+   provider bodies, URLs and tokens go in as they are. Some hosts still map
+   platform specifics, such as Media3 player codes, Shaka errors and Electron
+   details, to the core's neutral categories; that mapping is logic and can
+   move into the core.
 5. **Structured messages.** The core returns a reason plus data (for example
    `{ kind, routeNames, atMs }`). The English for its own messages is written
    once in the core and rendered by each platform, with local times, weekdays,
@@ -1355,11 +1358,12 @@ turned into vectors under `conformance/accounts`:
   its poll, or before its stated expiry if sooner. The 30-second request
   budget and Android's 10-second connect and 15-second read timeouts are
   policy data.
-- **Secrets.** No token, refresh token, device code, cookie or account
-  identifier enters the core. Hosts pass lifetimes, status and error codes,
-  scope names, timestamps and whether identifiers and tokens are well formed
-  and match. Token format checks, the provider login's zero-scope experiment
-  and the activation URL rules stay native.
+- **Inputs.** This engine takes no token, refresh token, device code, cookie
+  or account identifier. Hosts pass lifetimes, status and error codes, scope
+  names, timestamps and whether identifiers and tokens are well formed and
+  match. Token format checks, the provider login's zero-scope experiment and
+  the activation URL rules are still native; they can move into the core,
+  which may take the values themselves (user decision, 2026-12-08).
 
 Web and desktop use the same exports:
 
@@ -1891,11 +1895,11 @@ Event-mark offset measurement compares each feed's progress from its own marked
 event clock: `(current A - marked A) - (current B - marked B)`. A positive result
 means A is ahead. The four clocks must be nonnegative; arithmetic overflow makes
 the measurement unavailable. Unrelated feed clock origins are never compared.
-The host owns ephemeral marks and validates their source/clock continuity;
+Today the host keeps ephemeral marks and checks their source/clock continuity;
 pauses and seeks remain part of measured progress. A measurement does not seek
 either player or establish acoustic synchronization.
 
-A host still decides whether it may dispatch, executes the actual operation,
+Today a host checks whether it may dispatch, executes the actual operation,
 observes completion and applies existing lifetime/ownership checks. In
 particular, a live-default plan must use the player's default-position command;
 its observed target is not permission to use arbitrary seeking. Nothing in a

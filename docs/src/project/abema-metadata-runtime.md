@@ -80,8 +80,9 @@ only admitted response fields are `user_id`, `access_token` and optional
 change must fail for review. Since #1300 the shared core reads that DTO
 ([account operations](#account-operations)); the page only bounds the bytes.
 
-Retained device/application/grant/profile session state stays in the JavaScript
-closure. Diagnostic polling exposes only fixed status/failure categories. Platform
+The page keeps device/application/grant/profile session state in its
+JavaScript closure; the values the core reads pass to Kotlin and the core in
+memory ([account operations](#account-operations)). Diagnostic polling exposes only fixed status/failure categories. Platform
 request objects necessarily carry bearer headers and private profile URIs
 transiently; admission never reads/copies GET headers and projects only the three
 fixed CORS preflight fields for OPTIONS. The profile URI is retained only as
@@ -227,11 +228,12 @@ with at most one matching preflight. The CSP adds the series path and the
 Same-UID IPC binds the exact provider instance and captured route proof to the
 parent/page, original deadline, foreground heartbeat and cancellation nonce.
 Worker owner checks and confirmed WebView/proxy/backend cleanup precede public
-page publication. Only the chosen season, its group IDs and names, the viewing
-types and normalized rows leave the isolated process. Rows are exact episodes
+page publication. The operation returns the chosen season, its group IDs and
+names, the viewing types and normalized rows. Rows are exact episodes
 (type 1) or exact broadcast slots (type 3, the existing slot resource); live
-events and unknown types are skipped. Private guest fields and raw provider
-responses stay in that process ([the fetch wrapper](#fetch-wrapper-and-the-shared-core)). Wrong parents, foreign group or season IDs, ambiguous data
+events and unknown types are skipped. Guest fields and raw provider responses
+pass to Kotlin and the core in memory and are never logged or persisted
+([the fetch wrapper](#fetch-wrapper-and-the-shared-core)). Wrong parents, foreign group or season IDs, ambiguous data
 and stale completion refuse rather than choose a different item or route.
 
 Source/fixture checks are distinct from actual fresh-guest and versioned-paging
@@ -273,8 +275,8 @@ durations, becomes whole seconds (1 s to 7 days); a dynamic manifest,
 declarations or malformed tags refuse. Measured examples: 12240.427 s for the
 2026-11-22 幕内 slot and 8853.109 s for day 3. One slot's refusal only omits
 that slot; a refused media token ends the run with a closed `REPLAY_*`
-category. Only `{channelId, slotId, durationSeconds}` rows and the unread
-count leave the isolated process. Since
+category. The operation returns `{channelId, slotId, durationSeconds}` rows
+and the unread count. Since
 [#1340](https://github.com/altendky/tachiai/issues/1340) the token, slot
 answers and manifests pass from the page to Kotlin and the shared core in
 memory ([the fetch wrapper](#fetch-wrapper-and-the-shared-core)); they are
@@ -375,8 +377,8 @@ they cannot be mistaken for episode messages. The original operation deadline
 and captured instance/route proof apply throughout. Protected owner reads stay
 on workers and are bracketed by cheap lifecycle checks before publication.
 
-Only the original exact resource and validated provider title leave the
-isolated process, after confirmed cleanup. Availability remains UNKNOWN and schedule
+The operation returns the original exact resource and validated provider
+title, after confirmed cleanup. Availability remains UNKNOWN and schedule
 is omitted. Wrong channel/slot, ambiguous data, refusal or late completion
 cannot publish another resource. Source fixtures are distinct from actual
 guest acceptance; separately opted-in device checks must preserve existing
@@ -395,8 +397,9 @@ One optional authorization preflight and one exact GET are admitted only after
 the guest request. CSP and native admission refuse other catalog/account/media
 paths. Original nonce, instance/route proof, deadline, foreground heartbeat and
 worker owner checks apply through confirmed WebView/proxy/backend cleanup.
-Only a strictly normalized public snapshot then leaves the isolated process;
-guest bearer, raw response and unrelated source fields are discarded.
+The operation then returns a strictly normalized public snapshot. The guest
+bearer, raw response and unrelated source fields are discarded after use and
+never logged or persisted.
 
 The reused preparation now retains its actual route until one claimed close
 has a successful receipt; a concurrent or failed close cannot report confirmed
@@ -532,10 +535,10 @@ decide it.
 
 Each fetch retains its 15-second limit. The original 45-second monotonic
 operation deadline also guards the challenge sequence; challenge expiry never
-extends that deadline. Private response fields and guest/profile references are
-discarded in JavaScript. Only fixed **CHALLENGE_VALIDATED_AND_DISCARDED** can leave
-the runtime, after the native owner reread and confirmed destruction/route
-cleanup. Strings cannot be reliably wiped from the heap. Cancellation, owner or
+extends that deadline. After the core reads the challenge, its fields and the
+guest/profile references are discarded, never logged or persisted. The
+operation reports fixed **CHALLENGE_VALIDATED_AND_DISCARDED**, after the native
+owner reread and confirmed destruction/route cleanup. Strings cannot be reliably wiped from the heap. Cancellation, owner or
 foreground loss, expired completion and uncertain cleanup prevent success;
 existing poisoned-process retention applies.
 
@@ -607,7 +610,7 @@ Native code independently validates the HTTP category, schema, code and reason
 against finite allowlists and operation-specific combinations. Only the joined
 closed category can reach UI/logs, after matching-owner, foreground and
 deadline checks and confirmed runtime/route cleanup. No private identity, code,
-URI, token, provider message or raw response leaves the isolated process. The original challenge-and-discard
+URI, token, provider message or raw response is logged, persisted or shown. The original challenge-and-discard
 operation and catalog metadata IPC retain their contracts. String references
 are released on teardown; complete heap wiping is not claimed.
 
@@ -689,7 +692,7 @@ from the body Kotlin received; source URLs, status, terms and other values are
 discarded without being fetched or interpreted as availability, entitlement or
 playability.
 
-Only fixed **EXACT_EPISODE_METADATA** can leave the runtime, after the worker owner
+The operation reports fixed **EXACT_EPISODE_METADATA**, after the worker owner
 reread and confirmed destruction/route cleanup. No identity/title projection API
 is exposed. Episode failures distinguish observed HTTP 401/403/404/410/429 and
 closed 3xx/4xx/5xx/other ranges from fetch/transport/CORS rejection with no visible

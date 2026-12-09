@@ -1,0 +1,696 @@
+{
+  "function": "viewer_scrub_next",
+  "description": "The scrub bar's pending choice, commit timer and committed skip (#660, #1376), as Android's NativePairViewer.",
+  "cases": [
+    {
+      "name": "a touch shows its choice at once and holds the commit timer",
+      "input": {
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "touchStart",
+          "valueMs": 60000
+        }
+      },
+      "expected": {
+        "idle": "stop",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 60000,
+          "touch": true
+        }
+      }
+    },
+    {
+      "name": "a drag moves the choice",
+      "input": {
+        "state": {
+          "pendingMs": 60000,
+          "touch": true
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "touchMove",
+          "valueMs": 900000
+        }
+      },
+      "expected": {
+        "idle": "keep",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 900000,
+          "touch": true
+        }
+      }
+    },
+    {
+      "name": "a drag stays within the bar",
+      "input": {
+        "state": {
+          "pendingMs": 60000,
+          "touch": true
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "touchMove",
+          "valueMs": 9000000
+        }
+      },
+      "expected": {
+        "idle": "keep",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 3600000,
+          "touch": true
+        }
+      }
+    },
+    {
+      "name": "a release commits as a skip from the current position",
+      "input": {
+        "state": {
+          "pendingMs": 900000,
+          "touch": true
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "touchEnd",
+          "current": {
+            "side": "a",
+            "target": {
+              "positionMs": 62000,
+              "durationMs": 3600000,
+              "live": false,
+              "anyLive": false
+            }
+          }
+        }
+      },
+      "expected": {
+        "idle": "stop",
+        "skipMs": 838000,
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a release while the viewer is hidden moves nothing",
+      "input": {
+        "state": {
+          "pendingMs": 900000,
+          "touch": true
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "touchEnd",
+          "current": null
+        }
+      },
+      "expected": {
+        "idle": "stop",
+        "skipMs": null,
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a release with no choice ends the touch",
+      "input": {
+        "state": {
+          "pendingMs": null,
+          "touch": true
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "touchEnd",
+          "current": {
+            "side": "a",
+            "target": {
+              "positionMs": 60000,
+              "durationMs": 3600000,
+              "live": false,
+              "anyLive": false
+            }
+          }
+        }
+      },
+      "expected": {
+        "idle": "stop",
+        "skipMs": null,
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "Right steps 1% of the duration and restarts the commit timer",
+      "input": {
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "step",
+          "forward": true,
+          "heldMs": 0
+        }
+      },
+      "expected": {
+        "idle": "restart",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 96000,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a held Left steps 5% from the pending choice",
+      "input": {
+        "state": {
+          "pendingMs": 600000,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "step",
+          "forward": false,
+          "heldMs": 600
+        }
+      },
+      "expected": {
+        "idle": "restart",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 420000,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "Left steps back 1% from the bar's position",
+      "input": {
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "step",
+          "forward": false,
+          "heldMs": 0
+        }
+      },
+      "expected": {
+        "idle": "restart",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 24000,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a step stops at the start",
+      "input": {
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 20000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "step",
+          "forward": false,
+          "heldMs": 0
+        }
+      },
+      "expected": {
+        "idle": "restart",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 0,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a live bar steps by at least 10 s",
+      "input": {
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 100000,
+            "durationMs": 115000,
+            "live": true,
+            "anyLive": true
+          }
+        },
+        "event": {
+          "kind": "step",
+          "forward": false,
+          "heldMs": 0
+        }
+      },
+      "expected": {
+        "idle": "restart",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 90000,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "assistive technology sets a choice and restarts the commit timer",
+      "input": {
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "set",
+          "valueMs": 120000
+        }
+      },
+      "expected": {
+        "idle": "restart",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 120000,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "without a bar nothing is chosen",
+      "input": {
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        },
+        "bar": null,
+        "event": {
+          "kind": "set",
+          "valueMs": 120000
+        }
+      },
+      "expected": {
+        "idle": "keep",
+        "skipMs": null,
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "Select commits",
+      "input": {
+        "state": {
+          "pendingMs": 120000,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "commit",
+          "current": {
+            "side": "a",
+            "target": {
+              "positionMs": 60000,
+              "durationMs": 3600000,
+              "live": false,
+              "anyLive": false
+            }
+          }
+        }
+      },
+      "expected": {
+        "idle": "stop",
+        "skipMs": 60000,
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a commit with no choice does nothing",
+      "input": {
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "commit",
+          "current": {
+            "side": "a",
+            "target": {
+              "positionMs": 60000,
+              "durationMs": 3600000,
+              "live": false,
+              "anyLive": false
+            }
+          }
+        }
+      },
+      "expected": {
+        "idle": "keep",
+        "skipMs": null,
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a live choice commits at its distance behind live as the window moved",
+      "input": {
+        "state": {
+          "pendingMs": 90000,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 100000,
+            "durationMs": 115000,
+            "live": true,
+            "anyLive": true
+          }
+        },
+        "event": {
+          "kind": "commit",
+          "current": {
+            "side": "a",
+            "target": {
+              "positionMs": 105000,
+              "durationMs": 120000,
+              "live": true,
+              "anyLive": true
+            }
+          }
+        }
+      },
+      "expected": {
+        "idle": "stop",
+        "skipMs": -10000,
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "Back abandons the choice",
+      "input": {
+        "state": {
+          "pendingMs": 120000,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "cancel"
+        }
+      },
+      "expected": {
+        "idle": "stop",
+        "skipMs": null,
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a live choice keeps its distance behind live as the window moves",
+      "input": {
+        "state": {
+          "pendingMs": 90000,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 100000,
+            "durationMs": 115000,
+            "live": true,
+            "anyLive": true
+          }
+        },
+        "event": {
+          "kind": "retarget",
+          "to": {
+            "side": "a",
+            "target": {
+              "positionMs": 105000,
+              "durationMs": 120000,
+              "live": true,
+              "anyLive": true
+            }
+          }
+        }
+      },
+      "expected": {
+        "idle": "keep",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 95000,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a dragged choice stays where the finger is",
+      "input": {
+        "state": {
+          "pendingMs": 90000,
+          "touch": true
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 100000,
+            "durationMs": 115000,
+            "live": true,
+            "anyLive": true
+          }
+        },
+        "event": {
+          "kind": "retarget",
+          "to": {
+            "side": "a",
+            "target": {
+              "positionMs": 105000,
+              "durationMs": 120000,
+              "live": true,
+              "anyLive": true
+            }
+          }
+        }
+      },
+      "expected": {
+        "idle": "keep",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 90000,
+          "touch": true
+        }
+      }
+    },
+    {
+      "name": "a replay choice keeps its bar position",
+      "input": {
+        "state": {
+          "pendingMs": 120000,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "retarget",
+          "to": {
+            "side": "b",
+            "target": {
+              "positionMs": 60000,
+              "durationMs": 3600000,
+              "live": false,
+              "anyLive": false
+            }
+          }
+        }
+      },
+      "expected": {
+        "idle": "keep",
+        "skipMs": null,
+        "state": {
+          "pendingMs": 120000,
+          "touch": false
+        }
+      }
+    },
+    {
+      "name": "a bar that goes away abandons the choice",
+      "input": {
+        "state": {
+          "pendingMs": 120000,
+          "touch": false
+        },
+        "bar": {
+          "side": "a",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 3600000,
+            "live": false,
+            "anyLive": false
+          }
+        },
+        "event": {
+          "kind": "retarget",
+          "to": null
+        }
+      },
+      "expected": {
+        "idle": "stop",
+        "skipMs": null,
+        "state": {
+          "pendingMs": null,
+          "touch": false
+        }
+      }
+    }
+  ]
+}

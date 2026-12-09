@@ -1195,6 +1195,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
 | The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); the status a skip, Live or Start over leaves (`pair.ts`, `moveStatus`) |
 | Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
+| What the transport bar, Live and Start over follow, and the scrub bar's pending choice | `viewer_navigation`, `viewer_scrub_next` | `NativePairViewer` `navigation`, `refreshTransport` and the scrub bar's listeners | `navigationState` (`pair.ts`); the scrub bar's listeners and `renderTransport` (`shared-viewer.ts`) |
 | Which controller runs the transport, what it offers and the status a change leaves | `viewer_transport_mode`, `viewer_transport_offer`, `viewer_transport_mode_status`, `viewer_transport_playing` | `PrototypePlaybackController` `setMember` and `play`; `NativePairViewer`'s Timing steps, Mark and adjustment line | `transportMode` and `autoPlay` (`pair.ts`); the status, Timing steps, Mark and adjustment line (`shared-viewer.ts`); `playStatus`, `pauseStatus` (`viewer-status.ts`) |
 | What each control shows: Play/Pause, the Advance steps, Mark and ⋯ More's items | `viewer_controls` | `NativePairViewer` `refresh`, `refreshTimingStep` and `showMore` | `viewerControls`, `render` and `renderTransport` (`shared-viewer.ts`) |
 | The viewer's own labels, accessibility names and lines; the Status panel's layout; the scrub and skip readouts | `viewer_text`, `viewer_timing_steps_ms`, `viewer_status_line_text`, `viewer_status_details_text`, `scrub_target_text`, `skip_flash_text` | `NativePairViewer`; `ViewerTimingStep` (`TwoFeedViewerState.kt`) | `shared-viewer.ts`, which fills the page's blank labels and "Stop playback?" (`picker_text`) when it mounts |
@@ -1260,6 +1261,26 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   busy says “Wait for the current adjustment to finish.” Hosts read their
   players for the inputs and carry out the action; Live without a position
   row runs the single live feed's Back to live on both (#1299).
+- **Transport bar** (#1376). `viewer_navigation` picks the bar's feed: a
+  pair's primary feed, otherwise the other one, or a single view's feed, among
+  those that can show their position. A replay's bar is its position within
+  its duration, and a live feed's spans its window to its live point. A feed
+  its player cannot seek has no bar, and while a selected live feed has none
+  there is no transport. Start over follows the bar of a view with no live
+  feed, and in a replay-and-live view moves the first replay alone. Live
+  shows in a view with a live bar, and in a single-feed view whose live feed
+  has none; it is at live when a move to live would keep the pair's offset
+  and move at most 3 s, or without a bar when the live feed is within 3 s of
+  its live point.
+- **Scrub bar** (#1376). `viewer_scrub_next` keeps the pending choice: a
+  press shows it at once and commits on release (also when the platform
+  cancels the press); Left and Right step by `viewer_scrub_step_ms` from the
+  pending choice or the bar's position; a key or assistive technology's
+  choice commits on Select, after `scrub_commit_idle_ms` without a change or
+  when focus leaves, and Back abandons it. A live choice keeps its distance
+  behind live as the window moves, unless a finger holds it. A commit is a
+  skip by the distance from the bar's feed's current position. Hosts keep the
+  commit timer the core asks for.
 - **Transport mode.** `viewer_transport_mode` decides which controller runs
   the transport (UX-027): a pair's while both of a pair's feeds are ready,
   otherwise the single-feed controller over the one ready feed, as Android's

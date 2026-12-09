@@ -185,8 +185,9 @@ differ:
   the shared focus owner; browsers have no audio-focus request, so the web
   reports focus granted. This is a mechanism difference with no visible
   flow of its own.
-- **Which feeds can skip.** A feed the web cannot seek has no transport: that
-  includes replays, where Android always seeks. Owned media and the app's
+- **Which feeds can skip.** A feed the web cannot seek has no transport: the
+  core's `viewer_navigation` gives none to a feed its player cannot seek, live
+  or replay (#1376), and Android's players seek every replay. Owned media and the app's
   Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
   [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
   Twitch channels and the app's ABEMA player do not seek on the web yet, so

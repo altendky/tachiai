@@ -396,6 +396,101 @@
       "name": "a pair probe's alignment plan",
       "input": {"tag":"pairProbe","fields":[{"key":"deltaMs","value":{"kind":"number","value":-500}},{"key":"requestedOffsetMs","value":{"kind":"number","value":1500}},{"key":"anchorMs","value":{"kind":"number","value":4200000}},{"key":"outcome","value":{"kind":"name","value":"REQUESTED"}},{"key":"aMs","value":{"kind":"number","value":4201500}},{"key":"bMs","value":{"kind":"number","value":4200000}},{"key":"cleanupFailed","value":{"kind":"flag","value":false}}]},
       "expected": "TachiaiPair deltaMs=-500 requestedOffsetMs=1500 anchorMs=4200000 outcome=REQUESTED aMs=4201500 bMs=4200000 cleanupFailed=false"
+    },
+    {
+      "name": "a debug web-helper session's replay source policy",
+      "input": {"tag":"experimentPrototypeAbema","fields":[{"key":"phase","value":{"kind":"name","value":"REPLAY_SOURCE"}},{"key":"policy","value":{"kind":"name","value":"ALLOWED"}}]},
+      "expected": "TachiaiPrototypeAbema phase=REPLAY_SOURCE policy=ALLOWED"
+    },
+    {
+      "name": "a debug native request experiment's request metadata",
+      "input": {"tag":"experimentAbemaRequest","fields":[{"key":"endpoint","value":{"kind":"name","value":"ABEMA_CHANNELS"}},{"key":"access","value":{"kind":"name","value":"OK"}},{"key":"http","value":{"kind":"number","value":200}},{"key":"init","value":{"kind":"flag","value":true}},{"key":"outcome","value":{"kind":"name","value":"REQUESTED"}},{"key":"shape","value":{"kind":"name","value":"CLEAR_KEY"}},{"key":"bytes","value":{"kind":"number","value":96}},{"key":"kids","value":{"kind":"number","value":2}},{"key":"session","value":{"kind":"name","value":"TEMPORARY"}},{"key":"match","value":{"kind":"name","value":"EXACT"}},{"key":"kind","value":{"kind":"name","value":"LICENSE_REQUEST"}},{"key":"destination","value":{"kind":"name","value":"EMPTY"}}]},
+      "expected": "TachiaiAbemaRequest endpoint=ABEMA_CHANNELS access=OK http=200 init=true outcome=REQUESTED shape=CLEAR_KEY bytes=96 kids=2 session=TEMPORARY match=EXACT kind=LICENSE_REQUEST destination=EMPTY"
+    },
+    {
+      "name": "a debug request experiment's oversized request size is redacted",
+      "input": {"tag":"experimentAbemaRequest","fields":[{"key":"shape","value":{"kind":"name","value":"OVERSIZED"}},{"key":"bytes","value":{"kind":"number","value":-1}}]},
+      "expected": "TachiaiAbemaRequest shape=OVERSIZED bytes=REDACTED"
+    },
+    {
+      "name": "a debug inspection browser's state",
+      "input": {"tag":"experimentAbemaInspect","fields":[{"key":"inspection","value":{"kind":"name","value":"ENABLED"}},{"key":"profile","value":{"kind":"name","value":"ISOLATED"}}]},
+      "expected": "TachiaiAbemaInspect inspection=ENABLED profile=ISOLATED"
+    },
+    {
+      "name": "a debug cached helper's runtime readiness",
+      "input": {"tag":"experimentAbemaBundle","fields":[{"key":"runtime","value":{"kind":"name","value":"INTERFACE_READY"}},{"key":"modules","value":{"kind":"number","value":37}},{"key":"sourceCharacters","value":{"kind":"number","value":2097152}},{"key":"elapsedMs","value":{"kind":"number","value":820}}]},
+      "expected": "TachiaiAbemaBundle runtime=INTERFACE_READY modules=37 sourceCharacters=2097152 elapsedMs=820"
+    },
+    {
+      "name": "a debug guest bootstrap's route mode",
+      "input": {"tag":"experimentAbemaGuest","fields":[{"key":"routeMode","value":{"kind":"name","value":"UNSET"}}]},
+      "expected": "TachiaiAbemaGuest routeMode=UNSET"
+    },
+    {
+      "name": "a debug mixed pair's relative seek",
+      "input": {"tag":"experimentMixedPair","fields":[{"key":"relativeMs","value":{"kind":"number","value":-5000}},{"key":"selectionOutcome","value":{"kind":"name","value":"SELECTED"}},{"key":"side","value":{"kind":"name","value":"A"}},{"key":"movementMs","value":{"kind":"number","value":-5000}},{"key":"outcome","value":{"kind":"name","value":"SEEK"}},{"key":"targetMs","value":{"kind":"number","value":120000}}]},
+      "expected": "TachiaiMixedPair relativeMs=-5000 selectionOutcome=SELECTED side=A movementMs=-5000 outcome=SEEK targetMs=120000"
+    },
+    {
+      "name": "a debug mixed pair's side shift and orientation",
+      "input": {"tag":"experimentMixedPair","fields":[{"key":"side","value":{"kind":"name","value":"B"}},{"key":"shiftMs","value":{"kind":"number","value":5000}},{"key":"catchUpSide","value":{"kind":"name","value":"A"}},{"key":"viewerOrientation","value":{"kind":"name","value":"LANDSCAPE"}},{"key":"playRequested","value":{"kind":"flag","value":true}},{"key":"pauseRequested","value":{"kind":"flag","value":false}},{"key":"originalPause","value":{"kind":"name","value":"UNAVAILABLE"}}]},
+      "expected": "TachiaiMixedPair side=B shiftMs=5000 catchUpSide=A viewerOrientation=LANDSCAPE playRequested=true pauseRequested=false originalPause=UNAVAILABLE"
+    },
+    {
+      "name": "a debug mixed pair's out-of-range shift is redacted",
+      "input": {"tag":"experimentMixedPair","fields":[{"key":"shiftMs","value":{"kind":"number","value":86400001}},{"key":"relativeMs","value":{"kind":"number","value":-86400001}}]},
+      "expected": "TachiaiMixedPair shiftMs=REDACTED relativeMs=REDACTED"
+    },
+    {
+      "name": "a debug timing action's request",
+      "input": {"tag":"experimentAbemaTiming","fields":[{"key":"revision","value":{"kind":"number","value":3}},{"key":"action","value":{"kind":"name","value":"PLAY"}},{"key":"requested","value":{"kind":"flag","value":true}}]},
+      "expected": "TachiaiAbemaTiming revision=3 action=PLAY requested=true"
+    },
+    {
+      "name": "a debug timing action's seek request",
+      "input": {"tag":"experimentAbemaTiming","fields":[{"key":"revision","value":{"kind":"number","value":4}},{"key":"action","value":{"kind":"name","value":"BACK_5"}},{"key":"outcome","value":{"kind":"name","value":"SEEK"}},{"key":"targetMs","value":{"kind":"number","value":55000}}]},
+      "expected": "TachiaiAbemaTiming revision=4 action=BACK_5 outcome=SEEK targetMs=55000"
+    },
+    {
+      "name": "a debug broker's lifecycle and capture path",
+      "input": {"tag":"experimentAbemaBroker","fields":[{"key":"lifecycle","value":{"kind":"name","value":"PAUSE"}},{"key":"finishing","value":{"kind":"flag","value":true}},{"key":"capturePath","value":{"kind":"name","value":"SHARED_DASH"}},{"key":"broker","value":{"kind":"name","value":"TIME_LIMIT"}}]},
+      "expected": "TachiaiAbemaBroker lifecycle=PAUSE finishing=true capturePath=SHARED_DASH broker=TIME_LIMIT"
+    },
+    {
+      "name": "a debug broker's capture probe, first of two lines",
+      "input": {"tag":"experimentAbemaBroker","fields":[{"key":"factoryPresent","value":{"kind":"flag","value":true}},{"key":"hooksOwned","value":{"kind":"flag","value":true}},{"key":"topVideoPlayed","value":{"kind":"flag","value":false}},{"key":"childFrame","value":{"kind":"flag","value":false}},{"key":"priorCallbackPresent","value":{"kind":"flag","value":false}},{"key":"factoryCalled","value":{"kind":"flag","value":true}},{"key":"dashCreateCalled","value":{"kind":"flag","value":true}},{"key":"loadLibCalled","value":{"kind":"flag","value":false}},{"key":"loadResolved","value":{"kind":"flag","value":false}},{"key":"managerHooksPresent","value":{"kind":"flag","value":true}},{"key":"managerFactoryInstalled","value":{"kind":"flag","value":true}},{"key":"installCount","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiAbemaBroker factoryPresent=true hooksOwned=true topVideoPlayed=false childFrame=false priorCallbackPresent=false factoryCalled=true dashCreateCalled=true loadLibCalled=false loadResolved=false managerHooksPresent=true managerFactoryInstalled=true installCount=1"
+    },
+    {
+      "name": "a debug broker's capture probe, second of two lines",
+      "input": {"tag":"experimentAbemaBroker","fields":[{"key":"managerFactoryCalled","value":{"kind":"flag","value":true}},{"key":"managerSessionCalled","value":{"kind":"flag","value":false}},{"key":"dashNamespaceHookPresent","value":{"kind":"flag","value":true}},{"key":"dashNamespaceCalled","value":{"kind":"flag","value":false}},{"key":"rawDashCreated","value":{"kind":"flag","value":false}},{"key":"autoDashVideoPlayed","value":{"kind":"flag","value":false}},{"key":"requestFilterCalled","value":{"kind":"flag","value":true}},{"key":"requestBeforeConfiguration","value":{"kind":"flag","value":false}},{"key":"configuredRequestMatched","value":{"kind":"flag","value":true}},{"key":"capturedVideoPlayed","value":{"kind":"flag","value":true}},{"key":"encryptedEventSeen","value":{"kind":"flag","value":true}},{"key":"installCount","value":{"kind":"number","value":1}}]},
+      "expected": "TachiaiAbemaBroker managerFactoryCalled=true managerSessionCalled=false dashNamespaceHookPresent=true dashNamespaceCalled=false rawDashCreated=false autoDashVideoPlayed=false requestFilterCalled=true requestBeforeConfiguration=false configuredRequestMatched=true capturedVideoPlayed=true encryptedEventSeen=true installCount=1"
+    },
+    {
+      "name": "a debug broker probe flag given a name is redacted",
+      "input": {"tag":"experimentAbemaBroker","fields":[{"key":"hooksOwned","value":{"kind":"name","value":"https://example.invalid/?token=CANARY"}}]},
+      "expected": "TachiaiAbemaBroker hooksOwned=REDACTED"
+    },
+    {
+      "name": "a debug web player readback",
+      "input": {"tag":"experimentAbemaWeb","fields":[{"key":"revision","value":{"kind":"number","value":2}},{"key":"pauseRequested","value":{"kind":"flag","value":true}},{"key":"paused","value":{"kind":"flag","value":true}},{"key":"muted","value":{"kind":"flag","value":true}},{"key":"positionMs","value":{"kind":"number","value":61000}},{"key":"readback","value":{"kind":"name","value":"UNAVAILABLE"}}]},
+      "expected": "TachiaiAbemaWeb revision=2 pauseRequested=true paused=true muted=true positionMs=61000 readback=UNAVAILABLE"
+    },
+    {
+      "name": "a debug source check's shape and selection",
+      "input": {"tag":"experimentAbemaSource","fields":[{"key":"shape","value":{"kind":"name","value":"MPD"}},{"key":"cdn","value":{"kind":"name","value":"VOD_AKAMAI"}},{"key":"nativeSelection","value":{"kind":"name","value":"ALLOWED"}}]},
+      "expected": "TachiaiAbemaSource shape=MPD cdn=VOD_AKAMAI nativeSelection=ALLOWED"
+    },
+    {
+      "name": "a debug source check never writes a URL",
+      "input": {"tag":"experimentAbemaSource","fields":[{"key":"cdn","value":{"kind":"name","value":"https://example.invalid/manifest.mpd?token=CANARY"}}]},
+      "expected": "TachiaiAbemaSource cdn=REDACTED"
+    },
+    {
+      "name": "a debug native playback's policies",
+      "input": {"tag":"experimentAbemaPlayback","fields":[{"key":"initialHelperArm","value":{"kind":"name","value":"ACCEPTED"}},{"key":"manifestProtection","value":{"kind":"name","value":"KID_SET_ADDED"}},{"key":"manifestRefusalStage","value":{"kind":"name","value":"PERIOD"}},{"key":"declaredPathPolicy","value":{"kind":"name","value":"ALLOWED"}},{"key":"replayDeclaredPathPolicy","value":{"kind":"name","value":"UNDECLARED"}},{"key":"replaySourcePolicy","value":{"kind":"name","value":"UNDECLARED"}},{"key":"preparation","value":{"kind":"name","value":"FIXED_LATE_START"}}]},
+      "expected": "TachiaiAbemaPlayback initialHelperArm=ACCEPTED manifestProtection=KID_SET_ADDED manifestRefusalStage=PERIOD declaredPathPolicy=ALLOWED replayDeclaredPathPolicy=UNDECLARED replaySourcePolicy=UNDECLARED preparation=FIXED_LATE_START"
     }
   ]
 }

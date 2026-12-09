@@ -111,6 +111,11 @@
       "name": "a timing probe's requested seek",
       "input": {"tag":"timingProbe","event":"REQUEST","fields":[{"key":"revision","value":{"kind":"number","value":4}},{"key":"action","value":{"kind":"name","value":"BACKWARD_5S"}},{"key":"outcome","value":{"kind":"name","value":"CLAMPED"}},{"key":"targetMs","value":{"kind":"number","value":0}},{"key":"requested","value":{"kind":"flag","value":true}}]},
       "expected": "TachiaiTiming REQUEST revision=4 action=BACKWARD_5S outcome=CLAMPED targetMs=0 requested=true"
+    },
+    {
+      "name": "a debug timing action's snapshot before it",
+      "input": {"tag":"experimentAbemaTiming","event":"BEFORE","fields":[{"key":"revision","value":{"kind":"number","value":3}},{"key":"action","value":{"kind":"name","value":"BACK_5"}},{"key":"positionMs","value":{"kind":"number","value":60000}},{"key":"durationMs","value":{"kind":"number","value":3600000}},{"key":"bufferedMs","value":{"kind":"number","value":75000}},{"key":"liveOffsetMs","value":{"kind":"number","value":-4000}},{"key":"windowStartMs","value":{"kind":"number","value":1700000000000}},{"key":"contentTimeMs","value":{"kind":"number","value":1700000060000}},{"key":"defaultMs","value":{"kind":"number","value":56000}}]},
+      "expected": "TachiaiAbemaTiming BEFORE revision=3 action=BACK_5 positionMs=60000 durationMs=3600000 bufferedMs=75000 liveOffsetMs=-4000 windowStartMs=1700000000000 contentTimeMs=1700000060000 defaultMs=56000"
     }
   ]
 }

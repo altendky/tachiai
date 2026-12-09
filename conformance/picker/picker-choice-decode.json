@@ -1,0 +1,113 @@
+{
+  "function": "picker_choice_decode",
+  "description": "Android's saved feed choice: v2|<stream>|<instance>, or a former built-in source's <SOURCE>|<instance>, which chooses configured_legacy_id under that instance; both ids canonical UUIDs (Android's decodeConfiguredFeedChoice).",
+  "cases": [
+    {
+      "name": "a v2 choice",
+      "input": {
+        "encoded": "v2|6f1c1a52-0d43-4c47-9a57-2a1b2c3d4e5f|0b9e3c7a-5d21-4e8f-8c34-7a6b5c4d3e2f"
+      },
+      "expected": {
+        "stream": "6f1c1a52-0d43-4c47-9a57-2a1b2c3d4e5f",
+        "instance": "0b9e3c7a-5d21-4e8f-8c34-7a6b5c4d3e2f"
+      }
+    },
+    {
+      "name": "a former built-in live channel",
+      "input": {
+        "encoded": "ABEMA_LIVE|00000000-0000-0000-0000-000000000001"
+      },
+      "expected": {
+        "stream": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+        "instance": "00000000-0000-0000-0000-000000000001"
+      }
+    },
+    {
+      "name": "a former built-in replay",
+      "input": {
+        "encoded": "ABEMA_REPLAY|00000000-0000-0000-0000-000000000001"
+      },
+      "expected": {
+        "stream": "a7a67d48-ec3a-3010-86ae-83488418b3f5",
+        "instance": "00000000-0000-0000-0000-000000000001"
+      }
+    },
+    {
+      "name": "an uppercase stream id",
+      "input": {
+        "encoded": "v2|6F1C1A52-0D43-4C47-9A57-2A1B2C3D4E5F|0b9e3c7a-5d21-4e8f-8c34-7a6b5c4d3e2f"
+      },
+      "expected": null
+    },
+    {
+      "name": "an uppercase instance id",
+      "input": {
+        "encoded": "v2|6f1c1a52-0d43-4c47-9a57-2a1b2c3d4e5f|0B9E3C7A-5D21-4E8F-8C34-7A6B5C4D3E2F"
+      },
+      "expected": null
+    },
+    {
+      "name": "a short id Java would pad",
+      "input": {
+        "encoded": "v2|1-1-1-1-1|0b9e3c7a-5d21-4e8f-8c34-7a6b5c4d3e2f"
+      },
+      "expected": null
+    },
+    {
+      "name": "an extra field",
+      "input": {
+        "encoded": "v2|6f1c1a52-0d43-4c47-9a57-2a1b2c3d4e5f|0b9e3c7a-5d21-4e8f-8c34-7a6b5c4d3e2f|"
+      },
+      "expected": null
+    },
+    {
+      "name": "a missing instance",
+      "input": {
+        "encoded": "v2|6f1c1a52-0d43-4c47-9a57-2a1b2c3d4e5f"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty v2 choice",
+      "input": {
+        "encoded": "v2|"
+      },
+      "expected": null
+    },
+    {
+      "name": "a lowercase version prefix",
+      "input": {
+        "encoded": "V2|6f1c1a52-0d43-4c47-9a57-2a1b2c3d4e5f|0b9e3c7a-5d21-4e8f-8c34-7a6b5c4d3e2f"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown former source",
+      "input": {
+        "encoded": "YOUTUBE_LIVE|00000000-0000-0000-0000-000000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a former source in lowercase",
+      "input": {
+        "encoded": "abema_live|00000000-0000-0000-0000-000000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "a former choice with a bad instance",
+      "input": {
+        "encoded": "ABEMA_LIVE|default"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty string",
+      "input": {
+        "encoded": ""
+      },
+      "expected": null
+    }
+  ]
+}

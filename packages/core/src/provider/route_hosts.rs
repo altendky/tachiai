@@ -14,7 +14,7 @@
 
 use std::net::IpAddr;
 
-use super::abema::abema_approval_policy;
+use super::abema::{abema_approval_policy, abema_approval_resource_allowed};
 use crate::export;
 use crate::provider::url::dns_label;
 
@@ -138,6 +138,82 @@ pub fn route_purpose_hosts(purpose: RouteHostPurpose) -> Vec<String> {
         AbemaGuestReplayLength => strings(&[ABEMA_PAGE, ABEMA_API, ABEMA_CDN_PATTERN]),
         AbemaApprovalBrowser => abema_approval_policy().route_hosts,
     }
+}
+
+/// A URL a host opens over a route lease, as its platform's URL parser
+/// read it (Android's `java.net.URL`).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RouteOpenUrl {
+    /// The scheme, as the parser reports it (`https`).
+    pub scheme: String,
+    /// The host, exactly as the parser reports it.
+    pub host: String,
+    /// The explicit port, if any.
+    pub port: Option<i32>,
+    /// Whether the URL has user info.
+    pub user_info: bool,
+    /// Whether the URL has a fragment.
+    pub fragment: bool,
+    /// The whole URL, as the parser writes it back.
+    pub url: String,
+}
+
+/// Whether a routed request's URL has the one shape a route lease opens:
+/// `https`, no user info or fragment, and no port other than 443.
+#[export]
+pub fn route_open_url_valid(url: RouteOpenUrl) -> bool {
+    url.scheme == "https"
+        && !url.user_info
+        && !url.fragment
+        && url.port.is_none_or(|port| port == 443)
+}
+
+/// Whether a route lease of `purpose` may open `url` itself (Android's
+/// `RouteSession.open`): the shape of [`route_open_url_valid`], then the
+/// purpose's exact hosts. These are narrower than the lease's host list
+/// ([`route_purpose_hosts`]), which also admits the requests the purpose
+/// makes through a page's proxy: Twitch's continue-watching reads only
+/// `https://gql.twitch.tv/gql`, and replay lengths open only the public
+/// bundles (`abema.tv` and the API host), never their manifests' CDN.
+/// Playback opens any host its provider adapters admit.
+#[export]
+pub fn route_open_allowed(purpose: RouteHostPurpose, url: RouteOpenUrl) -> bool {
+    use RouteHostPurpose::*;
+    if !route_open_url_valid(url.clone()) {
+        return false;
+    }
+    let host = url.host.as_str();
+    match purpose {
+        Playback => true,
+        TwitchContinueWatching => url.url == "https://gql.twitch.tv/gql",
+        AbemaApprovalBrowser => abema_approval_resource_allowed(url.url, "GET".to_owned()),
+        TwitchCatalog => ["id.twitch.tv", "api.twitch.tv"].contains(&host),
+        AbemaCatalog => host == ABEMA_CHANNELS,
+        AbemaGuest => host == ABEMA_PAGE,
+        AbemaEpisodeMetadata | AbemaAccountCollection => host == ABEMA_API,
+        AbemaGuestProfile
+        | AbemaGuestEpisode
+        | AbemaGuestSeries
+        | AbemaGuestSlot
+        | AbemaGuestReplayLength
+        | AbemaGuestDeviceAuthorization
+        | AbemaGuestDeviceTokenObservation
+        | AbemaAccountBootstrap
+        | AbemaAccountSession => [ABEMA_PAGE, ABEMA_API].contains(&host),
+    }
+}
+
+/// Whether a route lease of `purpose` on the System network still sends its
+/// requests through its own client, with no cookies, credentials or shared
+/// connections: every purpose but playback and Twitch's catalog, whose
+/// existing openers are kept.
+#[export]
+pub fn route_purpose_isolated(purpose: RouteHostPurpose) -> bool {
+    !matches!(
+        purpose,
+        RouteHostPurpose::Playback | RouteHostPurpose::TwitchCatalog
+    )
 }
 
 /// A provider's whole host list on desktop, in order.

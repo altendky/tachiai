@@ -27,15 +27,16 @@ import net.fstab.tachiai.provider.catalog.CatalogResource
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.replayResumeNoticeText
 import net.fstab.tachiai.core.startOverNoticeText
+import net.fstab.tachiai.core.timingConstants
 
 // Remembered replay positions (#655 part 2). Each replay or on-demand item's
 // position is kept locally and resumed the next time it is opened. There is no
 // finished threshold and no expiry: the most recently saved items are kept.
 // The rules are the shared core's (#991); this file adapts Android's types.
-internal const val MAX_REPLAY_POSITION_RECORDS = 200
+internal val MAX_REPLAY_POSITION_RECORDS: Int = timingConstants().maxReplayPositionRecords.toInt()
 // Bounds a stored value; real replays are hours long.
-internal const val MAX_REPLAY_POSITION_MS = 7L * 24 * 60 * 60 * 1_000
-internal const val REPLAY_POSITION_SAVE_INTERVAL_MS = 10_000L
+internal val MAX_REPLAY_POSITION_MS: Long = timingConstants().maxReplayPositionMs
+internal val REPLAY_POSITION_SAVE_INTERVAL_MS: Long = timingConstants().replayPositionSaveIntervalMs
 
 internal fun validReplayPositionKey(key: String) = coreValidReplayPositionKey(key)
 

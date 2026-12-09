@@ -123,7 +123,7 @@ pub enum RouteResolution {
 }
 
 pub(crate) const SYSTEM_CONFIGURATION: &str = "SYSTEM";
-const MISSING_CONFIGURATION: &str = "MISSING";
+pub(crate) const MISSING_CONFIGURATION: &str = "MISSING";
 
 pub(crate) fn digest(value: &str) -> String {
     Sha256::digest(value.as_bytes())

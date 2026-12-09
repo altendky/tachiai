@@ -1,0 +1,118 @@
+{
+  "function": "route_startup_terminal_phase",
+  "description": "The phase a startup scope reports once it stopped (ProviderRouteStartup.terminalPhase): cancellation, deadline, revocation and unconfirmed cleanup have their own; every other stop is failed.",
+  "cases": [
+    {
+      "name": "transport",
+      "input": {
+        "reason": "transport"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "configurationUnavailable",
+      "input": {
+        "reason": "configurationUnavailable"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "choiceRequired",
+      "input": {
+        "reason": "choiceRequired"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "authentication",
+      "input": {
+        "reason": "authentication"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "entitlement",
+      "input": {
+        "reason": "entitlement"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "drm",
+      "input": {
+        "reason": "drm"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "tls",
+      "input": {
+        "reason": "tls"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "region",
+      "input": {
+        "reason": "region"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "http",
+      "input": {
+        "reason": "http"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "rateLimited",
+      "input": {
+        "reason": "rateLimited"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "malformed",
+      "input": {
+        "reason": "malformed"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "reason": "unknown"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "reason": "cancelled"
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "deadline",
+      "input": {
+        "reason": "deadline"
+      },
+      "expected": "expired"
+    },
+    {
+      "name": "revoked",
+      "input": {
+        "reason": "revoked"
+      },
+      "expected": "revoked"
+    },
+    {
+      "name": "cleanupUnconfirmed",
+      "input": {
+        "reason": "cleanupUnconfirmed"
+      },
+      "expected": "cleanupUnconfirmed"
+    }
+  ]
+}

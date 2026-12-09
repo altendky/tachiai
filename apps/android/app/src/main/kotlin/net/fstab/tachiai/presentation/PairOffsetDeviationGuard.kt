@@ -3,6 +3,7 @@ package net.fstab.tachiai.presentation
 import net.fstab.tachiai.core.PairOffsetDeviationConfig
 import net.fstab.tachiai.core.PairOffsetDeviationEvent
 import net.fstab.tachiai.core.pairOffsetDeviationApply
+import net.fstab.tachiai.core.pairOffsetDeviationDefaults
 import net.fstab.tachiai.core.pairOffsetDeviationExhausted
 import net.fstab.tachiai.core.pairOffsetDeviationStart
 import net.fstab.tachiai.platform.media.NativeTimingSnapshot
@@ -26,19 +27,9 @@ import net.fstab.tachiai.platform.media.core
 // Attempts are spaced by a cooldown and capped within a rolling window, so the
 // guard cannot loop. It is a heuristic over player clocks, not proof of
 // content synchronization. The rules are the shared core's (#991).
-internal class PairOffsetDeviationGuard(
-    thresholdMs: Long = 3_000,
-    coarseThresholdMs: Long = 10_000,
-    sustainMs: Long = 2_000,
-    steadyToleranceMs: Long = 400,
-    steadyStepMs: Long = 1_000,
-    maxSampleGapMs: Long = 3_000,
-    cooldownMs: Long = 15_000,
-    maxAttempts: Int = 3,
-    attemptWindowMs: Long = 600_000,
-) {
-    private var state = pairOffsetDeviationStart(PairOffsetDeviationConfig(thresholdMs, coarseThresholdMs, sustainMs,
-        steadyToleranceMs, steadyStepMs, maxSampleGapMs, cooldownMs, maxAttempts.toLong(), attemptWindowMs))
+// Its tuning is the core's defaults.
+internal class PairOffsetDeviationGuard(config: PairOffsetDeviationConfig = pairOffsetDeviationDefaults()) {
+    private var state = pairOffsetDeviationStart(config)
     private val pairs = TokenIds()
 
     private fun apply(event: PairOffsetDeviationEvent): Long? =

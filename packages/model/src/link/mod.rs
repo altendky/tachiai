@@ -46,6 +46,20 @@ pub(crate) fn prepare(input: &str) -> Result<&str, LinkError> {
     Ok(value)
 }
 
+/// What the Add-by-link field submits (Android's `StreamManagementController`):
+/// the input trimmed of white space, or `None` when it is empty after trimming,
+/// longer than 2048 UTF-16 units, or holds a control (Cc) or BMP format (Cf)
+/// character anywhere, surrounding white space included.
+#[export]
+pub fn link_input(input: String) -> Option<String> {
+    let length = utf16_len(&input);
+    if length == 0 || length > MAX_LINK_INPUT as usize || input.chars().any(is_forbidden) {
+        return None;
+    }
+    let value = input.trim();
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
 /// A hierarchical `https` URI's host and raw path, as `java.net.URI` reads
 /// them, or `None` when the URI has a different scheme, any userinfo, query
 /// or fragment, a port other than absent, empty or 443, or no host.

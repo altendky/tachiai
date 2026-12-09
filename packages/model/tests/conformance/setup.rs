@@ -23,6 +23,10 @@ crate::functions! {
     provider_registry_remove(plain registry, plain id) -> plain or error;
     provider_registry_reorder(plain registry, plain order) -> plain or error;
     route_pool_problem(plain routes) -> plain;
+    provider_names_match(plain first, plain second) -> plain;
+    provider_reserved_instance_id(plain service) -> plain;
+    provider_display_names(plain name, plain service) -> plain;
+    provider_name_draft(plain registry, plain id, plain draft) -> plain;
     quality_preference_problem(plain quality) -> plain;
     stream_list_from_json(bytes json, plain instance, plain provider) -> plain or error;
     stream_list_to_json(plain list) -> bytes or error;
@@ -42,6 +46,8 @@ crate::functions! {
     viewer_selection_assign_episode(plain selection, plain slot, plain stream, plain instance, plain episode, plain checked) -> plain;
     viewer_selection_resolved_in(plain selection, plain registry, plain lists) -> plain;
     decode_android_episode_choice(plain encoded) -> plain;
+    encode_android_episode_choice(plain choice) -> plain;
+    episode_choice_problem(plain choice) -> plain;
     text_settings_from_json(bytes json) -> plain or error;
     text_settings_to_json(plain settings) -> bytes or error;
     text_settings_problem(plain settings) -> plain;

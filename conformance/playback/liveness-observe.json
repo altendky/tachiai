@@ -1,0 +1,3073 @@
+{
+  "function": "native_playback_liveness_observe",
+  "description": "A native player's liveness from one sample (#1380, Android's NativePlaybackLivenessTracker), over NativePlaybackDiagnosticsTest's sequences: each case is one step from the tracker the previous case returned.",
+  "cases": [
+    {
+      "name": "a clock that stands still for 5 s, then moves, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a clock that stands still for 5 s, then moves, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 4999,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 4999,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 4999,
+          "renderProgressAgeMs": 4999
+        }
+      }
+    },
+    {
+      "name": "a clock that stands still for 5 s, then moves, sample 3",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 4999,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "noClockProgress",
+          "clockProgressAgeMs": 5000,
+          "renderProgressAgeMs": 5000
+        }
+      }
+    },
+    {
+      "name": "a clock that stands still for 5 s, then moves, sample 4",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20001,
+          "liveClock": true,
+          "renderedFrames": 11,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5001,
+            "clockMs": 20001,
+            "liveClock": true,
+            "renderedFrames": 11,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5001,
+          "lastRenderProgressMs": 5001,
+          "clockAdvanced": true,
+          "renderAdvanced": true
+        },
+        "observation": {
+          "state": "progressing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "frames that stand still while the clock moves, then no frame count, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "frames that stand still while the clock moves, then no frame count, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 4999,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 24999,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 4999,
+            "clockMs": 24999,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 4999,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": true,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 4999
+        }
+      }
+    },
+    {
+      "name": "frames that stand still while the clock moves, then no frame count, sample 3",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 4999,
+            "clockMs": 24999,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 4999,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": true,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 25000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 25000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": true,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "noRenderProgress",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 5000
+        }
+      }
+    },
+    {
+      "name": "frames that stand still while the clock moves, then no frame count, sample 4",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 25000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": true,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 6000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 26000,
+          "liveClock": true,
+          "renderedFrames": null,
+          "decoderGeneration": null
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 6000,
+            "clockMs": 26000,
+            "liveClock": true,
+            "renderedFrames": null,
+            "decoderGeneration": null
+          },
+          "lastClockProgressMs": 6000,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "frames that stand still while the clock moves, then no frame count, sample 5",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 6000,
+            "clockMs": 26000,
+            "liveClock": true,
+            "renderedFrames": null,
+            "decoderGeneration": null
+          },
+          "lastClockProgressMs": 6000,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 7000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 27000,
+          "liveClock": true,
+          "renderedFrames": null,
+          "decoderGeneration": null
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 7000,
+            "clockMs": 27000,
+            "liveClock": true,
+            "renderedFrames": null,
+            "decoderGeneration": null
+          },
+          "lastClockProgressMs": 7000,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": true,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "clockProgressOnly",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "held resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "held resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": false,
+          "playing": false,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "held",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "held resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "buffering resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "buffering resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 2,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "buffering",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "buffering resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "suppressed resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "suppressed resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": false,
+          "state": 3,
+          "suppressionReason": 1,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "suppressed",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "suppressed resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "ready, not playing resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "ready, not playing resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": false,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "readyNotPlaying",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "ready, not playing resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "idle resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "idle resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 1,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "idle",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "idle resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "ended resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "ended resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 4,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "ended",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "ended resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "an error resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "an error resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": true,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "error",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "an error resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "no clock resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "no clock resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": null,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "clockUnavailable",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "no clock resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "no clock kind resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "no clock kind resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": null,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "clockUnavailable",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "no clock kind resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a negative clock resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a negative clock resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": -1,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "clockUnavailable",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "a negative clock resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a cached sample resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a cached sample resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 1,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "cached",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "a cached sample resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "released resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "released resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": true,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "released",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "released resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "an unknown player state resets the tracker, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "an unknown player state resets the tracker, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 0,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "unavailable",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "an unknown player state resets the tracker, sample 3",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 60001,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 60001,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 60001,
+          "lastRenderProgressMs": 60001,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a clock that went back starts a fresh interval, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 1,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a clock that went back starts a fresh interval, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 19000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 19000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a clock that went back starts a fresh interval, sample 3",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 19000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 19000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 19000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a change of clock kind starts a fresh interval, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 1,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a change of clock kind starts a fresh interval, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": false,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": false,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a change of clock kind starts a fresh interval, sample 3",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": false,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": false,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": false,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a new decoder starts a fresh interval, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 1,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a new decoder starts a fresh interval, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 2
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 2
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "a new decoder starts a fresh interval, sample 3",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 2
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 2
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 2
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "frames that went back starts a fresh interval, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 1,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "frames that went back starts a fresh interval, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 9,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 9,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "frames that went back starts a fresh interval, sample 3",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 9,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 5000,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 9,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 5000,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 9,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 5000,
+          "lastRenderProgressMs": 5000,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "an elapsed clock that went back starts a fresh interval, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 1,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "an elapsed clock that went back starts a fresh interval, sample 2",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 1,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 1,
+          "lastRenderProgressMs": 1,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "an elapsed clock that went back starts a fresh interval, sample 3",
+      "input": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": 0,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": {
+            "observedAtElapsedMs": 0,
+            "clockMs": 20000,
+            "liveClock": true,
+            "renderedFrames": 10,
+            "decoderGeneration": 1
+          },
+          "lastClockProgressMs": 0,
+          "lastRenderProgressMs": 0,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "observing",
+          "clockProgressAgeMs": 0,
+          "renderProgressAgeMs": 0
+        }
+      }
+    },
+    {
+      "name": "no sample, then a negative time, sample 1",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": null
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "unavailable",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    },
+    {
+      "name": "no sample, then a negative time, sample 2",
+      "input": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "sample": {
+          "observedAtElapsedMs": -1,
+          "sampleAgeMs": 0,
+          "released": false,
+          "playWhenReady": true,
+          "playing": true,
+          "state": 3,
+          "suppressionReason": 0,
+          "error": false,
+          "clockMs": 20000,
+          "liveClock": true,
+          "renderedFrames": 10,
+          "decoderGeneration": 1
+        }
+      },
+      "expected": {
+        "tracker": {
+          "previous": null,
+          "lastClockProgressMs": null,
+          "lastRenderProgressMs": null,
+          "clockAdvanced": false,
+          "renderAdvanced": false
+        },
+        "observation": {
+          "state": "unavailable",
+          "clockProgressAgeMs": null,
+          "renderProgressAgeMs": null
+        }
+      }
+    }
+  ]
+}

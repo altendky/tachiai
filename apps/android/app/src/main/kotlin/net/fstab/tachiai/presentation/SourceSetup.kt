@@ -42,8 +42,8 @@ internal data class SourceSetup(
     }
 }
 
-internal fun validSourceSetupName(name: String) = name == name.trim() && name.length in 1..64 &&
-    name.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+// The model's text rule at its provider name limit (provider names and route name snapshots).
+internal fun validSourceSetupName(name: String) = validModelText(name, MODEL_LIMITS.maxProviderName)
 
 internal fun defaultSourceSetups() = PrototypeSource.entries.associateWith { SourceSetup(it.title) }
 

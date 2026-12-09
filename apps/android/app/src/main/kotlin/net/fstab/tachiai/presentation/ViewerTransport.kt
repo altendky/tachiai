@@ -27,6 +27,7 @@ import net.fstab.tachiai.core.playbackClockText
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.skipAmountText
 import net.fstab.tachiai.core.skipRefusalText
+import net.fstab.tachiai.core.timingConstants
 import net.fstab.tachiai.core.transportPositionDescription
 import net.fstab.tachiai.core.transportPositionText
 import net.fstab.tachiai.core.viewerStatusText
@@ -36,14 +37,15 @@ import net.fstab.tachiai.core.viewerStatusText
 // Larger jumps use the scrub bar. The rules are the shared core's (#991);
 // this file maps Android's keys and renders the core's results in English.
 internal object ViewerTransportSteps {
-    const val SHORT_MS = 10_000L
-    const val LONG_MS = 60_000L
+    private val constants = timingConstants()
+    val SHORT_MS: Long = constants.skipShortMs
+    val LONG_MS: Long = constants.skipLongMs
     // A scrub with no further change commits after this idle time.
-    const val SCRUB_COMMIT_IDLE_MS = 1_000L
+    val SCRUB_COMMIT_IDLE_MS: Long = constants.scrubCommitIdleMs
     // A scrub key held this long switches to large steps.
-    const val SCRUB_ACCELERATE_AFTER_MS = 500L
+    val SCRUB_ACCELERATE_AFTER_MS: Long = constants.scrubAccelerateAfterMs
     // A live feed this close behind its live point reads LIVE (#660).
-    const val LIVE_EDGE_MS = 3_000L
+    val LIVE_EDGE_MS: Long = constants.liveEdgeMs
 }
 
 // h:mm:ss, or m:ss while the total is under an hour. Negative values show 0.

@@ -541,6 +541,19 @@ Android still maps its own errors onto `FailureJournalCategory`
 exception classes and Android's own provider, transport and media failure
 enums. They are not yet core types.
 
+The timing failure journal (`journal/timing.rs`, #1380) keeps the newest 8
+timing operations the viewer could not confirm, in
+`no_backup/timing-failures.tsv`. Each record holds closed names and numbers
+relative to its own window. The core writes and reads version 1
+(`tachiai-timing-failures-v1`) byte for byte, so it needs no migration
+(`conformance/diagnostics/timing-failure-*.json`):
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Records | `TimingFailureKind`, `TimingFailureOutcome`, `TimingFailureSide`, `TimingFailureTarget`, `TimingFailureEvidence`, `timing_failure_evidence_is_valid`, `timing_failure_journal_limits` | The same names, as aliases (`TimingFailureJournal.kt`). The `TimingFailureEvidence(kind, delta, targets)` factory copies the targets and refuses an invalid record |
+| Retention | `timing_failure_journal_append` | `TimingFailureJournal.append` (file lock, atomic replace) |
+| Text format | `timing_failure_journal_encode`, `timing_failure_journal_decode` | `TimingFailureJournalCodec` |
+
 ## Feed failures
 
 `packages/core/src/feed` holds the feed-failure engine (#991 phase 3), ported

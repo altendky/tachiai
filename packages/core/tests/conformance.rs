@@ -126,6 +126,11 @@ functions! {
     replay_length_next(candidates);
     diagnostic_event_line(tag, event, fields);
     diagnostic_line(tag, fields);
+    native_playback_liveness_tracker();
+    native_playback_liveness_observe(tracker, sample);
+    native_diagnostic_age(now, began);
+    native_video_counter_state();
+    native_video_counters_observe(state, same_decoder, rendered, dropped, now);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);

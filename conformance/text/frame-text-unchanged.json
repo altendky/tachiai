@@ -1,0 +1,131 @@
+{
+  "function": "frame_text_unchanged",
+  "description": "Whether two frame signatures match within 2 luminance levels per cell (Android's frameUnchanged); false without a previous signature or for different sizes.",
+  "cases": [
+    {
+      "expected": false,
+      "input": {
+        "next": [
+          1,
+          2,
+          3
+        ],
+        "previous": null
+      },
+      "name": "None then [1, 2, 3]"
+    },
+    {
+      "expected": true,
+      "input": {
+        "next": [
+          1,
+          2,
+          3
+        ],
+        "previous": [
+          1,
+          2,
+          3
+        ]
+      },
+      "name": "Some([1, 2, 3]) then [1, 2, 3]"
+    },
+    {
+      "expected": true,
+      "input": {
+        "next": [
+          3,
+          0,
+          5
+        ],
+        "previous": [
+          1,
+          2,
+          3
+        ]
+      },
+      "name": "Some([1, 2, 3]) then [3, 0, 5]"
+    },
+    {
+      "expected": false,
+      "input": {
+        "next": [
+          4,
+          2,
+          3
+        ],
+        "previous": [
+          1,
+          2,
+          3
+        ]
+      },
+      "name": "Some([1, 2, 3]) then [4, 2, 3]"
+    },
+    {
+      "expected": true,
+      "input": {
+        "next": [
+          253,
+          2
+        ],
+        "previous": [
+          255,
+          0
+        ]
+      },
+      "name": "Some([255, 0]) then [253, 2]"
+    },
+    {
+      "expected": false,
+      "input": {
+        "next": [
+          252,
+          0
+        ],
+        "previous": [
+          255,
+          0
+        ]
+      },
+      "name": "Some([255, 0]) then [252, 0]"
+    },
+    {
+      "expected": false,
+      "input": {
+        "next": [
+          1,
+          2,
+          3
+        ],
+        "previous": [
+          1,
+          2
+        ]
+      },
+      "name": "Some([1, 2]) then [1, 2, 3]"
+    },
+    {
+      "expected": true,
+      "input": {
+        "next": [],
+        "previous": []
+      },
+      "name": "Some([]) then []"
+    },
+    {
+      "expected": true,
+      "input": {
+        "next": [
+          126,
+          129
+        ],
+        "previous": [
+          128,
+          127
+        ]
+      },
+      "name": "Some([128, 127]) then [126, 129]"
+    }
+  ]
+}

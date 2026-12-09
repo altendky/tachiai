@@ -11,6 +11,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import net.fstab.tachiai.core.frameTextTuning
+import net.fstab.tachiai.platform.media.NativeMixedSide
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -68,10 +70,11 @@ class FrameTextTranslationTest {
     }
 
     @Test fun heldBlocksAreBounded() {
-        val stability = FrameTextStability(maxHeld = 2)
-        val blocks = (0 until 4).map { block("札$it", top = it * 60) }
+        val stability = FrameTextStability()
+        val maxHeld = frameTextTuning().maxHeld
+        val blocks = (0 until maxHeld + 2).map { block("札$it", top = it * 40) }
         stability.update(blocks, 540)
-        assertEquals(2, stability.update(blocks, 540).size)
+        assertEquals(maxHeld, stability.update(blocks, 540).size)
     }
 
     @Test fun sameBoxUsesOverlap() {
@@ -152,10 +155,11 @@ class FrameTextTranslationTest {
     }
 
     @Test fun theFloatingInsetFeedIsSkipped() {
-        assertEquals("A", frameTextMainFeed(listOf("A", "B"), "A"))
-        assertEquals("B", frameTextMainFeed(listOf("A", "B"), "B"))
-        assertEquals("B", frameTextMainFeed(listOf("B"), "A"))
-        assertNull(frameTextMainFeed(emptyList<String>(), "A"))
+        val (a, b) = NativeMixedSide.A to NativeMixedSide.B
+        assertEquals(a, frameTextMainFeed(listOf(a, b), a))
+        assertEquals(b, frameTextMainFeed(listOf(a, b), b))
+        assertEquals(b, frameTextMainFeed(listOf(b), a))
+        assertNull(frameTextMainFeed(emptyList(), a))
         val on = FrameTextFeed(abema, providerDefault = true, framesReadable = true)
         assertEquals(FrameTextRun.OFF, frameTextRun(on, true, mainPane = false, surfaceReadable = true))
     }

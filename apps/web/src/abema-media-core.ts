@@ -1,7 +1,7 @@
 // ABEMA's media, CDN and license URL rules are the shared core's (#991), as
 // on Android. The app's guest loads them before its source and license
 // checks; the provider frame, which cannot run the core, uses its checked
-// copy (abema-media-rules.ts).
+// copy (abema-protected-binding.ts).
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type AbemaMediaCore = Pick<Core, 'abemaMediaSourceVerdict' | 'abemaReplaySourceBound' | 'abemaLicenseAllowed'>;
 // ABEMA's request URLs and the answers the guest and series pages read are

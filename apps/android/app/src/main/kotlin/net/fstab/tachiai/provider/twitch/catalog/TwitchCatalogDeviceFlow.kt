@@ -6,12 +6,14 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import net.fstab.tachiai.core.TwitchAuthFailure
-import net.fstab.tachiai.core.TwitchDevicePoll
+import net.fstab.tachiai.core.TwitchDeviceTiming
+import net.fstab.tachiai.core.TwitchSignInAction
+import net.fstab.tachiai.core.TwitchSignInEvent
 import net.fstab.tachiai.core.TwitchSignInFailure
+import net.fstab.tachiai.core.TwitchSignInMoment
 import net.fstab.tachiai.core.TwitchSignInProgress
-import net.fstab.tachiai.core.twitchDeviceAcceptance
-import net.fstab.tachiai.core.twitchDeviceCodeFailure
-import net.fstab.tachiai.core.twitchDevicePollFailure
+import net.fstab.tachiai.core.TwitchSignInState
+import net.fstab.tachiai.core.twitchSignInApply
 import net.fstab.tachiai.provider.twitch.*
 
 internal sealed interface TwitchCatalogAuthorizationResult {
@@ -68,8 +70,38 @@ internal fun twitchSignInProgress(phase: DeviceAuthPhase): TwitchSignInProgress 
         else -> TwitchSignInProgress.Failed(TwitchSignInFailure.Auth(TwitchAuthFailure.REJECTED))
     }
 
+// The result a sign-in failure ends in, and its phase; `null` is a cancelled sign-in.
+private fun signInFailed(failure: TwitchSignInFailure?) = when (failure) {
+    null -> TwitchCatalogAuthorizationResult.Failed(DeviceAuthPhase.CANCELLED)
+    TwitchSignInFailure.Denied -> TwitchCatalogAuthorizationResult.Failed(DeviceAuthPhase.DENIED)
+    TwitchSignInFailure.ActivationExpired -> TwitchCatalogAuthorizationResult.Failed(DeviceAuthPhase.EXPIRED)
+    TwitchSignInFailure.InvalidCode -> TwitchCatalogAuthorizationResult.Failed(DeviceAuthPhase.INVALID_CODE)
+    is TwitchSignInFailure.Auth -> TwitchCatalogAuthFailure.valueOf(failure.failure.name)
+        .let { TwitchCatalogAuthorizationResult.Failed(authFailurePhase(it), it) }
+}
+
+// The phase a progress line the core published shows.
+private fun deviceAuthPhase(progress: TwitchSignInProgress) = when (progress) {
+    TwitchSignInProgress.Ready -> DeviceAuthPhase.READY
+    TwitchSignInProgress.Requesting -> DeviceAuthPhase.REQUESTING
+    TwitchSignInProgress.Waiting -> DeviceAuthPhase.WAITING
+    TwitchSignInProgress.Paused -> DeviceAuthPhase.PAUSED
+    TwitchSignInProgress.Validating -> DeviceAuthPhase.VALIDATING
+    TwitchSignInProgress.Succeeded -> DeviceAuthPhase.SUCCEEDED
+    TwitchSignInProgress.Cancelled -> DeviceAuthPhase.CANCELLED
+    TwitchSignInProgress.BrowserUnavailable -> DeviceAuthPhase.BROWSER_UNAVAILABLE
+    is TwitchSignInProgress.Failed -> signInFailed(progress.failure).phase
+}
+
+// A request's answer, or `null` with whether a pause held it.
+private inline fun answer(request: () -> DeviceAuthResponse): Pair<DeviceAuthResponse?, Boolean> =
+    try { request() to false } catch (error: IOException) { null to (error is DeviceRequestPaused) }
+
 // Worker-only result: only phase and allowlisted activation instructions may enter UI.
 // The transport belongs to this attempt and is always closed, including cancellation.
+// The shared core's sign-in (#1372) decides each step: when to ask, poll,
+// pause and validate, and what each answer means. The device code and tokens
+// stay here.
 internal suspend fun requestTwitchCatalogAuthorization(
     transport: TwitchCatalogTransport,
     foreground: DeviceAuthorizationForeground = DeviceAuthorizationForeground(),
@@ -82,107 +114,93 @@ internal suspend fun requestTwitchCatalogAuthorization(
     // that does not keep it asks Twitch to revoke it (#1245).
     onTokenIssued: (String) -> Unit = {},
 ): TwitchCatalogAuthorizationResult {
-    var lastPhase: DeviceAuthPhase? = null
-    suspend fun publish(phase: DeviceAuthPhase) {
-        if (lastPhase != phase) { onPhase(phase); lastPhase = phase }
-    }
-    suspend fun failed(phase: DeviceAuthPhase, failure: TwitchCatalogAuthFailure? = null): TwitchCatalogAuthorizationResult.Failed {
-        publish(phase)
-        return TwitchCatalogAuthorizationResult.Failed(phase, failure)
-    }
-    // The core's classification of a device code or poll answer (#1240).
-    suspend fun failed(failure: TwitchSignInFailure) = when (failure) {
-        TwitchSignInFailure.Denied -> failed(DeviceAuthPhase.DENIED)
-        TwitchSignInFailure.ActivationExpired -> failed(DeviceAuthPhase.EXPIRED)
-        TwitchSignInFailure.InvalidCode -> failed(DeviceAuthPhase.INVALID_CODE)
-        is TwitchSignInFailure.Auth -> TwitchCatalogAuthFailure.valueOf(failure.failure.name).let { failed(authFailurePhase(it), it) }
-    }
-    suspend fun ready(deadline: Long, phase: DeviceAuthPhase): Boolean {
+    var state: TwitchSignInState? = null
+    fun at() = TwitchSignInMoment(clockMs(), foreground.isForeground, foreground.pauseRevision)
+    suspend fun apply(event: TwitchSignInEvent): TwitchSignInAction {
         currentCoroutineContext().ensureActive()
-        if (!foreground.isForeground) publish(DeviceAuthPhase.PAUSED)
-        if (!foreground.awaitForeground(deadline, clockMs)) return false
-        currentCoroutineContext().ensureActive()
-        publish(phase)
-        return true
+        val applied = twitchSignInApply(state, listOf(event))
+        state = applied.state
+        val outcome = applied.outcomes.single()
+        outcome.progress.forEach { onPhase(deviceAuthPhase(it)) }
+        return outcome.action
     }
-    fun interrupted(revision: Long, error: IOException) =
-        error is DeviceRequestPaused || !foreground.isForeground || foreground.pauseRevision != revision
+    suspend fun failed(failure: TwitchSignInFailure): TwitchCatalogAuthorizationResult {
+        apply(TwitchSignInEvent.Failed(failure))
+        return signInFailed(failure)
+    }
     try {
-        if (!ready(Long.MAX_VALUE, DeviceAuthPhase.REQUESTING)) return failed(DeviceAuthPhase.EXPIRED)
-        val requestedAt = clockMs()
-        val device = transport.device()
-        currentCoroutineContext().ensureActive()
-        twitchDeviceCodeFailure(device.status)?.let { return failed(it) }
-        val challenge = parseDeviceChallenge(device)
-        val challengeDeadline = deviceDeadlineMs(requestedAt, challenge.expiresMs)
-        if (clockMs() >= challengeDeadline) return failed(DeviceAuthPhase.EXPIRED)
-        onActivation(challenge.activation)
-        var interval = challenge.intervalMs
+        var challenge: DeviceChallenge? = null
+        var granted: DeviceAuthResponse? = null
+        var token: TwitchCatalogTokenGrant? = null
+        var validation: TwitchCatalogValidation? = null
+        var action = apply(TwitchSignInEvent.Start(at()))
         while (true) {
-            val wait = devicePollWaitMs(challengeDeadline, clockMs(), interval) ?: return failed(DeviceAuthPhase.EXPIRED)
-            publish(DeviceAuthPhase.WAITING)
-            waitMs(wait)
-            if (!ready(challengeDeadline, DeviceAuthPhase.WAITING)) return failed(DeviceAuthPhase.EXPIRED)
-            val pollRevision = foreground.pauseRevision
-            val pollStarted = clockMs()
-            val response = try { transport.poll(challenge.deviceCode) }
-            catch (error: IOException) {
-                currentCoroutineContext().ensureActive()
-                if (!interrupted(pollRevision, error)) throw error
-                publish(DeviceAuthPhase.PAUSED)
-                continue
-            }
-            currentCoroutineContext().ensureActive()
-            if (clockMs() >= challengeDeadline) return failed(DeviceAuthPhase.EXPIRED)
-            if (response.status == 200) {
-                onResponseShape(twitchCatalogAuthResponseShape(DeviceAuthEndpoint.TOKEN, response.fields))
-                val token = parseTwitchCatalogToken(response)
-                onTokenIssued(token.accessToken)
-                val acceptance = twitchDeviceAcceptance(pollStarted, token.expiresInMs)
-                    ?: throw ArithmeticException("long overflow")
-                val tokenDeadline = acceptance.tokenDeadlineMs
-                val acceptanceDeadline = acceptance.acceptanceDeadlineMs
-                // A successful poll consumes its device code. Background validation
-                // retries use only the worker-local access token, never that code.
-                while (true) {
-                    if (!ready(acceptanceDeadline, DeviceAuthPhase.VALIDATING)) return failed(DeviceAuthPhase.EXPIRED)
-                    val validationRevision = foreground.pauseRevision
-                    val validationStarted = clockMs()
-                    if (validationStarted >= acceptanceDeadline) return failed(DeviceAuthPhase.EXPIRED)
-                    val validated = try { transport.validate(token.accessToken) }
-                    catch (error: IOException) {
-                        currentCoroutineContext().ensureActive()
-                        if (!interrupted(validationRevision, error)) throw error
-                        continue
-                    }
-                    currentCoroutineContext().ensureActive()
-                    if (validated.status == 200)
-                        onResponseShape(twitchCatalogAuthResponseShape(DeviceAuthEndpoint.VALIDATE, validated.fields))
-                    val validation = parseTwitchCatalogValidation(validated)
-                    if (clockMs() >= acceptanceDeadline) return failed(DeviceAuthPhase.EXPIRED)
-                    val validationDeadline = validation.expiresInMs?.let { Math.addExact(validationStarted, it) }
-                    val providerDeadline = listOfNotNull(tokenDeadline, validationDeadline).minOrNull()
-                    // Only Twitch bounds the grant's lifetime; without a stated
-                    // expiry it lasts until Twitch rejects it (2026-12-02).
-                    val deadline = providerDeadline ?: Long.MAX_VALUE
-                    if (clockMs() >= deadline) return failed(DeviceAuthPhase.EXPIRED)
-                    if (!foreground.isForeground || foreground.pauseRevision != validationRevision) continue
-                    val credentials = token.validatedCredentials(validation)
-                    publish(DeviceAuthPhase.SUCCEEDED)
-                    return TwitchCatalogAuthorizationResult.Approved(credentials, validation, deadline, validationStarted,
-                        providerDeadline)
+            action = when (val step = action) {
+                is TwitchSignInAction.AwaitForeground -> {
+                    foreground.awaitForeground(step.untilMs ?: Long.MAX_VALUE, clockMs)
+                    apply(TwitchSignInEvent.Tick(at()))
                 }
-            }
-            when (val poll = devicePollResult(response)) {
-                TwitchDevicePoll.PENDING -> Unit
-                TwitchDevicePoll.SLOW_DOWN -> interval = deviceSlowDownMs(interval, challenge.expiresMs)
-                // A 200 answer was taken above; any other is the core's end.
-                else -> return failed(twitchDevicePollFailure(poll)
-                    ?: TwitchSignInFailure.Auth(TwitchAuthFailure.REJECTED))
+                TwitchSignInAction.RequestDeviceCode -> {
+                    val device = transport.device()
+                    currentCoroutineContext().ensureActive()
+                    // An answer that does not parse is the core's invalid
+                    // response once its status is read.
+                    challenge = try { parseDeviceChallenge(device) } catch (_: Exception) { null }
+                    apply(TwitchSignInEvent.DeviceCode(at(), device.status,
+                        challenge?.let { TwitchDeviceTiming(it.expiresMs, it.intervalMs) }))
+                }
+                TwitchSignInAction.ShowActivation -> {
+                    onActivation(checkNotNull(challenge).activation)
+                    apply(TwitchSignInEvent.Tick(at()))
+                }
+                is TwitchSignInAction.Wait -> {
+                    waitMs(step.untilMs - clockMs())
+                    apply(TwitchSignInEvent.Tick(at()))
+                }
+                TwitchSignInAction.Poll -> {
+                    val (response, held) = answer { transport.poll(checkNotNull(challenge).deviceCode) }
+                    currentCoroutineContext().ensureActive()
+                    granted = response
+                    if (response == null) apply(TwitchSignInEvent.PollUnanswered(at(), held))
+                    else apply(TwitchSignInEvent.PollAnswer(at(), response.status,
+                        response.fields.codeField("error"), response.fields.codeField("message")))
+                }
+                TwitchSignInAction.ReadToken -> {
+                    val response = checkNotNull(granted)
+                    onResponseShape(twitchCatalogAuthResponseShape(DeviceAuthEndpoint.TOKEN, response.fields))
+                    val grant = parseTwitchCatalogToken(response)
+                    token = grant
+                    onTokenIssued(grant.accessToken)
+                    // A successful poll consumes its device code. Background validation
+                    // retries use only the worker-local access token, never that code.
+                    apply(TwitchSignInEvent.Token(at(), grant.expiresInMs))
+                }
+                TwitchSignInAction.Validate -> {
+                    val (validated, held) = answer { transport.validate(checkNotNull(token).accessToken) }
+                    currentCoroutineContext().ensureActive()
+                    if (validated == null) apply(TwitchSignInEvent.ValidationUnanswered(at(), held))
+                    else {
+                        if (validated.status == 200)
+                            onResponseShape(twitchCatalogAuthResponseShape(DeviceAuthEndpoint.VALIDATE, validated.fields))
+                        val parsed = parseTwitchCatalogValidation(validated)
+                        validation = parsed
+                        apply(TwitchSignInEvent.Validation(at(), parsed.expiresInMs))
+                    }
+                }
+                // Only Twitch bounds the grant's lifetime; without a stated
+                // expiry it lasts until Twitch rejects it (2026-12-02).
+                is TwitchSignInAction.Approved -> {
+                    val accepted = checkNotNull(validation)
+                    return TwitchCatalogAuthorizationResult.Approved(checkNotNull(token).validatedCredentials(accepted),
+                        accepted, step.providerDeadlineMs ?: Long.MAX_VALUE, step.validatedAtMs, step.providerDeadlineMs)
+                }
+                is TwitchSignInAction.Ended -> return signInFailed(step.failure)
+                TwitchSignInAction.None -> error("The sign-in stopped")
             }
         }
     } catch (error: CancellationException) { throw error }
-    catch (error: TwitchCatalogAuthException) { return failed(authFailurePhase(error.failure), error.failure) } catch (_: IOException) { return failed(DeviceAuthPhase.NETWORK_ERROR, TwitchCatalogAuthFailure.NETWORK) }
-    catch (_: Exception) { return failed(DeviceAuthPhase.INVALID_RESPONSE, TwitchCatalogAuthFailure.INVALID_RESPONSE) }
+    catch (error: TwitchCatalogAuthException) { return failed(TwitchSignInFailure.Auth(TwitchAuthFailure.valueOf(error.failure.name))) }
+    catch (_: IOException) { return failed(TwitchSignInFailure.Auth(TwitchAuthFailure.NETWORK)) }
+    catch (_: Exception) { return failed(TwitchSignInFailure.Auth(TwitchAuthFailure.INVALID_RESPONSE)) }
     finally { transport.close() }
 }

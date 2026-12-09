@@ -13,8 +13,8 @@ export type PairOffsetResult<T> = { ok: true; value: T } | { ok: false; category
 // The shared model's pair-offset document (#991); the former schema-1 file
 // is migrated from once (core-data-model.md "Migration").
 const FILE = 'model-pair-offsets.bin', FORMER = 'pair-offsets.bin';
-// The model's largest pair-offset document, and the former file's bound.
-const DOCUMENT_LIMIT = 256 * 1024, FORMER_LIMIT = 65536;
+// The former file's bound; the document's is the model's (document_byte_limits).
+const FORMER_LIMIT = 65536;
 type Offsets = ReturnType<TachiaiModel['pairOffsetsFromJson']>;
 const EMPTY = (): Offsets => ({ records: [], schemaMinor: 0, extra: [] });
 // Records are keyed in canonical orientation; the page orients them.
@@ -77,7 +77,7 @@ export class PairOffsetStore {
   // migrate stays untouched and the offsets are unavailable.
   private async readNow(model: TachiaiModel): Promise<Offsets> {
     if (!await this.encryption.available()) fail('STORAGE');
-    const text = await this.load(this.file, DOCUMENT_LIMIT);
+    const text = await this.load(this.file, model.documentByteLimits().pairOffsets);
     if (text !== undefined) {
       // A former file left by an interrupted migration is already in the document.
       await syncDirectory(dirname(this.file)).then(() => rm(this.former, { force: true })).catch(() => {});

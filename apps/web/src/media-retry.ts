@@ -1,8 +1,11 @@
+import type { MediaResponseAdmission, MediaResponseCheck } from '../../../build/core/web/tachiai_core_web.js';
+
 // The shared core's retry rule for a failed media request (#1279), as
-// Android's players apply it. A page with the core takes the rule written out
-// as a table once (mediaRetryTable); the ABEMA provider frame, which has no core,
-// receives that table from the app. Each request plugin asks mediaRetryDelay
-// after each failed attempt and waits, or gives up and fails the feed.
+// Android's players apply it. A page with the core asks the core itself
+// (mediaRules); the ABEMA provider frame, which has no core, receives the
+// rule written out as a table (mediaRetryTable) from the app and asks
+// mediaRetryDelay. Each request plugin asks after each failed attempt and
+// waits, or gives up and fails the feed.
 export type MediaRetryRequest = 'manifest' | 'media' | 'license';
 export type MediaAttemptOutcome = { kind: 'noAnswer' } | { kind: 'answered'; httpStatus: number } | { kind: 'partialBody' } |
   { kind: 'stale' } | { kind: 'refused' } | { kind: 'cancelled' };
@@ -16,6 +19,22 @@ const KINDS: readonly OutcomeKind[] = ['noAnswer', 'partialBody', 'stale', 'refu
 // turn. Ranges keep the provider frame's message small.
 export type MediaRetryRule = Readonly<{ outcomes: readonly string[]; statuses: readonly (readonly [number, number])[]; delaysMs: readonly number[] }>;
 export type MediaRetryTable = Readonly<Record<MediaRetryRequest, MediaRetryRule>>;
+
+// The core's rules for one provider media request, for a page that has the
+// core: the wait before trying a failed attempt again, or undefined to give
+// up (#1279), and whether a response is read (#1381), as on Android.
+export interface MediaRules {
+  retryDelayMs(request: MediaRetryRequest, outcome: MediaAttemptOutcome, failedAttempts: number): number | undefined;
+  admission(check: MediaResponseCheck): MediaResponseAdmission;
+}
+type RulesCore = {
+  mediaRetryDelayMs(request: MediaRetryRequest, outcome: MediaAttemptOutcome, failedAttempts: number): number | null | undefined;
+  mediaResponseAdmission(check: MediaResponseCheck): MediaResponseAdmission;
+};
+export function mediaRules(core: RulesCore): MediaRules {
+  return { retryDelayMs: (request, outcome, failedAttempts) => core.mediaRetryDelayMs(request, outcome, failedAttempts) ?? undefined,
+    admission: check => core.mediaResponseAdmission(check) };
+}
 
 type CoreRule = { outcomes: readonly string[]; statuses: readonly { from: number; to: number }[]; delaysMs: readonly number[] };
 type RetryCore = { mediaRetryTable(): Record<MediaRetryRequest, CoreRule> };
@@ -75,10 +94,14 @@ export function retryWait(ms: number, signal: AbortSignal): Promise<boolean> {
   });
 }
 
-type CoreWithInit = RetryCore & { default(): Promise<unknown> };
+type CoreWithInit = RetryCore & RulesCore & { default(): Promise<unknown> };
 
 // For a page without the core already loaded.
 export async function loadMediaRetry(): Promise<MediaRetryTable> {
   const core: CoreWithInit = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
   await core.default(); return mediaRetryTable(core);
+}
+export async function loadMediaRules(): Promise<MediaRules> {
+  const core: CoreWithInit = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+  await core.default(); return mediaRules(core);
 }

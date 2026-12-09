@@ -1,0 +1,17 @@
+{
+  "function": "native_playback_liveness_tracker",
+  "description": "A fresh liveness tracker (#1380).",
+  "cases": [
+    {
+      "name": "fresh",
+      "input": {},
+      "expected": {
+        "previous": null,
+        "lastClockProgressMs": null,
+        "lastRenderProgressMs": null,
+        "clockAdvanced": false,
+        "renderAdvanced": false
+      }
+    }
+  ]
+}

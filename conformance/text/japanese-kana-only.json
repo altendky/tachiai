@@ -1,0 +1,356 @@
+{
+  "function": "japanese_kana_only",
+  "description": "Kana-only text (Android's kanaOnly): hiragana U+3041 to U+3096, katakana U+30A1 to U+30FA, the long-vowel mark, the middle dot and Kotlin white space only, with at least one kana.",
+  "cases": [
+    {
+      "name": "hiragana",
+      "input": {
+        "text": "やまだ"
+      },
+      "expected": true
+    },
+    {
+      "name": "katakana",
+      "input": {
+        "text": "ヤマダ"
+      },
+      "expected": true
+    },
+    {
+      "name": "long mark",
+      "input": {
+        "text": "カー"
+      },
+      "expected": true
+    },
+    {
+      "name": "kana with a space",
+      "input": {
+        "text": "やま かわ"
+      },
+      "expected": true
+    },
+    {
+      "name": "kana with a middle dot",
+      "input": {
+        "text": "ヤマ・カワ"
+      },
+      "expected": true
+    },
+    {
+      "name": "long mark only",
+      "input": {
+        "text": "ー"
+      },
+      "expected": false
+    },
+    {
+      "name": "middle dot only",
+      "input": {
+        "text": "・"
+      },
+      "expected": false
+    },
+    {
+      "name": "spaces only",
+      "input": {
+        "text": "  "
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "text": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "kana and kanji",
+      "input": {
+        "text": "やま田"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji",
+      "input": {
+        "text": "山田"
+      },
+      "expected": false
+    },
+    {
+      "name": "Latin",
+      "input": {
+        "text": "abc"
+      },
+      "expected": false
+    },
+    {
+      "name": "digits and kanji",
+      "input": {
+        "text": "6回"
+      },
+      "expected": false
+    },
+    {
+      "name": "kana and digits",
+      "input": {
+        "text": "やま6"
+      },
+      "expected": false
+    },
+    {
+      "name": "ideographic space",
+      "input": {
+        "text": "やま　かわ"
+      },
+      "expected": true
+    },
+    {
+      "name": "no-break space",
+      "input": {
+        "text": "やま かわ"
+      },
+      "expected": true
+    },
+    {
+      "name": "vertical tab",
+      "input": {
+        "text": "やま\u000bかわ"
+      },
+      "expected": true
+    },
+    {
+      "name": "unit separator",
+      "input": {
+        "text": "やま\u001fかわ"
+      },
+      "expected": true
+    },
+    {
+      "name": "next line control",
+      "input": {
+        "text": "やまかわ"
+      },
+      "expected": false
+    },
+    {
+      "name": "tab",
+      "input": {
+        "text": "やま\tかわ"
+      },
+      "expected": true
+    },
+    {
+      "name": "iteration mark",
+      "input": {
+        "text": "あゝ"
+      },
+      "expected": false
+    },
+    {
+      "name": "half-width katakana",
+      "input": {
+        "text": "ﾔﾏ"
+      },
+      "expected": false
+    },
+    {
+      "name": "small kana",
+      "input": {
+        "text": "ぁゃ"
+      },
+      "expected": true
+    },
+    {
+      "name": "katakana extended end ヺ",
+      "input": {
+        "text": "ヺ"
+      },
+      "expected": true
+    },
+    {
+      "name": "ヿ",
+      "input": {
+        "text": "ヿ"
+      },
+      "expected": false
+    },
+    {
+      "name": "ゟ",
+      "input": {
+        "text": "ゟ"
+      },
+      "expected": false
+    },
+    {
+      "name": "voiced mark",
+      "input": {
+        "text": "か゛"
+      },
+      "expected": false
+    },
+    {
+      "name": "one kanji",
+      "input": {
+        "text": "山"
+      },
+      "expected": false
+    },
+    {
+      "name": "six kanji",
+      "input": {
+        "text": "一二三四五六"
+      },
+      "expected": false
+    },
+    {
+      "name": "seven kanji",
+      "input": {
+        "text": "一二三四五六七"
+      },
+      "expected": false
+    },
+    {
+      "name": "six kanji with spaces",
+      "input": {
+        "text": "一 二 三 四 五 六"
+      },
+      "expected": false
+    },
+    {
+      "name": "seven kanji with spaces",
+      "input": {
+        "text": "一 二 三 四 五 六 七"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji with a space",
+      "input": {
+        "text": "山 田"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji with an ideographic space",
+      "input": {
+        "text": "山　田"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji with a leading space",
+      "input": {
+        "text": " 山田"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji repetition mark",
+      "input": {
+        "text": "佐々木"
+      },
+      "expected": false
+    },
+    {
+      "name": "ideographic zero",
+      "input": {
+        "text": "〇"
+      },
+      "expected": false
+    },
+    {
+      "name": "closing mark",
+      "input": {
+        "text": "〆"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji with katakana ノ",
+      "input": {
+        "text": "山ノ内"
+      },
+      "expected": false
+    },
+    {
+      "name": "supplementary kanji",
+      "input": {
+        "text": "𠮷"
+      },
+      "expected": false
+    },
+    {
+      "name": "supplementary kanji beside a kanji",
+      "input": {
+        "text": "𠮷田"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji and Latin",
+      "input": {
+        "text": "山a"
+      },
+      "expected": false
+    },
+    {
+      "name": "CJK compatibility ideograph",
+      "input": {
+        "text": "豈"
+      },
+      "expected": false
+    },
+    {
+      "name": "extension A kanji",
+      "input": {
+        "text": "㐀"
+      },
+      "expected": false
+    },
+    {
+      "name": "recent BMP kanji",
+      "input": {
+        "text": "鿿"
+      },
+      "expected": false
+    },
+    {
+      "name": "radical supplement",
+      "input": {
+        "text": "⺀"
+      },
+      "expected": false
+    },
+    {
+      "name": "kangxi radical",
+      "input": {
+        "text": "⼀"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji with a full stop",
+      "input": {
+        "text": "山田。"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji with a long mark",
+      "input": {
+        "text": "山ー"
+      },
+      "expected": false
+    },
+    {
+      "name": "kanji line break",
+      "input": {
+        "text": "山\n田"
+      },
+      "expected": false
+    }
+  ]
+}

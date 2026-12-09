@@ -156,20 +156,27 @@ export class BrowserAppAccounts implements AppAccounts {
     this.store = dependencies.twitch ?? new TwitchAppAccountStore();
     this.loadCore();
     dependencies.routes?.subscribe(() => this.routesChanged());
-    // Sign-in polls pause in the background: a hidden tab, or desktop's
-    // hidden or minimized window, not a covered one (app-lifecycle.ts).
-    onAppForeground(this.schedule);
-    window.addEventListener('pageshow', this.schedule);
-    window.addEventListener('pagehide', () => { clearTimeout(this.poll); for (const { account } of this.entries.values()) void account.cancel(); });
+    // A sign-in pauses in the background, as on Android (#1372): a hidden
+    // tab or a page left for another, or desktop's hidden or minimized
+    // window, not a covered one (app-lifecycle.ts). It goes on when the page
+    // returns.
+    onAppForeground(this.foreground);
+    window.addEventListener('pageshow', () => this.foreground(appForeground()));
+    window.addEventListener('pagehide', () => this.foreground(false));
     window.addEventListener('focus', () => { for (const { account } of this.entries.values()) if (account.current()) void account.check(); });
   }
   private loadCore() {
     if (!this.core) void loadStartupCore().then(core => { if (!this.core) { this.core = core; this.changed(); } }, () => {});
   }
   private changed = () => { for (const listener of this.listeners) { try { listener(); } catch {} } this.schedule(); };
+  private foreground = (foreground: boolean) => {
+    for (const { account } of this.entries.values()) account.setForeground(foreground);
+    this.schedule();
+  };
+  // A waiting sign-in is ticked each second; the core decides when it polls
+  // and pauses it while the app is away.
   private schedule = () => {
     clearTimeout(this.poll);
-    if (!appForeground()) return;
     const waiting = [...this.entries.values()].filter(({ account }) => account.observe().challenge);
     if (waiting.length) this.poll = setTimeout(() => {
       void Promise.all(waiting.map(async ({ account }) => {
@@ -221,6 +228,7 @@ export class BrowserAppAccounts implements AppAccounts {
       const routed = admission ? this.routed(admission, read) : undefined;
       const account = this.dependencies.createAccount?.(provider.id, this.store, routed) ??
         new TwitchAppAccount(provider.id, { store: this.store, ...(routed ? { fetch: routed(createClosedBrowserFetch(admittedTwitchAppApi)) } : {}) });
+      account.setForeground(appForeground());
       const entry = { account, off: account.subscribe(() => { this.twitchSettled(provider.id); this.changed(); }), routes: JSON.stringify(provider.routes),
         admission, started: false, read };
       this.entries.set(provider.id, entry);

@@ -1,5 +1,6 @@
+import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
-import { TwitchProofSession, TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE, allowedTwitchMedia, isTwitchCase } from '../src/twitch-proof';
+import { TwitchProofSession, TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE, allowedTwitchMedia, isTwitchCase, type TwitchMediaCore } from '../src/twitch-proof';
 import { TwitchOwnedLifetime } from '../src/twitch-owned-lifetime';
 import { admittedTwitchApi } from '../src/twitch-transport';
 
@@ -377,14 +378,19 @@ test('invalid manifest endpoints refuse before the first provider request', asyn
 });
 
 test('explicit case set and provider media origins reject lookalikes and arbitrary CloudFront', () => {
+  // The shared core's media admission (#1372); its vectors cover the rule.
+  const core: TwitchMediaCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
   expect(isTwitchCase('live:virtualjapan')).toBe(true);
   for (const value of ['__proto__', 'live:other', 'replay:2080217716/other']) expect(isTwitchCase(value)).toBe(false);
-  expect(allowedTwitchMedia('https://usher.ttvnw.net/a?token=synthetic', false)).toBe(true);
-  expect(allowedTwitchMedia('https://dgeft87wbj63p.cloudfront.net/a', true)).toBe(true);
-  expect(allowedTwitchMedia('https://dgeft87wbj63p.cloudfront.net/a', false)).toBe(false);
+  expect(allowedTwitchMedia(core, 'https://usher.ttvnw.net/a?token=synthetic', false)).toBe(true);
+  // An explicit port 443, as Android accepts it.
+  expect(allowedTwitchMedia(core, 'https://usher.ttvnw.net:443/a', false)).toBe(true);
+  expect(allowedTwitchMedia(core, 'https://dgeft87wbj63p.cloudfront.net/a', true)).toBe(true);
+  expect(allowedTwitchMedia(core, 'https://dgeft87wbj63p.cloudfront.net/a', false)).toBe(false);
   for (const value of ['https://ttvnw.net.other.example/a', 'https://notttvnw.net/a', 'http://usher.ttvnw.net/a',
     'https://user@usher.ttvnw.net/a', 'https://usher.ttvnw.net:8443/a', 'https://usher.ttvnw.net/a#x',
-    'https://other.cloudfront.net/a', 'https://gql.twitch.tv/gql', 'file:///a']) expect(allowedTwitchMedia(value, true)).toBe(false);
+    'https://other.cloudfront.net/a', 'https://gql.twitch.tv/gql', 'file:///a', 'https://usher.ttvnw.net/\ud800'])
+    expect(allowedTwitchMedia(core, value, true)).toBe(false);
 });
 
 test('poll interval and slowdown are enforced without any hidden retry', async () => {

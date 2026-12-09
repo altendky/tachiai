@@ -502,6 +502,12 @@ functions! {
     twitch_playback_access_request(kind, resource);
     twitch_playback_resource_valid(kind, resource);
     reveal_twitch_playback_uri(kind, resource, body);
+    twitch_media_admitted(kind, url);
+    twitch_live_target_offset_ms();
+    twitch_low_latency_playlist(text);
+    twitch_manifest_rejection(status, body);
+    twitch_public_id_valid(value);
+    twitch_public_login_valid(value);
     catalog_retry_at_ms(retry_at_ms, now_wall_ms);
     catalog_search_query(search);
     provider_http_redirect(http_status, has_location);

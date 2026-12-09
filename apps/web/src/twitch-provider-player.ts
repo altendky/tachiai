@@ -7,6 +7,7 @@ import { ProviderDefaultQuality } from './provider-quality';
 import { copyRequest, type QualityPreferences } from './quality';
 import { allowedTwitchMedia, TWITCH_CASES, type TwitchCase } from './twitch-proof';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
+import { wellFormed } from './app-model';
 import { playbackFailureDiagnostic } from './diagnostics';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
@@ -81,8 +82,9 @@ export class TwitchProviderPlayer implements PlayerSession {
       this.replay = TWITCH_CASES[options.twitchCase].kind === 'replay';
     } else {
       const { kind, identity } = options.resource;
-      if (source.kind !== 'provider' || !/^[-a-f0-9]{36}:[-a-f0-9]{36}$/.test(source.id) ||
-          !(kind === 'live' && /^[a-z0-9_]{1,64}$/.test(identity) || kind === 'replay' && /^[1-9][0-9]{0,31}$/.test(identity))) throw refused();
+      // The shared core's public login and ID rules (#1372).
+      if (source.kind !== 'provider' || !/^[-a-f0-9]{36}:[-a-f0-9]{36}$/.test(source.id) || !wellFormed(identity) ||
+          !(kind === 'live' && core.twitchPublicLoginValid(identity) || kind === 'replay' && core.twitchPublicIdValid(identity))) throw refused();
       this.replay = kind === 'replay';
     }
     this.source = Object.freeze({ id: source.id, kind: source.kind });
@@ -132,12 +134,12 @@ export class TwitchProviderPlayer implements PlayerSession {
         const uri = await this.wait(this.options.freshSource(this.lifetime.signal, phase => { if (this.state === 'loading') this.phase = phase; }));
         this.phase = 'media';
         const replay = this.replay;
-        if (!this.current() || !allowedTwitchMedia(uri, replay)) throw refused();
+        if (!this.current() || !allowedTwitchMedia(this.core, uri, replay)) throw refused();
         shaka.polyfill.installAll(); installTwitchMediaRouter();
         if (typeof MediaSource === 'undefined' || !shaka.Player.isBrowserSupported()) throw refused();
         const player = this.player = this.options.createPlayer?.() ?? new shaka.Player();
         const current = () => this.current() && this.player === player;
-        const route = this.route = new TwitchMediaRoute(current, coreMediaTiming(this.core, this.options.routed?.() === true), replay,
+        const route = this.route = new TwitchMediaRoute(current, coreMediaTiming(this.core, this.options.routed?.() === true), this.core, replay,
           mediaRetryTable(this.core));
         player.addEventListener('error', event => {
           if (!current()) return;
@@ -164,7 +166,7 @@ export class TwitchProviderPlayer implements PlayerSession {
           const observe = ownedMediaObserver(current, this.evidence, () => {},
             (http, gaveUp) => { this.mediaHttp ??= httpStatus(http); this.requestRefused(http, gaveUp); });
           route.bind(request, observe, context?.type); observe({ checkpoint: 'request-filter', ...identity });
-          if (!current() || !request.uris.length || request.uris.some(value => !allowedTwitchMedia(value, replay))) throw refused();
+          if (!current() || !request.uris.length || request.uris.some(value => !allowedTwitchMedia(this.core, value, replay))) throw refused();
           request.allowCrossSiteCredentials = false;
           request.headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => name.toLowerCase() === 'range'));
         });

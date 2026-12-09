@@ -1,0 +1,11 @@
+{
+  "function": "twitch_live_target_offset_ms",
+  "description": "How far behind the live edge a Twitch live feed plays (Android TWITCH_LIVE_TARGET_OFFSET_MS).",
+  "cases": [
+    {
+      "name": "six seconds",
+      "input": {},
+      "expected": 6000
+    }
+  ]
+}

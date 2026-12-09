@@ -14,7 +14,8 @@ export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_co
   'catalogLimits' | 'catalogPageApply' | 'catalogPageTail' | 'catalogPageEndText' | 'catalogNavigationApply' | 'catalogDuration' |
   'catalogDurationText' | 'catalogFailureNotice' | 'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText' |
   'catalogAccessText' | 'catalogMetadataRefreshText' | 'catalogNoticeText' | 'catalogEntryDetailsText' | 'settingsText' |
-  'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits' | 'twitchCatalogLabels'>;
+  'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits' | 'twitchCatalogLabels' |
+  'catalogListingKind' | 'catalogBackLine' | 'catalogChildHeadingText' | 'catalogRetryLine'>;
 export type { CatalogPageFailure, CatalogPageState, CatalogPageTail };
 
 let loading: Promise<CatalogCore> | undefined;
@@ -71,10 +72,12 @@ export function catalogCapabilities(labels: CatalogLabels, browse: string,
       ({ kind, intent: intent.toUpperCase() as AppResource['intent'], label, heading: headingPrefix })) };
 }
 
-export const catalogListingKind = (query: AppCatalogQuery): CatalogListingKind => 'parent' in query ? 'children' : 'search' in query ? 'search' : 'tab';
-export const catalogShownListing = (tab: string | undefined, query: AppCatalogQuery, loading: boolean, hasEntries: boolean,
+// What a listing lists, by the shared core's rule (Android's catalogListingKind).
+export const catalogListingKind = (core: CatalogCore, query: AppCatalogQuery): CatalogListingKind =>
+  core.catalogListingKind('parent' in query, false, 'search' in query);
+export const catalogShownListing = (core: CatalogCore, tab: string | undefined, query: AppCatalogQuery, loading: boolean, hasEntries: boolean,
   root: AppCatalogQuery | undefined): CatalogShownListing =>
-  ({ tab: tab ?? null, kind: catalogListingKind(query), loading, hasEntries, root: root ? catalogListingKind(root) : null });
+  ({ tab: tab ?? null, kind: catalogListingKind(core, query), loading, hasEntries, root: root ? catalogListingKind(core, root) : null });
 
 export const catalogNavigation = (core: CatalogCore, childLists: number, tabs: Iterable<string>, event: CatalogNavigationEvent): CatalogNavigationOutcome =>
   core.catalogNavigationApply({ childLists, tabs: [...tabs] }, [event]).outcomes[0];

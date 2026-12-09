@@ -504,8 +504,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
             preview.append(button(say({ kind: 'editLink' }), () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = ''; submit.disabled = false; input.focus(); }));
             const current = config?.providers.find(item => item.id === provider.id);
-            feedback.textContent = current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)) ? renderText(picker!.catalogNoticeText('alreadyConfigured')) :
-              (current?.streams.length ?? appLimits().streams) >= appLimits().streams ? renderText(picker!.catalogNoticeText('streamLimit')) : '';
+            const notice = picker!.catalogLinkNotice(!!current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)),
+              (current?.streams.length ?? appLimits().streams) >= appLimits().streams);
+            feedback.textContent = notice ? renderText(picker!.catalogNoticeText(notice)) : '';
           } catch (error) {
             if (lifetime.signal.aborted) return;
             resolved = undefined; input.disabled = false;

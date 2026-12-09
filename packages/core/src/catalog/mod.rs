@@ -11,6 +11,7 @@
 mod duration;
 mod episodes;
 mod failure;
+mod find_streams;
 mod labels;
 mod navigation;
 mod page;
@@ -20,6 +21,7 @@ mod startup;
 pub use duration::*;
 pub use episodes::*;
 pub use failure::*;
+pub use find_streams::*;
 pub use labels::*;
 pub use navigation::*;
 pub use page::*;

@@ -130,6 +130,14 @@ functions! {
     twitch_catalog_access(state, failure);
     abema_startup_read_failure(failure);
     twitch_startup_read_failure(state, failure);
+    catalog_listing_kind(children, lookup, search);
+    catalog_back_line(kind, place);
+    catalog_child_heading_text(heading_prefix, title);
+    catalog_retry_line(streams_unreadable, failure, capabilities_known);
+    catalog_link_notice(already_configured, at_limit);
+    catalog_add_refusal(already_configured, at_limit, other_provider);
+    twitch_unavailable_title(video, identity);
+    twitch_unchecked_video_title(id);
     diagnostic_event_line(tag, event, fields);
     diagnostic_page_tags();
     diagnostic_line(tag, fields);
@@ -351,6 +359,8 @@ functions! {
     abema_sign_in_finish_text(line);
     abema_account_progress_text(progress);
     abema_account_readiness_text(readiness);
+    provider_cleanup_notice(wait);
+    provider_cleanup_restart_failed_text();
     abema_account_status_text(status);
     abema_account_wall_usable(accepted_wall_ms, expires_wall_ms, last_wall_ms, now_wall_ms);
     abema_approval_text(line);

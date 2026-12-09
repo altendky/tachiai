@@ -486,7 +486,7 @@ internal class TwitchProviderCatalog(
 
 // Tachiai's own titles when Twitch no longer returns the item (#643: never translated).
 internal fun twitchUnavailableTitle(resource: CatalogResource): String =
-    "Unavailable Twitch ${if (resource.kind == "video") "video" else "channel"} ${resource.identity}"
+    net.fstab.tachiai.core.twitchUnavailableTitle(resource.kind == "video", resource.identity)
 
 // Tachiai's own title for a public video link imported without metadata (#643: never translated).
-internal fun twitchUncheckedVideoTitle(id: String): String = "Public Twitch video $id (metadata not checked)"
+internal fun twitchUncheckedVideoTitle(id: String): String = net.fstab.tachiai.core.twitchUncheckedVideoTitle(id)

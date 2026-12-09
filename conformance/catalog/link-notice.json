@@ -1,0 +1,30 @@
+{
+  "function": "catalog_link_notice",
+  "description": "Why a linked stream's preview cannot be added yet (Android's Add by link dialog).",
+  "cases": [
+    {
+      "name": "addable",
+      "input": {
+        "alreadyConfigured": false,
+        "atLimit": false
+      },
+      "expected": null
+    },
+    {
+      "name": "already configured, even at the limit",
+      "input": {
+        "alreadyConfigured": true,
+        "atLimit": true
+      },
+      "expected": "alreadyConfigured"
+    },
+    {
+      "name": "at the limit",
+      "input": {
+        "alreadyConfigured": false,
+        "atLimit": true
+      },
+      "expected": "streamLimit"
+    }
+  ]
+}

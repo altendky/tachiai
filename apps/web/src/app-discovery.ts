@@ -5,7 +5,7 @@ import type { CatalogEntryIntent, SettingsLine, StreamAvailability } from '../..
 import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
   type AppCatalogQuery } from './app-services';
 import { catalogAccessExplanation, catalogCapabilities, catalogFailureClears, catalogFailureExplanation, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState,
-  catalogShownListing, loadCatalogCore, metadataRefreshExplanation, pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore,
+  catalogListingKind, catalogShownListing, loadCatalogCore, metadataRefreshExplanation, pageFailure, pageFailureExplanation, resolveEntries, type CatalogCore,
   type CatalogPageFailure, type CatalogPageState } from './app-catalog-paging';
 import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
@@ -389,9 +389,9 @@ export class AppStreamDiscovery {
     if (this.stale.has(frame)) void this.rebuild(frame, paging); else void this.page(frame, outcome.cursor, paging);
   }
   // The shown listing, as the core's navigation reads it.
-  private shownListing() {
+  private shownListing(core: CatalogCore) {
     const query = this.frame?.query ?? { collection: this.tab ?? '' };
-    return catalogShownListing(this.tab, query, this.loading, !!this.frame?.entries.length, this.parents[0]?.query);
+    return catalogShownListing(core, this.tab, query, this.loading, !!this.frame?.entries.length, this.parents[0]?.query);
   }
   // Keeps the shown tab's root listing as the core decided: the first Back
   // step under a child list, otherwise the shown listing.
@@ -405,7 +405,7 @@ export class AppStreamDiscovery {
   private select(id: string) {
     const core = this.core;
     if (this.saving || !core) return;
-    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'selectTab', tab: id, shown: this.shownListing() });
+    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'selectTab', tab: id, shown: this.shownListing(core) });
     if (outcome.kind === 'reload') { const query = this.frame?.query ?? { collection: id }; void this.load(query, emptyFrame(query)); return; }
     if (outcome.kind !== 'restore' && outcome.kind !== 'load') throw Error('Unexpected tab selection');
     this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.lastRefresh = undefined;
@@ -418,7 +418,7 @@ export class AppStreamDiscovery {
     if (this.saving || this.loading || !core) return;
     const query = text.trim();
     if (!query) { this.fail('INVALID_INPUT'); this.changed(); return; }
-    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'leave', shown: this.shownListing() });
+    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'leave', shown: this.shownListing(core) });
     if (outcome.kind !== 'left') throw Error('Unexpected search');
     this.search = query; this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.tab = undefined;
     void this.load({ search: query }, emptyFrame({ search: query }, say(core, { kind: 'searchResults' })));
@@ -431,10 +431,9 @@ export class AppStreamDiscovery {
       this.fail('INVALID_INPUT'); this.changed(); return;
     }
     const place = 'parent' in frame.query ? frame.heading : this.tabs(provider).find(tab => tab.id === (frame.query as { collection: string }).collection)?.title;
-    const label = say(core, 'search' in frame.query ? { kind: 'backToSearchResults' } : place !== undefined ? { kind: 'backTo', place } :
-      { kind: 'parent' in frame.query ? 'backToItems' : 'backToResults' });
+    const label = say(core, core.catalogBackLine(catalogListingKind(core, frame.query), place ?? null));
     this.parents.push(frame); this.lastRefresh = undefined;
-    void this.load({ parent: resource }, emptyFrame({ parent: resource }, `${children.heading} ${title}`, label));
+    void this.load({ parent: resource }, emptyFrame({ parent: resource }, renderText(core.catalogChildHeadingText(children.heading, title)), label));
   }
   // Lists another of the browsed parent's provider groups (#622). Like a
   // Find streams tab it replaces this listing without adding a Back step;
@@ -517,7 +516,8 @@ export class AppStreamDiscovery {
   private feedback() {
     const failure = this.shownPageFailure() ? undefined : this.failure;
     const text = this.message || (failure && this.core ? catalogFailureExplanation(this.core, failure.failure, failure.retryAtMs) : '');
-    const retry = !this.message && !!failure && ['TEMPORARY', 'RATE_LIMITED', 'ACCESS_REQUIRED'].includes(failure.failure);
+    // Android's retry (the shared core's): offered beside any notice.
+    const retry = !!this.core && this.core.catalogRetryLine(false, failure ? pageFailure(failure.failure) : null, !!this.provider && !!this.capabilities(this.provider)) != null;
     return { text, retry };
   }
   // Keeps keyboard focus on the same Find streams control after a re-render;

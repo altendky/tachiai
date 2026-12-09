@@ -1,0 +1,56 @@
+{
+  "function": "provider_cleanup_notice",
+  "description": "What provider details and Manage streams show while a provider waits for an earlier connection's cleanup (Android's providerCleanupNotice, #764).",
+  "cases": [
+    {
+      "name": "a deadline keeps Retry",
+      "input": {
+        "wait": "deadline"
+      },
+      "expected": {
+        "message": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "The previous connection has not finished closing. Retry shortly."
+            }
+          ]
+        },
+        "status": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Waiting for connection cleanup"
+            }
+          ]
+        },
+        "restart": false
+      }
+    },
+    {
+      "name": "an unconfirmed cleanup offers Restart",
+      "input": {
+        "wait": "cleanupUnconfirmed"
+      },
+      "expected": {
+        "message": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Connection cleanup could not be confirmed. Restart Tachiai before using this provider again. Saved app data will be kept."
+            }
+          ]
+        },
+        "status": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Connection cleanup unconfirmed"
+            }
+          ]
+        },
+        "restart": true
+      }
+    }
+  ]
+}

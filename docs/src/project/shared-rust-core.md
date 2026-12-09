@@ -513,6 +513,29 @@ host class or port is left out instead of written `-`.
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 
+## Failure journal
+
+`packages/core/src/journal` holds the failure journal (#757, #1380): the
+bounded, app-private record of each run's first failure and the failures and
+blocked steps after it, in closed vocabulary only. Android keeps it in
+`no_backup/failure-diagnostics.tsv`. The core writes version 1 of Android's
+text byte for byte, so journals already on devices keep reading without a
+migration. The vectors are under `conformance/diagnostics/failure-journal-*.json`;
+the decode vector includes a journal in the format the app writes.
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Vocabulary | `FailureJournalStage`, `FailureJournalSlot`, `FailureJournalThread`, `FailureJournalRelation`, `FailureJournalCategory`, `FailureJournalOwner`, `FailureJournalMethod`, `failure_journal_vocabulary` | `FailureStage`, `FailureSlot`, … (aliases, `FailureJournal.kt`); `scripts/failure-diagnostics.py` reads the vocabulary vector |
+| Records | `FailureJournalFrame`, `FailureJournalFailure`, `FailureJournalObservation`, `FailureJournalRecord`, `failure_journal_limits` | `FailureFrame`, `SafeFailure`, `FailureObservation`, `FailureRecord` (aliases) |
+| Stack frames | `failure_journal_frames` | `SafeFailure.capture` passes an error chain's stack elements |
+| Text format | `failure_journal_decode`, `failure_journal_encode` | `FailureJournalCodec` (bytes as Latin-1 characters) |
+| Retention, repeats and relations | `failure_journal_apply` | `FailureJournal.recordAll` (fresh record identifiers, file lock, atomic replace) |
+
+Android still maps its own errors onto `FailureJournalCategory`
+(`SafeFailure.capture` and `SafeFailure.startup`). These maps cover
+exception classes and Android's own provider, transport and media failure
+enums. They are not yet core types.
+
 ## Feed failures
 
 `packages/core/src/feed` holds the feed-failure engine (#991 phase 3), ported

@@ -96,6 +96,8 @@ import net.fstab.tachiai.presentation.resumeLine
 import net.fstab.tachiai.presentation.watchPhase
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 import net.fstab.tachiai.platform.diagnostics.SafeFailure
+import net.fstab.tachiai.platform.diagnostics.capture
+import net.fstab.tachiai.platform.diagnostics.startup
 import net.fstab.tachiai.platform.media.NativePlaybackDiagnosticSnapshot
 import net.fstab.tachiai.platform.media.NativePlaybackTransportFailure
 import net.fstab.tachiai.platform.media.latestNativePlaybackTransport

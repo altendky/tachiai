@@ -12,6 +12,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.scrubPreviewLimits
 import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.presentation.ScrubPreviewSource
@@ -36,16 +37,19 @@ internal interface ViewerScrubPreviews {
 // one finishes; queued work for an older target is dropped. Decoded sheets stay
 // in a small memory cache; nothing is written to disk and no address is
 // logged. A failure only means no preview; a new scrub may try again.
+// The shared core's loading limits (#1383).
+private val LIMITS = scrubPreviewLimits()
+
 internal class ScrubPreviewLoader(
     private val sources: (NativeMixedSide) -> ScrubPreviewSource?,
-    cacheBytes: Int = 8 * 1024 * 1024,
+    cacheBytes: Int = LIMITS.cacheBytes,
 ) : ViewerScrubPreviews {
     private class Resolved(val source: ScrubPreviewSource, val sheets: ScrubSpriteSheets)
     private class Request(val source: ScrubPreviewSource, val positionMs: Long, val durationMs: Long,
         val deliver: (Bitmap?) -> Unit, val generation: Long)
 
     private val main = Handler(Looper.getMainLooper())
-    private val worker = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
+    private val worker = ThreadPoolExecutor(LIMITS.workers, LIMITS.workers, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
         Thread(task, "scrub-previews").apply { isDaemon = true }
     }.apply { allowCoreThreadTimeOut(true) }
     private val lock = Any()
@@ -152,7 +156,7 @@ internal class ScrubPreviewLoader(
     private fun decode(bytes: ByteArray): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return null
+        if (bounds.outWidth !in 1..LIMITS.maxSheetPixels || bounds.outHeight !in 1..LIMITS.maxSheetPixels) return null
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
             BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
     }

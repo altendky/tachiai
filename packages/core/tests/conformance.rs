@@ -201,6 +201,12 @@ functions! {
     translation_model_retry_due(failed_at_ms, now_ms);
     translation_availability(unsupported_target, models);
     translation_settings_text(line);
+    // Seek-preview tiles (#1383).
+    scrub_sheet_geometry_valid(geometry);
+    scrub_tile_at(geometry, position_ms, duration_ms);
+    scrub_tile_bounds(geometry, column, row, image_width, image_height);
+    scrub_sheets_to_fetch(geometry, position_ms, duration_ms);
+    scrub_preview_limits();
     feed_failure_limits();
     feed_failure_reasons();
     failure_journal_vocabulary();

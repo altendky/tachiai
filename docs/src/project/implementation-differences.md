@@ -240,7 +240,10 @@ sprite or Twitch storyboard source, and no provider replay it can scrub. The
 request, address checks, sheet layouts and sprite allowlists are the shared
 core's ([#991](https://github.com/altendky/tachiai/issues/991),
 [shared core](shared-rust-core.md#provider-responses)) for when another
-platform shows them.
+platform shows them, as are the tile at a scrub position, its pixels in a
+decoded sheet, the sheets fetched around it and the loading limits
+([#1383](https://github.com/altendky/tachiai/issues/1383)). Android keeps the
+fetching, decoding and memory cache.
 
 Android keeps its provider registry, each instance's stream list, the viewer
 selection, the provider text settings and the saved route profiles as the

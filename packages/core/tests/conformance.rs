@@ -173,6 +173,7 @@ functions! {
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
     media_retry_table();
+    media_response_admission(check);
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     playback_failure_reason(stage, reason);
@@ -183,6 +184,14 @@ functions! {
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
     chromium_transport_evidence(error);
+    transport_error_record(kind);
+    transport_record_evidence(record);
+    route_connect_answer(status);
+    routed_request_failure(input);
+    routed_connection_limits();
+    routed_timeout_ms(requested_ms);
+    routed_request_header_valid(name, value);
+    routed_request_method(method, output);
     provider_startup_rejection(read);
     route_engine_apply(capabilities, state, steps);
     route_engine_run(capabilities, steps);
@@ -397,6 +406,7 @@ functions! {
     twitch_forget_notice(cleared, revocation_confirmed);
     twitch_lifetime_shape(field);
     twitch_sign_in_failure_text(failure);
+    twitch_sign_in_apply(state, events);
     twitch_sign_in_revokes(token_issued, token_saved);
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);

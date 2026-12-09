@@ -1,8 +1,10 @@
-import { TwitchProofSession, type TwitchDiagnostic, type TwitchManifestEndpoint } from './twitch-proof';
+import { TwitchProofSession, allowedTwitchMedia, loadTwitchMediaCore, type TwitchDiagnostic, type TwitchManifestEndpoint } from './twitch-proof';
 import { TwitchNativePlayback } from './twitch-native-playback';
 
 const session = new TwitchProofSession();
-const native = new TwitchNativePlayback(document.getElementById('surface')!);
+const media = await loadTwitchMediaCore();
+const native = new TwitchNativePlayback(document.getElementById('surface')!, undefined,
+  uri => allowedTwitchMedia(media, uri, false));
 const play = document.getElementById('play') as HTMLButtonElement;
 let stopped = false, preparing = false, generation = 0;
 let phase: TwitchDiagnostic['stage'] | undefined, failed: TwitchDiagnostic | undefined;

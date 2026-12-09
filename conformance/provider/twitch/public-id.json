@@ -1,0 +1,76 @@
+{
+  "function": "twitch_public_id_valid",
+  "description": "A public Twitch numeric ID: 1 to 32 digits without a leading zero (Android validTwitchCatalogId; web catalog and player checks).",
+  "cases": [
+    {
+      "name": "a numeric ID",
+      "input": {
+        "value": "2080217716"
+      },
+      "expected": true
+    },
+    {
+      "name": "one digit",
+      "input": {
+        "value": "1"
+      },
+      "expected": true
+    },
+    {
+      "name": "32 digits",
+      "input": {
+        "value": "11111111111111111111111111111111"
+      },
+      "expected": true
+    },
+    {
+      "name": "33 digits",
+      "input": {
+        "value": "111111111111111111111111111111111"
+      },
+      "expected": false
+    },
+    {
+      "name": "a leading zero",
+      "input": {
+        "value": "0123"
+      },
+      "expected": false
+    },
+    {
+      "name": "zero",
+      "input": {
+        "value": "0"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "value": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "a letter",
+      "input": {
+        "value": "12a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a sign",
+      "input": {
+        "value": "+12"
+      },
+      "expected": false
+    },
+    {
+      "name": "a full-width digit",
+      "input": {
+        "value": "１２"
+      },
+      "expected": false
+    }
+  ]
+}

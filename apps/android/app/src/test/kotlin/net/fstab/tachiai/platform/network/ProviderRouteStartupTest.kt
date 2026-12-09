@@ -61,6 +61,18 @@ class ProviderRouteStartupTest {
         f.scope.close(); assertEquals(1, winner!!.closes); assertTrue(f.scope.cleanupConfirmed)
     }
 
+    // A saved route the user named like the System network stays that saved
+    // route: progress keeps the core's route, never a name matched as text.
+    @Test fun aSavedRouteNamedLikeTheSystemNetworkStaysASavedRoute() {
+        val named = a.copy(connectionName = SourceRouteChoice.system.title)
+        val f = Fixture(listOf(named), mapOf(named.connectionId!! to profile(8080)))
+        f.scope.runReadOnly { _, _ -> ProviderStartupAttempt.Admitted("response") } as ProviderStartupResult.Ready
+        val trying = f.progress.first { it.phase == ProviderStartupPhase.TRYING }
+        assertEquals(net.fstab.tachiai.core.FailureRoute.Imported(SourceRouteChoice.system.title), trying.route)
+        assertEquals(trying.route, trying.toCore().route)
+        assertEquals(SourceRouteChoice.system.title, trying.label)
+    }
+
     @Test fun canonicalAliasesDoNotRepeatAnAlreadyFailedPhysicalRoute() {
         val same = profile(8080)
         val f = Fixture(listOf(a, b, c), mapOf(a.connectionId!! to same, b.connectionId!! to same, c.connectionId!! to profile(8082)))
@@ -172,7 +184,7 @@ class ProviderRouteStartupTest {
         }))
         assertEquals(routes, calls)
         val oversized = ProviderRoutePoolSnapshot(f.pool.configuredInstance,
-            f.pool.candidates + f.pool.candidates.first(), f.pool.proof)
+            f.pool.candidates + f.pool.candidates.first(), f.pool.core)
         assertThrows(IllegalArgumentException::class.java) {
             ProviderRouteStartup(oversized, 1000, { 0 }, { true })
         }

@@ -78,13 +78,8 @@ internal class ProviderPreferencesController(
     private var closed = false
     private var failedChange: Change? = null
 
-    private fun normalizedName(draft: String): String? = draft.trim().ifEmpty { null }
-    private fun validName(draft: String): Boolean {
-        val name = normalizedName(draft) ?: committed.defaultName
-        return validSourceSetupName(name) && state.value.instances.none {
-            it.id != committed.id && it.service == committed.service && sameProviderInstanceName(it.name, name)
-        }
-    }
+    private fun normalizedName(draft: String): String? = providerNameDraft(committed, state.value.instances, draft).customName
+    private fun validName(draft: String): Boolean = providerNameDraft(committed, state.value.instances, draft).valid
 
     fun nameChanged(draft: String) = synchronized(lock) {
         if (closed || draft == state.value.nameDraft) return@synchronized

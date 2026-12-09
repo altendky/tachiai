@@ -311,7 +311,7 @@ export class Harness {
     if (observed) return observed;
     if (!this.current && this.keptObservations) return this.keptObservations;
     const failure = playbackFailureView(this.core, this.failure);
-    return failure ? [failureObservation(failure)] : [];
+    return failure ? [failureObservation(this.core, failure)] : [];
   }
 
   constructor(private readonly core: TimingCore, private readonly mount: HTMLElement,

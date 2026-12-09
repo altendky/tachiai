@@ -1,0 +1,316 @@
+{
+  "function": "timing_failure_evidence_is_valid",
+  "description": "Whether a timing failure record can be kept (#1380, TimingFailureTarget and TimingFailureEvidence's checks): at most two targets on distinct sides, an elapsed time of 0 to 60,000 ms, a player state of 0 to 4 and a duration that is not negative. Other numbers, including a negative buffer, are kept.",
+  "cases": [
+    {
+      "name": "valid: both sides, one without a sample",
+      "input": {
+        "evidence": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            },
+            {
+              "side": "b",
+              "ownClockErrorMs": null,
+              "elapsedMs": 0,
+              "state": null,
+              "positionMs": null,
+              "durationMs": null,
+              "bufferedMs": null,
+              "playing": null,
+              "playWhenReady": null,
+              "playingAd": null
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "valid: extreme numbers",
+      "input": {
+        "evidence": {
+          "kind": "savedOffset",
+          "requestedDeltaMs": -9007199254740991,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": 9007199254740991,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -9007199254740991,
+              "durationMs": 30000,
+              "bufferedMs": -2000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "valid: the limits of each bound",
+      "input": {
+        "evidence": {
+          "kind": "relative",
+          "requestedDeltaMs": -1,
+          "targets": [
+            {
+              "side": "b",
+              "ownClockErrorMs": null,
+              "elapsedMs": 60000,
+              "state": 0,
+              "positionMs": null,
+              "durationMs": 0,
+              "bufferedMs": -1,
+              "playing": true,
+              "playWhenReady": true,
+              "playingAd": true
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "valid: no targets",
+      "input": {
+        "evidence": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 0,
+          "targets": [],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "two targets on one side",
+      "input": {
+        "evidence": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            },
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "three targets",
+      "input": {
+        "evidence": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            },
+            {
+              "side": "b",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            },
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative elapsed time",
+      "input": {
+        "evidence": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": -1,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an elapsed time over a minute",
+      "input": {
+        "evidence": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 60001,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative player state",
+      "input": {
+        "evidence": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": -1,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a player state over 4",
+      "input": {
+        "evidence": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 5,
+              "positionMs": -2000,
+              "durationMs": 30000,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative duration",
+      "input": {
+        "evidence": {
+          "kind": "markAlignment",
+          "requestedDeltaMs": 26400,
+          "targets": [
+            {
+              "side": "a",
+              "ownClockErrorMs": -125,
+              "elapsedMs": 8000,
+              "state": 3,
+              "positionMs": -2000,
+              "durationMs": -1,
+              "bufferedMs": 10000,
+              "playing": false,
+              "playWhenReady": false,
+              "playingAd": false
+            }
+          ],
+          "outcome": "unconfirmed"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

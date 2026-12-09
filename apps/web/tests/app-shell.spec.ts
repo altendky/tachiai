@@ -202,7 +202,12 @@ test('public links accept surrounding white space and any scheme case but refuse
   await field.fill('https://@abema.tv/video/episode/394-72_s10_p9999');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('The input or catalog selection is invalid.');
+  // As on Android, the field refuses a control character anywhere, even a
+  // trailing tab, and trims surrounding spaces.
   await field.fill('HTTPS://abema.tv/video/episode/394-72_s10_p9999\t');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('The input or catalog selection is invalid.');
+  await field.fill('  HTTPS://abema.tv/video/episode/394-72_s10_p9999 ');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('ABEMA episode · 394-72_s10_p9999');
   await page.getByRole('button', { name: 'Add', exact: true }).click();

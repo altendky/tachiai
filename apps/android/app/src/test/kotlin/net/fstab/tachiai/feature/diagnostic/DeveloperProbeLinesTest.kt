@@ -37,7 +37,7 @@ import net.fstab.tachiai.provider.twitch.TwitchAccessFields
 import net.fstab.tachiai.provider.twitch.TwitchAuthorizationProfile
 import net.fstab.tachiai.provider.twitch.TwitchErrorCategory
 import net.fstab.tachiai.provider.twitch.TwitchErrorShape
-import net.fstab.tachiai.provider.twitch.TwitchManifestRejection
+import net.fstab.tachiai.core.TwitchManifestRejection
 import net.fstab.tachiai.provider.twitch.diagnosticFields
 import org.junit.Assert.assertEquals
 import org.junit.Test

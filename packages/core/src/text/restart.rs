@@ -1,5 +1,5 @@
 //! The restart relays' and the feed preparation page's English and timing,
-//! and how a feed is named in the viewer (#1381), with Android's wording
+//! and how a feed is labelled in the viewer (#1381), with Android's wording
 //! (`PlaybackRestartActivity`, `MainProcessRestartActivity`, `RestartRelay`,
 //! `PrototypeRecovery` and `PrototypeActivity`).
 
@@ -115,43 +115,12 @@ pub fn preparing_feeds_text(line: PreparingFeedsLine) -> Text {
     })
 }
 
-/// How a provider instance is named: its own name, followed by its
-/// provider's when the name does not already contain it (ignoring case). A
-/// blank name is the provider's alone.
+/// A selected stream as the viewer names it: its provider instance's
+/// display names (the model's `provider_display_names`) and its title,
+/// "Tokyo · Twitch · Title".
 #[export]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ProviderDisplayNames {
-    pub primary: String,
-    pub provider: Option<String>,
-}
-
-/// How a provider instance named `name` of `provider` is shown.
-#[export]
-pub fn provider_display_names(name: String, provider: String) -> ProviderDisplayNames {
-    if name.trim().is_empty() {
-        ProviderDisplayNames {
-            primary: provider,
-            provider: None,
-        }
-    } else if name.to_lowercase().contains(&provider.to_lowercase()) {
-        ProviderDisplayNames {
-            primary: name,
-            provider: None,
-        }
-    } else {
-        ProviderDisplayNames {
-            primary: name,
-            provider: Some(provider),
-        }
-    }
-}
-
-/// A selected stream as the viewer names it: its provider instance's names
-/// ([`provider_display_names`]) and its title, "Tokyo · Twitch · Title".
-#[export]
-pub fn viewer_source_label(provider_name: String, provider: String, title: String) -> String {
-    let names = provider_display_names(provider_name, provider);
-    [Some(names.primary), names.provider, Some(title)]
+pub fn viewer_source_label(primary: String, provider: Option<String>, title: String) -> String {
+    [Some(primary), provider, Some(title)]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()

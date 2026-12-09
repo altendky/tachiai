@@ -1,0 +1,14 @@
+{
+  "function": "route_engine_timings",
+  "description": "How long a route's host waits around its route engines (RouteEngineOwner.IDLE_MS, ROUTE_SETTINGS_CHECK_MS): 5 s idle before an engine retires, and a 3 s settings check while playing.",
+  "cases": [
+    {
+      "name": "timings",
+      "input": {},
+      "expected": {
+        "idleMs": 5000,
+        "settingsCheckMs": 3000
+      }
+    }
+  ]
+}

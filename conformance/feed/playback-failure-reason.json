@@ -1,0 +1,142 @@
+{
+  "function": "playback_failure_reason",
+  "description": "A failed web session's feed failure reason (#1380, from playback-failure.ts failureReason): the adapter's reason, else Android's fallback for the failed step.",
+  "cases": [
+    {
+      "name": "account with no reason",
+      "input": {
+        "stage": "account",
+        "reason": null
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "identity with no reason",
+      "input": {
+        "stage": "identity",
+        "reason": null
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "stream with no reason",
+      "input": {
+        "stage": "stream",
+        "reason": null
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "gql with no reason",
+      "input": {
+        "stage": "gql",
+        "reason": null
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "permission with no reason",
+      "input": {
+        "stage": "permission",
+        "reason": null
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "media with no reason",
+      "input": {
+        "stage": "media",
+        "reason": null
+      },
+      "expected": "playerFailed"
+    },
+    {
+      "name": "timeout with no reason",
+      "input": {
+        "stage": "timeout",
+        "reason": null
+      },
+      "expected": "preparationTimeout"
+    },
+    {
+      "name": "cleanup with no reason",
+      "input": {
+        "stage": "cleanup",
+        "reason": null
+      },
+      "expected": "cleanupFailed"
+    },
+    {
+      "name": "cancelled with no reason",
+      "input": {
+        "stage": "cancelled",
+        "reason": null
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "unknown with no reason",
+      "input": {
+        "stage": "unknown",
+        "reason": null
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "account with loginExpired",
+      "input": {
+        "stage": "account",
+        "reason": "loginExpired"
+      },
+      "expected": "loginExpired"
+    },
+    {
+      "name": "timeout with networkFailed",
+      "input": {
+        "stage": "timeout",
+        "reason": "networkFailed"
+      },
+      "expected": "networkFailed"
+    },
+    {
+      "name": "unknown with playerFailed",
+      "input": {
+        "stage": "unknown",
+        "reason": "playerFailed"
+      },
+      "expected": "playerFailed"
+    },
+    {
+      "name": "cancelled with stopped",
+      "input": {
+        "stage": "cancelled",
+        "reason": "stopped"
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "media with stopped",
+      "input": {
+        "stage": "media",
+        "reason": "stopped"
+      },
+      "expected": "stopped"
+    },
+    {
+      "name": "cancelled with routeSwitching",
+      "input": {
+        "stage": "cancelled",
+        "reason": "routeSwitching"
+      },
+      "expected": "routeSwitching"
+    },
+    {
+      "name": "unknown with stopped",
+      "input": {
+        "stage": "unknown",
+        "reason": "stopped"
+      },
+      "expected": "stopped"
+    }
+  ]
+}

@@ -46,9 +46,18 @@ export interface AppConfiguredSource extends AppStream { instanceId: string; ser
 
 export const serviceTitle = (service: AppService) => service === 'abema' ? 'ABEMA' : 'Twitch';
 export const providerName = (provider: AppProvider) => provider.customName ?? provider.defaultName;
+// The model's display names (Android's providerDisplayNames): a blank name
+// shows the service title, a name containing it shows alone, any other name
+// shows with it. Before the model has loaded (a setup that could not be read
+// shows the default instances), the name alone.
 export function providerNames(provider: AppProvider): { primary: string; type?: string } {
-  const primary = providerName(provider), type = serviceTitle(provider.service);
-  return { primary, ...(primary.toLowerCase().includes(type.toLowerCase()) ? {} : { type }) };
+  return displayNames(providerName(provider), provider.service);
+}
+// The same for a provider instance's name and service.
+export function displayNames(name: string, service: AppService): { primary: string; type?: string } {
+  if (!loaded || !wellFormed(name)) return { primary: name };
+  const names = loaded.providerDisplayNames(name, { kind: service });
+  return { primary: names.primary, ...(names.service === null ? {} : { type: names.service }) };
 }
 const copy = <T>(value: T): T => structuredClone(value);
 const refused = () => Error('Public setup is unavailable.');
@@ -58,14 +67,34 @@ export const isDefaultProvider = (provider: AppProvider) => provider.id === defa
 // The model, once a setup read has loaded it; the setup screens open only
 // after that read.
 let loaded: TachiaiModel | undefined;
-// The model's limits (instances, routes per instance, streams per list), or
-// Android's values before the model has loaded.
+// The model's limits (instances, routes per instance, streams per list,
+// provider name length). Only setup screens read them, after a setup read
+// has loaded the model.
 export const appLimits = () => {
-  const limits = loaded?.modelLimits();
-  return { providers: limits?.maxProviderInstances ?? 16, routes: limits?.maxProviderRoutes ?? 8, streams: limits?.maxStreamsPerProvider ?? 32 };
+  if (!loaded) throw refused();
+  const limits = loaded.modelLimits();
+  return { providers: limits.maxProviderInstances, routes: limits.maxProviderRoutes, streams: limits.maxStreamsPerProvider,
+    providerName: limits.maxProviderName, linkInput: limits.maxLinkInput };
 };
-// The shared text rule (a provider name up to 64, a title up to 160).
-export const validName = (value: string, maximum = 64) => !!loaded && wellFormed(value) && loaded.textProblem(value, maximum) === null;
+// What Add by link submits (the model's rule, Android's): the trimmed input,
+// or null when it is refused.
+export const linkInput = (value: string): string | null => !!loaded && wellFormed(value) ? loaded.linkInput(value) : null;
+// A name typed for `provider` (Android's provider settings, the model's
+// rule): trimmed as Android trims, null showing the default name, and valid
+// when it passes the text rule and no other instance of the service has it.
+export function providerNameDraft(providers: readonly AppProvider[], provider: AppProvider, draft: string): { customName: string | null; valid: boolean } {
+  if (!loaded || !wellFormed(draft)) return { customName: draft.trim() || null, valid: false };
+  const instance = (item: AppProvider) => ({ id: item.id, service: { kind: item.service }, defaultName: item.defaultName,
+    customName: item.customName, routes: [], previousRoutes: [], extra: [] });
+  return loaded.providerNameDraft({ instances: [...providers.filter(item => item.id !== provider.id), provider].map(instance),
+    schemaMinor: 0, extra: [] }, provider.id, draft);
+}
+// Whether a collection's listed child can be chosen for a feed (Android's
+// ConfiguredEpisodeChoice): a video or broadcast with a title under the
+// model's text rule.
+export const validEpisodeChoice = (choice: AppEpisodeChoice, service: AppService) => !!loaded && wellFormed(choice.title) &&
+  loaded.episodeChoiceProblem({ provider: service, collection: modelResource(choice.collection), episode: modelResource(choice.episode),
+    title: choice.title }) === null;
 
 // The former built-in streams (Android's legacyConfiguredSources). New setups
 // and new instances start with none, as on Android; these only keep the short

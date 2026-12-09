@@ -54,3 +54,37 @@ export function clearKeyRequest(body: string, expectedKids: readonly string[]): 
   return { shape: 'standardKidsJson', bytes: binary.length, kidCount: kids.length,
     sessionType: new RegExp(TYPE).test(text) ? 'temporary' : 'absent', kidMatch: same ? 'sameSet' : 'differentSet' };
 }
+
+// The shared core's Clear Key licence rule (reveal_clear_key_license, #1373,
+// from Android's native-bootstrap.js and isolate-exchange.js): the standard
+// licence of a helper's answer, for the challenge's key IDs (unpadded
+// base64url). The answer is 1 to 64 KiB of UTF-8 JSON whose keys are 1 to 16
+// objects with a string kid and k, each 22 base64url digits once trailing '='
+// is removed, naming exactly the challenge's distinct key IDs; other fields
+// are dropped. Undefined when anything is refused. Key material: in memory
+// only, for the same fresh CDM; never logged or kept.
+export function clearKeyLicense(answer: Uint8Array, kids: readonly string[]): Uint8Array | undefined {
+  if (answer.byteLength < 1 || answer.byteLength > 65536 || !kids.length) return undefined;
+  let value: unknown;
+  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(answer)); } catch { return undefined; }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const answers = (value as { keys?: unknown }).keys;
+  if (!Array.isArray(answers) || answers.length < 1 || answers.length > 16) return undefined;
+  const text = (key: unknown, name: 'kid' | 'k') => {
+    const field = key && typeof key === 'object' && !Array.isArray(key) ? (key as Record<string, unknown>)[name] : undefined;
+    const trimmed = typeof field === 'string' ? field.replace(/=+$/, '') : undefined;
+    return trimmed !== undefined && /^[A-Za-z0-9_-]{22}$/.test(trimmed) ? trimmed : undefined;
+  };
+  const keys: { kty: 'oct'; k: string; kid: string }[] = [];
+  for (const key of answers) {
+    const kid = text(key, 'kid'), k = text(key, 'k');
+    if (kid === undefined || k === undefined) return undefined;
+    keys.push({ kty: 'oct', k, kid });
+  }
+  if (new Set(keys.map(key => key.kid)).size !== keys.length || keys.length !== kids.length || keys.some(key => !kids.includes(key.kid))) return undefined;
+  const licence = new TextEncoder().encode(JSON.stringify({ keys, type: 'temporary' }));
+  return licence.byteLength <= 65536 ? licence : undefined;
+}
+
+// A manifest key ID (UUID) as a challenge names it.
+export const clearKeyKid = (uuid: string): string | undefined => uuidKid(uuid);

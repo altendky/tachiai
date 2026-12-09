@@ -1,5 +1,5 @@
 import type shaka from 'shaka-player/dist/shaka-player.compiled.debug';
-import { clearKeyRequest } from './abema-clear-key';
+import { clearKeyKid, clearKeyLicense, clearKeyRequest } from './abema-clear-key';
 
 type Hook = { target: object; name: string; before?: PropertyDescriptor; installed: unknown };
 const closedError = () => new Error('Protected CDM refused');
@@ -162,10 +162,17 @@ export class AbemaCdmOwner {
     this.counts.initialRequests++; this.challenge.fill(0); this.challenge = undefined;
   }
 
-  expectResponse(data: ArrayBuffer): void {
+  // The helper's answer, as the standard Clear Key licence of the shared
+  // core's rule (#1373), as Android's page and isolate write it: only that
+  // licence reaches the same fresh CDM.
+  expectResponse(data: ArrayBuffer): ArrayBuffer {
     this.active();
     if (this.counts.initialRequests !== 1 || this.counts.responses || !(data instanceof ArrayBuffer) || !data.byteLength || data.byteLength > 65536) this.refuse();
-    this.response = new Uint8Array(data).slice(); this.counts.responses++;
+    const kids = (this.kids ?? []).map(clearKeyKid);
+    const licence = kids.every(kid => kid !== undefined) ? clearKeyLicense(new Uint8Array(data), kids as string[]) : undefined;
+    if (!licence) return this.refuse();
+    this.response = licence.slice(); this.counts.responses++;
+    return licence.buffer as ArrayBuffer;
   }
 
   evidence() { return { ...this.counts, updateAccepted: this.updated, sessionClosed: this.closed, violation: this.failed || this.restoreFailed }; }

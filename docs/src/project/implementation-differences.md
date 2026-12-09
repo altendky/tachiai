@@ -415,10 +415,12 @@ Android's `ClearKeyRequestProbe.kt`
 ([#1373](https://github.com/altendky/tachiai/issues/1373)). Android calls the
 core; the provider frame, which cannot compile the core, applies a copy tested
 against its vectors (`abema-clear-key.ts`) and still requires the temporary
-session type, which Android's rule leaves optional. Android also checks the
+session type, which Android's rule leaves optional. Android checks the
 licence its page or isolate normalized against the core's
-`reveal_clear_key_license` before its CDM reads it; the browser still passes
-the helper's answer to its session unnormalized.
+`reveal_clear_key_license` before its CDM reads it; the provider frame's CDM
+owner normalizes the helper's answer with a copy of that rule tested against
+its vectors, so only the standard licence reaches either CDM (user decision on
+#1373, 2026-12-09).
 
 The distinct [protected replay decoder diagnostic](web-abema-routing.md#separate-protected-replay-decoder-diagnostic)
 adds muted Shaka 5.3.3 MSE decoding to a new fresh CUSTOM/CSAI source and one

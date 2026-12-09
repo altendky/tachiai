@@ -55,7 +55,7 @@ test('a Twitch live check reports live or not live for the picker (#1223)', asyn
   const result = await page.evaluate(async () => {
     const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
     const prepare = async (live: boolean | 'missing' | 'failed', resource = { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' as 'CHANNEL' | 'VIDEO' }) => {
-      const heard: boolean[] = [];
+      const heard: unknown[] = [];
       const account = { request: async (raw: string) => {
         const url = new URL(raw);
         if (url.hostname === 'gql.twitch.tv')
@@ -71,9 +71,11 @@ test('a Twitch live check reports live or not live for the picker (#1223)', asyn
     return { live: await prepare(true), offline: await prepare(false), missing: await prepare('missing'), failed: await prepare('failed'),
       replay: await prepare(true, { kind: 'video', identity: '123', intent: 'VIDEO' }) };
   });
-  // No such broadcaster is not live, as the picker's batch read finds it; a
-  // failed check and a replay say nothing.
-  expect(result).toEqual({ live: [true], offline: [false], missing: [false], failed: [], replay: [] });
+  // The lookup's end, which the core reads (picker_live_lookup): a channel
+  // that is not live and no such broadcaster are not found; a failed check
+  // and a replay say nothing.
+  const notFound = { kind: 'failed', failure: 'notFound' };
+  expect(result).toEqual({ live: [{ kind: 'found' }], offline: [notFound], missing: [notFound], failed: [], replay: [] });
 });
 
 test('Twitch resource parsing and explicit live refusal never dispatch an alternate source', async ({ page }) => {

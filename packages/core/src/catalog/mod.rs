@@ -11,16 +11,20 @@
 mod duration;
 mod episodes;
 mod failure;
+mod labels;
 mod navigation;
 mod page;
 mod replay_length;
+mod startup;
 
 pub use duration::*;
 pub use episodes::*;
 pub use failure::*;
+pub use labels::*;
 pub use navigation::*;
 pub use page::*;
 pub use replay_length::*;
+pub use startup::*;
 
 use crate::export;
 

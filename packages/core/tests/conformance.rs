@@ -124,6 +124,12 @@ functions! {
     replay_length_accepted(asked, found);
     replay_length_finish(outcome, current);
     replay_length_next(candidates);
+    replay_length_limits();
+    abema_catalog_labels();
+    twitch_catalog_labels();
+    twitch_catalog_access(state, failure);
+    abema_startup_read_failure(failure);
+    twitch_startup_read_failure(state, failure);
     diagnostic_event_line(tag, event, fields);
     diagnostic_page_tags();
     diagnostic_line(tag, fields);
@@ -224,6 +230,7 @@ functions! {
     picker_live_apply(state, events);
     picker_live_visible(state);
     picker_live_status_text(status);
+    picker_live_lookup(lookup);
     playback_notice_text(notice);
     playback_stopped_text(notice, cleanup_failed);
     viewer_stop_notice(stop, playback_retiring);

@@ -692,7 +692,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Pool, proofs, identities (R1) | `route_pool`, `route_pool_resolve` | `providerRoutePoolSnapshot`, `ProviderRoutePoolSnapshot.resolve` |
 | An owner's route kept by a settings change (R12) | `route_pool_repin` | `abemaCatalogRouteKept` (a playing ABEMA feed's account lease) |
 | Retryable classification (R3) | `route_transport_retryable`, `startup_rejection_retryable` | `retryableAvailability`, `ProviderStartupRejection.retryable` |
-| A failed startup read's rejection | `provider_startup_rejection` | `AbemaChannelStartupObservation.rejection`, `twitchStartupRejection`; the web's Connection line (`app-accounts.ts`) |
+| A failed startup read's rejection | `abema_startup_read_failure`, `twitch_startup_read_failure`, `provider_startup_rejection` | `AbemaChannelStartupObservation.rejection`, `twitchStartupRejection`; the web's Connection line (`app-accounts.ts`) |
 | Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
 | The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
@@ -927,7 +927,8 @@ turned into vectors under `conformance/catalog`:
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 | A collection's Episodes | `collection_episodes_apply`, `collection_episodes_footer`, `collection_episodes_footer_text` | `PickerCollectionEpisodes` (`CollectionEpisodes.kt`), `CollectionEpisodesPage` |
 | Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
-| Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`) |
+| Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish`, `replay_length_limits` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`), `AbemaMetadataRuntimeCoordinator` (`replayLengths`) |
+| Tabs, child lists and Twitch's list access (#1382) | `abema_catalog_labels`, `twitch_catalog_labels`, `twitch_catalog_access` | `AbemaChannelCatalog`, `AbemaScheduleCatalog`, `AbemaSeriesChildrenCatalog`, `AbemaCollectionKind`, `TwitchProviderCatalog.capabilities` |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -1275,7 +1276,7 @@ ported from Android's selection with its tests turned into vectors under
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
-| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
+| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text`, `picker_live_lookup` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
 | Watch in the background | `WatchPhase`, `WatchBackground`, `WatchLine`, `watch_background`, `PickerDestination`, `watch_navigation` | `PrototypeActivity.onPause` (`watchPhase`), `onResume` (`resumeLine`); its other activities pause it | `app-main.ts` (`onAppForeground`, `navigate`), `BrowserAppPlayback.background` |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app

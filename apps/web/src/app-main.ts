@@ -15,7 +15,7 @@ import { AppRouteSettings } from './app-route-settings';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText } from './core-text';
-import type { PickerDestination, PickerLine, RouteStartupStatus, SettingsLine, WatchBackground, WatchLine, WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
+import type { PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, WatchBackground, WatchLine, WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
 import { abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
@@ -33,9 +33,9 @@ export interface AppWatchStartup {
   progress(step: AppWatchProgress): void;
   entered(): void;
   exited(): void;
-  // The viewer found a configured Twitch broadcaster live or not live: the
-  // picker shows it (#1223).
-  liveChecked?(instanceId: string, resource: AppResource, live: boolean): void;
+  // How the viewer's lookup of a configured Twitch broadcaster ended: the
+  // picker shows it live or not live (#1223).
+  liveChecked?(instanceId: string, resource: AppResource, lookup: PickerLiveLookup): void;
 }
 // Supplied by a trusted entry module once normal playback is implemented.
 // Public setup is never interpreted as account, routing or playback authority.

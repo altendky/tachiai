@@ -6,7 +6,7 @@ import { twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReaso
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailureStage } from './playback-failure';
 import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
 import { diagnostic } from './diagnostics';
-import type { TwitchLivePermission as CorePermission } from '../../../build/core/web/tachiai_core_web.js';
+import type { TwitchLivePermission as CorePermission, PickerLiveLookup } from '../../../build/core/web/tachiai_core_web.js';
 
 // Source requests in order: identity, live stream, playback access (GQL),
 // then the identity confirmation. Reported before each request is queued.
@@ -21,10 +21,10 @@ const livePermission = (permission: CorePermission): TwitchLivePermission =>
   ({ status: LIVE_STATUS[permission.status], reason: LIVE_REASON[permission.reason] });
 
 // Trusted browser adapter: signed sources never enter public setup or UI state.
-// liveChecked hears whether a live channel's check found it live or not live
-// (no such broadcaster is not live), as the picker shows it (#1223).
+// liveChecked hears how a live channel's lookup ended: found, or not found (a
+// channel that is not live, or no such broadcaster), for the picker (#1223).
 export async function prepareTwitchAppSource(account: TwitchAccountRequests, resource: AppResource, signal: AbortSignal,
-  progress?: (phase: TwitchSourcePhase) => void, liveChecked?: (live: boolean) => void): Promise<string> {
+  progress?: (phase: TwitchSourcePhase) => void, liveChecked?: (lookup: PickerLiveLookup) => void): Promise<string> {
   // Each request records only its step and numeric response status. Every
   // refusal keeps the original message and carries that closed classification.
   let phase: TwitchSourcePhase | undefined, status: number | undefined;
@@ -56,8 +56,8 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     let user: Awaited<ReturnType<TwitchAppCatalog['liveIdentity']>> | undefined;
     if (live) {
       try { user = await catalog.liveIdentity(resource, signal); }
-      catch (error) { if (error instanceof TwitchLiveUnavailable && !signal.aborted) liveChecked?.(false); throw error; }
-      if (!signal.aborted) liveChecked?.(true);
+      catch (error) { if (error instanceof TwitchLiveUnavailable && !signal.aborted) liveChecked?.({ kind: 'failed', failure: 'notFound' }); throw error; }
+      if (!signal.aborted) liveChecked?.({ kind: 'found' });
     }
     if (!live && (resource.intent !== 'VIDEO' || resource.kind !== 'video')) throw Error('Twitch resource unavailable.');
     // The core's request, answer and usher URI (#991).

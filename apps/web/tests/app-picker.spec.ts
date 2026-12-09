@@ -186,7 +186,7 @@ test('Twitch channels show a placeholder until their live status is checked, the
   // The viewer's live check updates the picker.
   await watch(page).click();
   const instance = (await setup(page)).providers[1].id;
-  await drive(page, `window.liveFake.startup.liveChecked(${JSON.stringify(instance)}, { kind: 'broadcaster', identity: '100000001', intent: 'CHANNEL' }, true)`);
+  await drive(page, `window.liveFake.startup.liveChecked(${JSON.stringify(instance)}, { kind: 'broadcaster', identity: '100000001', intent: 'CHANNEL' }, { kind: 'found' })`);
   await expect(small(twitch[0])).toHaveText('live');
   // Back at the picker within a minute, the fresh results stay current.
   await drive(page, 'window.liveFake.resolve()');

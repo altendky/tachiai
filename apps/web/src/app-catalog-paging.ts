@@ -1,7 +1,7 @@
-import type { CatalogEntrySource, CatalogListingKind, CatalogNavigationEvent, CatalogNavigationOutcome, CatalogPageEvent, CatalogPageFailure,
+import type { CatalogEntrySource, CatalogLabels, CatalogListingKind, CatalogNavigationEvent, CatalogNavigationOutcome, CatalogPageEvent, CatalogPageFailure,
   CatalogPageOutcome, CatalogPageState, CatalogPageTail, CatalogShownListing } from '../../../build/core/web/tachiai_core_web.js';
-import type { AppProvider, AppStream } from './app-config';
-import type { AppCatalogAccess, AppCatalogFailure, AppCatalogQuery } from './app-services';
+import type { AppProvider, AppResource, AppStream } from './app-config';
+import type { AppCatalogAccess, AppCatalogCapabilities, AppCatalogFailure, AppCatalogQuery } from './app-services';
 import { renderText } from './core-text';
 
 // Find streams' paging and navigation rules come from the shared core
@@ -14,7 +14,7 @@ export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_co
   'catalogLimits' | 'catalogPageApply' | 'catalogPageTail' | 'catalogPageEndText' | 'catalogNavigationApply' | 'catalogDuration' |
   'catalogDurationText' | 'catalogFailureNotice' | 'catalogFailureText' | 'collectionEpisodesFailure' | 'collectionEpisodesFailureText' |
   'catalogAccessText' | 'catalogMetadataRefreshText' | 'catalogNoticeText' | 'catalogEntryDetailsText' | 'settingsText' |
-  'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish'>;
+  'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits' | 'twitchCatalogLabels'>;
 export type { CatalogPageFailure, CatalogPageState, CatalogPageTail };
 
 let loading: Promise<CatalogCore> | undefined;
@@ -52,6 +52,24 @@ export const pageFailure = (failure: AppCatalogFailure) => failure.toLowerCase()
 // holds it) only lost access does.
 export const catalogFailureClears = (core: CatalogCore, failure: AppCatalogFailure, cursor?: string, paging: CatalogPageState | null = null) =>
   catalogPage(core, paging, { kind: 'failed', failure: pageFailure(failure), cursor: cursor ?? null })[1].kind === 'cleared';
+
+// A provider catalog's Find streams tabs and child lists, with the shared
+// core's labels (abema_catalog_labels, twitch_catalog_labels, #1382) as on
+// Android. `browse` is this app's collection for the browse tab, which is
+// shown first unless the provider names another. `collections` gives each
+// collection's access (undefined: the instance's), or false when this app
+// does not list it.
+export function catalogCapabilities(labels: CatalogLabels, browse: string,
+  collections: (id: string) => AppCatalogAccess | undefined | false): AppCatalogCapabilities {
+  return { browse: { id: browse, title: labels.browseTitle },
+    collections: labels.collections.flatMap(({ id, title }) => {
+      const access = collections(id);
+      return access === false ? [] : [{ id, title, ...(access ? { access } : {}) }];
+    }),
+    initial: labels.initialCollection ?? browse, search: true, lookup: true,
+    children: labels.children.map(({ kind, intent, label, headingPrefix }) =>
+      ({ kind, intent: intent.toUpperCase() as AppResource['intent'], label, heading: headingPrefix })) };
+}
 
 export const catalogListingKind = (query: AppCatalogQuery): CatalogListingKind => 'parent' in query ? 'children' : 'search' in query ? 'search' : 'tab';
 export const catalogShownListing = (tab: string | undefined, query: AppCatalogQuery, loading: boolean, hasEntries: boolean,

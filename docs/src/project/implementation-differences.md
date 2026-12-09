@@ -89,7 +89,9 @@ with a software CDM; a secure-decoder feed would be reported unavailable.
 Phone and TV share the code, setting and More item. The controlled browser
 fixture and the web client do not implement it, and no Apple implementation
 exists; a web version would need readable frames (for example a canvas copy of
-a non-protected video element) and its own recognizer.
+a non-protected video element) and its own recognizer. Which text is a
+name's printed reading, and its romanization, come from the shared core
+([#1383](https://github.com/altendky/tachiai/issues/1383)).
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).
@@ -1239,7 +1241,12 @@ deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
 Route changes during playback follow the engine's rules for every platform
 (R12, user decisions 2026-12-03): an unchanged route keeps playing, a
 playing route that was deleted or taken off the list moves its feeds, and a
-removed provider or stream stops its feeds. The playback hold of PR #980,
+removed provider or stream stops its feeds. Which streams were removed is the
+shared core's `configured_stream_removed`, with Android's rule on every platform
+(user decision on [#1381](https://github.com/altendky/tachiai/issues/1381),
+2026-12-09): only a stream deleted from its provider's readable list stops its
+feed, a stream whose link was edited keeps playing what it already has, and a
+setup that cannot be read is ignored. The playback hold of PR #980,
 which deferred such changes until the feeds stopped, is gone. Desktop saves
 no route edits (an edit is a new route), so the edited-route case only
 arises from the store's other changes. A route-sidecar that exits fails its
@@ -1277,7 +1284,10 @@ both parsers accept an upper-case scheme. A refused route import shows the
 model's `route_import_failure_text`, Android's wording, on every platform, and
 the kinds' titles, the import field's label and the Routes help are the
 model's too (drift 28), naming the kinds the host offers. The desktop's message
-for a kind its build does not run (UX-016) stays its own. A file that cannot
+for a kind its build does not run (UX-016) stays its own wording, now the
+model's `route_kind_unavailable_text`. A failed save on the web or desktop
+shows Android's save failure whatever the store's category (#1379; a refused
+name showed its own message before). A file that cannot
 be read, or a preview that fails unexpectedly, shows Android's "Could not read
 the configuration…" (`route_import_unreadable_text`).
 

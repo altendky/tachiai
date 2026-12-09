@@ -3,20 +3,17 @@ package net.fstab.tachiai.platform.diagnostics
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.viewerMainStepFields
 
 // Closed main-thread step timings at Stop and feed start (#769). Each line
 // holds a fixed step name and its milliseconds, never a value, URL or identity.
 // Work on any other thread is not recorded. The core writes the line (#1320),
-// so a camelCase step name is written in capitals: step=PLAYER_RELEASE.
+// so a camelCase step name is written in capitals: step=PLAYER_RELEASE. The
+// core checks the name and clamps the milliseconds (viewer_main_step_fields).
 internal object ViewerMainSteps {
-    private val STEP = Regex("[a-z][A-Za-z]{0,31}")
-    fun line(step: String, ms: Long): String {
-        require(step.matches(STEP))
-        return diagnosticMessage(DiagnosticTag.VIEWER_MAIN, DiagnosticKey.VIEWER to "MAIN_STEP",
-            DiagnosticKey.STEP to step, DiagnosticKey.MS to ms.coerceIn(0L, 86_400_000L))
-    }
+    fun line(step: String, ms: Long): String =
+        diagnosticMessage(DiagnosticTag.VIEWER_MAIN, requireNotNull(viewerMainStepFields(step, ms)))
     fun onMain() = Looper.myLooper() == Looper.getMainLooper()
     inline fun <T> time(step: String, block: () -> T): T {
         if (!onMain()) return block()

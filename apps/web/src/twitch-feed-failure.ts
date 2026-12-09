@@ -54,20 +54,16 @@ export function twitchRequestReason(core: MediaRequestCore, http: number | undef
   return event === undefined ? undefined : webFeedReason(core.providerMediaFailureReason(event, http ?? null));
 }
 
-// The core's neutral category for a Shaka player error, as Android maps
-// Media3's codes. Only the category is passed on; Shaka's numbers mean
-// something different from Media3's and stay in the Status panel. A live feed whose
-// playhead fell behind the seek range fell behind the live window.
-export function shakaPlayerCategory(sdkCategory: number | undefined, sdkCode: number | undefined,
-  behindLiveWindow: boolean): PlayerFailureCategory | undefined {
-  if (behindLiveWindow) return 'behindLiveWindow';
-  if (sdkCategory === undefined) return undefined;
-  // Shaka's network errors: 1002 HTTP_ERROR, 1003 TIMEOUT.
-  if (sdkCategory === 1) return sdkCode === 1002 ? 'ioConnectionFailed' : sdkCode === 1003 ? 'ioConnectionTimeout' : 'ioUnspecified';
-  return 'unspecified';
+// The player's own failure, after any refused request, from Shaka's error
+// as the shared core maps it (shaka_player_failure, #1372): a DRM error is a
+// license failure, anything else the player's with the core's neutral
+// category, as Android maps Media3's codes. Shaka's numbers stay in the
+// Status panel. A live feed whose playhead fell behind the seek range fell
+// behind the live window.
+export type PlayerFailureCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
+  'providerMediaFailureReason' | 'shakaPlayerFailure'>;
+export function twitchPlayerFailure(core: PlayerFailureCore, media: TwitchMediaDiagnostic, behindLiveWindow: boolean):
+  { reason: FeedFailureReason; category?: PlayerFailureCategory } {
+  const failure = core.shakaPlayerFailure(media.sdkCategory ?? null, media.sdkCode ?? null, behindLiveWindow);
+  return { reason: webFeedReason(core.providerMediaFailureReason(failure.event, null)), ...(failure.category ? { category: failure.category } : {}) };
 }
-
-// The player's own failure, after any refused request: a DRM error (Shaka
-// category 6) is a license failure, anything else the player's.
-export const twitchPlayerReason = (media: TwitchMediaDiagnostic): FeedFailureReason =>
-  media.sdkCategory === 6 ? 'license-failed' : 'player-failed';

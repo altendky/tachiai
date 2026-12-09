@@ -24,7 +24,7 @@ export type TwitchAccountCore = Pick<typeof import('../../../build/core/web/tach
   'twitchDeviceDeadlineMs' | 'twitchDeviceNextIntervalMs' | 'twitchDevicePoll' | 'twitchDeviceWait' | 'twitchTokenResponse' |
   'twitchValidationPlan' | 'twitchValidationResponse' | 'twitchValidationStatus' | 'twitchActivationLink' | 'twitchDeviceCodeValid' |
   'twitchDeviceForm' | 'twitchOauthUrl' | 'twitchSignInRevokes' | 'revealTwitchDeviceTokenForm' | 'revealTwitchRefreshForm' | 'revealTwitchRevokeForm' |
-  'revealTwitchValidateAuthorization' | 'twitchDeviceCodeFailure' | 'twitchDevicePollFailure' | 'twitchHelixUrlValid'>;
+  'revealTwitchValidateAuthorization' | 'twitchDeviceCodeFailure' | 'twitchDevicePollFailure' | 'twitchHelixUrlValid' | 'twitchApiRequestAdmitted'>;
 let loadingCore: Promise<TwitchAccountCore> | undefined;
 export function loadTwitchAccountCore(): Promise<TwitchAccountCore> {
   const loading = loadingCore ??= (async () => {
@@ -154,13 +154,15 @@ function requestLimits(timing: HttpTiming) {
     read() { if (timing.readMs === undefined) return; if (waiting !== undefined) { clearTimeout(waiting); timers.delete(waiting); } waiting = after(timing.readMs); },
     end() { for (const timer of timers) clearTimeout(timer); timers.clear(); } };
 }
-// The account's requests: authorization and GraphQL, and exactly the Helix
-// requests the shared core builds (twitch_helix_url_valid, Android's route
-// guard). The core loads first; a request is refused if it cannot.
+// The account's requests: authorization and GraphQL (the shared core's
+// twitch_api_request_admitted, #1372), and exactly the Helix requests the
+// core builds (twitch_helix_url_valid, Android's route guard). The core loads
+// first; a request is refused if it cannot.
 export async function admittedTwitchAppApi(url: URL, method: string): Promise<boolean> {
-  if (admittedTwitchApi(url, method)) return true;
-  if (method !== 'GET') return false;
-  try { return (await loadTwitchAccountCore()).twitchHelixUrlValid(url.href); } catch { return false; }
+  try {
+    const core = await loadTwitchAccountCore();
+    return admittedTwitchApi(core, url, method) || method === 'GET' && core.twitchHelixUrlValid(url.href);
+  } catch { return false; }
 }
 
 // One refresh per stored pair in this page. Web Locks extend the exclusion to

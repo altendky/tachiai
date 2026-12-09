@@ -1,0 +1,18 @@
+{
+  "function": "frame_text_name_tuning",
+  "description": "Android's FrameTextNameTuning values.",
+  "cases": [
+    {
+      "name": "Android's tuning",
+      "input": {},
+      "expected": {
+        "readingOverlap": 0.6,
+        "minGapLines": -0.5,
+        "maxGapLines": 1.0,
+        "maxDetailRegions": 3,
+        "maxMisses": 2,
+        "maxNameKanji": 6
+      }
+    }
+  ]
+}

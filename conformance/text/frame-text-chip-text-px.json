@@ -1,0 +1,204 @@
+{
+  "function": "frame_text_chip_text_px",
+  "description": "A chip's text size in view pixels (Android's FrameTextLayer): the source line's height on screen times 0.75, between the given minimum and maximum, in Kotlin Float arithmetic.",
+  "cases": [
+    {
+      "expected": 31.5,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 20,
+        "maximumPx": 84.0,
+        "minimumPx": 31.5,
+        "videoHeight": 1080
+      },
+      "name": "line 20 of a 540 sample on 1080 px video, 31.5 to 84"
+    },
+    {
+      "expected": 30.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 20,
+        "maximumPx": 32.0,
+        "minimumPx": 12.0,
+        "videoHeight": 1080
+      },
+      "name": "line 20 of a 540 sample on 1080 px video, 12 to 32"
+    },
+    {
+      "expected": 36.75,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 20,
+        "maximumPx": 98.0,
+        "minimumPx": 36.75,
+        "videoHeight": 1080
+      },
+      "name": "line 20 of a 540 sample on 1080 px video, 36.75 to 98"
+    },
+    {
+      "expected": 36.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 36,
+        "maximumPx": 84.0,
+        "minimumPx": 31.5,
+        "videoHeight": 720
+      },
+      "name": "line 36 of a 540 sample on 720 px video, 31.5 to 84"
+    },
+    {
+      "expected": 32.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 36,
+        "maximumPx": 32.0,
+        "minimumPx": 12.0,
+        "videoHeight": 720
+      },
+      "name": "line 36 of a 540 sample on 720 px video, 12 to 32"
+    },
+    {
+      "expected": 36.75,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 36,
+        "maximumPx": 98.0,
+        "minimumPx": 36.75,
+        "videoHeight": 720
+      },
+      "name": "line 36 of a 540 sample on 720 px video, 36.75 to 98"
+    },
+    {
+      "expected": 48.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 16,
+        "maximumPx": 84.0,
+        "minimumPx": 31.5,
+        "videoHeight": 2160
+      },
+      "name": "line 16 of a 540 sample on 2160 px video, 31.5 to 84"
+    },
+    {
+      "expected": 32.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 16,
+        "maximumPx": 32.0,
+        "minimumPx": 12.0,
+        "videoHeight": 2160
+      },
+      "name": "line 16 of a 540 sample on 2160 px video, 12 to 32"
+    },
+    {
+      "expected": 48.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 16,
+        "maximumPx": 98.0,
+        "minimumPx": 36.75,
+        "videoHeight": 2160
+      },
+      "name": "line 16 of a 540 sample on 2160 px video, 36.75 to 98"
+    },
+    {
+      "expected": 84.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 100,
+        "maximumPx": 84.0,
+        "minimumPx": 31.5,
+        "videoHeight": 1080
+      },
+      "name": "line 100 of a 540 sample on 1080 px video, 31.5 to 84"
+    },
+    {
+      "expected": 32.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 100,
+        "maximumPx": 32.0,
+        "minimumPx": 12.0,
+        "videoHeight": 1080
+      },
+      "name": "line 100 of a 540 sample on 1080 px video, 12 to 32"
+    },
+    {
+      "expected": 98.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 100,
+        "maximumPx": 98.0,
+        "minimumPx": 36.75,
+        "videoHeight": 1080
+      },
+      "name": "line 100 of a 540 sample on 1080 px video, 36.75 to 98"
+    },
+    {
+      "expected": 31.5,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 7,
+        "maximumPx": 84.0,
+        "minimumPx": 31.5,
+        "videoHeight": 1080
+      },
+      "name": "line 7 of a 540 sample on 1080 px video, 31.5 to 84"
+    },
+    {
+      "expected": 12.0,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 7,
+        "maximumPx": 32.0,
+        "minimumPx": 12.0,
+        "videoHeight": 1080
+      },
+      "name": "line 7 of a 540 sample on 1080 px video, 12 to 32"
+    },
+    {
+      "expected": 36.75,
+      "input": {
+        "frameHeight": 540,
+        "lineHeight": 7,
+        "maximumPx": 98.0,
+        "minimumPx": 36.75,
+        "videoHeight": 1080
+      },
+      "name": "line 7 of a 540 sample on 1080 px video, 36.75 to 98"
+    },
+    {
+      "expected": 49.454254150390625,
+      "input": {
+        "frameHeight": 541,
+        "lineHeight": 33,
+        "maximumPx": 84.0,
+        "minimumPx": 31.5,
+        "videoHeight": 1081
+      },
+      "name": "line 33 of a 541 sample on 1081 px video, 31.5 to 84"
+    },
+    {
+      "expected": 32.0,
+      "input": {
+        "frameHeight": 541,
+        "lineHeight": 33,
+        "maximumPx": 32.0,
+        "minimumPx": 12.0,
+        "videoHeight": 1081
+      },
+      "name": "line 33 of a 541 sample on 1081 px video, 12 to 32"
+    },
+    {
+      "expected": 49.454254150390625,
+      "input": {
+        "frameHeight": 541,
+        "lineHeight": 33,
+        "maximumPx": 98.0,
+        "minimumPx": 36.75,
+        "videoHeight": 1081
+      },
+      "name": "line 33 of a 541 sample on 1081 px video, 36.75 to 98"
+    }
+  ]
+}

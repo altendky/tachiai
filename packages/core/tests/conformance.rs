@@ -387,6 +387,13 @@ functions! {
     reveal_abema_token_user_id(body, guest_id) -> Result;
     reveal_abema_validation_context_value(text, deadline_elapsed_ms, now_elapsed_ms, field) -> Result;
     abema_verification_uri_valid(text);
+    reveal_abema_guest_value(body, field) -> Result;
+    abema_guest_profile_user_id(body) -> Result;
+    abema_challenge_body_valid(body, client_id);
+    abema_challenge_uri_valid(text);
+    abema_device_challenge_expires_in(body) -> Result;
+    reveal_abema_device_challenge_value(body, field) -> Result;
+    abema_device_token_refusal(body);
     abema_replay_length_projection(text, request);
     abema_schedule_projection(text, channel_id);
     abema_search_projection(text, module_page);
@@ -449,6 +456,14 @@ functions! {
     abema_manifest_seconds(text);
     abema_replay_length_manifest(value, slot_id, media_token);
     reveal_abema_media_token(body_text);
+    reveal_abema_bootstrap_media_token(body_text) -> Result;
+    abema_bootstrap_region(page_text) -> Result;
+    abema_bootstrap_channel(body_text, channel_id, configured, open) -> Result;
+    abema_bootstrap_slot(body_text, channel_id, slot_id, access, chase_authority_ids, premium_lapsed, now_ms) -> Result;
+    abema_bootstrap_program(body_text, episode_id, configured, now_ms) -> Result;
+    abema_bootstrap_episode_source(url, episode_id, media_token);
+    abema_bootstrap_channel_source(url, channel_id, media_token, modern, device_type_id);
+    abema_bootstrap_slot_source(url, slot_id, media_token);
     abema_program_title(body_text, episode_id) -> Result;
     abema_slot_title(body_text, channel_id, slot_id) -> Result;
     abema_request_limits();

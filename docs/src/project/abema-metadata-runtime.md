@@ -77,7 +77,8 @@ bounded to 64 KiB; a strict flat guest DTO rejects duplicated or unknown fields,
 trailing data, malformed UTF-8 and invalid identity/token types and bounds. The
 only admitted response fields are `user_id`, `access_token` and optional
 `refresh_token`; refresh is discarded rather than adopted. An upstream schema
-change must fail for review.
+change must fail for review. Since #1300 the shared core reads that DTO
+([account operations](#account-operations)); the page only bounds the bytes.
 
 Retained device/application/grant/profile session state stays in the JavaScript
 closure. Diagnostic polling exposes only fixed status/failure categories. Platform
@@ -121,8 +122,10 @@ fetch wrapper for the discovery operations: `VERIFY_EPISODE`, `FETCH_EPISODE`,
 `FETCH_SERIES`, `FETCH_SLOT`, `FETCH_SCHEDULE`, `FETCH_SEARCH` and
 `FETCH_REPLAY_LENGTHS`.
 
-- After guest setup or account binding the page reports `READY` and requests
-  nothing on its own.
+- After loading the modules and checking their endpoints the page reports
+  `READY` and requests nothing on its own. Kotlin then signs a guest in
+  ([account operations](#account-operations)) unless the page holds the saved
+  account's bearer.
 - `AbemaMetadataRuntimeCoordinator` builds each URL with the core's request
   grammar and asks the page, through `evaluateJavascript`, to fetch it.
   `fetch(url, maximum, timeout, item, bearer)` returns a handle.
@@ -154,8 +157,49 @@ fetch wrapper for the discovery operations: `VERIFY_EPISODE`, `FETCH_EPISODE`,
   in order. What crosses IPC to the main process is unchanged: the normalized
   catalog results.
 
-The account operations (profile, challenge, token observation, account link and
-validation) still parse in the page; this change does not cover them.
+### Account operations
+
+Since the same decision on #1300 the guest login and the account operations
+(`GUEST_ONLY`, `VERIFY_PROFILE`, `VERIFY_DEVICE_AUTHORIZATION`,
+`OBSERVE_DEVICE_TOKEN`, `PREPARE_ACCOUNT_LINK` and
+`PREPARE_ACCOUNT_VALIDATION`) use the same wrapper. Kotlin drives each step,
+the page sends it and the core reads each answer:
+
+- `guest()` sends the guest login, built as before from the unchanged
+  application-key helper and the provider's request model. The core's
+  `reveal_abema_guest_value` reads the strict flat DTO. `bind(userId, bearer)`
+  hands the ID and bearer back to the page, which requires the provider's user
+  model to agree before any request carries the bearer.
+- Kotlin builds the guest's own profile URL and the page fetches it once. The
+  core's `abema_guest_profile_user_id` reads `profile.userId`; it must name the
+  guest.
+- `challengeBody(clientId)` builds the device-authorization body from the
+  provider's model for that matched guest. The core's
+  `abema_challenge_body_valid` checks it before `challenge()` sends it. The
+  core's `abema_device_challenge_expires_in` and
+  `reveal_abema_device_challenge_value` read the challenge.
+- `tokenBody(deviceCode, expiresIn)` builds the token request body from the
+  provider's model and starts the challenge lifetime. Kotlin checks it with
+  `abema_token_body_valid`. Only the observation's `deviceToken()` sends it.
+  Its reply names the closed HTTP category and, for a body the page did not
+  read (a success, an oversized or invalid UTF-8 body), why. The core's
+  `abema_device_token_refusal` reads a refusal body into the closed schema,
+  code and reason.
+- `complete()` makes the page's last budget, account and challenge-lifetime
+  check. Kotlin then builds the account-link challenge or validation context
+  from the values the core read, in memory. The page no longer has the
+  `accountLink()` and `accountValidation()` projections.
+
+The byte bounds, UTF-8 checks, closed HTTP categories, 45-second budget,
+challenge lifetime and closed failure categories are unchanged. A refused
+answer ends the operation with the category the page's refusal of it gave:
+`GUEST_RESPONSE`, `GUEST_PROFILE_RESPONSE`, `GUEST_CHALLENGE_RESPONSE` or, for
+a refused request body, `GUEST_CHALLENGE_POLICY` or `GUEST_TOKEN_POLICY`. The
+core's vectors record the page's former readers' answers, and the challenge
+URI rule (`abema_challenge_uri_valid`) is current Chromium's URL serialization,
+which the page used. Requests, their order, admission and what crosses IPC are
+unchanged. The guest's bearer and the challenge pass between the page and
+Kotlin in memory only, like the discovery bodies.
 
 ## Exact series-page catalog operation
 
@@ -389,8 +433,9 @@ The My List binding uses a separate PREPARE_ACCOUNT_VALIDATION purpose when
 revalidating an existing protected grant. It creates one fresh guest and reads
 only that matching guest's profile through the existing closed profile route.
 It creates no authorization challenge, polls no token and opens no approval
-page. The app-owned JavaScript projects only two bounded private guest fields;
-the original native 45-second deadline remains authoritative.
+page. Kotlin keeps only the two bounded private guest fields the core read
+([account operations](#account-operations)); the original native 45-second
+deadline remains authoritative.
 
 The mode-specific same-UID account IPC returns the memory-only context only
 after confirmed WebView/proxy/backend cleanup and final worker ownership,
@@ -430,7 +475,10 @@ body is limited to 64 KiB, strict UTF-8, 16 nesting levels, 4,096 JSON nodes and
 missing identities, trailing content and mismatched `profile.userId` refuse
 verification. Parsing projects only the matched bounded identity; names,
 images, subscriptions and profile body are not adopted into session/UI state.
-The matched guest ID is retained only as a JS-owned prospective client binding.
+The matched guest ID is retained only as a prospective client binding, in the
+page and in Kotlin's memory. Since #1300 the core reads the profile
+(`abema_guest_profile_user_id`, which like the page's former reader accepts an
+escaped unpaired surrogate elsewhere in the body).
 
 The fixed **GUEST_PROFILE_BOUND** result is published after the existing worker
 owner reread and confirmed runtime destruction/route cleanup. Stop, background,
@@ -476,6 +524,11 @@ fragments, controls or malformed encodings. Neither URI is fetched, launched or
 exported. The 200-only success status, expiry ceiling and destination restriction
 are conservative local acceptance rules: actual provider status, lifetime and
 destination schema remain runtime checks rather than verified navigation rules.
+Since #1300 the core reads the challenge. Its destination rule
+(`abema_challenge_uri_valid`) reproduces the page's former check, that
+Chromium's URL serialization leaves the URI unchanged, as current Chromium
+gives it; older WebViews that serialized some escapes differently no longer
+decide it.
 
 Each fetch retains its 15-second limit. The original 45-second monotonic
 operation deadline also guards the challenge sequence; challenge expiry never
@@ -521,8 +574,8 @@ identity, expiry/revocation/renewal or cross-device behavior. Those remain in
 
 The separate **Observe one device-token response** action prepares a fresh guest,
 verifies its matching server profile and obtains one strictly validated challenge.
-Only this operation retains the private device code and challenge lifetime in
-its JavaScript stack until the request ends. It uses the unchanged pure token
+Only this operation sends the private device code; the page holds the token
+request body and challenge lifetime until the request ends. It uses the unchanged pure token
 DTO in module 2953 of the pinned 5206 asset, as invoked by first-party QR
 controller module 22590. The original guest bearer, profile-bound client ID,
 device code, device-code grant type and numeric WEB device type must agree in
@@ -537,8 +590,9 @@ Admission also checks a conservative challenge deadline measured from challenge
 request dispatch. Cookies, cache, redirects, repeats, recovery and renewal remain
 refused. No returned verification URI or approval page is opened.
 
-A separate refusal reader bounds bytes to 64 KiB and uses strict UTF-8 and the
-existing bounded duplicate-free JSON parser. It recognizes only flat subsets
+A separate refusal reader bounds bytes to 64 KiB and uses strict UTF-8; since #1300
+the core's `abema_device_token_refusal` reads the body with its bounded
+duplicate-free JSON parser. It recognizes only flat subsets
 of `code`, `message` and `reason` with reviewed types. Message contents are
 discarded. A predefined field-set category and exact numeric or symbolic
 code/reason vocabulary can survive; unknown fields, wrong types, unknown values,
@@ -549,11 +603,11 @@ is categorized independently, and HTTP 400 never implies approval pending.
 Unexpected 2xx responses are aborted without touching their body, parsing a
 grant or adopting account state.
 
-Native code independently validates the six-field observation against finite
-allowlists and operation-specific combinations. Only the joined closed category
-can reach UI/logs, after matching-owner, foreground and deadline checks and
-confirmed runtime/route cleanup. No private identity, code, URI, token, provider
-message or raw response leaves JavaScript. The original challenge-and-discard
+Native code independently validates the HTTP category, schema, code and reason
+against finite allowlists and operation-specific combinations. Only the joined
+closed category can reach UI/logs, after matching-owner, foreground and
+deadline checks and confirmed runtime/route cleanup. No private identity, code,
+URI, token, provider message or raw response leaves the isolated process. The original challenge-and-discard
 operation and catalog metadata IPC retain their contracts. String references
 are released on teardown; complete heap wiping is not claimed.
 
@@ -814,14 +868,17 @@ UTF-8/body bounds, HTTP refusal, late body cancellation and timeout. The synthet
 Android fixture executes the actual owned JS with a fixed program response,
 networking blocked and only status/stop exported. These checks do not establish
 real guest bearer acceptance, current endpoint/schema compatibility or CORS.
-Since #1300 the JS fixtures exercise the discovery fetch wrapper (argument
+Since #1300 the JS fixtures exercise the fetch wrapper (argument
 refusal, closed HTTP categories, chunking, budget, stop and the replay
-selector). The parsing they used to test is covered by the core's conformance
+selector) and the guest chain's steps (order, request bodies from the provider
+models, byte bounds, closed categories and the challenge lifetime), standing
+in for the core's readers. The parsing they used to test is covered by the core's conformance
 vectors (`conformance/provider/abema/`) and the coordinator's JVM tests, which
 drive the request chain against synthetic bodies. The opt-in schedule and slot
 shape observations (`AbemaSeasonCandidateDeviceTest`) now read the one answer in
 the page through a test-only hook (`AbemaMetadataObservationHook`) and return
-their marker in place of the completion.
+their marker in place of the completion. The hook brings the page's former
+bounded JSON reader with it, since the page no longer has one.
 
 The Android guest fixtures skip in the ordinary instrumentation process before
 any WebView/CookieManager API. To run them, use a temporary test-only instrumentation

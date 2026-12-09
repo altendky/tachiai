@@ -4,11 +4,8 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import net.fstab.tachiai.core.AbemaAccountException as CoreAccountException
-import net.fstab.tachiai.core.AbemaChallengeField
 import net.fstab.tachiai.core.AbemaEmailRegistration
 import net.fstab.tachiai.core.AbemaTokenAnswer
-import net.fstab.tachiai.core.abemaAccountChallengeDeadline
-import net.fstab.tachiai.core.revealAbemaAccountChallengeValue
 import net.fstab.tachiai.core.abemaBearerDeviceId
 import net.fstab.tachiai.core.abemaBearerExpiryMs
 import net.fstab.tachiai.core.abemaEmailRegistration
@@ -67,13 +64,16 @@ internal fun validAbemaVerificationUri(text: String): Boolean =
 internal fun validAbemaTokenBody(body: String, client: String, code: String): Boolean =
     try { abemaTokenBodyValid(body, client, code) } catch (_: CharacterCodingException) { false }
 
-internal fun decodeAbemaAccountChallenge(text: String, beganElapsedMs: Long, nowElapsedMs: Long): AbemaAccountChallenge {
-    val deadline = coreAccount { abemaAccountChallengeDeadline(text, beganElapsedMs, nowElapsedMs) }
-    fun field(field: AbemaChallengeField) = coreAccount { revealAbemaAccountChallengeValue(text, beganElapsedMs, nowElapsedMs, field) }
-    val guest = field(AbemaChallengeField.GUEST_ID); val bearer = field(AbemaChallengeField.GUEST_BEARER)
-    val client = field(AbemaChallengeField.CLIENT_ID); val code = field(AbemaChallengeField.DEVICE_CODE)
-    val body = field(AbemaChallengeField.TOKEN_BODY); val uri = field(AbemaChallengeField.VERIFICATION_URI)
-    try { return AbemaAccountChallenge(guest, bearer, client, code, body, uri, deadline) }
+// The metadata runtime's device-authorization challenge from the values the
+// shared core read in its guest chain (#1300). Its lifetime counts from the
+// operation's start, before the challenge was requested, so it never
+// outlasts the provider's: expired at or after that deadline.
+internal fun abemaAccountChallenge(guestId: String, guestBearer: String, clientId: String, deviceCode: String,
+    tokenBody: String, verificationUri: String, expiresIn: Long, beganElapsedMs: Long, nowElapsedMs: Long): AbemaAccountChallenge {
+    if (expiresIn !in 1..3600 || beganElapsedMs < 0 || nowElapsedMs < beganElapsedMs) accountRefused()
+    val deadline = try { Math.addExact(beganElapsedMs, expiresIn * 1000) } catch (_: ArithmeticException) { accountRefused() }
+    if (nowElapsedMs >= deadline) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
+    try { return AbemaAccountChallenge(guestId, guestBearer, clientId, deviceCode, tokenBody, verificationUri, deadline) }
     catch (_: Exception) { accountRefused() }
 }
 

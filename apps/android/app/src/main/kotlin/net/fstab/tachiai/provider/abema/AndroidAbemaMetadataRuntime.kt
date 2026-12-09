@@ -344,15 +344,25 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
             if (view.url != AbemaMetadataRuntimePolicy.PAGE || preparation.account.get()?.current() == false) { callback(null); return }
             view.evaluateJavascript("window['__tachiaiGuest_${request.nonce}']?.status() || null", callback)
         }
-        // One call of the discovery page's fetch wrapper (#1300). Bodies, the
-        // media token and URLs pass only through these results, in memory.
+        // One call of the page's fetch wrapper (#1300). Bodies, the guest's ID
+        // and bearer, the media token, request bodies and URLs pass only
+        // through these calls and their results, in memory.
         private fun page(call: String, callback: (String?) -> Unit) {
-            check(request.operation in AbemaMetadataRuntimePolicy.FETCHING)
             if (view.url != AbemaMetadataRuntimePolicy.PAGE || preparation.account.get()?.current() == false) { callback(null); return }
             view.evaluateJavascript("window['__tachiaiGuest_${request.nonce}']?.$call ?? null", callback)
         }
+        override val accountBound get() = preparation.accountBound.get()
         override fun fetch(url: String, maximum: Int, timeoutMs: Int, item: Boolean, bearer: Boolean, callback: (String?) -> Unit) =
             page("fetch?.(${JSONObject.quote(url)}, $maximum, $timeoutMs, $item, $bearer)", callback)
+        override fun guest(callback: (String?) -> Unit) = page("guest?.()", callback)
+        override fun bind(userId: String, bearer: String, callback: (String?) -> Unit) =
+            page("bind?.(${JSONObject.quote(userId)}, ${JSONObject.quote(bearer)})", callback)
+        override fun challengeBody(clientId: String, callback: (String?) -> Unit) =
+            page("challengeBody?.(${JSONObject.quote(clientId)})", callback)
+        override fun challenge(callback: (String?) -> Unit) = page("challenge?.()", callback)
+        override fun tokenBody(deviceCode: String, expiresIn: Long, callback: (String?) -> Unit) =
+            page("tokenBody?.(${JSONObject.quote(deviceCode)}, $expiresIn)", callback)
+        override fun deviceToken(callback: (String?) -> Unit) = page("deviceToken?.()", callback)
         override fun mediaToken(callback: (String?) -> Unit) = page("token?.()", callback)
         override fun reply(handle: Int, callback: (String?) -> Unit) = page("reply?.($handle)", callback)
         override fun body(handle: Int, offset: Int, callback: (String?) -> Unit) = page("body?.($handle, $offset)", callback)
@@ -374,16 +384,6 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
                     }
                 } finally { preparation.projectionDone.countDown() }
             } } catch (_: Throwable) { preparation.projectionDone.countDown(); callback(null) }
-        }
-        override fun accountLink(callback: (String?) -> Unit) {
-            check(request.operation == AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK)
-            if (view.url != AbemaMetadataRuntimePolicy.PAGE) { callback(null); return }
-            view.evaluateJavascript("window['__tachiaiGuest_${request.nonce}']?.accountLink() || null", callback)
-        }
-        override fun accountValidation(callback: (String?) -> Unit) {
-            check(request.operation == AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION)
-            if (view.url != AbemaMetadataRuntimePolicy.PAGE) { callback(null); return }
-            view.evaluateJavascript("window['__tachiaiGuest_${request.nonce}']?.accountValidation() || null", callback)
         }
         override fun destroy(): Boolean {
             var failed = false

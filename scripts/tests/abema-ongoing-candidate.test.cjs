@@ -23,9 +23,12 @@ const hook = kotlin('AbemaMetadataObservationHook.kt');
 const constant = name => JSON.parse(hook.match(new RegExp(`const val ${name} = (".*")`))[1]);
 const prelude = hook.match(/val SCHEDULE = """([\s\S]*?)"""\.trimIndent\(\)/);
 assert.ok(prelude, 'one literal schedule prelude is required');
+// The page's former bounded JSON reader, which the hook brings with it.
+const parser = hook.match(/val PARSER = """([\s\S]*?)"""\.trimIndent\(\)/);
+assert.ok(parser, 'one literal parser is required');
 const [declaration, answer, complete] = ['DECLARATION', 'ANSWER', 'COMPLETE'].map(constant);
 for (const anchor of [declaration, answer, complete]) assert.equal(source.split(anchor).length, 2);
-const decorate = clock => source.replace(declaration, declaration + '\n  let tachiaiTestProjection = null;')
+const decorate = clock => source.replace(declaration, declaration + '\n  let tachiaiTestProjection = null;\n' + parser[1])
   .replace(answer, 'tachiaiTestProjection = (() => { try {\n' + prelude[1] + '\n' +
     projection[1].replace('__TACHIAI_TEST_ONGOING_NOW_MS__', String(clock)) + '\n} catch { return {}; } })();\n' + answer)
   .replace(complete, 'replies.clear(); guest = undefined; state = fetchResults[operation];\n' +

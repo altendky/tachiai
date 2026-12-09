@@ -1,0 +1,168 @@
+{
+  "function": "abema_bootstrap_episode_source",
+  "description": "A configured replay's selected source, as Android's playback bootstrap checks it before its license (#1300): canonical https without port, user information or fragment, the episode named in an unescaped .mpd path without dot segments, and exactly one t, the media token. The host is the later media policy's.",
+  "cases": [
+    {
+      "name": "the provider manifest with the token",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd?preserved=yes&t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": true
+    },
+    {
+      "name": "a CloudFront host",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://vod-cf.p-c3-e.abema-tv.com/program/fixture-episode/manifest.mpd?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": true
+    },
+    {
+      "name": "the episode before an extension",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode.v2/m.mpd?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": true
+    },
+    {
+      "name": "the episode within a segment",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/xfixture-episode/m.mpd?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": false
+    },
+    {
+      "name": "the episode as a file name",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/fixture-episode.mpd?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": true
+    },
+    {
+      "name": "two tokens",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd?t=TEST+MEDIA%2B%2F%3D&t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": false
+    },
+    {
+      "name": "another token",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd?t=OTHER"
+      },
+      "expected": false
+    },
+    {
+      "name": "no token",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped path",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/%61.mpd?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/./fixture-episode/m.mpd?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": false
+    },
+    {
+      "name": "not a manifest",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/m.m3u8?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": false
+    },
+    {
+      "name": "a port",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net:443/program/fixture-episode/m.mpd?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": false
+    },
+    {
+      "name": "user information",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://u@ds-vod-abematv.akamaized.net/program/fixture-episode/m.mpd?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd?t=TEST+MEDIA%2B%2F%3D#a"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty fragment",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd?t=TEST+MEDIA%2B%2F%3D#"
+      },
+      "expected": true
+    },
+    {
+      "name": "http",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "http://ds-vod-abematv.akamaized.net/program/fixture-episode/m.mpd?t=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped token name",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd?%74=TEST+MEDIA%2B%2F%3D"
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty pair",
+      "input": {
+        "episodeId": "fixture-episode",
+        "mediaToken": "TEST MEDIA+/=",
+        "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/manifest.mpd?&t=TEST+MEDIA%2B%2F%3D&"
+      },
+      "expected": true
+    }
+  ]
+}

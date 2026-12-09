@@ -551,6 +551,19 @@ Android's viewer passes the facts through `logViewerDiagnostic`. Its playback
 health lines remain field lists until the health journal's record moves to
 the core.
 
+## Playback liveness
+
+`packages/core/src/playback` (#1380) holds Android's native playback
+observations. They report what a sample says, never fault attribution,
+recovery authority or a watchdog. The vectors are under `conformance/playback`
+and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Liveness | `NativePlaybackLivenessState`, `NativePlaybackLivenessSample`, `NativePlaybackLivenessTracker`, `NativePlaybackLivenessObservation`, `native_playback_liveness_tracker`, `native_playback_liveness_observe` | `NativePlaybackLivenessTracker` keeps the core's tracker and passes each `NativePlaybackDiagnosticSnapshot`'s scalars; the state and observation are aliases |
+| Ages | `native_diagnostic_age` | `nativeDiagnosticAge` |
+| Decoder counters | `NativeVideoCounterState`, `NativeVideoDiagnosticCounters`, `native_video_counter_state`, `native_video_counters_observe` | `NativeVideoCounterTracker` compares decoder identities and passes whether it is the same decoder |
+
 ## Failure journal
 
 `packages/core/src/journal` holds the failure journal (#757, #1380): the

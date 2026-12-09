@@ -129,7 +129,9 @@ The [product prototype](prototype-ux.md) separates its fixed source catalogue,
 slot ownership and viewer state from provider preparation. Generic presentation
 models and commands do not inspect DOM or licensing data. Platform Media3
 hosting owns decoding, lifecycle, bounded execution and advertised timing
-capabilities; provider adapters own source/authentication/licensing policy.
+capabilities; provider adapters carry out source, sign-in and licensing
+effects, while the core holds the decisions as they move into it
+([#991](https://github.com/altendky/tachiai/issues/991)).
 Duplicate selections have independent hosts. Layout and primary/secondary swaps
 preserve feed identity and sessions.
 
@@ -204,11 +206,14 @@ seek-planning extraction. Each exported item has one Rust definition that
 generates the Kotlin/Swift and TypeScript bindings, and shared conformance
 vectors run through all of them. Android uses the generated native library
 through `:core`, the web interface the browser Wasm module, and Electron's main
-process can load the same Wasm as a Node module; player dispatch, DRM, account
-and route ownership remain platform/provider responsibilities. On 2026-12-03 the
+process can load the same Wasm as a Node module; player dispatch, DRM sessions,
+account storage and route processes are platform effects. On 2026-12-03 the
 user decided to grow the core so behavior is defined once and each platform
 keeps only its native UI and effects
-([#991](https://github.com/altendky/tachiai/issues/991)). The original
+([#991](https://github.com/altendky/tachiai/issues/991)). On 2026-12-08 the
+user decided that all logic moves into the core before Apple work, and that the
+core is the application and native code only a wrapper: information passing
+into the core is not a concern ([decisions](decisions.md)). The original
 incremental-sharing guidance below explains the boundary rather than a ban on
 the now-identified portable rules.
 

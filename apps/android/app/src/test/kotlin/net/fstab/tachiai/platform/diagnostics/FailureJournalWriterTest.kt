@@ -18,7 +18,7 @@ class FailureJournalWriterTest {
     private fun journalFile() = File(temporary.newFolder(), "failure-diagnostics.tsv")
 
     private fun observation(stage: FailureStage = FailureStage.ROUTE_CREATE, session: String = "a".repeat(32)) =
-        FailureObservation(100_000, session, stage, FailureSlot.NONE, FailureThread.WORKER, false, SafeFailure(FailureCategory.IO))
+        FailureObservation(100_000, session, stage, FailureSlot.NONE, FailureThread.WORKER, false, safeFailure(FailureCategory.IO), null)
 
     private fun elapsedMs(began: Long) = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began)
 
@@ -130,7 +130,7 @@ class FailureJournalWriterTest {
         val sessions = listOf("a".repeat(32), "b".repeat(32))
         val observations = (0 until 40).map { index ->
             observation(FailureStage.entries[index % 7], sessions[index % 2]).copy(blocked = index % 5 == 0,
-                failure = if (index % 5 == 0) SafeFailure(FailureCategory.NONE) else SafeFailure(FailureCategory.IO))
+                failure = if (index % 5 == 0) safeFailure(FailureCategory.NONE) else safeFailure(FailureCategory.IO))
         }
         val sequential = FailureJournal(journalFile()).also { journal -> observations.forEach(journal::record) }.read()
         val batchedFile = journalFile()

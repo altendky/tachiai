@@ -754,6 +754,12 @@ review. Ad handling is always `UNKNOWN`. No initialization, segment, ad,
 certificate, license, CDM or renewal operation occurs. This diagnostic does not
 establish source entitlement or protected replay playback.
 
+These private-pipe and child-output limits describe this historical harness.
+They do not limit what current code passes to the shared core: on 2026-12-08
+the user decided that the core is the application and information passing into
+it is not a concern ([decisions](decisions.md)). Logging, persisting or sending
+URLs, tokens, cookies or protected media off the device remains forbidden.
+
 One fresh trial on signed
 `1c36cc4b9f2898fb136f2897a3adb045a93cb8b6` repeated source/configuration
 acceptance with CUSTOM protection and CSAI ad mode, then made the one browser

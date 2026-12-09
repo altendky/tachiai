@@ -11,7 +11,7 @@ import { abemaAppRuntimeAvailable } from './abema-app-runtime';
 import { abemaAppResourceScope } from './abema-app-scope';
 import { prepareAbemaAppLive, prepareAbemaAppReplay } from './abema-app-guest';
 import { AbemaProviderFrame } from './abema-provider-frame';
-import { failureObservation, PlaybackFailureError, type PlaybackFailure } from './playback-failure';
+import { failureObservation, PlaybackFailureError, type FailureObservationCore, type PlaybackFailure } from './playback-failure';
 import { coreFailure, engineFailure, type AppRouteRun, type AppRoutes } from './app-route-run';
 import { PageAppRoutes } from './app-route-page';
 import { renderText } from './core-text';
@@ -49,7 +49,7 @@ export interface AppPlaybackAccounts {
 class RoutedSession implements PlayerSession {
   private imposed?: PlaybackFailure;
   private routed = false;
-  constructor(private readonly inner: PlayerSession, private readonly ready: () => Promise<boolean>,
+  constructor(private readonly core: FailureObservationCore, private readonly inner: PlayerSession, private readonly ready: () => Promise<boolean>,
     private readonly changed: () => void, private readonly abort: () => void, private readonly lease: () => boolean) {}
   get surface() { return this.inner.surface; }
   async load() { await this.ready(); this.routed = true; return this.imposed ? 'failed' : this.inner.load(); }
@@ -66,11 +66,11 @@ class RoutedSession implements PlayerSession {
   // The engine's failure is the feed's one observation; otherwise the
   // player's own, in order, for the core's failure latch.
   failureObservations() {
-    if (this.imposed) return [failureObservation(this.imposed)];
+    if (this.imposed) return [failureObservation(this.core, this.imposed)];
     const observed = this.inner.failureObservations?.();
     if (observed) return observed;
     const failure = this.inner.failure?.();
-    return failure ? [failureObservation(failure)] : [];
+    return failure ? [failureObservation(this.core, failure)] : [];
   }
   // A later engine failure replaces an earlier one (a switch's retirement,
   // then its exhaustion).
@@ -304,7 +304,7 @@ export class BrowserAppPlayback implements AppPlayback {
         // The route engine's lease on this feed: its run still plays and has
         // put no failure on it (a failed or switching route, a removed stream).
         const lease = () => owned() && !run.ended && run.failure(entry.feed) === undefined;
-        const routedSession = (inner: PlayerSession) => entry.session = new RoutedSession(inner, () => this.routes.ready(source.service), changed,
+        const routedSession = (inner: PlayerSession) => entry.session = new RoutedSession(core, inner, () => this.routes.ready(source.service), changed,
           () => feedOwner.abort(), lease);
         if (source.service === 'abema') {
           const scope = abemaAppResourceScope(publicSource.id, source.resource);

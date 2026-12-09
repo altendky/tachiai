@@ -1,5 +1,14 @@
 # Native playback access experiments
 
+The boundaries below record these experiments as they were built. Where they
+limit which values may leave an isolated runtime or reach native code, they do
+not limit current code: on 2026-12-08 the user decided that the shared core is
+the application and information passing into it is not a concern
+([decisions](decisions.md)). Logging, persisting or sending URLs, tokens,
+cookies or protected media off the device, native JavaScript bridges to
+provider content, login-page injection, TLS bypass and key extraction remain
+forbidden.
+
 ## Operation-owned ABEMA renewal implementation — 2026-10-18
 
 [Issue #333](https://github.com/altendky/tachiai/issues/333) replaces production

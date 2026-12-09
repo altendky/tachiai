@@ -564,7 +564,7 @@ test('through a route an initialization segment has the call limit and a media s
     // call limit but within the headers and setup limits.
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const route = new TwitchMediaRoute(() => true, { headersMs: 5000, stallMs: 5000, responseBytes: 32 * 1024 * 1024, manifestBytes: 11322112, callMs: 300, setupMs: 5000 },
-      { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
+      core, { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined });
     // The player's own configured networking engine, as the provider player's.
     const player = new shaka.Player(), engine = player.getNetworkingEngine()!, seen: unknown[] = [];
     let evidence = new TwitchMediaDiagnostics();

@@ -95,6 +95,21 @@
   example `A route: Tokyo 2`, or `System network`) that follows each automatic
   switch and Retry after exhaustion
   ([#732](https://github.com/altendky/tachiai/pull/732)).
+- On 2026-12-08 the user decided that all logic moves into the shared Rust
+  core before any Apple work starts: "i want all logic in the shared core
+  before apple work" ([#991](https://github.com/altendky/tachiai/issues/991)).
+  Apple platform work waits until it does.
+- On 2026-12-08 the user also decided that the core is the application and
+  native code (Kotlin, TypeScript, Swift) only a wrapper for rendering,
+  platform calls and I/O: "i have zero concern about information going into
+  the rust core. it is the application. the native code is just wrapper"
+  ([#1300](https://github.com/altendky/tachiai/issues/1300)). Hosts pass in
+  the bodies, URLs and tokens the core needs. This retires the earlier rules
+  that limited what reaches the core or kept decisions in native or page code
+  ([#1384](https://github.com/altendky/tachiai/issues/1384)). Still forbidden:
+  logging, persisting or sending off the device any URL, token, cookie or
+  protected media; native JavaScript bridges to provider content; login-page
+  script injection, TLS bypass and key extraction.
 - Playback and timing capabilities remain optional and source-dependent.
 - Alignment claims distinguish requested delay from measured media-clock
   synchronization.

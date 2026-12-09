@@ -87,8 +87,10 @@ One adapter owns each video element, Shaka player, observations, transport/gain/
 quality commands and disposal. The harness serializes cleanup before admitting a
 replacement and refuses retired callbacks. Shared Rust plans relative seeks;
 the browser host dispatches them and checks observed settlement. Clocks are
-checked integer milliseconds with unknown values left absent. Source-specific
-authentication, DRM exchanges and network effects stay outside Rust.
+checked integer milliseconds with unknown values left absent. The browser
+carries out source-specific requests, sign-in and DRM exchanges; the core
+builds provider requests and reads their answers where it has the rules, as
+all logic moves into it ([#991](https://github.com/altendky/tachiai/issues/991)).
 
 The original A/B HLS and DASH fixtures are packaged locally, using FFmpeg stream copy, from
 the repository's [owned controlled media](controlled-mirroring-fixture.md).

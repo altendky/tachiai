@@ -118,9 +118,9 @@ test('the web\'s closed failure classification falls back to Android\'s reason f
   expect(playbackFailureView(core, { stage: 'stream', reason: 'https://example.invalid/?token=x' })).toEqual({ stage: 'stream' });
   expect(playbackFailureView(core, { stage: 'stream', reason: 'stream-removed' })).toEqual({ stage: 'stream', reason: 'stream-removed' });
   // A single failure is recorded as Android's fail(value) records it.
-  expect(failureObservation({ stage: 'cancelled', reason: 'stopped' }).kind).toBe('remember');
-  expect(failureObservation({ stage: 'unknown', phase: 'setup' }).kind).toBe('fallback');
-  expect(failureObservation({ stage: 'account', reason: 'login-expired' }).kind).toBe('terminal');
+  expect(failureObservation(core, { stage: 'cancelled', reason: 'stopped' }).kind).toBe('remember');
+  expect(failureObservation(core, { stage: 'unknown', phase: 'setup' }).kind).toBe('fallback');
+  expect(failureObservation(core, { stage: 'account', reason: 'login-expired' }).kind).toBe('terminal');
 });
 
 // A failed feed's diagnostic line names the step ABEMA's provider worker
@@ -173,19 +173,19 @@ test('a media request given up without an answer is reported over the player fai
   const gaveUp: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'network-failed' };
   for (const playerCategory of ['ioConnectionFailed', 'ioConnectionTimeout', 'ioUnspecified'] as const) {
     const player: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory };
-    const reported = report([{ kind: 'gaveUp', failure: gaveUp }, failureObservation(player)]);
+    const reported = report([{ kind: 'gaveUp', failure: gaveUp }, failureObservation(core, player)]);
     expect(reported).toBe(gaveUp); expect(viewer(reported)).toBe('Playback connection interrupted.');
     // Without the given-up request, the player's failure is reported as before.
-    expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(player)])).toBe(player);
+    expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(core, player)])).toBe(player);
   }
   // A refusal observed first is still never hidden.
   const refused: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403 };
   expect(report([{ kind: 'remember', failure: refused }, { kind: 'gaveUp', failure: gaveUp },
-    failureObservation({ stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' })])).toBe(refused);
+    failureObservation(core, { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' })])).toBe(refused);
   // A decoder or format failure (Shaka's media category) stays the player's.
   const decoder: PlaybackFailure = { stage: 'media', phase: 'media', reason: twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 }),
     playerCategory: shakaPlayerCategory(3, 3016, false) };
-  expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(decoder)])).toBe(decoder);
+  expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(core, decoder)])).toBe(decoder);
   expect(viewer(decoder)).toBe('The video player could not continue.');
 });
 
@@ -206,11 +206,11 @@ test('a media request given up after retried HTTP answers is reported with its l
   for (const httpStatus of [503, 429]) {
     const gaveUp: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus };
     const player: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' };
-    const reported = report([{ kind: 'gaveUp', failure: gaveUp }, failureObservation(player)]);
+    const reported = report([{ kind: 'gaveUp', failure: gaveUp }, failureObservation(core, player)]);
     expect(reported).toBe(gaveUp);
     expect(viewer(reported)).toBe(`The provider rejected a playback request. HTTP ${httpStatus}.`);
     // As an ordinary observation, the player's failure was reported instead.
-    expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(player)])).toBe(player);
+    expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(core, player)])).toBe(player);
   }
 });
 

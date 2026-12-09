@@ -29,7 +29,7 @@ let mediaEvidence: TwitchMediaDiagnostics | undefined;
 const mediaObservers = new TwitchMediaObservers();
 const play = document.getElementById('play') as HTMLButtonElement;
 installTwitchMediaTransport((uri) => !stopped && !ownership.retiring && selected !== undefined &&
-  allowedTwitchMedia(uri, TWITCH_CASES[selected].kind === 'replay'), (request) => mediaObservers.take(request), await loadMediaRequestTiming(), await loadMediaRules());
+  allowedTwitchMedia(core, uri, TWITCH_CASES[selected].kind === 'replay'), (request) => mediaObservers.take(request), await loadMediaRequestTiming(), await loadMediaRules());
 
 function stopPlayer(): Promise<void> {
   ++generation;
@@ -100,7 +100,7 @@ const proof = {
         mediaObservers.bind(request, observe);
         observe({ checkpoint: 'request-filter', ...identity });
         if (stopped || player !== owned || !request.uris.length ||
-            request.uris.some((raw) => !allowedTwitchMedia(raw, TWITCH_CASES[value].kind === 'replay'))) {
+            request.uris.some((raw) => !allowedTwitchMedia(core, raw, TWITCH_CASES[value].kind === 'replay'))) {
           observe({ checkpoint: 'request-filter', refusal: 'policy', ...identity });
           throw new Error();
         }

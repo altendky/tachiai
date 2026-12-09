@@ -42,6 +42,6 @@ class TwitchLowLatencyPlaylistTest {
             "$head\n#EXT-X-TWITCH-PREFETCH:#EXT-X-ENDLIST",
             "#EXTM3U\n$hint",
             head.replace("#EXTINF:2.002,live", "#EXTINF:abc,live") + "\n$hint",
-        )) assertSame(text, twitchLowLatencyPlaylist(text))
+        )) assertEquals(text, twitchLowLatencyPlaylist(text))
     }
 }

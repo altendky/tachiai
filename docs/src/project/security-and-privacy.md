@@ -383,6 +383,10 @@ modules and selector, and runs the one opaque initial licence exchange
 unchanged. Its policy, CSP and route purposes admit the same requests as
 before.
 
+The historical experiment sections below record their boundaries as built.
+Where they limit which values may leave an isolated runtime or reach native
+code, they do not limit current code.
+
 Unchanged: nothing logs, persists or sends off the device any URL, token, cookie
 or protected media. There is no native JavaScript bridge to provider content, no
 injection on login pages, no TLS bypass and no key extraction. Route and request
@@ -1269,9 +1273,11 @@ native JavaScript bridges, popups, permissions, remote scripts and original
 media elements are unavailable. The same-origin guest request may create normal
 provider cookies in this isolated profile; no cookie value is read, copied or
 sent to the native player. Account passwords and existing sessions are not used.
-Transient identities and source/configuration values stay within the runtime;
-only the exact selected manifest and fresh opaque CDM response cross the narrow
-native boundary. The response helper's two arguments are the encoded fresh
+The page keeps the transient guest identity. Since #1300 the media token and
+source/configuration answers pass in memory to Kotlin and the core, which read
+them ([shared core as the application](#shared-core-as-the-application--2026-12-08));
+the native player receives the selected manifest and the fresh opaque CDM
+response. The response helper's two arguments are the encoded fresh
 provider envelope and that guest identity. No algorithms, keys, private response
 bodies or provider assets are added to repository/APK. Logs contain only closed
 stage/state categories, module counts/IDs and HTTP status. Actual access/DRM

@@ -299,8 +299,10 @@ with no server pagination, retry or renewal. A closed second operation reuses
 the existing private list service, runtime and captured instance/route owner.
 The request supplies no arbitrary URL or resource argument. Same-UID nonce,
 foreground heartbeat, original deadline, worker owner checks and confirmed
-WebView/proxy/backend cleanup guard publication. Provider bearer and raw
-document remain private; only normalized exact broadcast rows cross IPC.
+WebView/proxy/backend cleanup guard publication. The provider bearer and raw
+document are never logged or persisted; since #1300 Kotlin and the core read
+the document in memory, and the operation returns normalized exact broadcast
+rows.
 
 Whole-document parsing refuses duplicate JSON keys, duplicate/conflicting
 channel or slot IDs, malformed dates, invalid identity/title types, invalid

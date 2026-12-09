@@ -502,6 +502,14 @@ pub fn viewer_selection_resolved_in(
     selection.resolved_in(&registry, &lists)
 }
 
+/// Why an episode choice is invalid, or `None`: a collection and a video or
+/// broadcast of one provider, titled under the text rule (at most 160). A
+/// listed child that fails it cannot be chosen.
+#[export]
+pub fn episode_choice_problem(choice: EpisodeChoice) -> Option<ModelError> {
+    choice.check("").err()
+}
+
 /// Decodes Android's saved episode string (`e1|…`/`e2|…`), or `None`.
 #[export]
 pub fn decode_android_episode_choice(encoded: String) -> Option<EpisodeChoice> {

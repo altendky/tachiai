@@ -64,8 +64,7 @@ internal data class PrototypeFeedAssignments(val a: PrototypeFeedChoice?, val b:
 // WebView's ABEMA proxy override is process-wide, even for independent provider instances.
 internal fun compatibleAbemaInstanceRoutes(feeds: List<PrototypeFeedChoice>, canonicalRoutes: Map<String, String>): Boolean {
     val ids = feeds.filter { it.source.service == PrototypeService.ABEMA }.map { it.instanceId }.distinct()
-    // A single instance's missing route remains an ordinary per-feed route failure.
-    if (ids.size <= 1) return true
-    val keys = ids.map { canonicalRoutes[it] }
-    return keys.none { it == null } && keys.distinct().size == 1
+    // The shared core's rule (R5): a single instance's missing route remains
+    // an ordinary per-feed route failure.
+    return net.fstab.tachiai.core.sharedRouteCompatible(ids.map { canonicalRoutes[it] })
 }

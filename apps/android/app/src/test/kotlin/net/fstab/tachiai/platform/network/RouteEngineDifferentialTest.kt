@@ -10,6 +10,7 @@ import kotlin.reflect.typeOf
 import net.fstab.tachiai.core.ConformanceVectors
 import net.fstab.tachiai.core.RouteEffect
 import net.fstab.tachiai.core.RouteEvent
+import net.fstab.tachiai.core.RoutePool
 import net.fstab.tachiai.core.RouteStep
 import net.fstab.tachiai.core.RouteStepResult
 import net.fstab.tachiai.core.RoutingCapabilities
@@ -123,7 +124,7 @@ class RouteEngineDifferentialTest {
         val pool = ProviderRoutePoolSnapshot(owner, candidates.zip(choices).map { (candidate, choice) ->
             ProviderRouteCandidate(choice, profile.takeIf { candidate.getBoolean("available") }, candidate.getBoolean("available"),
                 candidate.getString("proof"), candidate.getString("identity"))
-        }, json.getString("proof"))
+        }, ConformanceVectors.decode(json, typeOf<RoutePool>()) as RoutePool)
         runCatching { pool.resolve(input.nullable("expectedProof") as String?).proof }
             .getOrElse { "failed ${camel((it as ProviderRoutePoolException).reason.name)}" }
     }, { case ->

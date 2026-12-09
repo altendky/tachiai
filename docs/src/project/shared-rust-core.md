@@ -635,6 +635,10 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
 | Route host allowlists | `route_purpose_hosts`, `route_provider_hosts`, `route_host_list_valid`, `route_host_match` | `RoutePurpose.allowedHosts`; the Go route bridge keeps its own matcher (`internal/hostmatch`), tested against the same vectors in `conformance/routes` |
+| Startup stops (R2) | `route_startup_terminal_phase`, `route_startup_stop_replaces` | `ProviderRouteStartup`'s stops after the engine dropped its scope |
+| Shared effective route (R5) | `shared_route_compatible` | `effectiveRoutePlan`, `planProviderInstanceRoutes`, `compatibleAbemaInstanceRoutes` |
+| Engine sharing | `route_engine_lease`, `route_engine_timings`, `route_configuration_names` | `RouteEngineOwner`; a playing viewer's settings check |
+| A lease's own requests | `route_open_url_valid`, `route_open_allowed`, `route_purpose_isolated` | `RouteSession.open`, `RoutedHttpsConnection` |
 
 ### Engine
 
@@ -697,6 +701,10 @@ the design's `packages/core/tests/vectors/routes`):
 | `startup-status.json`, `status-line.json`, `pane-notice.json` | 12, 8, 9 | `providerStartupStatus`, `FeedRouteRecoveryTest`; each case has `text` |
 | `chromium-transport.json` | 27 | New (D6 candidates) |
 | `engine-apply.json`, `route-for.json` | 3, 7 | The host-kept state and queries |
+| `startup-terminal-phase.json`, `startup-stop-replaces.json` | 16, 8 | `ProviderRouteStartup.terminalPhase`, `stopDetached` |
+| `shared-route-compatible.json` | 9 | `ProviderInstanceRoutePlanTest` (R5) |
+| `engine-lease.json`, `engine-timings.json`, `configuration-names.json` | 15, 1, 1 | `RouteEngineOwnerTest` |
+| `open-url-valid.json`, `open-allowed.json`, `purpose-isolated.json` | 6, 184, 17 | `RouteSession.open` |
 
 The message suites' English, including the approved R12 wordings ("The route
 {name} changed. Reconnecting…", "The route {name} was removed. Trying

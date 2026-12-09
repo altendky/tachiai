@@ -384,27 +384,6 @@ export const ROUTE_FIXTURE_HOSTS: RouteHosts = { abema: ['owned-abema.localhost'
 // route-dispatcher).
 export const ROUTE_CREDENTIAL = /^[A-Za-z0-9_-]{16,128}$/;
 
-export type SidecarRecord = { phase: 'starting' } | { phase: 'ready'; port: number } | { phase: 'applied'; revision: number } |
-  { phase: 'closed'; reason: string; cleanup: 'CONFIRMED' | 'UNCONFIRMED' };
-
-// One stdout line from a route process, accepted only in its exact shapes.
-export function parseSidecarRecord(line: string): SidecarRecord | undefined {
-  if (line.length > 256) return undefined;
-  let value: unknown;
-  try { value = JSON.parse(line); } catch { return undefined; }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const record = value as Record<string, unknown>, keys = Object.keys(record).sort().join(',');
-  if (record.phase === 'starting' && keys === 'phase') return { phase: 'starting' };
-  if (record.phase === 'ready' && keys === 'phase,port' && Number.isInteger(record.port) &&
-    (record.port as number) >= 1 && (record.port as number) <= 65535) return { phase: 'ready', port: record.port as number };
-  if (record.phase === 'applied' && keys === 'phase,revision' && Number.isSafeInteger(record.revision) && (record.revision as number) >= 1)
-    return { phase: 'applied', revision: record.revision as number };
-  if (record.phase === 'closed' && keys === 'cleanup,phase,reason' && typeof record.reason === 'string' &&
-    /^[A-Z_]{1,32}$/.test(record.reason) && (record.cleanup === 'CONFIRMED' || record.cleanup === 'UNCONFIRMED'))
-    return { phase: 'closed', reason: record.reason, cleanup: record.cleanup };
-  return undefined;
-}
-
 // The app page itself, whatever its query or fragment.
 export function isAppEntry(value: string): boolean {
   const url = parse(value);

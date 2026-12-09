@@ -327,7 +327,9 @@ including why the route engine stopped the viewer). The settings screens
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
 line enum, in Android's wording, and `catalog_entry_details_text` writes a
-configured or listed item's details line. The pair offset reasons the hosts
+configured or listed item's details line. `route_display_name` names a
+configured route for the route engine: the System network's name, or the
+saved route's own ("Saved route" where the web or desktop cannot read it). The pair offset reasons the hosts
 gave as text (returned to live, waiting to restore after recovery, resumed from
 the oldest point) are `PairOffsetMessage` variants. Each structured message has a text function
 (`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
@@ -632,6 +634,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | A failed startup read's rejection | `provider_startup_rejection` | `AbemaChannelStartupObservation.rejection`, `twitchStartupRejection`; the web's Connection line (`app-accounts.ts`) |
 | Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
+| Hosting a route (#1379) | `route_startup_status_final`, `route_setup_url`, `route_sidecar_record`, `route_dispatch_limits` | `ConnectionProfilesActivity`'s setup pages; the web and desktop's final statuses, setup pages, sidecar records and dispatcher limits |
 | The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
 | Route host allowlists | `route_purpose_hosts`, `route_provider_hosts`, `route_host_list_valid`, `route_host_match` | `RoutePurpose.allowedHosts`; the Go route bridge keeps its own matcher (`internal/hostmatch`), tested against the same vectors in `conformance/routes` |
@@ -695,6 +698,7 @@ the design's `packages/core/tests/vectors/routes`):
 | `holds.json` | 4 | PR #980's hold cases, now Android's whole-run release; changes during playback are in `config-change.json` |
 | `config-change.json` | 26 | New (R12, D5) |
 | `startup-status.json`, `status-line.json`, `pane-notice.json` | 12, 8, 9 | `providerStartupStatus`, `FeedRouteRecoveryTest`; each case has `text` |
+| `startup-status-final.json`, `setup-url.json`, `sidecar-record.json`, `dispatch-limits.json` | 11, 2, 37, 1 | The web and desktop's statuses, setup links and `routes.test.mjs` |
 | `chromium-transport.json` | 27 | New (D6 candidates) |
 | `engine-apply.json`, `route-for.json` | 3, 7 | The host-kept state and queries |
 

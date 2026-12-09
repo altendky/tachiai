@@ -178,6 +178,10 @@ functions! {
     route_purpose_hosts(purpose);
     route_recovery_pass_apply(state, events);
     route_startup_status(progress);
+    route_startup_status_final(status);
+    route_setup_url(service);
+    route_sidecar_record(line);
+    route_dispatch_limits();
     route_status_line(route, switching, exhausted, trying);
     route_switch_group(slots, failed);
     route_switch_wanted(decision, failure, transport, configured_routes);
@@ -210,6 +214,7 @@ functions! {
     cleanup_recovery_policy();
     // Settings screens (#1317).
     route_settings_text(line);
+    route_display_name(choice, saved_name);
     settings_text(line);
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);

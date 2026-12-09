@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  APP_ENTRY, ROUTE_FIXTURE_HOSTS, appFrameSender, parseSidecarRecord, routeAllowedHosts, routeCiphertextUsable,
+  APP_ENTRY, ROUTE_FIXTURE_HOSTS, appFrameSender, routeAllowedHosts, routeCiphertextUsable,
   routeEncryptionUsable, routeProviderHosts, routeProviderOf, validRouteId, validRouteInstances, validRouteText, validRunEvent,
   validRunFeeds, validStartupInstances,
 } from '../dist/policy.js';
@@ -53,17 +53,18 @@ test('route processes get only the environment the OS needs', () => {
   assert.deepEqual(routeEnvironment({}), {});
 });
 
+// The core's rule (route_sidecar_record), as main's Node build reads it.
 test('sidecar records are accepted only in their exact shapes', () => {
-  assert.deepEqual(parseSidecarRecord('{"phase":"starting"}'), { phase: 'starting' });
-  assert.deepEqual(parseSidecarRecord('{"phase":"ready","port":4321}'), { phase: 'ready', port: 4321 });
-  assert.deepEqual(parseSidecarRecord('{"phase":"applied","revision":3}'), { phase: 'applied', revision: 3 });
-  assert.deepEqual(parseSidecarRecord('{"phase":"closed","reason":"STOP","cleanup":"CONFIRMED"}'),
-    { phase: 'closed', reason: 'STOP', cleanup: 'CONFIRMED' });
+  assert.deepEqual(core.routeSidecarRecord('{"phase":"starting"}'), { kind: 'starting' });
+  assert.deepEqual(core.routeSidecarRecord('{"phase":"ready","port":4321}'), { kind: 'ready', port: 4321 });
+  assert.deepEqual(core.routeSidecarRecord('{"phase":"applied","revision":3}'), { kind: 'applied', revision: 3 });
+  assert.deepEqual(core.routeSidecarRecord('{"phase":"closed","reason":"STOP","cleanup":"CONFIRMED"}'),
+    { kind: 'closed', reason: 'STOP', cleanup: 'confirmed' });
   for (const line of ['', 'null', '[]', '{}', 'starting', '{"phase":"ready"}', '{"phase":"ready","port":0}', '{"phase":"ready","port":65536}',
     '{"phase":"ready","port":"80"}', '{"phase":"ready","port":80,"extra":1}', '{"phase":"starting","port":1}',
     '{"phase":"closed","reason":"stop","cleanup":"CONFIRMED"}', '{"phase":"closed","reason":"STOP","cleanup":"MAYBE"}',
     '{"phase":"closed","reason":"STOP"}', '{"phase":"applied","revision":0}', '{"phase":"applied"}', '{"phase":"applied","revision":1,"port":2}', `{"phase":"starting","x":"${'a'.repeat(300)}"}`])
-    assert.equal(parseSidecarRecord(line), undefined, line);
+    assert.equal(core.routeSidecarRecord(line), null, line);
 });
 
 test('arguments are bounded before main parses them', () => {

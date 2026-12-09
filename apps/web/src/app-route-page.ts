@@ -5,7 +5,8 @@ import { recordDiagnostic } from './diagnostics';
 import { PER_INSTANCE, RouteEngineHost, RouteRuns, type RouteCore } from './route-engine-host';
 import type { RouteEffect, RouteSettings, RouteStartupProgress, RouteStartupStatus, RunScope, ScopeOutcome } from '../../../build/core/web/tachiai_core_web.js';
 
-type Core = RouteCore & { default(): Promise<unknown>; routePool: typeof import('../../../build/core/web/tachiai_core_web.js').routePool;
+type WebCore = typeof import('../../../build/core/web/tachiai_core_web.js');
+type Core = RouteCore & Pick<WebCore, 'routePool' | 'routeStartupStatusFinal' | 'routeDisplayName'> & { default(): Promise<unknown>;
   routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus };
 let corePromise: Promise<Core> | undefined;
 const loadCore = () => corePromise ??= (async () => {
@@ -13,8 +14,6 @@ const loadCore = () => corePromise ??= (async () => {
   await core.default();
   return core;
 })();
-
-const TERMINAL = new Set<RouteStartupStatus['kind']>(['using', 'usingSignIn', 'cancelled', 'timedOut', 'routesChanged', 'cleanupUnconfirmed', 'allFailed', 'stopped']);
 
 // The shared route engine on this page, for the plain web build. A browser
 // has only the System network: every saved route is a kind this build cannot
@@ -47,12 +46,15 @@ export class PageAppRoutes implements AppRoutes {
     return { host: this.host, runs: this.runs! };
   }
 
+  // Each route's name is the shared core's (route_display_name).
   private read(): RouteSettings {
+    const core = this.core!;
     return { instances: this.providers.map(provider => ({ instanceId: provider.id, service: provider.service,
       routes: provider.routes.map(route => route === 'system'
-        ? { choice: { kind: 'systemNetwork' as const }, config: { kind: 'systemNetwork' as const }, runnable: true, name: 'System network' }
+        ? { choice: { kind: 'systemNetwork' as const }, config: { kind: 'systemNetwork' as const }, runnable: true,
+          name: core.routeDisplayName({ kind: 'systemNetwork' }, null) }
         : { choice: { kind: 'saved' as const, routeId: route }, config: { kind: 'key' as const, key: route }, runnable: false,
-          name: this.names(route) ?? 'Saved route' }) })) };
+          name: core.routeDisplayName({ kind: 'saved', routeId: route }, this.names(route) ?? null) }) })) };
   }
 
   private effect(effect: RouteEffect): void {
@@ -62,7 +64,7 @@ export class PageAppRoutes implements AppRoutes {
       case 'progress': {
         const status = this.core!.routeStartupStatus(effect.progress), service = this.scopeServices.get(effect.scope);
         if (service) recordDiagnostic('routeEngine', routeProgressFields(service, effect.progress));
-        this.progress.get(effect.scope)?.(status, TERMINAL.has(status.kind)); return;
+        this.progress.get(effect.scope)?.(status, this.core!.routeStartupStatusFinal(status)); return;
       }
       case 'tryRoute': {
         // Only the System network is ever available here.

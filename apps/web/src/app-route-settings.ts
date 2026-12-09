@@ -96,9 +96,11 @@ export class AppRouteSettings {
     if (!this.draft) {
       const setup = node('div'); setup.className = 'button-stack';
       // Android's setup buttons open the provider's page, each with its steps in Info.
+      // Their pages are the shared core's (route_setup_url).
+      const core = this.core()!;
       for (const [title, url, info, steps, unavailable] of [
-        [say({ kind: 'setUpProton' }), 'https://account.protonvpn.com/downloads', say({ kind: 'protonSetup' }), say({ kind: 'protonSetupHelp' }), say({ kind: 'protonUnavailable' })],
-        [say({ kind: 'setUpWindscribe' }), 'https://windscribe.com/myaccount#configgenerator-wireguard', say({ kind: 'windscribeSetup' }), say({ kind: 'windscribeSetupHelp' }),
+        [say({ kind: 'setUpProton' }), core.routeSetupUrl('proton'), say({ kind: 'protonSetup' }), say({ kind: 'protonSetupHelp' }), say({ kind: 'protonUnavailable' })],
+        [say({ kind: 'setUpWindscribe' }), core.routeSetupUrl('windscribe'), say({ kind: 'windscribeSetup' }), say({ kind: 'windscribeSetupHelp' }),
           say({ kind: 'windscribeUnavailable' })]]) {
         const row = node('div'); row.className = 'setup-row';
         const open = button(title, () => { if (!window.open(url, '_blank', 'noopener,noreferrer') && !desktopAppRoutes()) { this.message = unavailable; this.changed(); } });

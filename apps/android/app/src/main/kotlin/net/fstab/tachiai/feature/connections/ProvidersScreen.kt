@@ -343,11 +343,9 @@ private fun ProviderRouteEditor(instance: ProviderInstance, instances: List<Prov
     onRoutes: () -> Unit, onSave: (String?, SourceRouteChoice) -> Unit, onBack: () -> Unit, twitchLogin: @Composable () -> Unit) {
     val initial = instance.setup
     var customName by rememberSaveable { mutableStateOf(instance.customName.orEmpty()) }
-    val name = customName.trim().ifEmpty { null }
-    val effectiveName = name ?: instance.defaultName
-    val validName = validSourceSetupName(effectiveName) && instances.none {
-        it.id != instance.id && it.service == instance.service && sameProviderInstanceName(it.name, effectiveName)
-    }
+    val draft = providerNameDraft(instance, instances, customName)
+    val name = draft.customName
+    val validName = draft.valid
     var selectedMode by rememberSaveable { mutableStateOf(initial.route?.mode?.name) }
     var selectedId by rememberSaveable { mutableStateOf(initial.route?.connectionId) }
     var selectedName by rememberSaveable { mutableStateOf(initial.route?.connectionName) }
@@ -355,10 +353,8 @@ private fun ProviderRouteEditor(instance: ProviderInstance, instances: List<Prov
     ProviderSettingsFields(instance, profiles, customName, selected, validName,
         { value ->
             customName = value
-            val candidate = value.trim().ifEmpty { null }
-            val effective = candidate ?: instance.defaultName
-            if (validSourceSetupName(effective) && instances.none { it.id != instance.id && it.service == instance.service && sameProviderInstanceName(it.name, effective) })
-                selected?.let { onSave(candidate, it) }
+            val candidate = providerNameDraft(instance, instances, value)
+            if (candidate.valid) selected?.let { onSave(candidate.customName, it) }
         },
         { route ->
             selectedMode = route.mode.name; selectedId = route.connectionId; selectedName = route.connectionName

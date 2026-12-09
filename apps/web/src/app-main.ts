@@ -1,6 +1,6 @@
 import './app-style.css';
 import { AppConfigStore, appLimits, configuredSources, defaultAppConfig, isDefaultProvider, providerName,
-  providerNames, sameEpisode, serviceTitle, shownStream, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource, type AppSetupEdit,
+  linkInput, providerNameDraft, providerNames, sameEpisode, serviceTitle, shownStream, streamTitle, validEpisodeChoice, type AppChoice, type AppConfig, type AppConfiguredSource, type AppSetupEdit,
   type AppEpisodeChoice, type AppProvider, type AppResource, type AppService, type AppSide, type AppStream } from './app-config';
 import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
   type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection, type PlaybackNotice } from './app-picker';
@@ -454,14 +454,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const editName = (provider: AppProvider) => {
     openDialog(say({ kind: 'editProviderName' }));
     const field = node('label', undefined, 'name-field'), input = node('input'), hint = node('p', say({ kind: 'changesSaveAutomatically' }), 'name-hint');
-    field.append(node('span', say({ kind: 'name' })), input); input.type = 'text'; input.maxLength = 64; input.value = provider.customName ?? ''; input.placeholder = provider.defaultName;
+    field.append(node('span', say({ kind: 'name' })), input); input.type = 'text'; input.maxLength = appLimits().providerName; input.value = provider.customName ?? ''; input.placeholder = provider.defaultName;
     let revision = 0;
     input.oninput = () => {
-      const current = ++revision, name = input.value.trim(), effective = name || provider.defaultName;
-      const duplicate = config?.providers.some(other => other.id !== provider.id && other.service === provider.service && providerName(other).toLowerCase() === effective.toLowerCase());
-      if (!validName(effective) || duplicate) { input.setAttribute('aria-invalid', 'true'); hint.textContent = say({ kind: 'nameInvalid' }); return; }
+      const current = ++revision, draft = providerNameDraft(config?.providers ?? [], provider, input.value);
+      if (!draft.valid) { input.setAttribute('aria-invalid', 'true'); hint.textContent = say({ kind: 'nameInvalid' }); return; }
       input.removeAttribute('aria-invalid'); hint.textContent = say({ kind: 'savingChanges' });
-      void perform(edit => edit.renameProvider(provider.id, name || null), 'preference').then(ok => { if (revision === current) hint.textContent = say(ok ? { kind: 'changesSaveAutomatically' } :
+      void perform(edit => edit.renameProvider(provider.id, draft.customName), 'preference').then(ok => { if (revision === current) hint.textContent = say(ok ? { kind: 'changesSaveAutomatically' } :
         { kind: 'closeToRetry', message: say({ kind: 'changesNotSavedRetry' }) }); });
     };
     const actions = node('div', undefined, 'dialog-actions'); actions.append(button(say({ kind: 'done' }), () => {
@@ -471,7 +470,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const addLink = (provider: AppProvider) => {
     openDialog(say({ kind: 'addByLink' }));
     const field = node('label', undefined, 'name-field'), input = node('input'), feedback = node('p');
-    field.append(node('span', say({ kind: 'providerLink' })), input); input.type = 'text'; input.maxLength = 2048; input.autocomplete = 'off';
+    field.append(node('span', say({ kind: 'providerLink' })), input); input.type = 'text'; input.maxLength = appLimits().linkInput; input.autocomplete = 'off';
     const preview = node('div'), actions = node('div', undefined, 'dialog-actions');
     let resolved: Awaited<ReturnType<typeof localPublicLink>>, saving = false, committing = false;
     const lifetime = new AbortController(); dialog.addEventListener('close', () => lifetime.abort(), { once: true });
@@ -484,8 +483,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         let lookupEnded: (() => void) | undefined;
         void (async () => {
           try {
-            // The link parsers are the shared model's, loaded on first use.
-            if (provider.service === 'abema' && !await localPublicLink('abema', input.value) && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.value.trim())) {
+            // Android's Add by link rule (the model's): the trimmed input,
+            // refused when empty or holding a control or format character.
+            const text = linkInput(input.value);
+            if (text === null) throw new AppCatalogError('INVALID_INPUT');
+            // The link parsers are the shared model's, loaded on first use; a
+            // bare channel ID is the core's (Android's local import rule).
+            if (provider.service === 'abema' && !await localPublicLink('abema', text) && picker!.abemaChannelLookupId(text, null) === null) {
               if (lifetime.signal.aborted) return;
               // A lookup refuses it as Android's does; the local parser keeps its own guidance.
               input.disabled = false; feedback.textContent = metadata ? catalogFailureExplanation(picker!, 'INVALID_INPUT') : 'Enter a supported public ABEMA URL.'; return;
@@ -494,7 +498,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             feedback.textContent = say({ kind: 'resolvingStream' });
             // A lookup is a catalog call, as on Android: shown listings' continuations may be discarded.
             if (metadata) lookupEnded = discovery?.catalogCall();
-            resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : await localPublicLink(provider.service, input.value);
+            resolved = metadata ? await metadata.call(accounts, provider, text, lifetime.signal) : await localPublicLink(provider.service, text);
             if (lifetime.signal.aborted) return;
             if (!resolved) throw new AppCatalogError('INVALID_INPUT');
             preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
@@ -557,7 +561,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       row.append(text);
       const episode: AppEpisodeChoice = { collection: structuredClone(stream.resource), episode: structuredClone(entry.resource), title: entry.title };
       // A child Tachiai cannot play is listed without A/B controls.
-      if (validName(entry.title, 160) && ['VIDEO', 'BROADCAST'].includes(entry.resource.intent)) for (const side of ['A', 'B'] as const) {
+      if (validEpisodeChoice(episode, provider.service)) for (const side of ['A', 'B'] as const) {
         const label = node('label'), checkbox = node('input'); checkbox.type = 'checkbox';
         checkbox.setAttribute('aria-label', sayPicker({ kind: 'assign', title: entry.title, feed: side }));
         const assigned = setup.assignments[side];

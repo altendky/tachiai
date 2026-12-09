@@ -92,6 +92,26 @@
    "reason": "The canonical pair-offset document: the web and desktop pair-offset stores call the model for it (#991)."
   },
   {
+   "suites": "links-abema/link-input.json",
+   "reason": "The Add-by-link field rule: the web app calls the model for it (#1378)."
+  },
+  {
+   "suites": "provider-registry/provider-display-names.json",
+   "reason": "Provider display names: the web app calls the model for them (#1378)."
+  },
+  {
+   "suites": "provider-registry/provider-name-draft.json",
+   "reason": "A typed provider name: the web app calls the model for it (#1378)."
+  },
+  {
+   "suites": "provider-registry/provider-names-match.json",
+   "reason": "The provider-name clash rule; the web app checks names through provider_name_draft (#1378)."
+  },
+  {
+   "suites": "provider-registry/provider-reserved-instance-id.json",
+   "reason": "The reserved instance IDs; the web keeps literal copies only for the default view shown when the model could not load."
+  },
+  {
    "suites": "provider-registry/provider-registry-",
    "reason": "Registry edits (add, create with a caller ID, rename, remove, reorder, set routes), naming and validation: the web's setup calls the model for these (#991)."
   },
@@ -162,6 +182,10 @@
   {
    "suites": "viewer-selection/decode-android-episode-choice.json",
    "reason": "Android saved-state strings; no TypeScript equivalent."
+  },
+  {
+   "suites": "viewer-selection/episode-choice-problem.json",
+   "reason": "A selectable collection child: the web app calls the model for it (#1378)."
   },
   {
    "suites": "viewer-selection/viewer-selection-problem.json",

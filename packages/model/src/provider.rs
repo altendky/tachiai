@@ -14,6 +14,7 @@ use crate::limits::{
 };
 use crate::resource::{Service, read_service};
 use crate::text;
+use tachiai_core::{contains_ignoring_case, kotlin_space};
 
 pub const PROVIDER_REGISTRY: DocumentType = DocumentType {
     format: "tachiai-provider-registry",
@@ -286,6 +287,89 @@ pub struct ProviderRemoval {
 
 fn same_name(first: &str, second: &str) -> bool {
     first.to_lowercase() == second.to_lowercase()
+}
+
+/// Whether two provider instance names clash: equal ignoring case (Android's
+/// `lowercase(Locale.ROOT)` comparison). Two instances of one service may not
+/// share a display name.
+#[export]
+pub fn provider_names_match(first: String, second: String) -> bool {
+    same_name(&first, &second)
+}
+
+/// The reserved instance ID of a service's original instance, which keeps the
+/// original provider settings and local grant; `None` for an unsupported
+/// service.
+#[export]
+pub fn provider_reserved_instance_id(service: Service) -> Option<String> {
+    match service {
+        Service::Abema => Some(ABEMA_PROVIDER_ID.to_owned()),
+        Service::Twitch => Some(TWITCH_PROVIDER_ID.to_owned()),
+        Service::Unsupported { .. } => None,
+    }
+}
+
+/// How a provider instance is named in lists and headings: its name, and the
+/// service title beside it unless the name already says it.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderDisplayNames {
+    pub primary: String,
+    /// The service title, shown after the name; `None` when the name already
+    /// contains it (ignoring case) or stands in for it.
+    pub service: Option<String>,
+}
+
+/// A name being typed for an instance, read as the provider settings read it.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderNameDraft {
+    /// The draft trimmed (as Kotlin trims), or `None` when that is empty: the
+    /// instance then shows its default name.
+    pub custom_name: Option<String>,
+    /// Whether the name shown would pass the text rule and differ (ignoring
+    /// case) from every other instance of the service in `registry`.
+    pub valid: bool,
+}
+
+/// Reads `draft` as instance `id`'s new name (Android's provider settings):
+/// trimmed, empty meaning the default name, and valid when renaming `id` to
+/// it keeps `registry` valid.
+#[export]
+pub fn provider_name_draft(
+    registry: ProviderRegistry,
+    id: String,
+    draft: String,
+) -> ProviderNameDraft {
+    let trimmed = draft.trim_matches(kotlin_space);
+    let custom_name = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+    let valid = registry.rename(&id, custom_name.clone()).is_ok();
+    ProviderNameDraft { custom_name, valid }
+}
+
+/// An instance's display names (Android's `providerDisplayNames`): a blank
+/// `name` shows the service title alone; a name containing the title
+/// (ignoring case) shows alone; any other name shows with the title. An
+/// unsupported service is titled by its token.
+#[export]
+pub fn provider_display_names(name: String, service: Service) -> ProviderDisplayNames {
+    let title = service.title().unwrap_or(service.token()).to_owned();
+    if name.chars().all(kotlin_space) {
+        ProviderDisplayNames {
+            primary: title,
+            service: None,
+        }
+    } else if contains_ignoring_case(&name, &title) {
+        ProviderDisplayNames {
+            primary: name,
+            service: None,
+        }
+    } else {
+        ProviderDisplayNames {
+            primary: name,
+            service: Some(title),
+        }
+    }
 }
 
 impl ProviderRegistry {

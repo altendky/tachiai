@@ -812,7 +812,15 @@ for its result. The browser validates the saved pair on each restoration, check
 and request rather than on Android's foreground hourly schedule. Its device
 challenge, poll pacing and answers, token and validation answers and the
 authorization endpoints' limits are the shared core's account schedules, as
-on Android (#991). A fetch cannot tell connecting from waiting for Twitch's
+on Android (#991). A Connect or Reconnect is the core's sign-in machine
+(`twitch_sign_in_apply`, #1372), which Android's device flow also follows: it
+pauses while the app is away (a hidden tab or a page left for another, or
+desktop's hidden or minimized window) and goes on when the page returns,
+stopping a poll or validation in flight and sending it again rather than
+failing, and never polling a granted code again. A device code request the
+departure stops fails as Android's does. Leaving the page no longer cancels
+the sign-in. The page ticks the machine each second; Android waits for each
+step's own time. A fetch cannot tell connecting from waiting for Twitch's
 answer, so Android's 10-second connect and 15-second read timeouts become 25
 seconds for the answer to begin and 15 seconds for each later read, within
 the same 30-second budget. Native

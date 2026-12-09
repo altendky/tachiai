@@ -1,0 +1,16 @@
+{
+  "function": "picker_legacy_choice_encode",
+  "description": "A former feed choice as Android saved it: <SOURCE>|<instance> (Android's encodePrototypeFeedChoice).",
+  "cases": [
+    {
+      "name": "a built-in Twitch replay",
+      "input": {
+        "choice": {
+          "source": "TWITCH_REPLAY",
+          "instance": "00000000-0000-0000-0000-000000000002"
+        }
+      },
+      "expected": "TWITCH_REPLAY|00000000-0000-0000-0000-000000000002"
+    }
+  ]
+}

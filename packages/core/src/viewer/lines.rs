@@ -441,31 +441,7 @@ pub fn viewer_diagnostic_line(diagnostic: ViewerDiagnostic) -> String {
             None
         }
         ViewerDiagnostic::RouteSwitch { diagnostic, slots } => {
-            // An unknown origin route is left out; the new route only after
-            // a switch, the startup failure only when the switch stopped.
-            let reason = match diagnostic.reason {
-                RouteSwitchReason::Feed { reason } => variant(&reason),
-                other => variant(&other),
-            };
-            line.name(DiagnosticKey::RouteSwitch, variant(&diagnostic.end))
-                .number(DiagnosticKey::From, diagnostic.from_ordinal.map(i64::from))
-                .number(
-                    DiagnosticKey::To,
-                    diagnostic
-                        .to_ordinal
-                        .filter(|_| diagnostic.end == RouteSwitchEnd::Switched)
-                        .map(i64::from),
-                )
-                .name(DiagnosticKey::Slots, side_names(slots))
-                .name(DiagnosticKey::Reason, reason)
-                .name(
-                    DiagnosticKey::Startup,
-                    diagnostic
-                        .startup
-                        .filter(|_| diagnostic.end == RouteSwitchEnd::Stopped)
-                        .as_ref()
-                        .and_then(variant),
-                );
+            line.0.extend(viewer_route_switch_fields(diagnostic, slots));
             None
         }
         ViewerDiagnostic::RouteFaultCleared => Some("ROUTE_FAULT_CLEARED"),
@@ -549,6 +525,43 @@ pub fn viewer_diagnostic_line(diagnostic: ViewerDiagnostic) -> String {
         Some(event) => diagnostic_event_line(DiagnosticTag::Viewer, event.to_owned(), line.0),
         None => diagnostic_line(DiagnosticTag::Viewer, line.0),
     }
+}
+
+/// A route switch's fields in the viewer's `routeSwitch` line, as every
+/// platform writes it under the viewer's tag (#1380): its end, the 1-based
+/// ordinals, the feeds' slots and the reason, never route names. An unknown
+/// origin route is left out; the new route only after a switch, the startup
+/// failure only when the switch stopped.
+#[export]
+pub fn viewer_route_switch_fields(
+    diagnostic: RouteDiagnostic,
+    slots: Vec<FeedSide>,
+) -> Vec<DiagnosticField> {
+    let reason = match diagnostic.reason {
+        RouteSwitchReason::Feed { reason } => variant(&reason),
+        other => variant(&other),
+    };
+    let mut line = Fields::default();
+    line.name(DiagnosticKey::RouteSwitch, variant(&diagnostic.end))
+        .number(DiagnosticKey::From, diagnostic.from_ordinal.map(i64::from))
+        .number(
+            DiagnosticKey::To,
+            diagnostic
+                .to_ordinal
+                .filter(|_| diagnostic.end == RouteSwitchEnd::Switched)
+                .map(i64::from),
+        )
+        .name(DiagnosticKey::Slots, side_names(slots))
+        .name(DiagnosticKey::Reason, reason)
+        .name(
+            DiagnosticKey::Startup,
+            diagnostic
+                .startup
+                .filter(|_| diagnostic.end == RouteSwitchEnd::Stopped)
+                .as_ref()
+                .and_then(variant),
+        );
+    line.0
 }
 
 /// A line's fields in order; an absent value is left out.

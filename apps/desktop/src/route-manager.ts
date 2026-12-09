@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import type { ProxyConfig, Session } from 'electron';
 import type { AppRouteKind } from '#shared/app-route-profile';
-import { diagnosticFields, routeDiagnosticFields, routeProgressFields, type DiagnosticField, type DiagnosticTag } from '#shared/diagnostic-fields';
+import { ROUTE_SWITCH_TAG, diagnosticFields, routeDiagnosticFields, routeProgressFields, type DiagnosticField, type DiagnosticTag, type RouteSwitchCore } from '#shared/diagnostic-fields';
 import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
 import type {
   ConfiguredRoute, FailureRoute, InstanceRoutes, RouteChoice, RouteConfigurationNames, RouteDispatchLimits, RouteSidecarRecord, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
@@ -21,7 +21,7 @@ import { ROUTE_PROVIDERS, routeAllowedHosts, routeProviderHosts, routeProviderOf
 export type ProxySession = Pick<Session, 'setProxy' | 'closeAllConnections'>;
 
 // What the manager needs from the shared core's Node build (core.ts).
-export interface RouteManagerCore extends RouteCore, RouteHostCore {
+export interface RouteManagerCore extends RouteCore, RouteHostCore, RouteSwitchCore {
   routePool(instance: InstanceRoutes): RoutePool;
   routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus;
   chromiumTransportEvidence(error: string): RouteTransportEvidence | null;
@@ -167,7 +167,7 @@ export class RouteManager {
     this.configurations = core.routeConfigurationNames();
     this.host = new RouteEngineHost(core, PER_SERVICE, effect => this.effect(effect), () => this.drained());
     this.runs = new RouteRuns(() => this.host, core, service => this.latestEvidence(service),
-      diagnostic => this.log(routeDiagnosticFields(diagnostic)));
+      diagnostic => this.log(routeDiagnosticFields(core, diagnostic), ROUTE_SWITCH_TAG));
   }
 
   // The shared module's declarations name the core's types by a path that
@@ -260,7 +260,7 @@ export class RouteManager {
     this.ensureAll();
   }
 
-  private log(fields: DiagnosticField[]): void { try { this.diagnostic('routeEngine', fields); } catch {} }
+  private log(fields: DiagnosticField[], tag: DiagnosticTag = 'routeEngine'): void { try { this.diagnostic(tag, fields); } catch {} }
 
   // ---- Engine effects
 

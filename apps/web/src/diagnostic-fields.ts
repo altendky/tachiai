@@ -8,7 +8,7 @@
 // No DOM and no Node APIs: desktop main compiles this file too
 // (tsconfig.shared.json) to log its own events and check the page's.
 import type {
-  DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, RouteDiagnostic, RouteService, RouteStartupProgress,
+  DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, FeedSide, RouteDiagnostic, RouteService, RouteStartupProgress,
 } from '../../../build/core/web/tachiai_core_web.js';
 
 export type { DiagnosticField, DiagnosticKey, DiagnosticTag };
@@ -39,12 +39,17 @@ export function diagnosticFields(entries: DiagnosticEntries): DiagnosticField[] 
   return fields.slice(0, DIAGNOSTIC_MAX_FIELDS);
 }
 
-// The route engine's closed route switch, as Android's routeSwitch line:
-// ordinals, the number of feeds and reasons, never route names.
-export function routeDiagnosticFields(diagnostic: RouteDiagnostic): DiagnosticField[] {
-  const reason = diagnostic.reason.kind === 'feed' ? diagnostic.reason.reason : diagnostic.reason.kind;
-  return diagnosticFields([['routeSwitch', diagnostic.end], ['from', diagnostic.fromOrdinal], ['to', diagnostic.toOrdinal],
-    ['count', diagnostic.feeds.length], ['reason', reason], ['failure', diagnostic.startup]]);
+// The route engine's closed route switch as Android's viewer writes it
+// (#1380): the core picks the fields (viewer_route_switch_fields), written
+// under ROUTE_SWITCH_TAG. A is the engine's feed 0 and B feed 1. Ordinals,
+// slots and reasons, never route names.
+export interface RouteSwitchCore {
+  viewerRouteSwitchFields(diagnostic: RouteDiagnostic, slots: FeedSide[]): DiagnosticField[];
+}
+export const ROUTE_SWITCH_TAG: DiagnosticTag = 'viewer';
+export function routeDiagnosticFields(core: RouteSwitchCore, diagnostic: RouteDiagnostic): DiagnosticField[] {
+  const slots = diagnostic.feeds.flatMap((feed): FeedSide[] => feed === 0 ? ['a'] : feed === 1 ? ['b'] : []);
+  return core.viewerRouteSwitchFields(diagnostic, slots);
 }
 
 // A route walk's step for one provider: the phase, the 1-based ordinal of

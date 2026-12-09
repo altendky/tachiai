@@ -65,7 +65,7 @@ test('secret-shaped values never reach the file, under any key', () => {
     // Numbers that are not of their key's range, and a name under a number's key.
     log.record('abemaAccount', diagnosticFields([['http', 1234567890], ['route', 99999], ['elapsedMs', -5], ['count', 'CANARY15']]));
     // The route engine's own diagnostics name ordinals, never routes.
-    log.record('routeEngine', routeDiagnosticFields({ end: 'switched', fromOrdinal: 1, toOrdinal: 2, feeds: [0, 1],
+    log.record('viewer', routeDiagnosticFields(core, { end: 'switched', fromOrdinal: 1, toOrdinal: 2, feeds: [0, 1],
       reason: { kind: 'feed', reason: 'networkFailed' }, startup: null }));
     log.record('routeEngine', routeProgressFields('abema', { phase: 'trying', ordinal: 2, count: 3,
       route: { kind: 'imported', title: 'CANARY16 Tokyo' }, failure: 'transport', exhausted: false }));
@@ -74,7 +74,7 @@ test('secret-shaped values never reach the file, under any key', () => {
     assert.ok(!/canary/i.test(text), 'no secret value');
     assert.ok(!/Tokyo|https?:|[?=;/@]{2}|=[^ \n]*[?/:@.;]/.test(text), 'no URL, host, path or cookie');
     for (const line of text.trimEnd().split('\n')) assert.match(line, /^\S+Z Tachiai\w+( [a-zA-Z]+=[A-Za-z0-9_]+)*$/);
-    assert.match(text, /TachiaiRouteEngine routeSwitch=SWITCHED from=1 to=2 count=2 reason=NETWORK_FAILED\n/);
+    assert.match(text, /TachiaiPrototype routeSwitch=SWITCHED from=1 to=2 slots=A_B reason=NETWORK_FAILED\n/);
     assert.match(text, /TachiaiRouteEngine provider=ABEMA phase=TRYING route=2 count=3 failure=TRANSPORT\n/);
     assert.match(text, /TachiaiAbemaAccount http=REDACTED route=REDACTED elapsedMs=REDACTED count=REDACTED\n/);
   } finally { rmSync(join(log.directory, '..'), { recursive: true, force: true }); }

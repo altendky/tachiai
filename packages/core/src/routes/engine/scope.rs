@@ -11,13 +11,34 @@ use super::super::transport::startup_rejection_retryable;
 use super::core::Context;
 use super::*;
 
-fn terminal_phase(reason: ProviderStartupFailure) -> RouteStartupPhase {
+/// The phase a startup scope reports once it stopped for `reason`: a
+/// cancellation, deadline, revocation or unconfirmed cleanup has its own;
+/// every other stop is `Failed`.
+#[export]
+pub fn route_startup_terminal_phase(reason: ProviderStartupFailure) -> RouteStartupPhase {
     match reason {
         ProviderStartupFailure::Cancelled => RouteStartupPhase::Cancelled,
         ProviderStartupFailure::Deadline => RouteStartupPhase::Expired,
         ProviderStartupFailure::Revoked => RouteStartupPhase::Revoked,
         ProviderStartupFailure::CleanupUnconfirmed => RouteStartupPhase::CleanupUnconfirmed,
         _ => RouteStartupPhase::Failed,
+    }
+}
+
+/// Whether a startup scope's stop for `next` replaces its current stop, if
+/// any. Stops are sticky: the first wins, except that an unconfirmed cleanup
+/// replaces any other stop once.
+#[export]
+pub fn route_startup_stop_replaces(
+    current: Option<ProviderStartupFailure>,
+    next: ProviderStartupFailure,
+) -> bool {
+    match current {
+        None => true,
+        Some(current) => {
+            next == ProviderStartupFailure::CleanupUnconfirmed
+                && current != ProviderStartupFailure::CleanupUnconfirmed
+        }
     }
 }
 
@@ -492,19 +513,27 @@ impl Context<'_> {
         true
     }
 
-    /// Stops are sticky: the first wins, except that an unconfirmed cleanup
-    /// always replaces it, and a deadline never stops a selected scope.
+    /// Stops are sticky ([`route_startup_stop_replaces`]), and a deadline
+    /// never stops a selected scope.
     pub(super) fn stop(&mut self, index: usize, rejection: StartupRejection) {
         let scope = &mut self.state.scopes[index];
         if rejection.reason == ProviderStartupFailure::Deadline && scope.selected.is_some() {
             return;
         }
-        if scope.stopped.is_none() || rejection.reason == ProviderStartupFailure::CleanupUnconfirmed
-        {
+        if route_startup_stop_replaces(
+            scope.stopped.map(|stopped| stopped.reason),
+            rejection.reason,
+        ) {
             scope.stopped = Some(rejection);
         }
         let reason = scope.stopped.expect("a stop").reason;
-        self.publish(index, terminal_phase(reason), None, None, Some(reason));
+        self.publish(
+            index,
+            route_startup_terminal_phase(reason),
+            None,
+            None,
+            Some(reason),
+        );
         let scope = self.state.scopes[index].scope;
         self.emit(RouteEffect::CancelAttempts { scope });
     }
@@ -520,7 +549,7 @@ impl Context<'_> {
         let scope = &mut self.state.scopes[index];
         let terminal = scope.stopped.map(|stopped| stopped.reason);
         let progress = RouteStartupProgress {
-            phase: terminal.map(terminal_phase).unwrap_or(phase),
+            phase: terminal.map(route_startup_terminal_phase).unwrap_or(phase),
             ordinal: ordinal.unwrap_or(scope.progress.ordinal),
             count: scope.pool.candidates.len() as i32,
             route: route.unwrap_or_else(|| scope.progress.route.clone()),

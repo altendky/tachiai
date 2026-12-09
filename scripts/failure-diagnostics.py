@@ -7,9 +7,12 @@
 
 This script does not access devices. Pipe only the explicitly selected app's
 failure-diagnostics.tsv into it. Vocabulary comes from fixed trusted files in
-the matching checkout; unknown schema/fields fail closed without echoing input.
+the matching checkout: the shared core's conformance vectors for the journal's
+vocabulary and the feed failure reasons. Unknown schema/fields fail closed
+without echoing input.
 """
 
+import json
 from pathlib import Path
 import re
 import sys
@@ -18,8 +21,13 @@ MAX_BYTES = 64 * 1024
 MAX_RECORDS = 128
 HEADER = "tachiai-failure-diagnostics-v1"
 ROOT = Path(__file__).resolve().parents[1]
-JOURNAL_SOURCE = ROOT / "apps/android/app/src/main/kotlin/net/fstab/tachiai/platform/diagnostics/FailureJournal.kt"
-REASON_SOURCE = ROOT / "apps/android/app/src/main/kotlin/net/fstab/tachiai/presentation/PrototypeFeedFailure.kt"
+# The shared core's failure_journal_vocabulary() and feed_failure_reasons(),
+# checked against the core by its conformance tests (#1380).
+VOCABULARY_VECTOR = ROOT / "conformance/diagnostics/failure-journal-vocabulary.json"
+REASON_VECTOR = ROOT / "conformance/feed/failure-reasons.json"
+COLUMNS = (("stages", "FailureStage"), ("slots", "FailureSlot"), ("threads", "FailureThread"),
+           ("relations", "FailureRelation"), ("categories", "FailureCategory"), ("owners", "FailureOwner"),
+           ("methods", "FailureMethod"))
 IDENTIFIER = re.compile(r"[0-9a-f]{32}")
 
 
@@ -31,15 +39,46 @@ def reject():
     raise InvalidJournal("JOURNAL_INVALID")
 
 
-def enum_values(source, name):
-    # These sources are local reviewable schema, never device-provided data.
-    match = re.search(r"internal enum class " + re.escape(name) + r"(?:\([^\n]*\))?\s*\{([^}]*)\}", source, re.DOTALL)
-    if match is None:
+def expected(source, function):
+    # These vectors are local reviewable schema, never device-provided data.
+    vector = json.loads(source)
+    if not isinstance(vector, dict) or vector.get("function") != function:
         reject()
-    body = re.sub(r'"(?:\\.|[^"\\])*"', '""', match.group(1))
-    body = re.sub(r"//[^\n]*", "", body)
-    values = set(re.findall(r"\b([A-Z][A-Z0-9_]*)\s*(?=\(|,|$)", body, re.MULTILINE))
-    if not values or len(values) > 256:
+    cases = vector.get("cases")
+    if not isinstance(cases, list) or len(cases) != 1 or not isinstance(cases[0], dict):
+        reject()
+    return cases[0].get("expected")
+
+
+def core_vocabulary(source):
+    # The journal's names exactly as the core writes them: ROUTE_CREATE.
+    words = expected(source, "failure_journal_vocabulary")
+    if not isinstance(words, dict) or words.get("header") != HEADER:
+        reject()
+    result = {}
+    for key, name in COLUMNS:
+        names = words.get(key)
+        if not isinstance(names, list) or not names or len(names) > 256:
+            reject()
+        if any(not isinstance(value, str) or re.fullmatch(r"[A-Z][A-Z0-9_]*", value) is None for value in names):
+            reject()
+        if len(set(names)) != len(names):
+            reject()
+        result[name] = set(names)
+    return result
+
+
+def core_reasons(source):
+    # The journal writes each reason as Android's enum name: httpRejected is HTTP_REJECTED.
+    names = expected(source, "feed_failure_reasons")
+    if not isinstance(names, list) or not names or len(names) > 256:
+        reject()
+    values = set()
+    for name in names:
+        if not isinstance(name, str) or re.fullmatch(r"[a-z][A-Za-z]*", name) is None:
+            reject()
+        values.add(re.sub(r"([A-Z])", r"_\1", name).upper())
+    if len(values) != len(names):
         reject()
     return values
 
@@ -53,12 +92,8 @@ def bounded_source(path):
 
 
 def vocabulary():
-    source = bounded_source(JOURNAL_SOURCE)
-    result = {name: enum_values(source, name) for name in (
-        "FailureStage", "FailureSlot", "FailureThread", "FailureRelation",
-        "FailureCategory", "FailureOwner", "FailureMethod",
-    )}
-    result["PrototypeFailureReason"] = enum_values(bounded_source(REASON_SOURCE), "PrototypeFailureReason") | {"NONE"}
+    result = core_vocabulary(bounded_source(VOCABULARY_VECTOR))
+    result["FeedFailureReason"] = core_reasons(bounded_source(REASON_VECTOR)) | {"NONE"}
     return result
 
 
@@ -91,7 +126,7 @@ def validate(data, words=None):
         if any(IDENTIFIER.fullmatch(value) is None for value in (record_id, root_id, session_id)):
             reject()
         for column, name in ((4, "FailureStage"), (5, "FailureSlot"), (6, "FailureRelation"),
-                             (8, "FailureThread"), (9, "FailureCategory"), (12, "PrototypeFailureReason")):
+                             (8, "FailureThread"), (9, "FailureCategory"), (12, "FeedFailureReason")):
             if fields[column] not in words[name]:
                 reject()
         decimal(fields[7], 65_535, minimum=1, digits=5)

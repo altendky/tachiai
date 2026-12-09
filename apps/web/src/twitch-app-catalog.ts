@@ -2,6 +2,7 @@ import type { AppResource, AppStream } from './app-config';
 import { loadAppModel } from './app-model-loader';
 import { twitchPublicInput } from './app-public-links';
 import { AppCatalogError } from './app-services';
+import { wellFormed } from './app-model';
 import type { CatalogPageFailure, TwitchFollowingAnswer, TwitchHelixBroadcaster, TwitchHelixQuery, TwitchHelixVideo } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppCatalogFailure } from './app-services';
 
@@ -18,8 +19,11 @@ const refused = () => Error('Twitch resource unavailable.');
 export class TwitchLiveUnavailable extends Error {
   constructor(readonly kind: 'missing' | 'offline') { super('Twitch resource unavailable.'); this.name = 'TwitchLiveUnavailable'; }
 }
-const id = (value: unknown): value is string => typeof value === 'string' && /^[1-9][0-9]{0,31}$/.test(value);
-const login = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9_]{1,64}$/.test(value);
+// The shared core's public ID and login rules (#1372). The binding would
+// replace a lone surrogate, so such text is refused here.
+type PublicCore = Pick<TwitchHelixCore, 'twitchPublicIdValid' | 'twitchPublicLoginValid'>;
+const id = (core: PublicCore, value: unknown): value is string => typeof value === 'string' && wellFormed(value) && core.twitchPublicIdValid(value);
+const login = (core: PublicCore, value: unknown): value is string => typeof value === 'string' && wellFormed(value) && core.twitchPublicLoginValid(value);
 
 // Helix answers are read by the shared core (#991), as on Android
 // (TwitchCatalogMetadata.kt): which fields are read and how, the page and
@@ -32,7 +36,7 @@ export type TwitchHelixCore = Pick<Core, 'catalogSearchQuery' | 'twitchFollowing
   'twitchHelixExactUser' | 'twitchHelixExactVideo' | 'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixLiveCheck' | 'twitchHelixOperation' | 'twitchHelixRetryAtMs' | 'twitchHelixSearch' |
   'twitchHelixStatusPlan' | 'twitchHelixStreams' | 'twitchHelixUrl' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchHelixVideosOwned' | 'twitchLiveIdsStep' |
   'twitchPlaybackAccessAnswer' | 'twitchPlaybackAccessRequest' | 'revealTwitchPlaybackUri' |
-  'providerMediaFailureReason' | 'twitchCatalogFeedFailureReason' | 'twitchPreparationFailureReason'>;
+  'providerMediaFailureReason' | 'twitchCatalogFeedFailureReason' | 'twitchPreparationFailureReason' | 'twitchPublicIdValid' | 'twitchPublicLoginValid'>;
 let loadingCore: Promise<TwitchHelixCore> | undefined;
 export function loadTwitchHelixCore(): Promise<TwitchHelixCore> {
   const loading = loadingCore ??= (async () => {
@@ -116,7 +120,8 @@ export class TwitchAppCatalog {
     }
   }
   async user(kind: 'login' | 'broadcaster', identity: string, signal?: AbortSignal): Promise<{ id: string; login: string; title: string }> {
-    if (!(kind === 'login' ? login(identity) : id(identity))) throw refused();
+    const publicCore = await loadTwitchHelixCore();
+    if (!(kind === 'login' ? login(publicCore, identity) : id(publicCore, identity))) throw refused();
     const { core, status, body } = await this.read(kind === 'login' ? { kind: 'userByLogin', login: identity } : { kind: 'usersById', ids: [identity] }, signal);
     const users = parsed(() => core.twitchHelixUsers(status, body));
     // An exact lookup with no user row and no further page: the broadcaster
@@ -203,7 +208,7 @@ export class TwitchAppCatalog {
         return { items: page.items.map(item => channel(item, item.live ? 'LIVE' : 'OFFLINE')), nextCursor: page.nextCursor }; };
     } else if ('parent' in query) {
       const parent = query.parent;
-      if (parent.kind !== 'broadcaster' || parent.intent !== 'CHANNEL' || !id(parent.identity)) throw new AppCatalogError('UNSUPPORTED');
+      if (parent.kind !== 'broadcaster' || parent.intent !== 'CHANNEL' || !id(core, parent.identity)) throw new AppCatalogError('UNSUPPORTED');
       request = { kind: 'videos', broadcasterId: parent.identity, after };
       read = async (status, body) => { const page = parsed(() => core.twitchHelixVideos(status, body));
         if (!core.twitchHelixVideosOwned(page, parent.identity)) throw new AppCatalogError('TEMPORARY');
@@ -236,8 +241,9 @@ export class TwitchAppCatalog {
   // returns stays saved as Unavailable, under Tachiai's own title, as on Android.
   async refresh(resource: AppResource, signal?: AbortSignal): Promise<Entry> {
     const unavailable = (): Entry => ({ resource: { ...resource }, title: twitchUnavailableTitle(resource), availability: 'UNAVAILABLE' });
-    if (resource.kind === 'video' && resource.intent === 'VIDEO' && id(resource.identity)) return await this.video(resource.identity, signal) ?? unavailable();
-    if (resource.kind === 'broadcaster' && resource.intent === 'CHANNEL' && id(resource.identity)) {
+    const core = await loadTwitchHelixCore();
+    if (resource.kind === 'video' && resource.intent === 'VIDEO' && id(core, resource.identity)) return await this.video(resource.identity, signal) ?? unavailable();
+    if (resource.kind === 'broadcaster' && resource.intent === 'CHANNEL' && id(core, resource.identity)) {
       let user: { id: string; title: string };
       try { user = await this.user('broadcaster', resource.identity, signal); }
       catch (error) { if (error instanceof TwitchLiveUnavailable) return unavailable(); throw error; }

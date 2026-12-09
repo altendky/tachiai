@@ -118,19 +118,21 @@ export interface CorsRule {
 const host = (url: URL, name: string) => url.hostname === name;
 const path = (url: URL, pattern: RegExp, query = false) => pattern.test(url.pathname) && (query || url.search === '');
 
-// Twitch media: the same scoped rule the browser trials used through Headerly
-// and the trial driver. OAuth, Helix and GraphQL are untouched.
-const TWITCH_MEDIA_SUFFIXES = ['ttvnw.net', 'twitchcdn.net'] as const;
-const TWITCH_MEDIA_HOSTS = ['dgeft87wbj63p.cloudfront.net'] as const;
-
-export const TWITCH_MEDIA_RULE: CorsRule = {
+// Twitch media: the shared core's media admission (#1372), the rule the
+// page's Twitch player and Android's player use. This layer cannot tell a
+// live feed's request from a replay's, so it admits what a replay may
+// request: the live families and the one replay distribution. The page's
+// player still refuses that distribution for a live feed. OAuth, Helix and
+// GraphQL are untouched.
+export type TwitchMediaCore = Pick<TachiaiCore, 'twitchMediaAdmitted'>;
+export const twitchMediaRule = (core: TwitchMediaCore): CorsRule => ({
   name: 'twitch-media',
-  patterns: [...TWITCH_MEDIA_SUFFIXES.map(suffix => `https://*.${suffix}/*`), ...TWITCH_MEDIA_HOSTS.map(name => `https://${name}/*`)],
+  // Electron's request filter: every URL the core may admit, and more.
+  patterns: ['https://*.ttvnw.net/*', 'https://*.twitchcdn.net/*', 'https://dgeft87wbj63p.cloudfront.net/*'],
   methods: ['GET', 'HEAD'],
   headers: [],
-  matches: url => TWITCH_MEDIA_SUFFIXES.some(suffix => url.hostname === suffix || url.hostname.endsWith(`.${suffix}`)) ||
-    (TWITCH_MEDIA_HOSTS as readonly string[]).includes(url.hostname),
-};
+  matches: url => core.twitchMediaAdmitted('replay', url.href),
+});
 
 // ABEMA setup and metadata: the requests the app's ABEMA adapter makes from
 // the page. ABEMA refused the guest login and media-token preflights from
@@ -228,8 +230,8 @@ export const ABEMA_MEDIA_RULE: CorsRule = {
   matches: url => /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname),
 };
 
-export const providerCorsRules = (core: AbemaRequestCore): readonly CorsRule[] =>
-  [TWITCH_MEDIA_RULE, ...abemaApiRules(core), ABEMA_LICENSE_RULE, ABEMA_MEDIA_RULE];
+export const providerCorsRules = (core: AbemaRequestCore & TwitchMediaCore): readonly CorsRule[] =>
+  [twitchMediaRule(core), ...abemaApiRules(core), ABEMA_LICENSE_RULE, ABEMA_MEDIA_RULE];
 
 export interface ProviderRequest {
   url: string;
@@ -286,14 +288,14 @@ export function admitCors(request: ProviderRequest, rules: readonly CorsRule[], 
     ...(rule.exposed?.length ? { exposed: rule.exposed } : {}), ...granted(rule) } : undefined;
 }
 
-export function admitTwitchMedia(request: ProviderRequest, origin = APP_ORIGIN): boolean {
-  const admission = admitCors(request, [TWITCH_MEDIA_RULE], origin);
+export function admitTwitchMedia(core: TwitchMediaCore, request: ProviderRequest, origin = APP_ORIGIN): boolean {
+  const admission = admitCors(request, [twitchMediaRule(core)], origin);
   return admission !== undefined && !admission.preflight;
 }
 
-export function isTwitchMediaUrl(value: string): boolean {
+export function isTwitchMediaUrl(core: TwitchMediaCore, value: string): boolean {
   const url = providerUrl(value);
-  return url !== undefined && TWITCH_MEDIA_RULE.matches(url);
+  return url !== undefined && twitchMediaRule(core).matches(url);
 }
 
 export const corsUrlPatterns = (rules: readonly CorsRule[]) => [...new Set(rules.flatMap(rule => rule.patterns))];

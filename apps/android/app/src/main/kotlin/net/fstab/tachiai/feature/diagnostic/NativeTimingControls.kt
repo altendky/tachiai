@@ -58,7 +58,7 @@ internal fun logNativeTiming(tag: DiagnosticTag, event: String, snapshot: Native
 }
 
 // What a timing action requested, for its closed line: a flag or a seek plan.
-private fun requestFields(request: Any): List<DiagnosticField> = when (request) {
+internal fun requestFields(request: Any): List<DiagnosticField> = when (request) {
     is Boolean -> diagnosticFields(DiagnosticKey.REQUESTED to request)
     is NativeSeekPlan -> diagnosticFields(DiagnosticKey.OUTCOME to request.outcome, DiagnosticKey.TARGET_MS to request.targetMs)
     else -> emptyList()

@@ -1,6 +1,7 @@
 import { admittedTwitchApi, createClosedBrowserFetch } from './twitch-transport';
 import type { TwitchMediaDiagnostic } from './twitch-media-diagnostic';
 import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-app-grant';
+import { wellFormed } from './app-model';
 
 // Opt-in, memory-only provider diagnostic. No browser/account persistence API.
 export { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-app-grant';
@@ -23,15 +24,20 @@ const integer = (value: unknown, maximum: number): value is number =>
 const tokenString = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9._~+/=-]{1,4096}$/.test(value);
 
-// Matches Android's existing experimental families and its one observed replay
-// distribution. No general CloudFront permission, arbitrary URL input or fallback.
-export function allowedTwitchMedia(raw: string, replay: boolean): boolean {
-  try {
-    const url = new URL(raw);
-    return url.protocol === 'https:' && !url.port && !url.username && !url.password && !url.hash &&
-      (['ttvnw.net', 'twitchcdn.net'].some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`)) ||
-       replay && url.hostname === 'dgeft87wbj63p.cloudfront.net');
-  } catch { return false; }
+// The shared core's media admission (#1372), as Android's: the ttvnw.net and
+// twitchcdn.net families over https without user information, fragment or a
+// port but 443, and the one observed replay distribution only for a replay.
+// The binding would replace a lone surrogate, so such text is refused here.
+export type TwitchMediaCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'twitchMediaAdmitted'>;
+export function allowedTwitchMedia(core: TwitchMediaCore, raw: string, replay: boolean): boolean {
+  try { return wellFormed(raw) && core.twitchMediaAdmitted(replay ? 'replay' : 'live', raw); } catch { return false; }
+}
+
+// For a diagnostic page without the core already loaded.
+export async function loadTwitchMediaCore(): Promise<TwitchMediaCore> {
+  const core: TwitchMediaCore & { default(): Promise<unknown> } =
+    await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+  await core.default(); return core;
 }
 
 async function boundedJson(response: Response): Promise<Record<string, unknown>> {

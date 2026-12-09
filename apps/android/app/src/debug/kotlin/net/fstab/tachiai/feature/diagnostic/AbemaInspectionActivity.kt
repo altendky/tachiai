@@ -34,6 +34,9 @@ import net.fstab.tachiai.platform.web.configureSecureSettings
 import net.fstab.tachiai.platform.web.userAgentFor
 import net.fstab.tachiai.provider.BrowserIdentity
 import net.fstab.tachiai.provider.abema.AbemaAdapter
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 
 // Debug sources only; isolated process/profile so DevTools cannot expose ordinary panes.
 // No JavaScript injection, native bridge, request interception/proxying or body capture.
@@ -101,7 +104,7 @@ class AbemaInspectionActivity : ComponentActivity() {
         super.onResume()
         if (!supported || browser != null) return
         net.fstab.tachiai.platform.web.DeveloperAccess.configureWebInspection(true)
-        Log.d("TachiaiAbemaInspect", "inspection=ENABLED profile=ISOLATED")
+        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_INSPECT, DiagnosticKey.INSPECTION to "ENABLED", DiagnosticKey.PROFILE to "ISOLATED")
         browser = WebView(this).apply {
             configureSecureSettings()
             settings.useWideViewPort = true
@@ -194,7 +197,7 @@ class AbemaInspectionActivity : ComponentActivity() {
         }
         browser = null
         if (::status.isInitialized) status.setText(R.string.abema_inspection_stopped)
-        Log.d("TachiaiAbemaInspect", "inspection=DISABLED")
+        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_INSPECT, DiagnosticKey.INSPECTION to "DISABLED")
     }
 
     override fun onPause() { endInspection(); super.onPause() }

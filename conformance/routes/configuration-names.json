@@ -1,0 +1,14 @@
+{
+  "function": "route_configuration_names",
+  "description": "The configuration names of the System network and of a saved route whose profile is missing, as route proofs and transport sharing spell them.",
+  "cases": [
+    {
+      "name": "names",
+      "input": {},
+      "expected": {
+        "system": "SYSTEM",
+        "missing": "MISSING"
+      }
+    }
+  ]
+}

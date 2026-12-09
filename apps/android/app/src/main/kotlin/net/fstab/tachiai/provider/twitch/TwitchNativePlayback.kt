@@ -5,17 +5,18 @@ import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.nio.charset.CharacterCodingException
+import net.fstab.tachiai.core.TwitchManifestRejection
 import net.fstab.tachiai.core.TwitchPlaybackAccessOutcome
 import net.fstab.tachiai.core.TwitchPlaybackAccessRequest
 import net.fstab.tachiai.core.TwitchPlaybackKind
 import net.fstab.tachiai.core.revealTwitchPlaybackUri
 import net.fstab.tachiai.core.twitchPlaybackAccessAnswer
 import net.fstab.tachiai.core.twitchPlaybackAccessRequest
+import net.fstab.tachiai.core.twitchManifestRejection
+import net.fstab.tachiai.core.twitchMediaAdmitted
 import net.fstab.tachiai.core.twitchPlaybackResourceValid
 import net.fstab.tachiai.platform.net.AccessProbeEndpoint
 import net.fstab.tachiai.platform.net.AccessProbeHttp
-import org.json.JSONArray
-import org.json.JSONObject
 
 // Never a data class: generated toString/copy would expose signed authorization.
 internal class TwitchPlaybackSource(val uri: URI) {
@@ -80,17 +81,16 @@ internal fun resolveTwitchPlayback(http: AccessProbeHttp, kind: TwitchAccessCase
     }
 }
 
-// Observed in the accepted replay master on Pixel 6, 2026-10-06. This one
-// distribution is an explicit comparison mode, not a CloudFront-family rule.
+// The one replay distribution the core admits for a replay (observed in the
+// accepted replay master on Pixel 6, 2026-10-06).
 internal const val OBSERVED_TWITCH_REPLAY_CDN = "dgeft87wbj63p.cloudfront.net"
-internal fun allowedTwitchMediaUri(uri: URI, observedReplayCdn: Boolean = false): Boolean {
-    if (uri.scheme != "https" || uri.rawUserInfo != null || uri.rawFragment != null ||
-        uri.port !in listOf(-1, 443)) return false
-    val host = uri.host ?: return false
-    // Experimental provider-owned families; no broad multi-tenant CloudFront rule.
-    return listOf("ttvnw.net", "twitchcdn.net").any { host == it || host.endsWith(".$it") } ||
-        (observedReplayCdn && host == OBSERVED_TWITCH_REPLAY_CDN)
-}
+// The shared core's media admission (#1372): the ttvnw.net and twitchcdn.net
+// families over https without user information, fragment or a port but 443,
+// and the observed replay CDN only for a replay. Text the core cannot read
+// (an unpaired surrogate) is refused.
+internal fun allowedTwitchMediaUri(uri: URI, observedReplayCdn: Boolean = false): Boolean = try {
+    twitchMediaAdmitted(if (observedReplayCdn) TwitchPlaybackKind.REPLAY else TwitchPlaybackKind.LIVE, uri.toString())
+} catch (_: CharacterCodingException) { false }
 
 // Only a recognizable public CloudFront distribution hostname, never a URL,
 // arbitrary hostname, account identifier, signed query, path or fragment.
@@ -100,19 +100,7 @@ internal fun twitchPublicCdnDiagnosticHost(uri: URI): String? {
     return uri.host?.takeIf { Regex("d[a-z0-9]{8,32}\\.cloudfront\\.net").matches(it) }
 }
 
-internal enum class TwitchManifestRejection { TRANSCODE_MISSING_REPORTED, UNCLASSIFIED }
-internal fun classifyTwitchManifestRejection(status: Int, errorCode: Any?): TwitchManifestRejection =
-    if (status == 404 && errorCode == "transcode_does_not_exist") TwitchManifestRejection.TRANSCODE_MISSING_REPORTED
-    else TwitchManifestRejection.UNCLASSIFIED
-
-internal fun parseTwitchManifestRejection(status: Int, body: String): TwitchManifestRejection {
-    if (status != 404 || body.length !in 1..4096) return TwitchManifestRejection.UNCLASSIFIED
-    return try {
-        val entry = if (body.trimStart().startsWith("[")) {
-            val array = JSONArray(body)
-            if (array.length() != 1) return TwitchManifestRejection.UNCLASSIFIED
-            array.getJSONObject(0)
-        } else JSONObject(body)
-        classifyTwitchManifestRejection(status, entry.opt("error_code"))
-    } catch (_: Exception) { TwitchManifestRejection.UNCLASSIFIED }
-}
+// The shared core's reading of a refused manifest (#1372), for diagnostics.
+internal fun parseTwitchManifestRejection(status: Int, body: String): TwitchManifestRejection = try {
+    twitchManifestRejection(status, body)
+} catch (_: CharacterCodingException) { TwitchManifestRejection.UNCLASSIFIED }

@@ -1,0 +1,504 @@
+{
+  "function": "timing_failure_journal_decode",
+  "description": "The records in a timing failure journal (#1380, TimingFailureJournalCodec.decode); anything outside version 1 is refused without a partial result.",
+  "cases": [
+    {
+      "name": "no records",
+      "input": {
+        "text": "tachiai-timing-failures-v1\n"
+      },
+      "expected": {
+        "ok": []
+      }
+    },
+    {
+      "name": "records as the app writes them",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t2\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\tB\t-\t0\t-\t-\t-\t-\t-\t-\t-\nSAVED_OFFSET\tUNCONFIRMED\t-9007199254740991\t1\tA\t9007199254740991\t8000\t3\t-9007199254740991\t30000\t-2000\t0\t0\t0\nRELATIVE\tUNCONFIRMED\t-1\t1\tB\t-\t60000\t0\t-\t0\t-1\t1\t1\t1\nMARK_ALIGNMENT\tUNCONFIRMED\t0\t0\n"
+      },
+      "expected": {
+        "ok": [
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 26400,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              },
+              {
+                "side": "b",
+                "ownClockErrorMs": null,
+                "elapsedMs": 0,
+                "state": null,
+                "positionMs": null,
+                "durationMs": null,
+                "bufferedMs": null,
+                "playing": null,
+                "playWhenReady": null,
+                "playingAd": null
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "savedOffset",
+            "requestedDeltaMs": -9007199254740991,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": 9007199254740991,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -9007199254740991,
+                "durationMs": 30000,
+                "bufferedMs": -2000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "relative",
+            "requestedDeltaMs": -1,
+            "targets": [
+              {
+                "side": "b",
+                "ownClockErrorMs": null,
+                "elapsedMs": 60000,
+                "state": 0,
+                "positionMs": null,
+                "durationMs": 0,
+                "bufferedMs": -1,
+                "playing": true,
+                "playWhenReady": true,
+                "playingAd": true
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 0,
+            "targets": [],
+            "outcome": "unconfirmed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "eight records",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t1\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t2\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t3\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t4\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t5\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t6\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t7\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t8\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "ok": [
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 1,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 2,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 3,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 4,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 5,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 6,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 7,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          },
+          {
+            "kind": "markAlignment",
+            "requestedDeltaMs": 8,
+            "targets": [
+              {
+                "side": "a",
+                "ownClockErrorMs": -125,
+                "elapsedMs": 8000,
+                "state": 3,
+                "positionMs": -2000,
+                "durationMs": 30000,
+                "bufferedMs": 10000,
+                "playing": false,
+                "playWhenReady": false,
+                "playingAd": false
+              }
+            ],
+            "outcome": "unconfirmed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "refused: a URL in place of the kind",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nhttps://private.example/token\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: an unknown outcome",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tsecret-result\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: an unknown side",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tPRIVATE\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a leading zero",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t026400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a negative zero",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t-0\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a number past 64 bits",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t9223372036854775808\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: an elapsed time over a minute",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t60001\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a player state over 4",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t5\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a negative duration",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t-1\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a flag other than 0, 1 or -",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t2\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a missing final newline",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: an empty line",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: carriage returns",
+      "input": {
+        "text": "tachiai-timing-failures-v1\r\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\r\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a NUL byte",
+      "input": {
+        "text": "\u0000"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: an empty text",
+      "input": {
+        "text": ""
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: another header",
+      "input": {
+        "text": "tachiai-timing-failures-v2\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a target count that does not match its fields",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t2\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a target count over 2",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t3\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: two targets on one side",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t2\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: nine records",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\nMARK_ALIGNMENT\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: text over 16 KiB",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "refused: a byte outside printable ASCII",
+      "input": {
+        "text": "tachiai-timing-failures-v1\nMARK_ALIGNMENT\u00e9\tUNCONFIRMED\t26400\t1\tA\t-125\t8000\t3\t-2000\t30000\t10000\t0\t0\t0\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    }
+  ]
+}

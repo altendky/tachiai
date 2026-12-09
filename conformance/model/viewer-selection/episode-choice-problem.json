@@ -1,0 +1,311 @@
+{
+  "function": "episode_choice_problem",
+  "description": "An episode choice: a collection and a video or broadcast of one provider, titled under the text rule (at most 160). A listed child that fails it offers no A/B controls.",
+  "cases": [
+    {
+      "name": "video",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "大相撲 12日目"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "broadcast",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "slot",
+            "identity": "abema-news/slot1",
+            "intent": {
+              "kind": "broadcast"
+            }
+          },
+          "title": "大相撲 12日目"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "channel child",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "大相撲 12日目"
+        }
+      },
+      "expected": {
+        "path": "episode.intent",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "collection child",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "series",
+            "identity": "1-1",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "title": "大相撲 12日目"
+        }
+      },
+      "expected": {
+        "path": "episode.intent",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "parent not a collection",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "大相撲 12日目"
+        }
+      },
+      "expected": {
+        "path": "collection.intent",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "160 units",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "161 units",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expected": {
+        "path": "title",
+        "reason": {
+          "kind": "tooLong",
+          "max": 160
+        }
+      }
+    },
+    {
+      "name": "empty title",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": ""
+        }
+      },
+      "expected": {
+        "path": "title",
+        "reason": {
+          "kind": "empty"
+        }
+      }
+    },
+    {
+      "name": "untrimmed title",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": " Sumo"
+        }
+      },
+      "expected": {
+        "path": "title",
+        "reason": {
+          "kind": "notTrimmed"
+        }
+      }
+    },
+    {
+      "name": "zero-width joiner is a format character",
+      "input": {
+        "choice": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "a‍b"
+        }
+      },
+      "expected": {
+        "path": "title",
+        "reason": {
+          "kind": "format"
+        }
+      }
+    },
+    {
+      "name": "bad provider",
+      "input": {
+        "choice": {
+          "provider": "ABEMA",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "大相撲 12日目"
+        }
+      },
+      "expected": {
+        "path": "provider",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    }
+  ]
+}

@@ -38,7 +38,9 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("VIEWER_BLOCKED", words["FailureStage"])
         self.assertIn("RECOVERY_RESTART", words["FailureStage"])
         self.assertIn("NATIVE_DASH_PLAYER", words["FailureOwner"])
-        self.assertIn("HTTP_REJECTED", words["PrototypeFailureReason"])
+        self.assertIn("HTTP_REJECTED", words["FeedFailureReason"])
+        self.assertIn("ABEMA_ACCOUNT_UNAVAILABLE", words["FeedFailureReason"])
+        self.assertIn("NONE", words["FeedFailureReason"])
         self.assertEqual(words["FailureRelation"], {"FIRST", "SECONDARY", "BLOCKED"})
 
 
@@ -83,6 +85,35 @@ class CollectorTests(unittest.TestCase):
                 self.assertEqual(module.main(io.BytesIO(data), stdout, stderr), 0)
                 self.assertEqual(stdout.getvalue(), data)
                 self.assertEqual(stderr.getvalue(), "")
+
+    def test_core_reason_vector_is_read_as_journal_names_and_fails_closed(self):
+        vector = {"function": "feed_failure_reasons", "cases": [{"name": "every reason", "input": {},
+                                                                  "expected": ["loginMissing", "httpRejected"]}]}
+        self.assertEqual(module.core_reasons(module.json.dumps(vector)), {"LOGIN_MISSING", "HTTP_REJECTED"})
+        for changed in ({"function": "feed_failure_limits"}, {"cases": []},
+                        {"cases": [{"expected": ["HTTP_REJECTED"]}]}, {"cases": [{"expected": ["http_rejected"]}]},
+                        {"cases": [{"expected": ["httpRejected", "httpRejected"]}]}, {"cases": [{"expected": []}]}):
+            with self.assertRaises(module.InvalidJournal):
+                module.core_reasons(module.json.dumps({**vector, **changed}))
+        for reason in ("STREAM_REMOVED", "PROVIDER_REMOVED", "ROUTES_EXHAUSTED"):
+            data = self.journal([self.row(**{"12": reason})])
+            self.assertEqual(module.validate(data), data)
+        with self.assertRaises(module.InvalidJournal):
+            module.validate(self.journal([self.row(**{"12": "httpRejected"})]))
+
+    def test_core_vocabulary_vector_is_read_exactly_and_fails_closed(self):
+        words = {"header": module.HEADER, **{key: ["NAME_" + key.upper()] for key, _ in module.COLUMNS}}
+        vector = {"function": "failure_journal_vocabulary", "cases": [{"name": "v1", "input": {}, "expected": words}]}
+        result = module.core_vocabulary(module.json.dumps(vector))
+        self.assertEqual(result["FailureStage"], {"NAME_STAGES"})
+        self.assertEqual(set(result), {name for _, name in module.COLUMNS})
+        for changed in ({"header": "tachiai-failure-diagnostics-v2"}, {"stages": []}, {"stages": ["routeCreate"]},
+                        {"stages": ["A", "A"]}, {"slots": None}, {"categories": ["IO,SECURITY"]}):
+            broken = {**vector, "cases": [{**vector["cases"][0], "expected": {**words, **changed}}]}
+            with self.assertRaises(module.InvalidJournal):
+                module.core_vocabulary(module.json.dumps(broken))
+        with self.assertRaises(module.InvalidJournal):
+            module.core_vocabulary(module.json.dumps({**vector, "function": "failure_journal_limits"}))
 
     def test_unknown_provider_category_is_rejected_without_echoing_input(self):
         for category in ("ABEMA_CHANNEL_UNKNOWN", "TWITCH_CATALOG_NETWORK_private_secret", "ABEMA_CACHED_private_secret"):

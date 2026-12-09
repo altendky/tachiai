@@ -78,7 +78,6 @@ internal class TwitchProviderCatalog(
     private companion object {
         const val MAX_CURSOR_HANDLES = 32
         const val MAX_LIVE_HANDLES = 32
-        val publicId = Regex("[1-9][0-9]{0,31}")
     }
 
     private fun available(): Boolean = !closed && try { canPublish() } catch (_: Exception) { false }
@@ -368,9 +367,9 @@ internal class TwitchProviderCatalog(
     }
 
     private fun broadcaster(resource: CatalogResource) = resource.providerId == providerId && resource.kind == "broadcaster" &&
-        resource.intent == CatalogIntent.CHANNEL && publicId.matches(resource.identity)
+        resource.intent == CatalogIntent.CHANNEL && validTwitchCatalogId(resource.identity)
     private fun video(resource: CatalogResource) = resource.providerId == providerId && resource.kind == "video" &&
-        resource.intent == CatalogIntent.VIDEO && publicId.matches(resource.identity)
+        resource.intent == CatalogIntent.VIDEO && validTwitchCatalogId(resource.identity)
     override fun refresh(resource: CatalogResource): CatalogResult<CatalogEntry> = operation { context ->
         when {
             resource.providerId != providerId -> throw Abort(CatalogFailure.INVALID_INPUT)
@@ -388,7 +387,7 @@ internal class TwitchProviderCatalog(
     // The picker's live status (#1223): one live read of up to 100
     // broadcasters, following its pages as Refresh's check does.
     override fun liveIds(ids: List<String>): CatalogResult<Set<String>> {
-        if (ids.isEmpty() || ids.size > 100 || ids.any { !publicId.matches(it) }) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
+        if (ids.isEmpty() || ids.size > 100 || ids.any { !validTwitchCatalogId(it) }) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
         return operation { context -> liveIds(context, ids.distinct()) }
     }
     override fun liveLogin(login: String): CatalogResult<String?> {

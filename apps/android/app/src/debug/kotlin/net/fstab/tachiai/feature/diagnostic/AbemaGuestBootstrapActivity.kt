@@ -19,6 +19,9 @@ import net.fstab.tachiai.feature.connections.*
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.*
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 
 // Explicit fixed-status diagnostic frontend. Normal refresh uses the same
 // coordinator from a bound service and never launches this Activity.
@@ -93,7 +96,7 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
         verifyChallenge.isEnabled = start.isEnabled; observeToken.isEnabled = start.isEnabled; choose.isEnabled = start.isEnabled
     }
     private fun outcome(category: String) {
-        Log.d("TachiaiAbemaGuest", "outcome=$category")
+        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_GUEST, DiagnosticKey.OUTCOME to category)
         status.text = when (category) {
             "PREPARED" -> "Guest prepared. No existing account is connected; the transient guest has been discarded."
             "GUEST_PROFILE_BOUND" -> "Guest profile identity verified. No existing account is connected; the transient guest and profile have been discarded."
@@ -113,7 +116,7 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
             deadlineElapsedMs = SystemClock.elapsedRealtime() + 45_000, canRemainActive = { foreground.get() }),
             progress = { if (!isDestroyed && nonce == active) { outcome(it); controls() } },
             completed = { if (!isDestroyed && nonce == active) { nonce = null; outcome(it.category); controls() } })
-        if (accepted) Log.d("TachiaiAbemaGuest", "routeMode=${selected.setup.route?.mode?.name ?: "UNSET"}")
+        if (accepted) logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_GUEST, DiagnosticKey.ROUTE_MODE to (selected.setup.route?.mode?.name ?: "UNSET"))
         else nonce = null
         controls()
     }

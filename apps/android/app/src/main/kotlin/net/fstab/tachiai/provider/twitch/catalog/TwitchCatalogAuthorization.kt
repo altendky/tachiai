@@ -35,7 +35,7 @@ internal fun validCatalogRefreshToken(value: String) =
     try { twitchRefreshTokenValid(value) } catch (_: CharacterCodingException) { false }
 
 internal fun validCatalogUserId(value: String) = Regex("[A-Za-z0-9_-]{1,128}").matches(value)
-internal fun validCatalogLogin(value: String) = Regex("[a-z0-9_]{1,64}").matches(value)
+internal fun validCatalogLogin(value: String) = validTwitchCatalogLogin(value)
 
 // A null lifetime means Twitch stated no access-token expiry. Tachiai adds no
 // local lifetime of its own; Twitch's rejection or a stated expiry ends access.

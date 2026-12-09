@@ -1,0 +1,936 @@
+{
+  "function": "provider_name_draft",
+  "description": "A name typed in provider settings: trimmed as Kotlin trims, empty meaning the default name, valid when the rename keeps the registry valid (text rule, no case-insensitive clash within the service).",
+  "cases": [
+    {
+      "name": "new name",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "Home"
+      },
+      "expected": {
+        "customName": "Home",
+        "valid": true
+      }
+    },
+    {
+      "name": "surrounding spaces are trimmed",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "  Home "
+      },
+      "expected": {
+        "customName": "Home",
+        "valid": true
+      }
+    },
+    {
+      "name": "empty draft shows the default name",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "11111111-1111-4111-8111-111111111111",
+        "draft": ""
+      },
+      "expected": {
+        "customName": null,
+        "valid": true
+      }
+    },
+    {
+      "name": "spaces only show the default name",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "11111111-1111-4111-8111-111111111111",
+        "draft": "   "
+      },
+      "expected": {
+        "customName": null,
+        "valid": true
+      }
+    },
+    {
+      "name": "another ABEMA instance's name, other case",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "sumo"
+      },
+      "expected": {
+        "customName": "sumo",
+        "valid": false
+      }
+    },
+    {
+      "name": "another ABEMA instance's default name",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "11111111-1111-4111-8111-111111111111",
+        "draft": "ABEMA"
+      },
+      "expected": {
+        "customName": "ABEMA",
+        "valid": false
+      }
+    },
+    {
+      "name": "a Twitch instance's name is free for ABEMA",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "Twitch"
+      },
+      "expected": {
+        "customName": "Twitch",
+        "valid": true
+      }
+    },
+    {
+      "name": "its own current name",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "11111111-1111-4111-8111-111111111111",
+        "draft": "Sumo"
+      },
+      "expected": {
+        "customName": "Sumo",
+        "valid": true
+      }
+    },
+    {
+      "name": "65 units is too long",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": {
+        "customName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "valid": false
+      }
+    },
+    {
+      "name": "64 units",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": {
+        "customName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "valid": true
+      }
+    },
+    {
+      "name": "inner line feed is a control character",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "a\nb"
+      },
+      "expected": {
+        "customName": "a\nb",
+        "valid": false
+      }
+    },
+    {
+      "name": "zero-width space is a format character",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "a​b"
+      },
+      "expected": {
+        "customName": "a​b",
+        "valid": false
+      }
+    },
+    {
+      "name": "U+001F is trimmed, as Kotlin trims",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "Home\u001f"
+      },
+      "expected": {
+        "customName": "Home",
+        "valid": true
+      }
+    },
+    {
+      "name": "U+0085 is not trimmed, as Kotlin trims",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "00000000-0000-0000-0000-000000000001",
+        "draft": "Home"
+      },
+      "expected": {
+        "customName": "Home",
+        "valid": false
+      }
+    },
+    {
+      "name": "unknown instance",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": "Sumo",
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "id": "22222222-2222-4222-8222-222222222222",
+        "draft": "Home"
+      },
+      "expected": {
+        "customName": "Home",
+        "valid": false
+      }
+    }
+  ]
+}

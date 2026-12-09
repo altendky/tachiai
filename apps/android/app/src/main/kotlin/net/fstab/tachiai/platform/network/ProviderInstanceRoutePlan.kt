@@ -1,5 +1,6 @@
 package net.fstab.tachiai.platform.network
 
+import net.fstab.tachiai.core.sharedRouteCompatible
 import net.fstab.tachiai.presentation.*
 
 internal class ProviderInstanceRoutePlan(val profiles: Map<String, Result<ConnectionProfile?>>, val abemaCompatible: Boolean,
@@ -46,12 +47,12 @@ internal fun effectiveRoutePlan(selection: ConfiguredPlaybackSelection,
     val profiles = effective.mapValues { (_, owner) -> owner.map { it.profile } }
     val abema = selection.feeds.filter { it.service == PrototypeService.ABEMA }.map { it.instanceId }.distinct()
     val keys = abema.map { id -> effective[id]?.getOrNull()?.let {
-        it.profile?.let(::routeConfigurationKey) ?: "SYSTEM"
+        it.profile?.let(::routeConfigurationKey) ?: SYSTEM_ROUTE_CONFIGURATION
     } }
     // The WebView proxy applies to every ABEMA source, including configured
-    // channels and broadcasts that have no historical prototype source.
-    val compatible = abema.size <= 1 || keys.all { it != null } && keys.distinct().size == 1
-    return ProviderInstanceRoutePlan(profiles, compatible, effective)
+    // channels and broadcasts that have no historical prototype source. The
+    // shared core's rule (R5, shared_route_compatible).
+    return ProviderInstanceRoutePlan(profiles, sharedRouteCompatible(keys), effective)
 }
 
 internal fun planProviderInstanceRoutes(selection: ConfiguredPlaybackSelection, instances: List<ProviderInstance>,
@@ -67,12 +68,11 @@ internal fun planProviderInstanceRoutes(selection: ConfiguredPlaybackSelection, 
         }
     } }
     val keys = profiles.filterValues { it.isSuccess }.mapValues { (_, profile) ->
-        profile.getOrNull()?.let(::routeConfigurationKey) ?: "SYSTEM"
+        profile.getOrNull()?.let(::routeConfigurationKey) ?: SYSTEM_ROUTE_CONFIGURATION
     }
     // WebView's ABEMA proxy is process-wide for every ABEMA feed, whatever its catalog kind.
     val abema = selection.feeds.filter { it.service == PrototypeService.ABEMA }.map { it.instanceId }.distinct()
-    val abemaKeys = abema.map { keys[it] }
-    return ProviderInstanceRoutePlan(profiles, abema.size <= 1 || abemaKeys.none { it == null } && abemaKeys.distinct().size == 1)
+    return ProviderInstanceRoutePlan(profiles, sharedRouteCompatible(abema.map { keys[it] }))
 }
 
 // Worker-only snapshot/preflight. No RouteSession, socket or provider request is
@@ -91,7 +91,7 @@ internal fun planProviderInstanceRoutes(selection: PrototypeSelection, instances
         profile
     } }
     val keys = profiles.filterValues { it.isSuccess }.mapValues { (_, profile) ->
-        profile.getOrNull()?.let(::routeConfigurationKey) ?: "SYSTEM"
+        profile.getOrNull()?.let(::routeConfigurationKey) ?: SYSTEM_ROUTE_CONFIGURATION
     }
     return ProviderInstanceRoutePlan(profiles, compatibleAbemaInstanceRoutes(selection.feeds, keys))
 }

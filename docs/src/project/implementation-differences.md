@@ -89,7 +89,9 @@ with a software CDM; a secure-decoder feed would be reported unavailable.
 Phone and TV share the code, setting and More item. The controlled browser
 fixture and the web client do not implement it, and no Apple implementation
 exists; a web version would need readable frames (for example a canvas copy of
-a non-protected video element) and its own recognizer.
+a non-protected video element) and its own recognizer. Which text is a
+name's printed reading, and its romanization, come from the shared core
+([#1383](https://github.com/altendky/tachiai/issues/1383)).
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).
@@ -812,7 +814,15 @@ for its result. The browser validates the saved pair on each restoration, check
 and request rather than on Android's foreground hourly schedule. Its device
 challenge, poll pacing and answers, token and validation answers and the
 authorization endpoints' limits are the shared core's account schedules, as
-on Android (#991). A fetch cannot tell connecting from waiting for Twitch's
+on Android (#991). A Connect or Reconnect is the core's sign-in machine
+(`twitch_sign_in_apply`, #1372), which Android's device flow also follows: it
+pauses while the app is away (a hidden tab or a page left for another, or
+desktop's hidden or minimized window) and goes on when the page returns,
+stopping a poll or validation in flight and sending it again rather than
+failing, and never polling a granted code again. A device code request the
+departure stops fails as Android's does. Leaving the page no longer cancels
+the sign-in. The page ticks the machine each second; Android waits for each
+step's own time. A fetch cannot tell connecting from waiting for Twitch's
 answer, so Android's 10-second connect and 15-second read timeouts become 25
 seconds for the answer to begin and 15 seconds for each later read, within
 the same 30-second budget. Native
@@ -1221,7 +1231,12 @@ deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
 Route changes during playback follow the engine's rules for every platform
 (R12, user decisions 2026-12-03): an unchanged route keeps playing, a
 playing route that was deleted or taken off the list moves its feeds, and a
-removed provider or stream stops its feeds. The playback hold of PR #980,
+removed provider or stream stops its feeds. Which streams were removed is the
+shared core's `configured_stream_removed`, with Android's rule on every platform
+(user decision on [#1381](https://github.com/altendky/tachiai/issues/1381),
+2026-12-09): only a stream deleted from its provider's readable list stops its
+feed, a stream whose link was edited keeps playing what it already has, and a
+setup that cannot be read is ignored. The playback hold of PR #980,
 which deferred such changes until the feeds stopped, is gone. Desktop saves
 no route edits (an edit is a new route), so the edited-route case only
 arises from the store's other changes. A route-sidecar that exits fails its
@@ -1259,7 +1274,10 @@ both parsers accept an upper-case scheme. A refused route import shows the
 model's `route_import_failure_text`, Android's wording, on every platform, and
 the kinds' titles, the import field's label and the Routes help are the
 model's too (drift 28), naming the kinds the host offers. The desktop's message
-for a kind its build does not run (UX-016) stays its own. A file that cannot
+for a kind its build does not run (UX-016) stays its own wording, now the
+model's `route_kind_unavailable_text`. A failed save on the web or desktop
+shows Android's save failure whatever the store's category (#1379; a refused
+name showed its own message before). A file that cannot
 be read, or a preview that fails unexpectedly, shows Android's "Could not read
 the configuration…" (`route_import_unreadable_text`).
 

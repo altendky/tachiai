@@ -1,0 +1,15 @@
+{
+  "function": "operation_stats_limits",
+  "description": "The counters' default window and clamps (#1380, OperationStats).",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "intervalMs": 30000,
+        "maxPeak": 1000000000,
+        "maxDurationMs": 86400000
+      }
+    }
+  ]
+}

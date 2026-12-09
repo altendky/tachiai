@@ -12,6 +12,7 @@ import net.fstab.tachiai.platform.media.closeNativeResources
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.twitch.catalog.*
+import net.fstab.tachiai.platform.network.routeConfiguration
 
 // The shared core's preparation budget (#1381): the source deadline and each
 // check of the stored source.
@@ -104,8 +105,8 @@ internal class CatalogTwitchPreparation(context: Context, private val instanceId
             val actual = checkNotNull(route.instance.setup.route)
             check(route.instance.id == instanceId && route.instance.service == PrototypeService.TWITCH &&
                 actual.mode == expectedRoute.mode && actual.connectionId == expectedRoute.connectionId &&
-                (route.profile?.let(::routeConfigurationKey) ?: "SYSTEM") ==
-                (expectedProfile?.let(::routeConfigurationKey) ?: "SYSTEM"))
+                routeConfiguration(route.profile) ==
+                routeConfiguration(expectedProfile))
             val captured = owned.owner()
             check(captured.routeUsable && captured.sameOwnership(route.presentation))
             owner = captured

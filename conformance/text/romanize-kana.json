@@ -1,0 +1,3009 @@
+{
+  "function": "romanize_kana",
+  "description": "Kana as Hepburn romaji with macrons, each word capitalized (Android's romanizeKana, the reading shown instead of a name's translation, #664). Words split at white space, as Android's regular expression `\\s` matches it (ICU: tab, line feed, form feed, carriage return and the Zs, Zl and Zp separators, not a vertical tab), and at middle dots. Characters without a reading are skipped. A character outside the Basic Multilingual Plane is never kana. Synthetic strings only.",
+  "cases": [
+    {
+      "name": "hiragana ぁ alone (U+3041)",
+      "input": {
+        "text": "ぁ"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "hiragana あ alone (U+3042)",
+      "input": {
+        "text": "あ"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "hiragana ぃ alone (U+3043)",
+      "input": {
+        "text": "ぃ"
+      },
+      "expected": "I"
+    },
+    {
+      "name": "hiragana い alone (U+3044)",
+      "input": {
+        "text": "い"
+      },
+      "expected": "I"
+    },
+    {
+      "name": "hiragana ぅ alone (U+3045)",
+      "input": {
+        "text": "ぅ"
+      },
+      "expected": "U"
+    },
+    {
+      "name": "hiragana う alone (U+3046)",
+      "input": {
+        "text": "う"
+      },
+      "expected": "U"
+    },
+    {
+      "name": "hiragana ぇ alone (U+3047)",
+      "input": {
+        "text": "ぇ"
+      },
+      "expected": "E"
+    },
+    {
+      "name": "hiragana え alone (U+3048)",
+      "input": {
+        "text": "え"
+      },
+      "expected": "E"
+    },
+    {
+      "name": "hiragana ぉ alone (U+3049)",
+      "input": {
+        "text": "ぉ"
+      },
+      "expected": "O"
+    },
+    {
+      "name": "hiragana お alone (U+304A)",
+      "input": {
+        "text": "お"
+      },
+      "expected": "O"
+    },
+    {
+      "name": "hiragana か alone (U+304B)",
+      "input": {
+        "text": "か"
+      },
+      "expected": "Ka"
+    },
+    {
+      "name": "hiragana が alone (U+304C)",
+      "input": {
+        "text": "が"
+      },
+      "expected": "Ga"
+    },
+    {
+      "name": "hiragana き alone (U+304D)",
+      "input": {
+        "text": "き"
+      },
+      "expected": "Ki"
+    },
+    {
+      "name": "hiragana ぎ alone (U+304E)",
+      "input": {
+        "text": "ぎ"
+      },
+      "expected": "Gi"
+    },
+    {
+      "name": "hiragana く alone (U+304F)",
+      "input": {
+        "text": "く"
+      },
+      "expected": "Ku"
+    },
+    {
+      "name": "hiragana ぐ alone (U+3050)",
+      "input": {
+        "text": "ぐ"
+      },
+      "expected": "Gu"
+    },
+    {
+      "name": "hiragana け alone (U+3051)",
+      "input": {
+        "text": "け"
+      },
+      "expected": "Ke"
+    },
+    {
+      "name": "hiragana げ alone (U+3052)",
+      "input": {
+        "text": "げ"
+      },
+      "expected": "Ge"
+    },
+    {
+      "name": "hiragana こ alone (U+3053)",
+      "input": {
+        "text": "こ"
+      },
+      "expected": "Ko"
+    },
+    {
+      "name": "hiragana ご alone (U+3054)",
+      "input": {
+        "text": "ご"
+      },
+      "expected": "Go"
+    },
+    {
+      "name": "hiragana さ alone (U+3055)",
+      "input": {
+        "text": "さ"
+      },
+      "expected": "Sa"
+    },
+    {
+      "name": "hiragana ざ alone (U+3056)",
+      "input": {
+        "text": "ざ"
+      },
+      "expected": "Za"
+    },
+    {
+      "name": "hiragana し alone (U+3057)",
+      "input": {
+        "text": "し"
+      },
+      "expected": "Shi"
+    },
+    {
+      "name": "hiragana じ alone (U+3058)",
+      "input": {
+        "text": "じ"
+      },
+      "expected": "Ji"
+    },
+    {
+      "name": "hiragana す alone (U+3059)",
+      "input": {
+        "text": "す"
+      },
+      "expected": "Su"
+    },
+    {
+      "name": "hiragana ず alone (U+305A)",
+      "input": {
+        "text": "ず"
+      },
+      "expected": "Zu"
+    },
+    {
+      "name": "hiragana せ alone (U+305B)",
+      "input": {
+        "text": "せ"
+      },
+      "expected": "Se"
+    },
+    {
+      "name": "hiragana ぜ alone (U+305C)",
+      "input": {
+        "text": "ぜ"
+      },
+      "expected": "Ze"
+    },
+    {
+      "name": "hiragana そ alone (U+305D)",
+      "input": {
+        "text": "そ"
+      },
+      "expected": "So"
+    },
+    {
+      "name": "hiragana ぞ alone (U+305E)",
+      "input": {
+        "text": "ぞ"
+      },
+      "expected": "Zo"
+    },
+    {
+      "name": "hiragana た alone (U+305F)",
+      "input": {
+        "text": "た"
+      },
+      "expected": "Ta"
+    },
+    {
+      "name": "hiragana だ alone (U+3060)",
+      "input": {
+        "text": "だ"
+      },
+      "expected": "Da"
+    },
+    {
+      "name": "hiragana ち alone (U+3061)",
+      "input": {
+        "text": "ち"
+      },
+      "expected": "Chi"
+    },
+    {
+      "name": "hiragana ぢ alone (U+3062)",
+      "input": {
+        "text": "ぢ"
+      },
+      "expected": "Ji"
+    },
+    {
+      "name": "hiragana っ alone (U+3063)",
+      "input": {
+        "text": "っ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "hiragana つ alone (U+3064)",
+      "input": {
+        "text": "つ"
+      },
+      "expected": "Tsu"
+    },
+    {
+      "name": "hiragana づ alone (U+3065)",
+      "input": {
+        "text": "づ"
+      },
+      "expected": "Zu"
+    },
+    {
+      "name": "hiragana て alone (U+3066)",
+      "input": {
+        "text": "て"
+      },
+      "expected": "Te"
+    },
+    {
+      "name": "hiragana で alone (U+3067)",
+      "input": {
+        "text": "で"
+      },
+      "expected": "De"
+    },
+    {
+      "name": "hiragana と alone (U+3068)",
+      "input": {
+        "text": "と"
+      },
+      "expected": "To"
+    },
+    {
+      "name": "hiragana ど alone (U+3069)",
+      "input": {
+        "text": "ど"
+      },
+      "expected": "Do"
+    },
+    {
+      "name": "hiragana な alone (U+306A)",
+      "input": {
+        "text": "な"
+      },
+      "expected": "Na"
+    },
+    {
+      "name": "hiragana に alone (U+306B)",
+      "input": {
+        "text": "に"
+      },
+      "expected": "Ni"
+    },
+    {
+      "name": "hiragana ぬ alone (U+306C)",
+      "input": {
+        "text": "ぬ"
+      },
+      "expected": "Nu"
+    },
+    {
+      "name": "hiragana ね alone (U+306D)",
+      "input": {
+        "text": "ね"
+      },
+      "expected": "Ne"
+    },
+    {
+      "name": "hiragana の alone (U+306E)",
+      "input": {
+        "text": "の"
+      },
+      "expected": "No"
+    },
+    {
+      "name": "hiragana は alone (U+306F)",
+      "input": {
+        "text": "は"
+      },
+      "expected": "Ha"
+    },
+    {
+      "name": "hiragana ば alone (U+3070)",
+      "input": {
+        "text": "ば"
+      },
+      "expected": "Ba"
+    },
+    {
+      "name": "hiragana ぱ alone (U+3071)",
+      "input": {
+        "text": "ぱ"
+      },
+      "expected": "Pa"
+    },
+    {
+      "name": "hiragana ひ alone (U+3072)",
+      "input": {
+        "text": "ひ"
+      },
+      "expected": "Hi"
+    },
+    {
+      "name": "hiragana び alone (U+3073)",
+      "input": {
+        "text": "び"
+      },
+      "expected": "Bi"
+    },
+    {
+      "name": "hiragana ぴ alone (U+3074)",
+      "input": {
+        "text": "ぴ"
+      },
+      "expected": "Pi"
+    },
+    {
+      "name": "hiragana ふ alone (U+3075)",
+      "input": {
+        "text": "ふ"
+      },
+      "expected": "Fu"
+    },
+    {
+      "name": "hiragana ぶ alone (U+3076)",
+      "input": {
+        "text": "ぶ"
+      },
+      "expected": "Bu"
+    },
+    {
+      "name": "hiragana ぷ alone (U+3077)",
+      "input": {
+        "text": "ぷ"
+      },
+      "expected": "Pu"
+    },
+    {
+      "name": "hiragana へ alone (U+3078)",
+      "input": {
+        "text": "へ"
+      },
+      "expected": "He"
+    },
+    {
+      "name": "hiragana べ alone (U+3079)",
+      "input": {
+        "text": "べ"
+      },
+      "expected": "Be"
+    },
+    {
+      "name": "hiragana ぺ alone (U+307A)",
+      "input": {
+        "text": "ぺ"
+      },
+      "expected": "Pe"
+    },
+    {
+      "name": "hiragana ほ alone (U+307B)",
+      "input": {
+        "text": "ほ"
+      },
+      "expected": "Ho"
+    },
+    {
+      "name": "hiragana ぼ alone (U+307C)",
+      "input": {
+        "text": "ぼ"
+      },
+      "expected": "Bo"
+    },
+    {
+      "name": "hiragana ぽ alone (U+307D)",
+      "input": {
+        "text": "ぽ"
+      },
+      "expected": "Po"
+    },
+    {
+      "name": "hiragana ま alone (U+307E)",
+      "input": {
+        "text": "ま"
+      },
+      "expected": "Ma"
+    },
+    {
+      "name": "hiragana み alone (U+307F)",
+      "input": {
+        "text": "み"
+      },
+      "expected": "Mi"
+    },
+    {
+      "name": "hiragana む alone (U+3080)",
+      "input": {
+        "text": "む"
+      },
+      "expected": "Mu"
+    },
+    {
+      "name": "hiragana め alone (U+3081)",
+      "input": {
+        "text": "め"
+      },
+      "expected": "Me"
+    },
+    {
+      "name": "hiragana も alone (U+3082)",
+      "input": {
+        "text": "も"
+      },
+      "expected": "Mo"
+    },
+    {
+      "name": "hiragana ゃ alone (U+3083)",
+      "input": {
+        "text": "ゃ"
+      },
+      "expected": "Ya"
+    },
+    {
+      "name": "hiragana や alone (U+3084)",
+      "input": {
+        "text": "や"
+      },
+      "expected": "Ya"
+    },
+    {
+      "name": "hiragana ゅ alone (U+3085)",
+      "input": {
+        "text": "ゅ"
+      },
+      "expected": "Yu"
+    },
+    {
+      "name": "hiragana ゆ alone (U+3086)",
+      "input": {
+        "text": "ゆ"
+      },
+      "expected": "Yu"
+    },
+    {
+      "name": "hiragana ょ alone (U+3087)",
+      "input": {
+        "text": "ょ"
+      },
+      "expected": "Yo"
+    },
+    {
+      "name": "hiragana よ alone (U+3088)",
+      "input": {
+        "text": "よ"
+      },
+      "expected": "Yo"
+    },
+    {
+      "name": "hiragana ら alone (U+3089)",
+      "input": {
+        "text": "ら"
+      },
+      "expected": "Ra"
+    },
+    {
+      "name": "hiragana り alone (U+308A)",
+      "input": {
+        "text": "り"
+      },
+      "expected": "Ri"
+    },
+    {
+      "name": "hiragana る alone (U+308B)",
+      "input": {
+        "text": "る"
+      },
+      "expected": "Ru"
+    },
+    {
+      "name": "hiragana れ alone (U+308C)",
+      "input": {
+        "text": "れ"
+      },
+      "expected": "Re"
+    },
+    {
+      "name": "hiragana ろ alone (U+308D)",
+      "input": {
+        "text": "ろ"
+      },
+      "expected": "Ro"
+    },
+    {
+      "name": "hiragana ゎ alone (U+308E)",
+      "input": {
+        "text": "ゎ"
+      },
+      "expected": "Wa"
+    },
+    {
+      "name": "hiragana わ alone (U+308F)",
+      "input": {
+        "text": "わ"
+      },
+      "expected": "Wa"
+    },
+    {
+      "name": "hiragana ゐ alone (U+3090)",
+      "input": {
+        "text": "ゐ"
+      },
+      "expected": "I"
+    },
+    {
+      "name": "hiragana ゑ alone (U+3091)",
+      "input": {
+        "text": "ゑ"
+      },
+      "expected": "E"
+    },
+    {
+      "name": "hiragana を alone (U+3092)",
+      "input": {
+        "text": "を"
+      },
+      "expected": "O"
+    },
+    {
+      "name": "hiragana ん alone (U+3093)",
+      "input": {
+        "text": "ん"
+      },
+      "expected": "N"
+    },
+    {
+      "name": "hiragana ゔ alone (U+3094)",
+      "input": {
+        "text": "ゔ"
+      },
+      "expected": "Vu"
+    },
+    {
+      "name": "hiragana ゕ alone (U+3095)",
+      "input": {
+        "text": "ゕ"
+      },
+      "expected": "Ka"
+    },
+    {
+      "name": "hiragana ゖ alone (U+3096)",
+      "input": {
+        "text": "ゖ"
+      },
+      "expected": "Ke"
+    },
+    {
+      "name": "katakana ァ alone (U+30A1)",
+      "input": {
+        "text": "ァ"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "katakana ア alone (U+30A2)",
+      "input": {
+        "text": "ア"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "katakana ィ alone (U+30A3)",
+      "input": {
+        "text": "ィ"
+      },
+      "expected": "I"
+    },
+    {
+      "name": "katakana イ alone (U+30A4)",
+      "input": {
+        "text": "イ"
+      },
+      "expected": "I"
+    },
+    {
+      "name": "katakana ゥ alone (U+30A5)",
+      "input": {
+        "text": "ゥ"
+      },
+      "expected": "U"
+    },
+    {
+      "name": "katakana ウ alone (U+30A6)",
+      "input": {
+        "text": "ウ"
+      },
+      "expected": "U"
+    },
+    {
+      "name": "katakana ェ alone (U+30A7)",
+      "input": {
+        "text": "ェ"
+      },
+      "expected": "E"
+    },
+    {
+      "name": "katakana エ alone (U+30A8)",
+      "input": {
+        "text": "エ"
+      },
+      "expected": "E"
+    },
+    {
+      "name": "katakana ォ alone (U+30A9)",
+      "input": {
+        "text": "ォ"
+      },
+      "expected": "O"
+    },
+    {
+      "name": "katakana オ alone (U+30AA)",
+      "input": {
+        "text": "オ"
+      },
+      "expected": "O"
+    },
+    {
+      "name": "katakana カ alone (U+30AB)",
+      "input": {
+        "text": "カ"
+      },
+      "expected": "Ka"
+    },
+    {
+      "name": "katakana ガ alone (U+30AC)",
+      "input": {
+        "text": "ガ"
+      },
+      "expected": "Ga"
+    },
+    {
+      "name": "katakana キ alone (U+30AD)",
+      "input": {
+        "text": "キ"
+      },
+      "expected": "Ki"
+    },
+    {
+      "name": "katakana ギ alone (U+30AE)",
+      "input": {
+        "text": "ギ"
+      },
+      "expected": "Gi"
+    },
+    {
+      "name": "katakana ク alone (U+30AF)",
+      "input": {
+        "text": "ク"
+      },
+      "expected": "Ku"
+    },
+    {
+      "name": "katakana グ alone (U+30B0)",
+      "input": {
+        "text": "グ"
+      },
+      "expected": "Gu"
+    },
+    {
+      "name": "katakana ケ alone (U+30B1)",
+      "input": {
+        "text": "ケ"
+      },
+      "expected": "Ke"
+    },
+    {
+      "name": "katakana ゲ alone (U+30B2)",
+      "input": {
+        "text": "ゲ"
+      },
+      "expected": "Ge"
+    },
+    {
+      "name": "katakana コ alone (U+30B3)",
+      "input": {
+        "text": "コ"
+      },
+      "expected": "Ko"
+    },
+    {
+      "name": "katakana ゴ alone (U+30B4)",
+      "input": {
+        "text": "ゴ"
+      },
+      "expected": "Go"
+    },
+    {
+      "name": "katakana サ alone (U+30B5)",
+      "input": {
+        "text": "サ"
+      },
+      "expected": "Sa"
+    },
+    {
+      "name": "katakana ザ alone (U+30B6)",
+      "input": {
+        "text": "ザ"
+      },
+      "expected": "Za"
+    },
+    {
+      "name": "katakana シ alone (U+30B7)",
+      "input": {
+        "text": "シ"
+      },
+      "expected": "Shi"
+    },
+    {
+      "name": "katakana ジ alone (U+30B8)",
+      "input": {
+        "text": "ジ"
+      },
+      "expected": "Ji"
+    },
+    {
+      "name": "katakana ス alone (U+30B9)",
+      "input": {
+        "text": "ス"
+      },
+      "expected": "Su"
+    },
+    {
+      "name": "katakana ズ alone (U+30BA)",
+      "input": {
+        "text": "ズ"
+      },
+      "expected": "Zu"
+    },
+    {
+      "name": "katakana セ alone (U+30BB)",
+      "input": {
+        "text": "セ"
+      },
+      "expected": "Se"
+    },
+    {
+      "name": "katakana ゼ alone (U+30BC)",
+      "input": {
+        "text": "ゼ"
+      },
+      "expected": "Ze"
+    },
+    {
+      "name": "katakana ソ alone (U+30BD)",
+      "input": {
+        "text": "ソ"
+      },
+      "expected": "So"
+    },
+    {
+      "name": "katakana ゾ alone (U+30BE)",
+      "input": {
+        "text": "ゾ"
+      },
+      "expected": "Zo"
+    },
+    {
+      "name": "katakana タ alone (U+30BF)",
+      "input": {
+        "text": "タ"
+      },
+      "expected": "Ta"
+    },
+    {
+      "name": "katakana ダ alone (U+30C0)",
+      "input": {
+        "text": "ダ"
+      },
+      "expected": "Da"
+    },
+    {
+      "name": "katakana チ alone (U+30C1)",
+      "input": {
+        "text": "チ"
+      },
+      "expected": "Chi"
+    },
+    {
+      "name": "katakana ヂ alone (U+30C2)",
+      "input": {
+        "text": "ヂ"
+      },
+      "expected": "Ji"
+    },
+    {
+      "name": "katakana ッ alone (U+30C3)",
+      "input": {
+        "text": "ッ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "katakana ツ alone (U+30C4)",
+      "input": {
+        "text": "ツ"
+      },
+      "expected": "Tsu"
+    },
+    {
+      "name": "katakana ヅ alone (U+30C5)",
+      "input": {
+        "text": "ヅ"
+      },
+      "expected": "Zu"
+    },
+    {
+      "name": "katakana テ alone (U+30C6)",
+      "input": {
+        "text": "テ"
+      },
+      "expected": "Te"
+    },
+    {
+      "name": "katakana デ alone (U+30C7)",
+      "input": {
+        "text": "デ"
+      },
+      "expected": "De"
+    },
+    {
+      "name": "katakana ト alone (U+30C8)",
+      "input": {
+        "text": "ト"
+      },
+      "expected": "To"
+    },
+    {
+      "name": "katakana ド alone (U+30C9)",
+      "input": {
+        "text": "ド"
+      },
+      "expected": "Do"
+    },
+    {
+      "name": "katakana ナ alone (U+30CA)",
+      "input": {
+        "text": "ナ"
+      },
+      "expected": "Na"
+    },
+    {
+      "name": "katakana ニ alone (U+30CB)",
+      "input": {
+        "text": "ニ"
+      },
+      "expected": "Ni"
+    },
+    {
+      "name": "katakana ヌ alone (U+30CC)",
+      "input": {
+        "text": "ヌ"
+      },
+      "expected": "Nu"
+    },
+    {
+      "name": "katakana ネ alone (U+30CD)",
+      "input": {
+        "text": "ネ"
+      },
+      "expected": "Ne"
+    },
+    {
+      "name": "katakana ノ alone (U+30CE)",
+      "input": {
+        "text": "ノ"
+      },
+      "expected": "No"
+    },
+    {
+      "name": "katakana ハ alone (U+30CF)",
+      "input": {
+        "text": "ハ"
+      },
+      "expected": "Ha"
+    },
+    {
+      "name": "katakana バ alone (U+30D0)",
+      "input": {
+        "text": "バ"
+      },
+      "expected": "Ba"
+    },
+    {
+      "name": "katakana パ alone (U+30D1)",
+      "input": {
+        "text": "パ"
+      },
+      "expected": "Pa"
+    },
+    {
+      "name": "katakana ヒ alone (U+30D2)",
+      "input": {
+        "text": "ヒ"
+      },
+      "expected": "Hi"
+    },
+    {
+      "name": "katakana ビ alone (U+30D3)",
+      "input": {
+        "text": "ビ"
+      },
+      "expected": "Bi"
+    },
+    {
+      "name": "katakana ピ alone (U+30D4)",
+      "input": {
+        "text": "ピ"
+      },
+      "expected": "Pi"
+    },
+    {
+      "name": "katakana フ alone (U+30D5)",
+      "input": {
+        "text": "フ"
+      },
+      "expected": "Fu"
+    },
+    {
+      "name": "katakana ブ alone (U+30D6)",
+      "input": {
+        "text": "ブ"
+      },
+      "expected": "Bu"
+    },
+    {
+      "name": "katakana プ alone (U+30D7)",
+      "input": {
+        "text": "プ"
+      },
+      "expected": "Pu"
+    },
+    {
+      "name": "katakana ヘ alone (U+30D8)",
+      "input": {
+        "text": "ヘ"
+      },
+      "expected": "He"
+    },
+    {
+      "name": "katakana ベ alone (U+30D9)",
+      "input": {
+        "text": "ベ"
+      },
+      "expected": "Be"
+    },
+    {
+      "name": "katakana ペ alone (U+30DA)",
+      "input": {
+        "text": "ペ"
+      },
+      "expected": "Pe"
+    },
+    {
+      "name": "katakana ホ alone (U+30DB)",
+      "input": {
+        "text": "ホ"
+      },
+      "expected": "Ho"
+    },
+    {
+      "name": "katakana ボ alone (U+30DC)",
+      "input": {
+        "text": "ボ"
+      },
+      "expected": "Bo"
+    },
+    {
+      "name": "katakana ポ alone (U+30DD)",
+      "input": {
+        "text": "ポ"
+      },
+      "expected": "Po"
+    },
+    {
+      "name": "katakana マ alone (U+30DE)",
+      "input": {
+        "text": "マ"
+      },
+      "expected": "Ma"
+    },
+    {
+      "name": "katakana ミ alone (U+30DF)",
+      "input": {
+        "text": "ミ"
+      },
+      "expected": "Mi"
+    },
+    {
+      "name": "katakana ム alone (U+30E0)",
+      "input": {
+        "text": "ム"
+      },
+      "expected": "Mu"
+    },
+    {
+      "name": "katakana メ alone (U+30E1)",
+      "input": {
+        "text": "メ"
+      },
+      "expected": "Me"
+    },
+    {
+      "name": "katakana モ alone (U+30E2)",
+      "input": {
+        "text": "モ"
+      },
+      "expected": "Mo"
+    },
+    {
+      "name": "katakana ャ alone (U+30E3)",
+      "input": {
+        "text": "ャ"
+      },
+      "expected": "Ya"
+    },
+    {
+      "name": "katakana ヤ alone (U+30E4)",
+      "input": {
+        "text": "ヤ"
+      },
+      "expected": "Ya"
+    },
+    {
+      "name": "katakana ュ alone (U+30E5)",
+      "input": {
+        "text": "ュ"
+      },
+      "expected": "Yu"
+    },
+    {
+      "name": "katakana ユ alone (U+30E6)",
+      "input": {
+        "text": "ユ"
+      },
+      "expected": "Yu"
+    },
+    {
+      "name": "katakana ョ alone (U+30E7)",
+      "input": {
+        "text": "ョ"
+      },
+      "expected": "Yo"
+    },
+    {
+      "name": "katakana ヨ alone (U+30E8)",
+      "input": {
+        "text": "ヨ"
+      },
+      "expected": "Yo"
+    },
+    {
+      "name": "katakana ラ alone (U+30E9)",
+      "input": {
+        "text": "ラ"
+      },
+      "expected": "Ra"
+    },
+    {
+      "name": "katakana リ alone (U+30EA)",
+      "input": {
+        "text": "リ"
+      },
+      "expected": "Ri"
+    },
+    {
+      "name": "katakana ル alone (U+30EB)",
+      "input": {
+        "text": "ル"
+      },
+      "expected": "Ru"
+    },
+    {
+      "name": "katakana レ alone (U+30EC)",
+      "input": {
+        "text": "レ"
+      },
+      "expected": "Re"
+    },
+    {
+      "name": "katakana ロ alone (U+30ED)",
+      "input": {
+        "text": "ロ"
+      },
+      "expected": "Ro"
+    },
+    {
+      "name": "katakana ヮ alone (U+30EE)",
+      "input": {
+        "text": "ヮ"
+      },
+      "expected": "Wa"
+    },
+    {
+      "name": "katakana ワ alone (U+30EF)",
+      "input": {
+        "text": "ワ"
+      },
+      "expected": "Wa"
+    },
+    {
+      "name": "katakana ヰ alone (U+30F0)",
+      "input": {
+        "text": "ヰ"
+      },
+      "expected": "I"
+    },
+    {
+      "name": "katakana ヱ alone (U+30F1)",
+      "input": {
+        "text": "ヱ"
+      },
+      "expected": "E"
+    },
+    {
+      "name": "katakana ヲ alone (U+30F2)",
+      "input": {
+        "text": "ヲ"
+      },
+      "expected": "O"
+    },
+    {
+      "name": "katakana ン alone (U+30F3)",
+      "input": {
+        "text": "ン"
+      },
+      "expected": "N"
+    },
+    {
+      "name": "katakana ヴ alone (U+30F4)",
+      "input": {
+        "text": "ヴ"
+      },
+      "expected": "Vu"
+    },
+    {
+      "name": "katakana ヵ alone (U+30F5)",
+      "input": {
+        "text": "ヵ"
+      },
+      "expected": "Ka"
+    },
+    {
+      "name": "katakana ヶ alone (U+30F6)",
+      "input": {
+        "text": "ヶ"
+      },
+      "expected": "Ke"
+    },
+    {
+      "name": "katakana ヷ alone (U+30F7)",
+      "input": {
+        "text": "ヷ"
+      },
+      "expected": "Wa"
+    },
+    {
+      "name": "katakana ヸ alone (U+30F8)",
+      "input": {
+        "text": "ヸ"
+      },
+      "expected": "I"
+    },
+    {
+      "name": "katakana ヹ alone (U+30F9)",
+      "input": {
+        "text": "ヹ"
+      },
+      "expected": "E"
+    },
+    {
+      "name": "katakana ヺ alone (U+30FA)",
+      "input": {
+        "text": "ヺ"
+      },
+      "expected": "O"
+    },
+    {
+      "name": "mark ー alone (U+30FC)",
+      "input": {
+        "text": "ー"
+      },
+      "expected": ""
+    },
+    {
+      "name": "mark ・ alone (U+30FB)",
+      "input": {
+        "text": "・"
+      },
+      "expected": ""
+    },
+    {
+      "name": "mark ゝ alone (U+309D)",
+      "input": {
+        "text": "ゝ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "mark ゞ alone (U+309E)",
+      "input": {
+        "text": "ゞ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "mark ヽ alone (U+30FD)",
+      "input": {
+        "text": "ヽ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "mark ヾ alone (U+30FE)",
+      "input": {
+        "text": "ヾ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "mark ゟ alone (U+309F)",
+      "input": {
+        "text": "ゟ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "mark ヿ alone (U+30FF)",
+      "input": {
+        "text": "ヿ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "mark ゛ alone (U+309B)",
+      "input": {
+        "text": "゛"
+      },
+      "expected": ""
+    },
+    {
+      "name": "mark ゜ alone (U+309C)",
+      "input": {
+        "text": "゜"
+      },
+      "expected": ""
+    },
+    {
+      "name": "yoon きゃ",
+      "input": {
+        "text": "きゃ"
+      },
+      "expected": "Kya"
+    },
+    {
+      "name": "katakana yoon キャ",
+      "input": {
+        "text": "キャ"
+      },
+      "expected": "Kya"
+    },
+    {
+      "name": "yoon きゅ",
+      "input": {
+        "text": "きゅ"
+      },
+      "expected": "Kyu"
+    },
+    {
+      "name": "katakana yoon キュ",
+      "input": {
+        "text": "キュ"
+      },
+      "expected": "Kyu"
+    },
+    {
+      "name": "yoon きょ",
+      "input": {
+        "text": "きょ"
+      },
+      "expected": "Kyo"
+    },
+    {
+      "name": "katakana yoon キョ",
+      "input": {
+        "text": "キョ"
+      },
+      "expected": "Kyo"
+    },
+    {
+      "name": "yoon しゃ",
+      "input": {
+        "text": "しゃ"
+      },
+      "expected": "Sha"
+    },
+    {
+      "name": "katakana yoon シャ",
+      "input": {
+        "text": "シャ"
+      },
+      "expected": "Sha"
+    },
+    {
+      "name": "yoon しゅ",
+      "input": {
+        "text": "しゅ"
+      },
+      "expected": "Shu"
+    },
+    {
+      "name": "katakana yoon シュ",
+      "input": {
+        "text": "シュ"
+      },
+      "expected": "Shu"
+    },
+    {
+      "name": "yoon しょ",
+      "input": {
+        "text": "しょ"
+      },
+      "expected": "Sho"
+    },
+    {
+      "name": "katakana yoon ショ",
+      "input": {
+        "text": "ショ"
+      },
+      "expected": "Sho"
+    },
+    {
+      "name": "yoon ちゃ",
+      "input": {
+        "text": "ちゃ"
+      },
+      "expected": "Cha"
+    },
+    {
+      "name": "katakana yoon チャ",
+      "input": {
+        "text": "チャ"
+      },
+      "expected": "Cha"
+    },
+    {
+      "name": "yoon ちゅ",
+      "input": {
+        "text": "ちゅ"
+      },
+      "expected": "Chu"
+    },
+    {
+      "name": "katakana yoon チュ",
+      "input": {
+        "text": "チュ"
+      },
+      "expected": "Chu"
+    },
+    {
+      "name": "yoon ちょ",
+      "input": {
+        "text": "ちょ"
+      },
+      "expected": "Cho"
+    },
+    {
+      "name": "katakana yoon チョ",
+      "input": {
+        "text": "チョ"
+      },
+      "expected": "Cho"
+    },
+    {
+      "name": "yoon にゃ",
+      "input": {
+        "text": "にゃ"
+      },
+      "expected": "Nya"
+    },
+    {
+      "name": "katakana yoon ニャ",
+      "input": {
+        "text": "ニャ"
+      },
+      "expected": "Nya"
+    },
+    {
+      "name": "yoon にゅ",
+      "input": {
+        "text": "にゅ"
+      },
+      "expected": "Nyu"
+    },
+    {
+      "name": "katakana yoon ニュ",
+      "input": {
+        "text": "ニュ"
+      },
+      "expected": "Nyu"
+    },
+    {
+      "name": "yoon にょ",
+      "input": {
+        "text": "にょ"
+      },
+      "expected": "Nyo"
+    },
+    {
+      "name": "katakana yoon ニョ",
+      "input": {
+        "text": "ニョ"
+      },
+      "expected": "Nyo"
+    },
+    {
+      "name": "yoon ひゃ",
+      "input": {
+        "text": "ひゃ"
+      },
+      "expected": "Hya"
+    },
+    {
+      "name": "katakana yoon ヒャ",
+      "input": {
+        "text": "ヒャ"
+      },
+      "expected": "Hya"
+    },
+    {
+      "name": "yoon ひゅ",
+      "input": {
+        "text": "ひゅ"
+      },
+      "expected": "Hyu"
+    },
+    {
+      "name": "katakana yoon ヒュ",
+      "input": {
+        "text": "ヒュ"
+      },
+      "expected": "Hyu"
+    },
+    {
+      "name": "yoon ひょ",
+      "input": {
+        "text": "ひょ"
+      },
+      "expected": "Hyo"
+    },
+    {
+      "name": "katakana yoon ヒョ",
+      "input": {
+        "text": "ヒョ"
+      },
+      "expected": "Hyo"
+    },
+    {
+      "name": "yoon みゃ",
+      "input": {
+        "text": "みゃ"
+      },
+      "expected": "Mya"
+    },
+    {
+      "name": "katakana yoon ミャ",
+      "input": {
+        "text": "ミャ"
+      },
+      "expected": "Mya"
+    },
+    {
+      "name": "yoon みゅ",
+      "input": {
+        "text": "みゅ"
+      },
+      "expected": "Myu"
+    },
+    {
+      "name": "katakana yoon ミュ",
+      "input": {
+        "text": "ミュ"
+      },
+      "expected": "Myu"
+    },
+    {
+      "name": "yoon みょ",
+      "input": {
+        "text": "みょ"
+      },
+      "expected": "Myo"
+    },
+    {
+      "name": "katakana yoon ミョ",
+      "input": {
+        "text": "ミョ"
+      },
+      "expected": "Myo"
+    },
+    {
+      "name": "yoon りゃ",
+      "input": {
+        "text": "りゃ"
+      },
+      "expected": "Rya"
+    },
+    {
+      "name": "katakana yoon リャ",
+      "input": {
+        "text": "リャ"
+      },
+      "expected": "Rya"
+    },
+    {
+      "name": "yoon りゅ",
+      "input": {
+        "text": "りゅ"
+      },
+      "expected": "Ryu"
+    },
+    {
+      "name": "katakana yoon リュ",
+      "input": {
+        "text": "リュ"
+      },
+      "expected": "Ryu"
+    },
+    {
+      "name": "yoon りょ",
+      "input": {
+        "text": "りょ"
+      },
+      "expected": "Ryo"
+    },
+    {
+      "name": "katakana yoon リョ",
+      "input": {
+        "text": "リョ"
+      },
+      "expected": "Ryo"
+    },
+    {
+      "name": "yoon ぎゃ",
+      "input": {
+        "text": "ぎゃ"
+      },
+      "expected": "Gya"
+    },
+    {
+      "name": "katakana yoon ギャ",
+      "input": {
+        "text": "ギャ"
+      },
+      "expected": "Gya"
+    },
+    {
+      "name": "yoon ぎゅ",
+      "input": {
+        "text": "ぎゅ"
+      },
+      "expected": "Gyu"
+    },
+    {
+      "name": "katakana yoon ギュ",
+      "input": {
+        "text": "ギュ"
+      },
+      "expected": "Gyu"
+    },
+    {
+      "name": "yoon ぎょ",
+      "input": {
+        "text": "ぎょ"
+      },
+      "expected": "Gyo"
+    },
+    {
+      "name": "katakana yoon ギョ",
+      "input": {
+        "text": "ギョ"
+      },
+      "expected": "Gyo"
+    },
+    {
+      "name": "yoon じゃ",
+      "input": {
+        "text": "じゃ"
+      },
+      "expected": "Ja"
+    },
+    {
+      "name": "katakana yoon ジャ",
+      "input": {
+        "text": "ジャ"
+      },
+      "expected": "Ja"
+    },
+    {
+      "name": "yoon じゅ",
+      "input": {
+        "text": "じゅ"
+      },
+      "expected": "Ju"
+    },
+    {
+      "name": "katakana yoon ジュ",
+      "input": {
+        "text": "ジュ"
+      },
+      "expected": "Ju"
+    },
+    {
+      "name": "yoon じょ",
+      "input": {
+        "text": "じょ"
+      },
+      "expected": "Jo"
+    },
+    {
+      "name": "katakana yoon ジョ",
+      "input": {
+        "text": "ジョ"
+      },
+      "expected": "Jo"
+    },
+    {
+      "name": "yoon ぢゃ",
+      "input": {
+        "text": "ぢゃ"
+      },
+      "expected": "Ja"
+    },
+    {
+      "name": "katakana yoon ヂャ",
+      "input": {
+        "text": "ヂャ"
+      },
+      "expected": "Ja"
+    },
+    {
+      "name": "yoon ぢゅ",
+      "input": {
+        "text": "ぢゅ"
+      },
+      "expected": "Ju"
+    },
+    {
+      "name": "katakana yoon ヂュ",
+      "input": {
+        "text": "ヂュ"
+      },
+      "expected": "Ju"
+    },
+    {
+      "name": "yoon ぢょ",
+      "input": {
+        "text": "ぢょ"
+      },
+      "expected": "Jo"
+    },
+    {
+      "name": "katakana yoon ヂョ",
+      "input": {
+        "text": "ヂョ"
+      },
+      "expected": "Jo"
+    },
+    {
+      "name": "yoon びゃ",
+      "input": {
+        "text": "びゃ"
+      },
+      "expected": "Bya"
+    },
+    {
+      "name": "katakana yoon ビャ",
+      "input": {
+        "text": "ビャ"
+      },
+      "expected": "Bya"
+    },
+    {
+      "name": "yoon びゅ",
+      "input": {
+        "text": "びゅ"
+      },
+      "expected": "Byu"
+    },
+    {
+      "name": "katakana yoon ビュ",
+      "input": {
+        "text": "ビュ"
+      },
+      "expected": "Byu"
+    },
+    {
+      "name": "yoon びょ",
+      "input": {
+        "text": "びょ"
+      },
+      "expected": "Byo"
+    },
+    {
+      "name": "katakana yoon ビョ",
+      "input": {
+        "text": "ビョ"
+      },
+      "expected": "Byo"
+    },
+    {
+      "name": "yoon ぴゃ",
+      "input": {
+        "text": "ぴゃ"
+      },
+      "expected": "Pya"
+    },
+    {
+      "name": "katakana yoon ピャ",
+      "input": {
+        "text": "ピャ"
+      },
+      "expected": "Pya"
+    },
+    {
+      "name": "yoon ぴゅ",
+      "input": {
+        "text": "ぴゅ"
+      },
+      "expected": "Pyu"
+    },
+    {
+      "name": "katakana yoon ピュ",
+      "input": {
+        "text": "ピュ"
+      },
+      "expected": "Pyu"
+    },
+    {
+      "name": "yoon ぴょ",
+      "input": {
+        "text": "ぴょ"
+      },
+      "expected": "Pyo"
+    },
+    {
+      "name": "katakana yoon ピョ",
+      "input": {
+        "text": "ピョ"
+      },
+      "expected": "Pyo"
+    },
+    {
+      "name": "small y after a short syllable いゃ",
+      "input": {
+        "text": "いゃ"
+      },
+      "expected": "Iya"
+    },
+    {
+      "name": "small y after a short syllable いゅ",
+      "input": {
+        "text": "いゅ"
+      },
+      "expected": "Iyu"
+    },
+    {
+      "name": "small y after a short syllable いょ",
+      "input": {
+        "text": "いょ"
+      },
+      "expected": "Iyo"
+    },
+    {
+      "name": "small y after a short syllable えゃ",
+      "input": {
+        "text": "えゃ"
+      },
+      "expected": "Eya"
+    },
+    {
+      "name": "small y after a short syllable えゅ",
+      "input": {
+        "text": "えゅ"
+      },
+      "expected": "Eyu"
+    },
+    {
+      "name": "small y after a short syllable えょ",
+      "input": {
+        "text": "えょ"
+      },
+      "expected": "Eyo"
+    },
+    {
+      "name": "small y after a short syllable あゃ",
+      "input": {
+        "text": "あゃ"
+      },
+      "expected": "Aya"
+    },
+    {
+      "name": "small y after a short syllable あゅ",
+      "input": {
+        "text": "あゅ"
+      },
+      "expected": "Ayu"
+    },
+    {
+      "name": "small y after a short syllable あょ",
+      "input": {
+        "text": "あょ"
+      },
+      "expected": "Ayo"
+    },
+    {
+      "name": "small y after a short syllable おゃ",
+      "input": {
+        "text": "おゃ"
+      },
+      "expected": "Oya"
+    },
+    {
+      "name": "small y after a short syllable おゅ",
+      "input": {
+        "text": "おゅ"
+      },
+      "expected": "Oyu"
+    },
+    {
+      "name": "small y after a short syllable おょ",
+      "input": {
+        "text": "おょ"
+      },
+      "expected": "Oyo"
+    },
+    {
+      "name": "small y after a short syllable うゃ",
+      "input": {
+        "text": "うゃ"
+      },
+      "expected": "Uya"
+    },
+    {
+      "name": "small y after a short syllable うゅ",
+      "input": {
+        "text": "うゅ"
+      },
+      "expected": "Uyu"
+    },
+    {
+      "name": "small y after a short syllable うょ",
+      "input": {
+        "text": "うょ"
+      },
+      "expected": "Uyo"
+    },
+    {
+      "name": "small y after a short syllable かゃ",
+      "input": {
+        "text": "かゃ"
+      },
+      "expected": "Kaya"
+    },
+    {
+      "name": "small y after a short syllable かゅ",
+      "input": {
+        "text": "かゅ"
+      },
+      "expected": "Kayu"
+    },
+    {
+      "name": "small y after a short syllable かょ",
+      "input": {
+        "text": "かょ"
+      },
+      "expected": "Kayo"
+    },
+    {
+      "name": "small y after a short syllable つゃ",
+      "input": {
+        "text": "つゃ"
+      },
+      "expected": "Tsuya"
+    },
+    {
+      "name": "small y after a short syllable つゅ",
+      "input": {
+        "text": "つゅ"
+      },
+      "expected": "Tsuyu"
+    },
+    {
+      "name": "small y after a short syllable つょ",
+      "input": {
+        "text": "つょ"
+      },
+      "expected": "Tsuyo"
+    },
+    {
+      "name": "small vowel combination ファ",
+      "input": {
+        "text": "ファ"
+      },
+      "expected": "Fa"
+    },
+    {
+      "name": "small vowel combination フィ",
+      "input": {
+        "text": "フィ"
+      },
+      "expected": "Fi"
+    },
+    {
+      "name": "small vowel combination フェ",
+      "input": {
+        "text": "フェ"
+      },
+      "expected": "Fe"
+    },
+    {
+      "name": "small vowel combination フォ",
+      "input": {
+        "text": "フォ"
+      },
+      "expected": "Fo"
+    },
+    {
+      "name": "small vowel combination ティ",
+      "input": {
+        "text": "ティ"
+      },
+      "expected": "Ti"
+    },
+    {
+      "name": "small vowel combination ディ",
+      "input": {
+        "text": "ディ"
+      },
+      "expected": "Di"
+    },
+    {
+      "name": "small vowel combination トゥ",
+      "input": {
+        "text": "トゥ"
+      },
+      "expected": "Tu"
+    },
+    {
+      "name": "small vowel combination ドゥ",
+      "input": {
+        "text": "ドゥ"
+      },
+      "expected": "Du"
+    },
+    {
+      "name": "small vowel combination ウィ",
+      "input": {
+        "text": "ウィ"
+      },
+      "expected": "Wi"
+    },
+    {
+      "name": "small vowel combination ウェ",
+      "input": {
+        "text": "ウェ"
+      },
+      "expected": "We"
+    },
+    {
+      "name": "small vowel combination ウォ",
+      "input": {
+        "text": "ウォ"
+      },
+      "expected": "Wo"
+    },
+    {
+      "name": "small vowel combination ヴァ",
+      "input": {
+        "text": "ヴァ"
+      },
+      "expected": "Va"
+    },
+    {
+      "name": "small vowel combination ヴィ",
+      "input": {
+        "text": "ヴィ"
+      },
+      "expected": "Vi"
+    },
+    {
+      "name": "small vowel combination ヴェ",
+      "input": {
+        "text": "ヴェ"
+      },
+      "expected": "Ve"
+    },
+    {
+      "name": "small vowel combination ヴォ",
+      "input": {
+        "text": "ヴォ"
+      },
+      "expected": "Vo"
+    },
+    {
+      "name": "small vowel combination シェ",
+      "input": {
+        "text": "シェ"
+      },
+      "expected": "She"
+    },
+    {
+      "name": "small vowel combination チェ",
+      "input": {
+        "text": "チェ"
+      },
+      "expected": "Che"
+    },
+    {
+      "name": "small vowel combination ジェ",
+      "input": {
+        "text": "ジェ"
+      },
+      "expected": "Je"
+    },
+    {
+      "name": "small vowel combination イェ",
+      "input": {
+        "text": "イェ"
+      },
+      "expected": "E"
+    },
+    {
+      "name": "small vowel combination ツァ",
+      "input": {
+        "text": "ツァ"
+      },
+      "expected": "Tsa"
+    },
+    {
+      "name": "small vowel combination クァ",
+      "input": {
+        "text": "クァ"
+      },
+      "expected": "Ka"
+    },
+    {
+      "name": "small vowel combination グァ",
+      "input": {
+        "text": "グァ"
+      },
+      "expected": "Ga"
+    },
+    {
+      "name": "small vowel combination アィ",
+      "input": {
+        "text": "アィ"
+      },
+      "expected": "I"
+    },
+    {
+      "name": "small vowel combination ンァ",
+      "input": {
+        "text": "ンァ"
+      },
+      "expected": "N'a"
+    },
+    {
+      "name": "small vowel combination ッァ",
+      "input": {
+        "text": "ッァ"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "small vowel combination ァィ",
+      "input": {
+        "text": "ァィ"
+      },
+      "expected": "I"
+    },
+    {
+      "name": "small vowel combination キィ",
+      "input": {
+        "text": "キィ"
+      },
+      "expected": "Ki"
+    },
+    {
+      "name": "small vowel combination ヂェ",
+      "input": {
+        "text": "ヂェ"
+      },
+      "expected": "Je"
+    },
+    {
+      "name": "small vowel combination ギェ",
+      "input": {
+        "text": "ギェ"
+      },
+      "expected": "Ge"
+    },
+    {
+      "name": "geminate っか",
+      "input": {
+        "text": "っか"
+      },
+      "expected": "Kka"
+    },
+    {
+      "name": "geminate っし",
+      "input": {
+        "text": "っし"
+      },
+      "expected": "Sshi"
+    },
+    {
+      "name": "geminate っち",
+      "input": {
+        "text": "っち"
+      },
+      "expected": "Tchi"
+    },
+    {
+      "name": "geminate っつ",
+      "input": {
+        "text": "っつ"
+      },
+      "expected": "Ttsu"
+    },
+    {
+      "name": "geminate っぱ",
+      "input": {
+        "text": "っぱ"
+      },
+      "expected": "Ppa"
+    },
+    {
+      "name": "geminate っあ",
+      "input": {
+        "text": "っあ"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "geminate っ",
+      "input": {
+        "text": "っ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "geminate っん",
+      "input": {
+        "text": "っん"
+      },
+      "expected": "N"
+    },
+    {
+      "name": "geminate っー",
+      "input": {
+        "text": "っー"
+      },
+      "expected": ""
+    },
+    {
+      "name": "geminate ッチャ",
+      "input": {
+        "text": "ッチャ"
+      },
+      "expected": "Tcha"
+    },
+    {
+      "name": "geminate っきゃ",
+      "input": {
+        "text": "っきゃ"
+      },
+      "expected": "Kkya"
+    },
+    {
+      "name": "geminate っしゃ",
+      "input": {
+        "text": "っしゃ"
+      },
+      "expected": "Ssha"
+    },
+    {
+      "name": "geminate っじゃ",
+      "input": {
+        "text": "っじゃ"
+      },
+      "expected": "Jja"
+    },
+    {
+      "name": "geminate っっか",
+      "input": {
+        "text": "っっか"
+      },
+      "expected": "Kka"
+    },
+    {
+      "name": "geminate っaか",
+      "input": {
+        "text": "っaか"
+      },
+      "expected": "Kka"
+    },
+    {
+      "name": "geminate かっ",
+      "input": {
+        "text": "かっ"
+      },
+      "expected": "Ka"
+    },
+    {
+      "name": "geminate まっちゃ",
+      "input": {
+        "text": "まっちゃ"
+      },
+      "expected": "Matcha"
+    },
+    {
+      "name": "geminate いっぽん",
+      "input": {
+        "text": "いっぽん"
+      },
+      "expected": "Ippon"
+    },
+    {
+      "name": "geminate ほっかいどう",
+      "input": {
+        "text": "ほっかいどう"
+      },
+      "expected": "Hokkaidō"
+    },
+    {
+      "name": "geminate しゅっしん",
+      "input": {
+        "text": "しゅっしん"
+      },
+      "expected": "Shusshin"
+    },
+    {
+      "name": "geminate あっ",
+      "input": {
+        "text": "あっ"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "geminate ッティ",
+      "input": {
+        "text": "ッティ"
+      },
+      "expected": "Tti"
+    },
+    {
+      "name": "geminate っう",
+      "input": {
+        "text": "っう"
+      },
+      "expected": "U"
+    },
+    {
+      "name": "geminate っウィ",
+      "input": {
+        "text": "っウィ"
+      },
+      "expected": "Wwi"
+    },
+    {
+      "name": "long vowel おう",
+      "input": {
+        "text": "おう"
+      },
+      "expected": "Ō"
+    },
+    {
+      "name": "long vowel おお",
+      "input": {
+        "text": "おお"
+      },
+      "expected": "Ō"
+    },
+    {
+      "name": "long vowel うう",
+      "input": {
+        "text": "うう"
+      },
+      "expected": "Ū"
+    },
+    {
+      "name": "long vowel ああ",
+      "input": {
+        "text": "ああ"
+      },
+      "expected": "Ā"
+    },
+    {
+      "name": "long vowel ええ",
+      "input": {
+        "text": "ええ"
+      },
+      "expected": "Ē"
+    },
+    {
+      "name": "long vowel いい",
+      "input": {
+        "text": "いい"
+      },
+      "expected": "Ii"
+    },
+    {
+      "name": "long vowel えい",
+      "input": {
+        "text": "えい"
+      },
+      "expected": "Ei"
+    },
+    {
+      "name": "long vowel あい",
+      "input": {
+        "text": "あい"
+      },
+      "expected": "Ai"
+    },
+    {
+      "name": "long vowel おうう",
+      "input": {
+        "text": "おうう"
+      },
+      "expected": "Ōu"
+    },
+    {
+      "name": "long vowel あああ",
+      "input": {
+        "text": "あああ"
+      },
+      "expected": "Āa"
+    },
+    {
+      "name": "long vowel ーー",
+      "input": {
+        "text": "ーー"
+      },
+      "expected": ""
+    },
+    {
+      "name": "long vowel カー",
+      "input": {
+        "text": "カー"
+      },
+      "expected": "Kā"
+    },
+    {
+      "name": "long vowel ラーメン",
+      "input": {
+        "text": "ラーメン"
+      },
+      "expected": "Rāmen"
+    },
+    {
+      "name": "long vowel ンー",
+      "input": {
+        "text": "ンー"
+      },
+      "expected": "N"
+    },
+    {
+      "name": "long vowel ーあ",
+      "input": {
+        "text": "ーあ"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "long vowel スーパー",
+      "input": {
+        "text": "スーパー"
+      },
+      "expected": "Sūpā"
+    },
+    {
+      "name": "long vowel ティー",
+      "input": {
+        "text": "ティー"
+      },
+      "expected": "Tī"
+    },
+    {
+      "name": "long vowel きょう",
+      "input": {
+        "text": "きょう"
+      },
+      "expected": "Kyō"
+    },
+    {
+      "name": "long vowel とうきょう",
+      "input": {
+        "text": "とうきょう"
+      },
+      "expected": "Tōkyō"
+    },
+    {
+      "name": "long vowel おかあさん",
+      "input": {
+        "text": "おかあさん"
+      },
+      "expected": "Okāsan"
+    },
+    {
+      "name": "long vowel おにいさん",
+      "input": {
+        "text": "おにいさん"
+      },
+      "expected": "Oniisan"
+    },
+    {
+      "name": "long vowel せんせい",
+      "input": {
+        "text": "せんせい"
+      },
+      "expected": "Sensei"
+    },
+    {
+      "name": "long vowel すうがく",
+      "input": {
+        "text": "すうがく"
+      },
+      "expected": "Sūgaku"
+    },
+    {
+      "name": "long vowel ゆう",
+      "input": {
+        "text": "ゆう"
+      },
+      "expected": "Yū"
+    },
+    {
+      "name": "long vowel りゅう",
+      "input": {
+        "text": "りゅう"
+      },
+      "expected": "Ryū"
+    },
+    {
+      "name": "long vowel しょう",
+      "input": {
+        "text": "しょう"
+      },
+      "expected": "Shō"
+    },
+    {
+      "name": "long vowel ちゅう",
+      "input": {
+        "text": "ちゅう"
+      },
+      "expected": "Chū"
+    },
+    {
+      "name": "long vowel こおり",
+      "input": {
+        "text": "こおり"
+      },
+      "expected": "Kōri"
+    },
+    {
+      "name": "long vowel んう",
+      "input": {
+        "text": "んう"
+      },
+      "expected": "N'u"
+    },
+    {
+      "name": "long vowel あー",
+      "input": {
+        "text": "あー"
+      },
+      "expected": "Ā"
+    },
+    {
+      "name": "long vowel あーあ",
+      "input": {
+        "text": "あーあ"
+      },
+      "expected": "Āa"
+    },
+    {
+      "name": "long vowel ッー",
+      "input": {
+        "text": "ッー"
+      },
+      "expected": ""
+    },
+    {
+      "name": "long vowel カーー",
+      "input": {
+        "text": "カーー"
+      },
+      "expected": "Kā"
+    },
+    {
+      "name": "long vowel おー",
+      "input": {
+        "text": "おー"
+      },
+      "expected": "Ō"
+    },
+    {
+      "name": "long vowel ぉう",
+      "input": {
+        "text": "ぉう"
+      },
+      "expected": "Ō"
+    },
+    {
+      "name": "long vowel ゃあ",
+      "input": {
+        "text": "ゃあ"
+      },
+      "expected": "Yā"
+    },
+    {
+      "name": "long vowel やあ",
+      "input": {
+        "text": "やあ"
+      },
+      "expected": "Yā"
+    },
+    {
+      "name": "syllabic n しんいち",
+      "input": {
+        "text": "しんいち"
+      },
+      "expected": "Shin'ichi"
+    },
+    {
+      "name": "syllabic n こんや",
+      "input": {
+        "text": "こんや"
+      },
+      "expected": "Kon'ya"
+    },
+    {
+      "name": "syllabic n きんえん",
+      "input": {
+        "text": "きんえん"
+      },
+      "expected": "Kin'en"
+    },
+    {
+      "name": "syllabic n さんぽ",
+      "input": {
+        "text": "さんぽ"
+      },
+      "expected": "Sanpo"
+    },
+    {
+      "name": "syllabic n ほん",
+      "input": {
+        "text": "ほん"
+      },
+      "expected": "Hon"
+    },
+    {
+      "name": "syllabic n んん",
+      "input": {
+        "text": "んん"
+      },
+      "expected": "Nn"
+    },
+    {
+      "name": "syllabic n ん",
+      "input": {
+        "text": "ん"
+      },
+      "expected": "N"
+    },
+    {
+      "name": "syllabic n ンア",
+      "input": {
+        "text": "ンア"
+      },
+      "expected": "N'a"
+    },
+    {
+      "name": "syllabic n ぜんいん",
+      "input": {
+        "text": "ぜんいん"
+      },
+      "expected": "Zen'in"
+    },
+    {
+      "name": "syllabic n げんよう",
+      "input": {
+        "text": "げんよう"
+      },
+      "expected": "Gen'yō"
+    },
+    {
+      "name": "syllabic n かんゆう",
+      "input": {
+        "text": "かんゆう"
+      },
+      "expected": "Kan'yū"
+    },
+    {
+      "name": "syllabic n あんょ",
+      "input": {
+        "text": "あんょ"
+      },
+      "expected": "An'yo"
+    },
+    {
+      "name": "syllabic n んゃ",
+      "input": {
+        "text": "んゃ"
+      },
+      "expected": "N'ya"
+    },
+    {
+      "name": "syllabic n まんー",
+      "input": {
+        "text": "まんー"
+      },
+      "expected": "Man"
+    },
+    {
+      "name": "syllabic n ほんっか",
+      "input": {
+        "text": "ほんっか"
+      },
+      "expected": "Honkka"
+    },
+    {
+      "name": "archaic and rare kana ゐゑを",
+      "input": {
+        "text": "ゐゑを"
+      },
+      "expected": "Ieo"
+    },
+    {
+      "name": "archaic and rare kana ヷヸヹヺ",
+      "input": {
+        "text": "ヷヸヹヺ"
+      },
+      "expected": "Waieo"
+    },
+    {
+      "name": "archaic and rare kana ヵヶ",
+      "input": {
+        "text": "ヵヶ"
+      },
+      "expected": "Kake"
+    },
+    {
+      "name": "archaic and rare kana ゕゖ",
+      "input": {
+        "text": "ゕゖ"
+      },
+      "expected": "Kake"
+    },
+    {
+      "name": "archaic and rare kana ゎ",
+      "input": {
+        "text": "ゎ"
+      },
+      "expected": "Wa"
+    },
+    {
+      "name": "archaic and rare kana ヮ",
+      "input": {
+        "text": "ヮ"
+      },
+      "expected": "Wa"
+    },
+    {
+      "name": "archaic and rare kana ゔ",
+      "input": {
+        "text": "ゔ"
+      },
+      "expected": "Vu"
+    },
+    {
+      "name": "archaic and rare kana ヴ",
+      "input": {
+        "text": "ヴ"
+      },
+      "expected": "Vu"
+    },
+    {
+      "name": "archaic and rare kana ヴァイオリン",
+      "input": {
+        "text": "ヴァイオリン"
+      },
+      "expected": "Vaiorin"
+    },
+    {
+      "name": "archaic and rare kana をとこ",
+      "input": {
+        "text": "をとこ"
+      },
+      "expected": "Otoko"
+    },
+    {
+      "name": "archaic and rare kana ゝあ",
+      "input": {
+        "text": "ゝあ"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "archaic and rare kana あゝ",
+      "input": {
+        "text": "あゝ"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "archaic and rare kana ヽア",
+      "input": {
+        "text": "ヽア"
+      },
+      "expected": "A"
+    },
+    {
+      "name": "archaic and rare kana ゟ",
+      "input": {
+        "text": "ゟ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "words: two words",
+      "input": {
+        "text": "やまだ たろう"
+      },
+      "expected": "Yamada Tarō"
+    },
+    {
+      "name": "words: middle dot",
+      "input": {
+        "text": "ヤマダ・ハナコ"
+      },
+      "expected": "Yamada Hanako"
+    },
+    {
+      "name": "words: several spaces",
+      "input": {
+        "text": "やま   かわ"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: leading and trailing spaces",
+      "input": {
+        "text": "  やま  "
+      },
+      "expected": "Yama"
+    },
+    {
+      "name": "words: tab",
+      "input": {
+        "text": "やま\tかわ"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: line break",
+      "input": {
+        "text": "やま\nかわ"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: carriage return",
+      "input": {
+        "text": "やま\rかわ"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: form feed",
+      "input": {
+        "text": "やま\fかわ"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: vertical tab",
+      "input": {
+        "text": "やま\u000bかわ"
+      },
+      "expected": "Yamakawa"
+    },
+    {
+      "name": "words: unit separator",
+      "input": {
+        "text": "やま\u001fかわ"
+      },
+      "expected": "Yamakawa"
+    },
+    {
+      "name": "words: ideographic space",
+      "input": {
+        "text": "やま　かわ"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: no-break space",
+      "input": {
+        "text": "やま かわ"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: en quad",
+      "input": {
+        "text": "やま かわ"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: line separator",
+      "input": {
+        "text": "やま かわ"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: dots and spaces",
+      "input": {
+        "text": "・やま ・ かわ・"
+      },
+      "expected": "Yama Kawa"
+    },
+    {
+      "name": "words: only separators",
+      "input": {
+        "text": " ・ "
+      },
+      "expected": ""
+    },
+    {
+      "name": "words: empty",
+      "input": {
+        "text": ""
+      },
+      "expected": ""
+    },
+    {
+      "name": "words: letter-spaced",
+      "input": {
+        "text": "や ま だ"
+      },
+      "expected": "Ya Ma Da"
+    },
+    {
+      "name": "words: next line control",
+      "input": {
+        "text": "やまかわ"
+      },
+      "expected": "Yamakawa"
+    },
+    {
+      "name": "Latin only",
+      "input": {
+        "text": "abc"
+      },
+      "expected": ""
+    },
+    {
+      "name": "kana with Latin",
+      "input": {
+        "text": "あaい"
+      },
+      "expected": "Ai"
+    },
+    {
+      "name": "kanji only",
+      "input": {
+        "text": "山田"
+      },
+      "expected": ""
+    },
+    {
+      "name": "kana and kanji",
+      "input": {
+        "text": "やま田"
+      },
+      "expected": "Yama"
+    },
+    {
+      "name": "digits",
+      "input": {
+        "text": "123"
+      },
+      "expected": ""
+    },
+    {
+      "name": "supplementary character",
+      "input": {
+        "text": "😀"
+      },
+      "expected": ""
+    },
+    {
+      "name": "kana around a supplementary character",
+      "input": {
+        "text": "や𠮷ま"
+      },
+      "expected": "Yama"
+    },
+    {
+      "name": "a word without a reading beside one with",
+      "input": {
+        "text": "abc やま"
+      },
+      "expected": "Yama"
+    },
+    {
+      "name": "full-width Latin",
+      "input": {
+        "text": "ＡＢＣ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "half-width katakana",
+      "input": {
+        "text": "ﾔﾏﾀﾞ"
+      },
+      "expected": ""
+    },
+    {
+      "name": "macron-like long word",
+      "input": {
+        "text": "ほうおう"
+      },
+      "expected": "Hōō"
+    },
+    {
+      "name": "everything long",
+      "input": {
+        "text": "おおきい"
+      },
+      "expected": "Ōkii"
+    }
+  ]
+}

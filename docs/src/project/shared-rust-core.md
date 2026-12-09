@@ -328,7 +328,9 @@ startup failure dialogs (`desktop_startup_failure_text`, #1380). The settings sc
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
 line enum, in Android's wording, and `catalog_entry_details_text` writes a
-configured or listed item's details line. The pair offset reasons the hosts
+configured or listed item's details line. `route_display_name` names a
+configured route for the route engine: the System network's name, or the
+saved route's own ("Saved route" where the web or desktop cannot read it). The pair offset reasons the hosts
 gave as text (returned to live, waiting to restore after recovery, resumed from
 the oldest point) are `PairOffsetMessage` variants. Each structured message has a text function
 (`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
@@ -539,6 +541,25 @@ What changed:
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 
+## Operation counters
+
+`packages/core/src/operation_stats.rs` (#1380) holds the rules of Android's
+process-local counters (`OperationStats`, used by `StoreLockStats`, ABEMA
+account checks and the failure journal's writer):
+
+- the default 30 s window;
+- the clamps for a peak (0 to 1,000,000,000) and a duration (0 to 86,400,000 ms);
+- the group and event name patterns (`operation_stats_name_valid`);
+- how a window becomes its lines (`operation_stats_drain`).
+
+The host keeps the running totals as plain storage and does not call the core
+for each count. It checks each distinct name once, and at a flush passes
+`operation_stats_drain` a snapshot (`OperationStatsWindow`). The core says
+whether the window is due and returns one line's fields per counter.
+`viewer_main_step_fields` writes `ViewerMainSteps`' line. The vectors are
+`conformance/diagnostics/operation-stats-*.json` and
+`viewer-main-step-fields.json`.
+
 ## Playback liveness
 
 `packages/core/src/playback` (#1380) holds Android's native playback
@@ -708,6 +729,8 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | A failed startup read's rejection | `provider_startup_rejection` | `AbemaChannelStartupObservation.rejection`, `twitchStartupRejection`; the web's Connection line (`app-accounts.ts`) |
 | Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
+| Hosting a route (#1379) | `route_startup_status_final`, `route_setup_url`, `route_sidecar_record`, `route_dispatch_limits` | `ConnectionProfilesActivity`'s setup pages; the web and desktop's final statuses, setup pages, sidecar records and dispatcher limits |
+| A page's playback events (#1379) | `page_run_event`, `route_run_limits` | The desktop main process's checks of a page's run events, Watch's instances and a run's feeds |
 | The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
 | Android transport evidence | `transport_error_record`, `transport_record_evidence`, `route_connect_answer`, `routed_request_failure` | `providerTransportEvidence`, `isRouteConnectRefusal`, `isRouteConnectUnavailable`, `RoutedHttpsConnection`'s failure record; the platform's exception classes stay a native mapping to `TransportExceptionKind` |
@@ -777,6 +800,8 @@ the design's `packages/core/tests/vectors/routes`):
 | `holds.json` | 4 | PR #980's hold cases, now Android's whole-run release; changes during playback are in `config-change.json` |
 | `config-change.json` | 26 | New (R12, D5) |
 | `startup-status.json`, `status-line.json`, `pane-notice.json` | 12, 8, 9 | `providerStartupStatus`, `FeedRouteRecoveryTest`; each case has `text` |
+| `startup-status-final.json`, `setup-url.json`, `sidecar-record.json`, `dispatch-limits.json` | 11, 2, 37, 1 | The web and desktop's statuses, setup links and `routes.test.mjs` |
+| `page-run-event.json`, `run-limits.json` | 39, 1 | Desktop `routes.test.mjs` (`validRunEvent`, `validRunFeeds`, `validStartupInstances`) |
 | `chromium-transport.json` | 27 | New (D6 candidates) |
 | `transport-error-record.json`, `transport-record-evidence.json`, `connect-answer.json` | 15, 2, 10 | `providerTransportEvidence`, `RouteRefusalLog` |
 | `routed-request-failure.json` | 84 | `RoutedHttpsConnection`'s failure record and diagnostic category |
@@ -1295,6 +1320,7 @@ ported from Android's selection with its tests turned into vectors under
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
 | Restart relays and preparation (#1381) | `restart_relay_text`, `restart_relay_limits`, `restart_message_shown`, `picker_restore_failed_text`, `preparing_feeds_text` | `PlaybackRestartActivity`, `MainProcessRestartActivity`, `RestartRelay.kt`, `PrototypeRecoveryKind` (`PICKER_RESTORE_FAILED`), `PrototypeActivity` (the preparation page) | not used (no restart relay or preparation page) |
 | Feed labels (#1381) | `viewer_source_label`, `viewer_feed_label` (with the model's `provider_display_names`) | `PrototypeActivity` (`sourceLabel`) | `BrowserAppPlayback` (each feed's stream label, through `app-config.ts` `displayNames`), `shared-viewer.ts` (`label`) |
+| Removed streams (#1381) | `ConfiguredStreams`, `configured_stream_removed` (only a stream deleted from its instance's readable list stops its feed; an edited link and an unreadable setup or list keep it) | `PrototypeActivity.processRouteSettings` | `BrowserAppPlayback.watch` (`configurationChanged`) |
 | Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
 | Watch in the background | `WatchPhase`, `WatchBackground`, `WatchLine`, `watch_background`, `PickerDestination`, `watch_navigation` | `PrototypeActivity.onPause` (`watchPhase`), `onResume` (`resumeLine`); its other activities pause it | `app-main.ts` (`onAppForeground`, `navigate`), `BrowserAppPlayback.background` |
 
@@ -1415,6 +1441,7 @@ turned into vectors under `conformance/accounts`:
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
 | Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
 | Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and both device flows |
+| Twitch sign-in steps (#1372) | `twitch_sign_in_apply` (`TwitchSignInState`, `TwitchSignInEvent`, `TwitchSignInAction`): when to request, poll, pause and validate, and how each answer continues or ends the sign-in | `requestTwitchCatalogAuthorization`; the web's Connect and poll (`twitch-app-account.ts`), paused by `app-accounts.ts` |
 | Twitch sign-in failure (#1240) | `TwitchSignInFailure`, `twitch_device_code_failure`, `twitch_device_poll_failure`, `twitch_sign_in_outcome_text`, `twitch_sign_in_failure_text`, `twitch_auth_failure_text` | `requestTwitchCatalogAuthorization`, `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`; the web's Connect and poll (`twitch-app-account.ts`) and their two lines (`app-accounts.ts`) |
 | Twitch account section (#1244) | `TwitchAccountState`, `TwitchAccountStatus`, `twitch_account_status`, `twitch_account_shows_failure`, `twitch_account_status_text`, `TwitchSignInProgress`, `twitch_sign_in_progress_text`, `TwitchAccountNotice`, `twitch_account_notice_text` | `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`, `TwitchCatalogSettings`; the web's account model (`twitch-app-account.ts`) and section (`app-accounts.ts`, `app-main.ts`) |
 | Twitch Forget notice | `TwitchForgetNotice`, `twitch_forget_notice`, `twitch_forget_notice_text` | `TwitchCatalogConnectionController.forget`, `TwitchCatalogSettings.retryLocalForget`; the web's unconfirmed-revocation status (`app-accounts.ts`) |
@@ -1977,6 +2004,25 @@ legacy selector and the licence exchange. The web app reads them all with
 the core. Android's
 IPC between the isolated process and the app still carries the runtime
 projections, which it checks with `abema_json_check` before decoding them.
+
+## Translation and text in the video
+
+`packages/core/src/translation` holds the rules of translation (#643, #765)
+and of text in the video (#664), ported from Android, whose results are the
+shared rule (#1383). Only Android translates today; a web or desktop version
+(#950) would use the same functions. Recognized text and translations pass
+through the core in memory only: neither the core nor a host logs, stores or
+sends them. Text recognition, translation and their models stay native.
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana` | `JapaneseReading.kt` |
+
+Android reads text one UTF-16 unit at a time, so a character outside the
+Basic Multilingual Plane is never kana, kanji or white space in these rules.
+Words split at white space as Android's regular expressions (ICU) match `\s`:
+tab, line feed, form feed, carriage return and the Zs, Zl and Zp separators,
+but not a vertical tab.
 
 ## Behavior and platform boundary
 

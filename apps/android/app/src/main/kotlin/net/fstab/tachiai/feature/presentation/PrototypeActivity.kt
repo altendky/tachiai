@@ -2,6 +2,8 @@ package net.fstab.tachiai.feature.presentation
 
 import net.fstab.tachiai.platform.diagnostics.playerStateName
 import net.fstab.tachiai.core.FeedSide
+import net.fstab.tachiai.core.ConfiguredStreams
+import net.fstab.tachiai.core.configuredStreamRemoved
 import net.fstab.tachiai.core.SkipHoldRefusal
 import net.fstab.tachiai.core.PreparingFeedsLine
 import net.fstab.tachiai.core.preparingFeedsText
@@ -2954,9 +2956,14 @@ open class PrototypeActivity : ComponentActivity() {
                 try {
                     routeRun.observeSettings(read)
                     val instances = runCatching { providerInstanceStore(this).read { legacyProviderSettings(this) } }.getOrNull()
+                    // Only the playing streams' instances are read; the shared
+                    // core decides which streams were removed (#1381).
+                    val configured = instances?.map { instance ->
+                        ConfiguredStreams(instance.id, if (streams.none { it.second.instanceId == instance.id }) null
+                            else runCatching { configuredSourceStore(this, instance).read().map { it.id } }.getOrNull())
+                    }
                     val removed = streams.filter { (_, source) ->
-                        val instance = instances?.singleOrNull { it.id == source.instanceId } ?: return@filter false
-                        runCatching { configuredSourceStore(this, instance).read().none { it.id == source.id } }.getOrDefault(false)
+                        configuredStreamRemoved(source.instanceId, source.id, configured)
                     }.map { it.first }
                     if (removed.isNotEmpty()) handler.post {
                         if (this.routeRun !== routeRun) return@post

@@ -100,8 +100,9 @@ fn same_ignoring_case(first: char, second: char) -> bool {
     first == second || simple_lower(first) == simple_lower(second)
 }
 
-/// Kotlin's `contains(search, ignoreCase = true)`.
-fn contains_ignoring_case(text: &str, search: &str) -> bool {
+/// Kotlin's `contains(search, ignoreCase = true)`; also the model's provider
+/// display names.
+pub fn contains_ignoring_case(text: &str, search: &str) -> bool {
     let text: Vec<char> = text.chars().collect();
     let search: Vec<char> = search.chars().collect();
     search.is_empty()

@@ -194,4 +194,4 @@ internal data class PrototypeFeedFailure(
 }
 
 // Year 5138; matches the bootstrap's own seconds bound (< 1e11 s).
-internal const val MAX_SCHEDULED_START_EPOCH_MS = 99_999_999_999_000L
+internal val MAX_SCHEDULED_START_EPOCH_MS: Long = MODEL_LIMITS.maxScheduledStartMs

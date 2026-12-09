@@ -6,7 +6,9 @@ import net.fstab.tachiai.core.catalogDurationText
 import net.fstab.tachiai.core.catalogLimits
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.presentation.MAX_SCHEDULED_START_EPOCH_MS
+import net.fstab.tachiai.presentation.MODEL_LIMITS
 import net.fstab.tachiai.presentation.ProviderId
+import net.fstab.tachiai.presentation.validModelText
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 
@@ -39,8 +41,7 @@ internal data class CatalogEntry(
     val durationSeconds: Long? = null,
 ) {
     init {
-        require(title == title.trim() && title.length in 1..160 &&
-            title.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
+        require(validModelText(title, MODEL_LIMITS.maxStreamTitle))
         require(scheduledStartEpochMs == null || scheduledStartEpochMs >= 0)
         require(durationSeconds == null || durationSeconds in 1..MAX_CATALOG_DURATION_SECONDS)
     }
@@ -49,7 +50,7 @@ internal data class CatalogEntry(
 internal val MAX_CATALOG_PAGE_ENTRIES = catalogLimits().maxResults + 1
 
 // A week bounds every listed item; longer values are not display metadata.
-internal const val MAX_CATALOG_DURATION_SECONDS = 7L * 24 * 60 * 60
+internal val MAX_CATALOG_DURATION_SECONDS: Long = MODEL_LIMITS.maxCatalogDurationSeconds
 // Broadcasts per ProviderCatalog.replayLengths call: one listing page.
 internal const val REPLAY_LENGTH_LIMIT = 20
 
@@ -61,8 +62,7 @@ internal fun formatCatalogDuration(seconds: Long): String =
 internal data class CatalogCollection(val id: String, val title: String, val access: CatalogAccess) {
     init {
         require(id.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
-        require(title == title.trim() && title.length in 1..64 &&
-            title.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
+        require(validModelText(title, MODEL_LIMITS.maxCatalogLabel))
     }
 }
 
@@ -78,8 +78,7 @@ internal data class CatalogChildrenCapability(
     init {
         require(kind.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
         require(intent in setOf(CatalogIntent.CHANNEL, CatalogIntent.COLLECTION))
-        for (label in listOf(actionLabel, headingPrefix)) require(label == label.trim() && label.length in 1..64 &&
-            label.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
+        for (label in listOf(actionLabel, headingPrefix)) require(validModelText(label, MODEL_LIMITS.maxCatalogLabel))
     }
 }
 
@@ -100,11 +99,9 @@ internal data class CatalogCapabilities(
     init {
         require(collections.size <= 16 && collections.map { it.id }.distinct().size == collections.size)
         require(childCapabilities.size <= 16 && childCapabilities.map { it.kind to it.intent }.distinct().size == childCapabilities.size)
-        require(browseTitle == browseTitle.trim() && browseTitle.length in 1..64 &&
-            browseTitle.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
+        require(validModelText(browseTitle, MODEL_LIMITS.maxCatalogLabel))
         require(initialCollectionId == null || collections.any { it.id == initialCollectionId })
-        for (label in listOf(childrenTitle, childrenHeadingPrefix)) require(label == label.trim() && label.length in 1..64 &&
-            label.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
+        for (label in listOf(childrenTitle, childrenHeadingPrefix)) require(validModelText(label, MODEL_LIMITS.maxCatalogLabel))
     }
 
     fun childrenFor(resource: CatalogResource, providerId: ProviderId): CatalogChildrenCapability? {
@@ -137,8 +134,7 @@ internal fun validCatalogChildGroupId(id: String) = id.matches(Regex("[A-Za-z0-9
 internal data class CatalogChildGroup(val id: String, val title: String) {
     init {
         require(validCatalogChildGroupId(id))
-        require(title == title.trim() && title.length in 1..64 &&
-            title.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
+        require(validModelText(title, MODEL_LIMITS.maxCatalogLabel))
     }
 }
 // groups/group describe a children page's provider groups and which one it
@@ -193,8 +189,7 @@ internal data class CatalogPlaybackResource(val resource: CatalogResource) {
 // proof that the channel is live. Either may be unknown.
 internal data class CatalogScheduledProgram(val title: String, val startEpochMs: Long, val endEpochMs: Long) {
     init {
-        require(title == title.trim() && title.length in 1..160 &&
-            title.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
+        require(validModelText(title, MODEL_LIMITS.maxStreamTitle))
         require(startEpochMs in 1..MAX_SCHEDULED_START_EPOCH_MS && endEpochMs > startEpochMs &&
             endEpochMs - startEpochMs <= MAX_CATALOG_DURATION_SECONDS * 1000)
     }

@@ -15,9 +15,11 @@ pub const MAX_STREAMS_PER_PROVIDER: u32 = 32;
 pub const MAX_DISCOVERY_RESULTS: u32 = 500;
 pub const MAX_TEXT_SETTINGS_ENTRIES: u32 = 64;
 pub const MAX_PAIR_OFFSET_RECORDS: u32 = 64;
-pub const MAX_PAIR_OFFSET_MS: i64 = 86_400_000;
-pub const MAX_REPLAY_POSITIONS: u32 = 200;
-pub const MAX_REPLAY_POSITION_MS: i64 = 604_800_000;
+/// The core's pair-offset and replay-position limits, which the model's
+/// documents keep.
+pub const MAX_PAIR_OFFSET_MS: i64 = tachiai_core::MAX_PAIR_OFFSET_MS;
+pub const MAX_REPLAY_POSITIONS: u32 = tachiai_core::MAX_REPLAY_POSITION_RECORDS as u32;
+pub const MAX_REPLAY_POSITION_MS: i64 = tachiai_core::MAX_REPLAY_POSITION_MS;
 /// One route import and one stored route configuration, in UTF-8 bytes.
 pub const ROUTE_IMPORT_LIMIT: u32 = 8192;
 /// One public-link input, in UTF-16 code units.
@@ -25,8 +27,11 @@ pub const MAX_LINK_INPUT: u32 = 2048;
 
 /// Provider default and custom names, and route name snapshots.
 pub const MAX_PROVIDER_NAME: u32 = 64;
-/// Stream and episode titles.
+/// Stream and episode titles, and every catalog entry's title.
 pub const MAX_STREAM_TITLE: u32 = 160;
+/// A catalog's own labels: collection and child-group titles and action
+/// labels.
+pub const MAX_CATALOG_LABEL: u32 = 64;
 /// Saved route profile names: the core's limit, which its failures' route
 /// titles keep.
 pub const MAX_ROUTE_NAME: u32 = tachiai_core::MAX_ROUTE_NAME;
@@ -63,6 +68,7 @@ pub struct ModelLimits {
     pub max_link_input: u32,
     pub max_provider_name: u32,
     pub max_stream_title: u32,
+    pub max_catalog_label: u32,
     pub max_route_name: u32,
     pub max_device_name: u32,
     pub max_ms: i64,
@@ -91,6 +97,7 @@ pub fn model_limits() -> ModelLimits {
         max_link_input: MAX_LINK_INPUT,
         max_provider_name: MAX_PROVIDER_NAME,
         max_stream_title: MAX_STREAM_TITLE,
+        max_catalog_label: MAX_CATALOG_LABEL,
         max_route_name: MAX_ROUTE_NAME,
         max_device_name: MAX_DEVICE_NAME,
         max_ms: MAX_MS,

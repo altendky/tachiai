@@ -1,8 +1,11 @@
 package net.fstab.tachiai.presentation
 
 import net.fstab.tachiai.model.Intent
+import net.fstab.tachiai.model.ModelLimits
 import net.fstab.tachiai.model.Resource
 import net.fstab.tachiai.model.Service
+import net.fstab.tachiai.model.modelLimits
+import net.fstab.tachiai.model.textProblem
 import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.CatalogResource
 
@@ -25,6 +28,27 @@ internal fun wellFormedUtf16(value: String): Boolean {
         }
     }
     return true
+}
+
+// The model's limits, read once.
+internal val MODEL_LIMITS: ModelLimits = modelLimits()
+
+// The model's text rule for names and titles (#991): 1..max UTF-16 units,
+// trimmed, no control and no BMP format character. A lone surrogate is
+// neither, as Android has always read it: it is checked as U+FFFD (one unit,
+// also neither), which the binding can carry.
+internal fun validModelText(value: String, max: UInt): Boolean = textProblem(withoutLoneSurrogates(value), max) == null
+
+private fun withoutLoneSurrogates(value: String): String {
+    if (wellFormedUtf16(value)) return value
+    val units = value.toCharArray()
+    var index = 0
+    while (index < units.size) {
+        val unit = units[index]
+        if (Character.isHighSurrogate(unit) && index + 1 < units.size && Character.isLowSurrogate(units[index + 1])) index += 2
+        else { if (Character.isSurrogate(unit)) units[index] = '�'; index++ }
+    }
+    return String(units)
 }
 
 internal fun PrototypeService.model(): Service = when (this) {

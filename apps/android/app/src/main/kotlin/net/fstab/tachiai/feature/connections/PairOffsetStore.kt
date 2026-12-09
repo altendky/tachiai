@@ -23,7 +23,7 @@ import net.fstab.tachiai.presentation.core
 import net.fstab.tachiai.presentation.native
 import net.fstab.tachiai.presentation.validPairOffsetKey
 
-internal const val MAX_PAIR_OFFSET_RECORDS = 64
+internal val MAX_PAIR_OFFSET_RECORDS: Int = net.fstab.tachiai.presentation.MODEL_LIMITS.maxPairOffsetRecords.toInt()
 internal enum class PairOffsetStoreFailure { STORAGE, INVALID_RECORD, CAPACITY }
 internal class PairOffsetStoreException(val failure: PairOffsetStoreFailure) : Exception(failure.name)
 

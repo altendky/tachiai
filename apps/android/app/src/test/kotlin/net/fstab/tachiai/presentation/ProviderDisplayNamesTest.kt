@@ -6,21 +6,21 @@ import org.junit.Test
 class ProviderDisplayNamesTest {
     @Test fun providerSubstringSuppressesTheSeparateProviderWhilePreservingTheName() {
         for (name in listOf("ABEMA", "abema News", "Weekend ABEMA", "ABEMASports")) {
-            val displayed = providerDisplayNames(name, "ABEMA")
+            val displayed = providerDisplayNames(name, PrototypeService.ABEMA)
             assertEquals(name, displayed.primary)
             assertNull(displayed.provider)
             assertEquals(name, displayed.inline)
         }
-        assertEquals("My tWiTcH", providerDisplayNames("My tWiTcH", "Twitch").inline)
+        assertEquals("My tWiTcH", providerDisplayNames("My tWiTcH", PrototypeService.TWITCH).inline)
     }
 
     @Test fun blankAndDistinctNamesHaveNoEmptySubtitlesOrSeparators() {
         for (name in listOf("", " ", "\t\n")) {
-            assertEquals(ProviderDisplayNames("ABEMA"), providerDisplayNames(name, "ABEMA"))
-            assertEquals("ABEMA", providerDisplayNames(name, "ABEMA").inline)
+            assertEquals(ProviderDisplayNames("ABEMA"), providerDisplayNames(name, PrototypeService.ABEMA))
+            assertEquals("ABEMA", providerDisplayNames(name, PrototypeService.ABEMA).inline)
         }
-        assertEquals(ProviderDisplayNames("Sumo", "ABEMA"), providerDisplayNames("Sumo", "ABEMA"))
-        assertEquals("Sumo · ABEMA", providerDisplayNames("Sumo", "ABEMA").inline)
+        assertEquals(ProviderDisplayNames("Sumo", "ABEMA"), providerDisplayNames("Sumo", PrototypeService.ABEMA))
+        assertEquals("Sumo · ABEMA", providerDisplayNames("Sumo", PrototypeService.ABEMA).inline)
     }
 
     @Test fun presentationKeepsStoredNameAndInstanceIdentityUnchanged() {

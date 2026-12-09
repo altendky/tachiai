@@ -441,7 +441,7 @@ export class PairFixture {
   // session observed (which cause wins).
   private reportedFailure(side: Side): PlaybackFailure | undefined {
     const observed = this.slots[side].failureObservations.map(({ kind, failure }) =>
-      ({ kind, failure: playbackFailureView(failure) ?? { stage: 'unknown' } as PlaybackFailure }));
+      ({ kind, failure: playbackFailureView(this.core, failure) ?? { stage: 'unknown' } as PlaybackFailure }));
     return reportedObservation(this.core, observed, failure => feedFailureOf(this.core, failure));
   }
 

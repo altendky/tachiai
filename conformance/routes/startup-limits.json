@@ -1,0 +1,14 @@
+{
+  "function": "route_startup_limits",
+  "description": "How long a host waits for a provider's route to start, as Android's startup walk does: 45 s for the walk, and 45 s for a previous walk's cleanup.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "startupDeadlineMs": 45000,
+        "scopeCleanupWaitMs": 45000
+      }
+    }
+  ]
+}

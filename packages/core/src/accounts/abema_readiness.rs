@@ -37,7 +37,7 @@ pub struct AbemaReadinessConfig {
 #[export]
 pub fn abema_readiness_config() -> AbemaReadinessConfig {
     AbemaReadinessConfig {
-        lifetime_ms: 90_000,
+        lifetime_ms: super::abema_session::ABEMA_RENEWAL_MS,
         cooldown_ms: 60_000,
         temporary_cooldown_ms: 10_000,
         capacity: 32,

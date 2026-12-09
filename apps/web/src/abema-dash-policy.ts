@@ -265,7 +265,7 @@ export class AbemaDashPolicy {
     let characters = 0, uses = 0;
     const add = (index: number, ref: shaka.media.InitSegmentReference | shaka.media.SegmentReference, kind: 'init' | 'media') => {
       const start = ref.getStartByte(), end = ref.getEndByte();
-      if (!Number.isSafeInteger(start) || start < 0 || end !== null && (!Number.isSafeInteger(end) || end < start || end - start + 1 > 32 * 1024 * 1024)) this.fail('RESOURCE');
+      if (!Number.isSafeInteger(start) || start < 0 || end !== null && (!Number.isSafeInteger(end) || end < start)) this.fail('RESOURCE');
       const uris = (ref as InitReference).getUris();
       if (!uris.length || uris.length > limits.baseUrls) this.fail('RESOURCE');
       const text = `${index} ${kind} ${start} ${end ?? ''}`;
@@ -460,9 +460,12 @@ export class AbemaDashPolicy {
           (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase())) {
           await response.body?.cancel(); this.fail('MANIFEST');
         }
-        const maximum = uri === this.manifest ? this.admission?.bytes ?? 0 : 32 * 1024 * 1024;
+        // The core's limit for its kind (#1357): refused once the requested
+        // range, the declared length or the bytes received are more, as on Android.
+        const maximum = uri === this.manifest ? this.mediaTiming!.manifestBytes : this.mediaTiming!.responseBytes;
         const declared = response.headers.get('content-length');
-        if (declared !== null && (!/^[0-9]+$/.test(declared) || Number(declared) > maximum)) {
+        if (ranged?.end != null && ranged.end - ranged.start + 1 > maximum ||
+            declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > maximum) {
           await response.body?.cancel(); this.fail('LIMIT');
         }
         const reader = response.body?.getReader();

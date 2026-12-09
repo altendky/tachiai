@@ -1,0 +1,40 @@
+{
+  "function": "source_language_default",
+  "description": "A service's default source language: ABEMA ja (kanji-only text is otherwise detected as Chinese), Twitch and any other auto.",
+  "cases": [
+    {
+      "name": "abema",
+      "input": {
+        "service": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "kind": "ja"
+      }
+    },
+    {
+      "name": "twitch",
+      "input": {
+        "service": {
+          "kind": "twitch"
+        }
+      },
+      "expected": {
+        "kind": "auto"
+      }
+    },
+    {
+      "name": "unsupported service",
+      "input": {
+        "service": {
+          "kind": "unsupported",
+          "token": "example"
+        }
+      },
+      "expected": {
+        "kind": "auto"
+      }
+    }
+  ]
+}

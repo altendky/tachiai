@@ -42,9 +42,12 @@ pub enum ProviderMediaEvent {
 /// overall limit (#1263).
 const MEDIA_CONNECT_MS: i32 = 5_000;
 const MEDIA_READ_MS: i32 = 10_000;
+/// Android's player keeps a segment's whole response in memory up to this
+/// size, 32 MiB.
+const MEDIA_RESPONSE_BYTES: i32 = 32 * 1024 * 1024;
 
-/// The time limits for one media request, ABEMA's or Twitch's. A request
-/// that runs out failed without a usable answer:
+/// The time and size limits for one media request, ABEMA's or Twitch's. A
+/// request that runs out of time failed without a usable answer:
 /// [`ProviderMediaEvent::RequestFailed`].
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -61,9 +64,18 @@ pub struct MediaRequestLimits {
     /// The longest the body may go without new bytes once its headers have
     /// arrived: one read.
     pub stall_ms: i32,
+    /// The most bytes one response may carry: a media segment or
+    /// initialization file. A response is refused once its requested byte
+    /// range, its declared length or the bytes received are more than its
+    /// kind's limit: this one, or `manifest_bytes` (#1357).
+    pub response_bytes: i32,
+    /// The most bytes a manifest response may carry: a DASH manifest or an
+    /// HLS playlist alike, as Android's players load both
+    /// ([`crate::dash_manifest_limits`]' bytes, #1357).
+    pub manifest_bytes: i32,
 }
 
-/// The time limits for one media request.
+/// The time and size limits for one media request.
 #[export]
 pub fn media_request_limits() -> MediaRequestLimits {
     MediaRequestLimits {
@@ -71,6 +83,8 @@ pub fn media_request_limits() -> MediaRequestLimits {
         read_ms: MEDIA_READ_MS,
         headers_ms: MEDIA_CONNECT_MS + MEDIA_READ_MS,
         stall_ms: MEDIA_READ_MS,
+        response_bytes: MEDIA_RESPONSE_BYTES,
+        manifest_bytes: crate::dash_manifest_limits().bytes,
     }
 }
 

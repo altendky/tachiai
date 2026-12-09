@@ -1,0 +1,72 @@
+{
+  "function": "media_retry_table",
+  "description": "The media retry rule (#1279) written out for each kind of request, for a page without the core: the outcomes and HTTP status ranges that are retried, and the wait before each retry in turn.",
+  "cases": [
+    {
+      "name": "table",
+      "input": {},
+      "expected": {
+        "manifest": {
+          "outcomes": [
+            "noAnswer",
+            "stale"
+          ],
+          "statuses": [
+            {
+              "from": 408,
+              "to": 408
+            },
+            {
+              "from": 429,
+              "to": 429
+            },
+            {
+              "from": 500,
+              "to": 599
+            }
+          ],
+          "delaysMs": [
+            0,
+            1000,
+            2000,
+            3000,
+            4000,
+            5000
+          ]
+        },
+        "media": {
+          "outcomes": [
+            "noAnswer"
+          ],
+          "statuses": [
+            {
+              "from": 408,
+              "to": 408
+            },
+            {
+              "from": 429,
+              "to": 429
+            },
+            {
+              "from": 500,
+              "to": 599
+            }
+          ],
+          "delaysMs": [
+            0,
+            1000,
+            2000,
+            3000,
+            4000,
+            5000
+          ]
+        },
+        "license": {
+          "outcomes": [],
+          "statuses": [],
+          "delaysMs": []
+        }
+      }
+    }
+  ]
+}

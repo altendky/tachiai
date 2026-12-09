@@ -11,6 +11,7 @@ import net.fstab.tachiai.platform.storage.PrivateAuthorizationSlot
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.platform.storage.processFileLocked
 import net.fstab.tachiai.presentation.ProviderTextTranslationSettings
+import net.fstab.tachiai.presentation.android
 
 internal fun providerTextTranslationStore(context: Context) = ProviderTextTranslationStore(
     AndroidPrivateSecretStore(context.applicationContext, PrivateAuthorizationSlot.MODEL_TEXT_SETTINGS),

@@ -168,8 +168,9 @@ export interface RuntimeStoreOptions {
   admitted: (url: string) => boolean;
   pins?: readonly RuntimePin[];
   limits?: RuntimeLimits;
-  // How long a fetch waits for ABEMA's route to be ready, and how often it looks.
-  routeWaitMs?: number;
+  // How long a fetch waits for ABEMA's route to be ready (the core's route
+  // startup deadline), and how often it looks.
+  routeWaitMs: number;
   routePollMs?: number;
 }
 
@@ -249,7 +250,7 @@ export class AbemaRuntimeStore {
 
   // ABEMA's route may still be starting when the app first asks.
   private async routeReady(url: string): Promise<void> {
-    const until = Date.now() + (this.options.routeWaitMs ?? 45000), poll = this.options.routePollMs ?? 250;
+    const until = Date.now() + this.options.routeWaitMs, poll = this.options.routePollMs ?? 250;
     while (!this.options.admitted(url)) {
       if (Date.now() >= until) throw refused();
       await new Promise(resolve => setTimeout(resolve, poll));

@@ -308,7 +308,7 @@ export class Harness {
     const observed = this.current?.failureObservations?.();
     if (observed) return observed;
     if (!this.current && this.keptObservations) return this.keptObservations;
-    const failure = playbackFailureView(this.failure);
+    const failure = playbackFailureView(this.core, this.failure);
     return failure ? [failureObservation(failure)] : [];
   }
 

@@ -1,6 +1,19 @@
 package net.fstab.tachiai.presentation
 
 import java.util.Locale
+import net.fstab.tachiai.core.textMayBeInLanguage
+import net.fstab.tachiai.model.LanguageChoice
+import net.fstab.tachiai.model.ProviderTextSettings
+import net.fstab.tachiai.model.SourceLanguage
+import net.fstab.tachiai.model.sourceLanguageDefault
+import net.fstab.tachiai.model.sourceLanguageFromTag
+import net.fstab.tachiai.model.sourceLanguageTag
+import net.fstab.tachiai.model.textSettingsLanguage
+import net.fstab.tachiai.model.textSettingsProblem
+import net.fstab.tachiai.model.textSettingsSetFrameText
+import net.fstab.tachiai.model.textSettingsSetLanguage
+import net.fstab.tachiai.model.textSettingsSetProviderText
+import net.fstab.tachiai.model.textSettingsWithoutInstance
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -36,11 +49,13 @@ internal val PROVIDER_SOURCE_LANGUAGES: List<Pair<String, String>> = listOf(
 internal fun providerSourceLanguageLabel(language: ProviderSourceLanguage): String =
     if (language.auto) "Auto" else PROVIDER_SOURCE_LANGUAGES.firstOrNull { it.first == language.tag }?.second ?: language.tag
 
-/** ABEMA text is Japanese; kanji-only strings would otherwise be detected as Chinese. */
-internal fun defaultProviderSourceLanguage(service: PrototypeService): ProviderSourceLanguage = when (service) {
-    PrototypeService.ABEMA -> ProviderSourceLanguage("ja")
-    PrototypeService.TWITCH -> ProviderSourceLanguage.AUTO
-}
+/** The model's provider default: ABEMA text is Japanese; kanji-only strings would otherwise be detected as Chinese. */
+internal fun defaultProviderSourceLanguage(service: PrototypeService): ProviderSourceLanguage =
+    checkNotNull(sourceLanguageDefault(service.model()).offered())
+
+/** The language Android offers, or null for one from a newer version that it does not. */
+internal fun SourceLanguage.offered(): ProviderSourceLanguage? =
+    if (this is SourceLanguage.Unsupported) null else ProviderSourceLanguage(sourceLanguageTag(this))
 
 /** Which provider supplied a string; the instance ID selects its Source language setting. */
 internal data class ProviderTextSource(val service: PrototypeService, val instanceId: String? = null)
@@ -70,8 +85,11 @@ internal fun configuredSourceTextSource(source: ConfiguredSource): ProviderTextS
     catalogTitleSource(source.entry.resource, configuredSourceDisplayTitle(source),
         providerTextSource(source.entry.resource.providerId, source.instanceId))
 
-internal const val MAX_TRANSLATION_SETTINGS_ENTRIES = 64
-
+/**
+ * Android's view of the shared model's text settings document (#991): the
+ * model's rules check it and make each change; a language from a newer
+ * version is left out of this view (the store keeps it in the document).
+ */
 internal data class ProviderTextTranslationSettings(
     // Explicit per-instance choices only; an absent entry uses the provider default.
     val sourceLanguages: Map<String, ProviderSourceLanguage> = emptyMap(),
@@ -81,38 +99,38 @@ internal data class ProviderTextTranslationSettings(
     val providerTextInstances: Set<String> = emptySet(),
 ) {
     init {
-        require(sourceLanguages.size <= MAX_TRANSLATION_SETTINGS_ENTRIES)
-        require(sourceLanguages.all { (id, language) -> validProviderInstanceId(id) && ProviderSourceLanguage.valid(language.tag) })
-        require(frameTextInstances.size <= MAX_TRANSLATION_SETTINGS_ENTRIES)
-        require(frameTextInstances.all(::validProviderInstanceId))
-        require(providerTextInstances.size <= MAX_TRANSLATION_SETTINGS_ENTRIES)
-        require(providerTextInstances.all(::validProviderInstanceId))
+        require(sourceLanguages.values.all { ProviderSourceLanguage.valid(it.tag) })
+        require(textSettingsProblem(document()) == null)
     }
+
+    /** This view as the model's document, in its canonical order. */
+    fun document(): ProviderTextSettings = ProviderTextSettings(
+        sourceLanguages.map { (instance, language) -> LanguageChoice(instance, checkNotNull(sourceLanguageFromTag(language.tag))) }
+            .sortedBy { it.instance },
+        frameTextInstances.sorted(), providerTextInstances.sorted(), 0u, emptyList())
 
     /** Whether this instance's provider-supplied text is translated (#765); off unless chosen. */
     fun providerText(instanceId: String?): Boolean = instanceId != null && instanceId in providerTextInstances
 
     fun withProviderText(instance: ProviderInstance, on: Boolean, existingIds: Set<String>) =
-        copy(providerTextInstances = providerTextInstances.filter { it in existingIds && it != instance.id }.toSet() +
-            if (on) setOf(instance.id) else emptySet())
+        textSettingsSetProviderText(document(), instance.id, on, existingIds.toList()).android()
 
     /** The provider default for translating text in the video picture (#664); off unless chosen. */
     fun frameText(instanceId: String?): Boolean = instanceId != null && instanceId in frameTextInstances
 
     fun withFrameText(instance: ProviderInstance, on: Boolean, existingIds: Set<String>) =
-        copy(frameTextInstances = frameTextInstances.filter { it in existingIds && it != instance.id }.toSet() +
-            if (on) setOf(instance.id) else emptySet())
+        textSettingsSetFrameText(document(), instance.id, on, existingIds.toList()).android()
 
     /** Settings without any choice for a removed instance. */
-    fun withoutInstance(id: String) = copy(sourceLanguages = sourceLanguages - id, frameTextInstances = frameTextInstances - id,
-        providerTextInstances = providerTextInstances - id)
+    fun withoutInstance(id: String) = textSettingsWithoutInstance(document(), id).android()
 
     fun sourceLanguage(source: ProviderTextSource): ProviderSourceLanguage =
-        source.instanceId?.let(sourceLanguages::get) ?: defaultProviderSourceLanguage(source.service)
+        source.instanceId?.let { textSettingsLanguage(document(), it, source.service.model()).offered() }
+            ?: defaultProviderSourceLanguage(source.service)
 
     fun withSourceLanguage(instance: ProviderInstance, language: ProviderSourceLanguage, existingIds: Set<String>) =
-        copy(sourceLanguages = (sourceLanguages.filterKeys { it in existingIds && it != instance.id } +
-            if (language == defaultProviderSourceLanguage(instance.service)) emptyMap() else mapOf(instance.id to language)))
+        textSettingsSetLanguage(document(), instance.id, instance.service.model(), checkNotNull(sourceLanguageFromTag(language.tag)),
+            existingIds.toList()).android()
 
     /** Null means show the original without consulting an engine, including when this provider's switch is off. */
     fun request(text: String, source: ProviderTextSource, target: String?): TranslationRequest? =
@@ -129,33 +147,6 @@ internal data class ProviderTextTranslationSettings(
         if (!language.auto && (language.tag == target || !textMayBeInLanguage(text, language.tag))) return null
         return TranslationRequest(text, language, target)
     }
-}
-
-// Languages written in a distinctive script. A fixed Source language keeps text
-// without any character of that script (for example a Latin-only title under
-// ABEMA's Japanese) as the original. Latin-script languages are not checked.
-private val LANGUAGE_SCRIPTS: Map<String, Set<Character.UnicodeScript>> = buildMap {
-    put("ja", setOf(Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HAN))
-    put("zh", setOf(Character.UnicodeScript.HAN))
-    put("ko", setOf(Character.UnicodeScript.HANGUL))
-    listOf("ru", "uk", "be", "bg", "mk").forEach { put(it, setOf(Character.UnicodeScript.CYRILLIC)) }
-    listOf("ar", "fa", "ur").forEach { put(it, setOf(Character.UnicodeScript.ARABIC)) }
-    put("he", setOf(Character.UnicodeScript.HEBREW))
-    put("th", setOf(Character.UnicodeScript.THAI))
-    put("el", setOf(Character.UnicodeScript.GREEK))
-    listOf("hi", "mr", "ne").forEach { put(it, setOf(Character.UnicodeScript.DEVANAGARI)) }
-    put("bn", setOf(Character.UnicodeScript.BENGALI))
-    put("ta", setOf(Character.UnicodeScript.TAMIL))
-    put("te", setOf(Character.UnicodeScript.TELUGU))
-    put("kn", setOf(Character.UnicodeScript.KANNADA))
-    put("gu", setOf(Character.UnicodeScript.GUJARATI))
-    put("ka", setOf(Character.UnicodeScript.GEORGIAN))
-}
-
-/** False when [language] has a distinctive script and [text] has no character in it. */
-internal fun textMayBeInLanguage(text: String, language: String): Boolean {
-    val scripts = LANGUAGE_SCRIPTS[language] ?: return true
-    return text.codePoints().anyMatch { Character.UnicodeScript.of(it) in scripts }
 }
 
 internal const val MAX_TRANSLATED_TEXT = 2_000
@@ -199,6 +190,12 @@ private fun languageNames(languages: Set<String>) = languages.sorted().joinToStr
     PROVIDER_SOURCE_LANGUAGES.firstOrNull { it.first == tag }?.second
         ?: Locale.forLanguageTag(tag).getDisplayLanguage(Locale.ENGLISH).ifBlank { tag }
 }
+
+/** Android's view of a model text settings document; a language Android does not offer is left out. */
+internal fun ProviderTextSettings.android() = ProviderTextTranslationSettings(
+    languages.mapNotNull { choice -> choice.language.offered()?.let { choice.instance to it } }.toMap(),
+    frameText.toSet(), providerText.toSet(),
+)
 
 /**
  * Lazily translates provider text. The original is always available first;

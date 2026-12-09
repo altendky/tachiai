@@ -170,10 +170,10 @@ internal class AbemaAccountConnectionController(
         onComplete: (AbemaAutomaticRenewalResult) -> Unit, originalDeadlineElapsedMs: Long? = null) {
         val renewal = try {
             val began = elapsedMs()
-            if (began < 0 || began > Long.MAX_VALUE - 90000) {
+            if (began < 0 || began > Long.MAX_VALUE - ABEMA_ACCOUNT_LIMITS.renewalMs) {
                 post { runCatching { onComplete(AbemaAutomaticRenewalResult.INTERACTION_REQUIRED) } }; return
             }
-            val deadline = minOf(began + 90000, originalDeadlineElapsedMs ?: Long.MAX_VALUE)
+            val deadline = minOf(began + ABEMA_ACCOUNT_LIMITS.renewalMs, originalDeadlineElapsedMs ?: Long.MAX_VALUE)
             if (deadline <= began) {
                 post { runCatching { onComplete(AbemaAutomaticRenewalResult.INTERACTION_REQUIRED) } }; return
             }
@@ -204,7 +204,7 @@ internal class AbemaAccountConnectionController(
         val owner = binding.owner()
         if (!same(run, owner)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
         val now = elapsedMs()
-        val lifetime = if (renewal == null) 600000L else 90000L
+        val lifetime = if (renewal == null) ABEMA_ACCOUNT_LIMITS.signInMs else ABEMA_ACCOUNT_LIMITS.renewalMs
         if (now < 0 || now > Long.MAX_VALUE - lifetime) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
         if (renewal != null && (!renewal.clock(now, wallMs()) || automaticRenewal !== renewal ||
             !renewalOriginalCurrent(renewal))) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
@@ -528,9 +528,9 @@ internal class AbemaAccountConnectionController(
         if (!maintenanceAllowed() || !current(run)) return
         session.invalidateValidation()
         val began = elapsedMs()
-        if (began < 0 || began > Long.MAX_VALUE - 30_000)
+        if (began < 0 || began > Long.MAX_VALUE - ABEMA_ACCOUNT_LIMITS.checkMs)
             throw AbemaAccountException(AbemaAccountFailure.TIME_LIMIT_REACHED)
-        val deadline = began + 30_000
+        val deadline = began + ABEMA_ACCOUNT_LIMITS.checkMs
         fun checkTime() {
             val now = elapsedMs()
             if (now < began || now >= deadline) throw AbemaAccountException(AbemaAccountFailure.TIME_LIMIT_REACHED)

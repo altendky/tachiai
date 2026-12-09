@@ -16,7 +16,8 @@ const nonce = 'a'.repeat(32), privateValue = 'PRIVATE_SYNTHETIC_PLAYBACK_TOKEN';
 // The core's limits for the proof page, from its conformance vector.
 const vector = name => JSON.parse(readFileSync(fileURLToPath(new URL('../../conformance/' + name, import.meta.url)), 'utf8')).cases[0].expected;
 const media = vector('feed/media-request-limits.json');
-const limits = { requestMs: vector('provider/abema/request-limits.json').requestMs, media: { headersMs: media.headersMs, stallMs: media.stallMs },
+const limits = { requestMs: vector('provider/abema/request-limits.json').requestMs,
+  media: { headersMs: media.headersMs, stallMs: media.stallMs, responseBytes: media.responseBytes, manifestBytes: media.manifestBytes },
   admission: { ...vector('feed/dash-admission-limits.json'), ...vector('feed/dash-manifest-limits.json') } };
 const episode = '394-72_s10_p8529';
 const packet = () => {

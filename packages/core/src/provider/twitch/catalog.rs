@@ -10,7 +10,7 @@
 //! No token enters this module; request URLs hold only public IDs, logins,
 //! a search and Twitch's own cursors.
 
-use super::twitch_login_valid;
+use super::{twitch_id_valid as valid_id, twitch_login_valid};
 use crate::catalog::CatalogPageFailure;
 use crate::export;
 use crate::provider::{catalog_retry_at_ms, text, time, url};
@@ -106,11 +106,6 @@ pub enum TwitchHelixQuery {
         broadcaster_id: String,
         start_epoch_ms: i64,
     },
-}
-
-fn valid_id(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    (1..=32).contains(&bytes.len()) && bytes[0] != b'0' && bytes.iter().all(u8::is_ascii_digit)
 }
 
 fn valid_cursor(value: &str) -> bool {

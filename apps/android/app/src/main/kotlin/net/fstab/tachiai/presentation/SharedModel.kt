@@ -2,6 +2,7 @@ package net.fstab.tachiai.presentation
 
 import net.fstab.tachiai.model.Intent
 import net.fstab.tachiai.model.Resource
+import net.fstab.tachiai.model.Service
 import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.CatalogResource
 
@@ -24,6 +25,11 @@ internal fun wellFormedUtf16(value: String): Boolean {
         }
     }
     return true
+}
+
+internal fun PrototypeService.model(): Service = when (this) {
+    PrototypeService.ABEMA -> Service.Abema
+    PrototypeService.TWITCH -> Service.Twitch
 }
 
 internal fun CatalogIntent.model(): Intent = when (this) {

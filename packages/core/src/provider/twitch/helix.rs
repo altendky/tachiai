@@ -11,7 +11,7 @@
 
 use serde_json::{Map, Value};
 
-use super::twitch_login_valid;
+use super::{twitch_id_valid as valid_id, twitch_login_valid};
 use crate::catalog::MAX_DURATION_SECONDS;
 use crate::export;
 use crate::provider::{json, text, time};
@@ -146,11 +146,6 @@ pub struct TwitchHelixVideoPage {
 type Row = Map<String, Value>;
 
 const INVALID: TwitchHelixResponseError = TwitchHelixResponseError::InvalidResponse;
-
-fn valid_id(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    (1..=32).contains(&bytes.len()) && bytes[0] != b'0' && bytes.iter().all(u8::is_ascii_digit)
-}
 
 fn valid_cursor(value: &str) -> bool {
     (1..=MAX_CURSOR_UNITS).contains(&text::utf16_len(value)) && text::plain(value)

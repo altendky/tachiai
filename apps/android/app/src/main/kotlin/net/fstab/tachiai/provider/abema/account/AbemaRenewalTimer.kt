@@ -152,7 +152,7 @@ internal class AbemaRenewalTimerRun(
     private val finished: (Boolean) -> Unit,
     // Closed constants only.
     private val log: (String) -> Unit = {},
-    private val pollMs: Long = 500,
+    private val pollMs: Long = ABEMA_ACCOUNT_LIMITS.renewalPollMs,
 ) {
     private val ended = AtomicBoolean()
     private var target: AbemaReadinessTarget? = null // Worker only.

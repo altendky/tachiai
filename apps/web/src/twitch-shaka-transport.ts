@@ -39,6 +39,7 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
     // have failed before it.
     let held: MediaObservation | undefined, answered: number | undefined, bodyArrived = false, failedBefore = 0;
     const kind = _type === shaka.net.NetworkingEngine.RequestType.MANIFEST ? 'manifest' as const : 'media' as const;
+    const maximum = kind === 'manifest' ? timing.manifestBytes : timing.responseBytes;
     const outcome = (why: MediaRefusal | undefined): MediaAttemptOutcome =>
       why === 'http-status' && answered !== undefined ? { kind: 'answered', httpStatus: answered } :
       why === 'fetch-aborted' || controller.signal.aborted ? { kind: 'cancelled' } :
@@ -79,6 +80,13 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
           answered = response.status;
           report('response', 'http-status'); await response.body?.cancel(); throw new Error('Media refused');
         }
+        // The core's limit for its kind (#1357): refused once the requested
+        // range, the declared length or the bytes received are more, as on Android.
+        const declared = response.headers.get('content-length'), range = /^bytes=([0-9]+)-([0-9]+)$/.exec(headers.Range ?? '');
+        if (request.method !== 'HEAD' && (range && Number(range[2]) - Number(range[1]) + 1 > maximum ||
+            declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > maximum)) {
+          await response.body?.cancel().catch(() => {}); deny('response', 'body-limit');
+        }
         const responseHeaders = Object.fromEntries(response.headers.entries());
         received(responseHeaders);
         const chunks: Uint8Array[] = [];
@@ -101,7 +109,7 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
               bodyArrived = true;
               timeout?.progressed();
               size += next.value.byteLength;
-              if (size > 32 * 1024 * 1024) deny('body', 'body-limit');
+              if (size > maximum) deny('body', 'body-limit');
               chunks.push(next.value);
               if (request.streamDataCallback) {
                 try { await request.streamDataCallback(next.value); } catch { deny('body', 'processing'); }

@@ -1,6 +1,6 @@
 // The shared core's retry rule for a failed media request (#1279), as
-// Android's players apply it. A page with the core projects the rule into a
-// table once (mediaRetryTable); the ABEMA provider frame, which has no core,
+// Android's players apply it. A page with the core takes the rule written out
+// as a table once (mediaRetryTable); the ABEMA provider frame, which has no core,
 // receives that table from the app. Each request plugin asks mediaRetryDelay
 // after each failed attempt and waits, or gives up and fails the feed.
 export type MediaRetryRequest = 'manifest' | 'media' | 'license';
@@ -17,30 +17,17 @@ const KINDS: readonly OutcomeKind[] = ['noAnswer', 'partialBody', 'stale', 'refu
 export type MediaRetryRule = Readonly<{ outcomes: readonly string[]; statuses: readonly (readonly [number, number])[]; delaysMs: readonly number[] }>;
 export type MediaRetryTable = Readonly<Record<MediaRetryRequest, MediaRetryRule>>;
 
-type RetryCore = { mediaRetryDelayMs(request: MediaRetryRequest, outcome: MediaAttemptOutcome, failedAttempts: number): number | null | undefined;
-  mediaRetryLimits(): { retries: number } };
+type CoreRule = { outcomes: readonly string[]; statuses: readonly { from: number; to: number }[]; delaysMs: readonly number[] };
+type RetryCore = { mediaRetryTable(): Record<MediaRetryRequest, CoreRule> };
 
-// The core's rule as a table: which outcomes and statuses it retries at a
-// first failure, and its wait after each failure in a row until it gives up.
+// The core's rule written out (media_retry_table): which outcomes and
+// statuses it retries, and its wait after each failure in a row until it
+// gives up.
 export function mediaRetryTable(core: RetryCore): MediaRetryTable {
-  const delay = (request: MediaRetryRequest, outcome: MediaAttemptOutcome, failed: number) =>
-    core.mediaRetryDelayMs(request, outcome, failed) ?? undefined;
-  const retries = core.mediaRetryLimits().retries;
+  const table = core.mediaRetryTable();
   return mediaRetry(Object.fromEntries(REQUESTS.map(request => {
-    const delaysMs: number[] = [];
-    for (let failed = 1; failed <= retries + 1; failed++) {
-      const wait = delay(request, { kind: 'noAnswer' }, failed);
-      if (wait === undefined) break;
-      delaysMs.push(wait);
-    }
-    const outcomes = KINDS.filter(kind => delay(request, { kind } as MediaAttemptOutcome, 1) !== undefined);
-    const statuses: [number, number][] = [];
-    for (let status = 100; status <= 599; status++) {
-      if (delay(request, { kind: 'answered', httpStatus: status }, 1) === undefined) continue;
-      const last = statuses.at(-1);
-      if (last && last[1] === status - 1) last[1] = status; else statuses.push([status, status]);
-    }
-    return [request, { outcomes, statuses, delaysMs }];
+    const { outcomes, statuses, delaysMs } = table[request];
+    return [request, { outcomes, statuses: statuses.map(({ from, to }) => [from, to]), delaysMs }];
   })));
 }
 

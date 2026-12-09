@@ -157,7 +157,7 @@ internal class AbemaAccountHttpTransport(
             val now = elapsedMs()
             if (deadline != null && now >= deadline)
                 throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-            if (began < 0 || now < began || now - began >= 15_000)
+            if (began < 0 || now < began || now - began >= ABEMA_ACCOUNT_LIMITS.requestMs)
                 throw AbemaAccountException(AbemaAccountFailure.TIME_LIMIT_REACHED)
         }
         var handle: Handle? = null

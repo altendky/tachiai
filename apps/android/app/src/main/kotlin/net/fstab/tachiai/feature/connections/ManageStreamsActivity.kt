@@ -259,7 +259,7 @@ class ManageStreamsActivity : ComponentActivity() {
                 }
                 val waitBegan = android.os.SystemClock.elapsedRealtime()
                 val cleanup = withContext(Dispatchers.IO) { ProviderStartupScopeCleanup.awaitReady(id,
-                    android.os.SystemClock.elapsedRealtime() + 45_000L, { resumed && revision == current }) }
+                    android.os.SystemClock.elapsedRealtime() + ROUTE_STARTUP_LIMITS.scopeCleanupWaitMs, { resumed && revision == current }) }
                 if (!resumed || revision != current) return@launch
                 val notice = providerCleanupNotice(cleanup)
                 if (cleanup != ProviderStartupCleanupAdmission.READY) {

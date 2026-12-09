@@ -88,12 +88,12 @@ test('arguments are bounded before main parses them', () => {
     Array.from({ length: 17 }, (_, index) => ({ id: `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`, service: 'twitch', routes: [] }))])
     assert.ok(!validRouteInstances(model, value), JSON.stringify(value));
   // Watch's instances and its run's feeds.
-  assert.ok(validStartupInstances([{ instanceId: instance, service: 'abema' }]));
+  assert.ok(validStartupInstances(core, [{ instanceId: instance, service: 'abema' }]));
   for (const value of [[], [{ instanceId: instance, service: 'abema' }, { instanceId: instance, service: 'twitch' }], [{ instanceId: instance }]])
-    assert.ok(!validStartupInstances(value), JSON.stringify(value));
-  assert.ok(validRunFeeds([{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 1, instanceId: instance, service: 'abema' }]));
-  for (const value of [[], [{ feed: 2, instanceId: instance, service: 'abema' }], [{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 0, instanceId: instance, service: 'abema' }]])
-    assert.ok(!validRunFeeds(value), JSON.stringify(value));
+    assert.ok(!validStartupInstances(core, value), JSON.stringify(value));
+  assert.ok(validRunFeeds(core, [{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 1, instanceId: instance, service: 'abema' }]));
+  for (const value of [[], [{ feed: 2, instanceId: instance, service: 'abema' }], [{ feed: 0.5, instanceId: instance, service: 'abema' }], [{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 0, instanceId: instance, service: 'abema' }]])
+    assert.ok(!validRunFeeds(core, value), JSON.stringify(value));
   // A playback event: only a feed's own closed failure, never route names
   // or startup refusals, which are the engine's.
   const failure = { reason: 'networkFailed', httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null };
@@ -120,7 +120,10 @@ test('arguments are bounded before main parses them', () => {
     { kind: 'feedHealthy', feed: 0, sustained: true }, { kind: 'feedObserved', feed: 0, sample: null },
     { kind: 'feedObserved', feed: 0, sample: { activity: 'playing', playing: true, playWhenReady: true, error: false, clockMs: 0, liveClock: null }, blocked: false },
     { kind: 'feedObserved', feed: 0, sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: -1, liveClock: null }, blocked: false },
-    { kind: 'feedObserved', feed: 0, sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 0, liveClock: null, extra: 1 }, blocked: false }])
+    { kind: 'feedObserved', feed: 0, sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 0, liveClock: null, extra: 1 }, blocked: false },
+    // Only plain JSON data: the core reads the value's JSON text.
+    { kind: 'feedReady', feed: 0, extra: undefined }, Object.assign(Object.create({ inherited: 1 }), { kind: 'feedReady', feed: 0 }),
+    new Map([['kind', 'burstsCancelled']]), { kind: 'feedsRetired', switch: Number.NaN, confirmed: true }])
     assert.ok(!validRunEvent(core, event), JSON.stringify(event));
 });
 

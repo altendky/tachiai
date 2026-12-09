@@ -14,6 +14,7 @@ use crate::export;
 
 mod engine;
 mod hosting;
+mod page_event;
 mod pool;
 mod presentation;
 mod recovery;
@@ -23,6 +24,7 @@ mod transport;
 
 pub use engine::*;
 pub use hosting::*;
+pub use page_event::*;
 pub use pool::*;
 pub use presentation::*;
 pub use recovery::*;

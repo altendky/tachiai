@@ -6,7 +6,7 @@ import { PER_INSTANCE, RouteEngineHost, RouteRuns, type RouteCore } from './rout
 import type { RouteEffect, RouteSettings, RouteStartupProgress, RouteStartupStatus, RunScope, ScopeOutcome } from '../../../build/core/web/tachiai_core_web.js';
 
 type WebCore = typeof import('../../../build/core/web/tachiai_core_web.js');
-type Core = RouteCore & Pick<WebCore, 'routePool' | 'routeStartupStatusFinal' | 'routeDisplayName'> & { default(): Promise<unknown>;
+type Core = RouteCore & Pick<WebCore, 'routePool' | 'routeStartupStatusFinal' | 'routeDisplayName' | 'routeConfigurationNames'> & { default(): Promise<unknown>;
   routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus };
 let corePromise: Promise<Core> | undefined;
 const loadCore = () => corePromise ??= (async () => {
@@ -46,6 +46,10 @@ export class PageAppRoutes implements AppRoutes {
     return { host: this.host, runs: this.runs! };
   }
 
+  // The System network's configuration (the shared core's
+  // route_configuration_names), once the core has loaded.
+  private system(): string { return this.core!.routeConfigurationNames().system; }
+
   // Each route's name is the shared core's (route_display_name).
   private read(): RouteSettings {
     const core = this.core!;
@@ -70,12 +74,12 @@ export class PageAppRoutes implements AppRoutes {
         // Only the System network is ever available here.
         const { scope, attempt } = effect;
         queueMicrotask(() => host.post({ kind: 'attemptResult', scope, attempt, read: { kind: 'unchanged' },
-          outcome: effect.candidate.configuration === 'SYSTEM' ? { kind: 'admitted' }
+          outcome: effect.candidate.configuration === this.system() ? { kind: 'admitted' }
             : { kind: 'rejected', rejection: { reason: 'configurationUnavailable', transport: null } } }));
         return;
       }
       case 'scopeResult': { const resolve = this.waiters.get(effect.scope); this.waiters.delete(effect.scope); resolve?.(effect.outcome); return; }
-      case 'startRoute': { const route = effect.route; queueMicrotask(() => host.post({ kind: 'routeStarted', route, ok: route === 'SYSTEM' })); return; }
+      case 'startRoute': { const route = effect.route; queueMicrotask(() => host.post({ kind: 'routeStarted', route, ok: route === this.system() })); return; }
       case 'stopRoute': { const route = effect.route; queueMicrotask(() => host.post({ kind: 'routeStopped', route, confirmed: true })); return; }
       case 'awaitScopeCleanup': {
         const { switch: id, instanceId } = effect;
@@ -110,7 +114,7 @@ export class PageAppRoutes implements AppRoutes {
         const { host } = await this.engine();
         if (binding === undefined) {
           const instance = host.engine.settings?.instances.find(entry => entry.instanceId === instanceId && entry.service === service);
-          const candidate = instance && this.core!.routePool(instance).candidates.find(entry => entry.configuration === 'SYSTEM');
+          const candidate = instance && this.core!.routePool(instance).candidates.find(entry => entry.configuration === this.system());
           if (!candidate) return false;
           binding = this.nextId++;
           host.post({ kind: 'bindingOpened', binding, instanceId, service, expected: candidate.proof });

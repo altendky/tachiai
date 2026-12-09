@@ -4,7 +4,7 @@ import type { AppRouteKind } from '#shared/app-route-profile';
 import { diagnosticFields, routeDiagnosticFields, routeProgressFields, type DiagnosticField, type DiagnosticTag } from '#shared/diagnostic-fields';
 import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
 import type {
-  ConfiguredRoute, FailureRoute, InstanceRoutes, RouteChoice, RouteDispatchLimits, RouteSidecarRecord, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
+  ConfiguredRoute, FailureRoute, InstanceRoutes, RouteChoice, RouteConfigurationNames, RouteDispatchLimits, RouteSidecarRecord, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
   CleanupRecoveryPolicy, RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupLimits, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
 } from '../../../build/core/node/tachiai_core_web.js';
 import type { RouteResult, SavedRoute } from './route-store.js';
@@ -31,6 +31,7 @@ export interface RouteManagerCore extends RouteCore, RouteHostCore {
   routeStartupStatusFinal(status: RouteStartupStatus): boolean;
   routeDisplayName(choice: RouteChoice, savedName: string | null): string;
   routeSidecarRecord(line: string): RouteSidecarRecord | null;
+  routeConfigurationNames(): RouteConfigurationNames;
 }
 
 // One provider instance's configured routes as the page reports them, in
@@ -60,7 +61,6 @@ interface Walk {
 }
 type Entry = { state: 'direct' } | { state: 'ready'; port: number; credentials: ProxyCredentials } | { state: 'starting' | 'failed' };
 
-const SYSTEM = 'SYSTEM';
 // What the dispatcher does with a provider: direct, refused, or which route port.
 const carried = (entry: Entry) => entry.state === 'ready' ? `ready:${entry.port}` : entry.state;
 const basic = (credentials: ProxyCredentials) => `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`;
@@ -129,6 +129,9 @@ export class RouteManager {
   private readonly listeners = new Set<() => void>();
   private restarts = 0;
   private readonly limits: RouteDispatchLimits;
+  // The System network's and a missing saved route's configurations (the
+  // shared core's route_configuration_names).
+  private readonly configurations: RouteConfigurationNames;
   // A route process's stdout line, by the shared core's rule.
   private readonly sidecarRecord = (line: string) => this.core.routeSidecarRecord(line);
   private closing = false;
@@ -161,6 +164,7 @@ export class RouteManager {
     // switches and route processes, by ordinal and kind, never by name.
     private readonly diagnostic: (tag: DiagnosticTag, fields: DiagnosticField[]) => void = () => {}) {
     this.limits = core.routeDispatchLimits();
+    this.configurations = core.routeConfigurationNames();
     this.host = new RouteEngineHost(core, PER_SERVICE, effect => this.effect(effect), () => this.drained());
     this.runs = new RouteRuns(() => this.host, core, service => this.latestEvidence(service),
       diagnostic => this.log(routeDiagnosticFields(diagnostic)));
@@ -184,7 +188,7 @@ export class RouteManager {
   // The configurations the provider's instances configure now.
   private configured(service: RouteProvider): Set<string> {
     return this.answers().configured[service] ??= new Set((this.engine.settings?.instances ?? []).filter(instance => instance.service === service)
-      .flatMap(instance => instance.routes.map(route => route.choice.kind === 'systemNetwork' ? SYSTEM : route.config.kind === 'key' ? route.config.key : 'MISSING')));
+      .flatMap(instance => instance.routes.map(route => route.choice.kind === 'systemNetwork' ? this.configurations.system : route.config.kind === 'key' ? route.config.key : this.configurations.missing)));
   }
   private post(...events: RouteEvent[]): void { this.host.post(...events); }
 
@@ -319,7 +323,7 @@ export class RouteManager {
       this.post({ kind: 'attemptResult', scope, attempt, read: { kind: 'unchanged' },
         outcome: admitted ? { kind: 'admitted' } : { kind: 'rejected', rejection: { reason, transport: evidence ?? null } } });
     };
-    if (configuration === SYSTEM) { queueMicrotask(() => reply(undefined)); return; }
+    if (configuration === this.configurations.system) { queueMicrotask(() => reply(undefined)); return; }
     const service = this.serviceOf(instanceId), transport = this.transport(configuration);
     if (!service) { queueMicrotask(() => reply(undefined, 'configurationUnavailable')); return; }
     if (!transport) { queueMicrotask(() => reply(ROUTE_REFUSED)); return; }
@@ -437,7 +441,7 @@ export class RouteManager {
 
   private startRoute(route: string): void {
     const ok = (value: boolean) => queueMicrotask(() => this.post({ kind: 'routeStarted', route, ok: value }));
-    if (route === SYSTEM) { ok(true); return; }
+    if (route === this.configurations.system) { ok(true); return; }
     const transport = this.transport(route);
     if (!transport) { ok(false); return; }
     transport.held = true; transport.playback = true;
@@ -447,7 +451,7 @@ export class RouteManager {
   private stopRoute(route: string): void {
     const stopped = (confirmed = true) => queueMicrotask(() => this.post({ kind: 'routeStopped', route, confirmed }));
     const transport = this.transports.get(route);
-    if (route === SYSTEM || !transport) { stopped(); return; }
+    if (route === this.configurations.system || !transport) { stopped(); return; }
     transport.held = false;
     if (transport.attempts > 0) { stopped(); return; }
     this.transports.delete(route);
@@ -467,7 +471,7 @@ export class RouteManager {
     // A playing selection outlives its route's removal until its switch moves
     // it; meanwhile a route no instance configures carries nothing.
     if (!this.configured(provider).has(answer.candidate.configuration)) return { state: 'failed' };
-    if (answer.candidate.configuration === SYSTEM) return { state: 'direct' };
+    if (answer.candidate.configuration === this.configurations.system) return { state: 'direct' };
     const transport = this.transports.get(answer.candidate.configuration);
     if (transport?.state === 'ready' && transport.process?.port && transport.credentials)
       return { state: 'ready', port: transport.process.port, credentials: transport.credentials };
@@ -612,7 +616,7 @@ export class RouteManager {
     if (answer.kind === 'refuse') return;
     if (answer.kind === 'use') {
       const configuration = answer.candidate.configuration, transport = this.transports.get(configuration);
-      if (configuration === SYSTEM || transport && transport.state !== 'failed' || this.held(service)) return;
+      if (configuration === this.configurations.system || transport && transport.state !== 'failed' || this.held(service)) return;
     }
     const walk: Walk = { owner: '', service, scopes: [], waiters: new Map(), cancelled: false, background: true };
     void this.walk(walk, first.id).then(() => this.closeWalk(walk));

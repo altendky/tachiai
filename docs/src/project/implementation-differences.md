@@ -408,6 +408,16 @@ One fresh routed Chrome trial accepted the unchanged helper/serializer output
 in the same temporary browser session and confirmed its closure. This is initial
 exchange acceptance, without segment decoding or protected-playback acceptance.
 
+The Clear Key challenge rule is the shared core's `clear_key_request`, from
+Android's `ClearKeyRequestProbe.kt`
+([#1373](https://github.com/altendky/tachiai/issues/1373)). Android calls the
+core; the provider frame, which cannot compile the core, applies a copy tested
+against its vectors (`abema-clear-key.ts`) and still requires the temporary
+session type, which Android's rule leaves optional. Android also checks the
+licence its page or isolate normalized against the core's
+`reveal_clear_key_license` before its CDM reads it; the browser still passes
+the helper's answer to its session unnormalized.
+
 The distinct [protected replay decoder diagnostic](web-abema-routing.md#separate-protected-replay-decoder-diagnostic)
 adds muted Shaka 5.3.3 MSE decoding to a new fresh CUSTOM/CSAI source and one
 initial temporary browser exchange. Its public stream model receives audited

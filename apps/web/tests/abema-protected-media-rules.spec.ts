@@ -28,3 +28,17 @@ test('the provider frame applies the shared core ABEMA media rules', async ({ pa
   expect(mismatches).toEqual([]);
   expect(suites.reduce((count, suite) => count + suite.cases.length, 0)).toBeGreaterThan(200);
 });
+
+// The provider frame's copy of the core's Clear Key challenge rule (#1373).
+test('the provider frame applies the shared core Clear Key challenge rule', async ({ page }) => {
+  const suite = JSON.parse(readFileSync(new URL('../../../conformance/playback/clear-key-request.json', import.meta.url), 'utf8'));
+  const mismatches = await page.evaluate(async (suite) => {
+    const { clearKeyRequest } = await import('/harness/src/abema-clear-key.ts');
+    return suite.cases.flatMap((item: any) => {
+      const actual = clearKeyRequest(item.input.body, item.input.expectedKids);
+      return JSON.stringify(actual) === JSON.stringify(item.expected) ? [] : [`${item.name}: ${JSON.stringify(actual)}`];
+    });
+  }, suite);
+  expect(mismatches).toEqual([]);
+  expect(suite.cases.length).toBeGreaterThan(30);
+});

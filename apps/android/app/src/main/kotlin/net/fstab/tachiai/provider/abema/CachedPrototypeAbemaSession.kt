@@ -68,6 +68,7 @@ import net.fstab.tachiai.platform.media.PrototypeFeedEvent
 import net.fstab.tachiai.platform.media.PrototypeFeedSession
 import net.fstab.tachiai.platform.media.awaitOpaqueResponse
 import net.fstab.tachiai.platform.media.closePlayer
+import net.fstab.tachiai.platform.media.standardClearKeyLicense
 import net.fstab.tachiai.platform.network.RouteSession
 import net.fstab.tachiai.platform.web.configureSecureSettings
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
@@ -1174,6 +1175,11 @@ internal class CachedPrototypeAbemaSession(
                 if (!workerOwned() || !current(run)) { bytes.fill(0); null }
                 else if (isolateHelper == null) bytes
                 else try { isolateExchange(isolateHelper, bytes, challenge, run, exchangeDeadline) } finally { bytes.fill(0) }
+            }?.let { licence ->
+                // The page or isolate normalized the helper's answer; the
+                // shared core checks it is exactly the standard licence for
+                // this challenge (#1373) before the same fresh CDM reads it.
+                if (standardClearKeyLicense(licence, challenge)) licence else { licence.fill(0); null }
             }
         }
         finally { pending.compareAndSet(completion, null) }

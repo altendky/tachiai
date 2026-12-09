@@ -132,6 +132,8 @@ functions! {
     native_diagnostic_age(now, began);
     native_video_counter_state();
     native_video_counters_observe(state, same_decoder, rendered, dropped, now);
+    clear_key_request(body, expected_kids);
+    reveal_clear_key_license(answer, request);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);

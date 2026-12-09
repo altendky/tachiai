@@ -1,4 +1,9 @@
-//! Which text a fixed source language may translate (#1357).
+//! Which text a fixed source language may translate (#1357), and readings
+//! of Japanese names in the video (#664).
+
+mod reading;
+
+pub use reading::*;
 
 use unicode_script::{Script, UnicodeScript};
 

@@ -360,14 +360,20 @@ test('a route that dies during playback moves its feeds to the next route after 
     const { auth, port } = await dispatcherAuth(manager, proxies);
     process.kill(children('route-sidecar')[0], 'SIGKILL');
     await until(async () => (await connect(port, 'owned-twitch.localhost:443', auth)).status === 503);
-    // Each failure follows a refused request, the route's transport evidence.
-    const fail = playedAgoMs => { manager.blocks('https://owned-twitch.localhost/x'); event(run, { kind: 'feedFailed', feed: 0, failure: failure(), waiting: false, retryable: true, live: true, playedAgoMs }); };
-    fail(0);
+    // Each failure follows a refused request, the route's transport evidence;
+    // the first, the feed's observed playback.
+    const playing = { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 0, liveClock: true };
+    const fail = played => {
+      manager.blocks('https://owned-twitch.localhost/x');
+      if (played) event(run, { kind: 'feedObserved', feed: 0, sample: playing, blocked: false });
+      event(run, { kind: 'feedFailed', feed: 0, failure: failure(), waiting: false, retryable: true, live: true });
+    };
+    fail(true);
     for (let attempt = 1; attempt <= 3; attempt++) {
       await until(() => log.effects.filter(effect => effect.kind === 'retryFeeds' && effect.retry === 'automatic').length === attempt, 15000);
       // The pane names each automatic attempt (Android's "attempt N of 3").
       assert.deepEqual(log.feeds.get(0).recovery, { attempt, pending: false, exhausted: false });
-      fail(null);
+      fail(false);
     }
     await until(() => log.effects.some(effect => effect.kind === 'retireFeeds'));
     const retire = log.effects.find(effect => effect.kind === 'retireFeeds');

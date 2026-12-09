@@ -1,0 +1,17 @@
+{
+  "function": "route_dispatch_limits",
+  "description": "The desktop route dispatcher's limits (route-manager.ts): restarts, a probe's wait, how long request evidence lasts, and a read's wait for its network error among those kept.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "dispatcherRestarts": 3,
+        "probeMs": 15000,
+        "evidenceMs": 60000,
+        "readEvidenceWaitMs": 500,
+        "readEvidenceKept": 16
+      }
+    }
+  ]
+}

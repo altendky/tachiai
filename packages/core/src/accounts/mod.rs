@@ -15,6 +15,7 @@ mod abema_session;
 mod twitch;
 mod twitch_device;
 mod twitch_section;
+mod twitch_sign_in;
 
 pub use abema::*;
 pub use abema_readiness::*;
@@ -23,3 +24,4 @@ pub use twitch::*;
 pub(crate) use twitch::{CATALOG_SCOPE, SMART_TV_CLIENT_ID};
 pub use twitch_device::*;
 pub use twitch_section::*;
+pub use twitch_sign_in::*;

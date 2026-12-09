@@ -1,0 +1,76 @@
+{
+  "function": "route_connect_answer",
+  "description": "What the status the host's own loopback route answered a CONNECT with means (isRouteConnectRefusal, isRouteConnectUnavailable): 400 and 403 are its refusal, 502 its failed dial.",
+  "cases": [
+    {
+      "name": "200",
+      "input": {
+        "status": 200
+      },
+      "expected": "other"
+    },
+    {
+      "name": "400",
+      "input": {
+        "status": 400
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "401",
+      "input": {
+        "status": 401
+      },
+      "expected": "other"
+    },
+    {
+      "name": "403",
+      "input": {
+        "status": 403
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "404",
+      "input": {
+        "status": 404
+      },
+      "expected": "other"
+    },
+    {
+      "name": "407",
+      "input": {
+        "status": 407
+      },
+      "expected": "other"
+    },
+    {
+      "name": "500",
+      "input": {
+        "status": 500
+      },
+      "expected": "other"
+    },
+    {
+      "name": "502",
+      "input": {
+        "status": 502
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "503",
+      "input": {
+        "status": 503
+      },
+      "expected": "other"
+    },
+    {
+      "name": "504",
+      "input": {
+        "status": 504
+      },
+      "expected": "other"
+    }
+  ]
+}

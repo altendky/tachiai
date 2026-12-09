@@ -1,0 +1,306 @@
+{
+  "function": "route_sidecar_record",
+  "description": "One stdout line from a desktop route process (policy.ts parseSidecarRecord), accepted only in its exact shapes: at most 256 UTF-16 code units of a JSON object with exactly the record's keys.",
+  "cases": [
+    {
+      "name": "starting",
+      "input": {
+        "line": "{\"phase\":\"starting\"}"
+      },
+      "expected": {
+        "kind": "starting"
+      }
+    },
+    {
+      "name": "ready",
+      "input": {
+        "line": "{\"phase\":\"ready\",\"port\":4321}"
+      },
+      "expected": {
+        "kind": "ready",
+        "port": 4321
+      }
+    },
+    {
+      "name": "ready with keys in another order",
+      "input": {
+        "line": "{\"port\":1,\"phase\":\"ready\"}"
+      },
+      "expected": {
+        "kind": "ready",
+        "port": 1
+      }
+    },
+    {
+      "name": "ready at the highest port",
+      "input": {
+        "line": "{\"phase\":\"ready\",\"port\":65535}"
+      },
+      "expected": {
+        "kind": "ready",
+        "port": 65535
+      }
+    },
+    {
+      "name": "ready with an integral float",
+      "input": {
+        "line": "{\"phase\":\"ready\",\"port\":4321.0}"
+      },
+      "expected": {
+        "kind": "ready",
+        "port": 4321
+      }
+    },
+    {
+      "name": "ready with an exponent",
+      "input": {
+        "line": "{\"phase\":\"ready\",\"port\":4.321e3}"
+      },
+      "expected": {
+        "kind": "ready",
+        "port": 4321
+      }
+    },
+    {
+      "name": "ready at port 0",
+      "input": {
+        "line": "{\"phase\":\"ready\",\"port\":0}"
+      },
+      "expected": null
+    },
+    {
+      "name": "ready above the highest port",
+      "input": {
+        "line": "{\"phase\":\"ready\",\"port\":65536}"
+      },
+      "expected": null
+    },
+    {
+      "name": "ready with a fraction",
+      "input": {
+        "line": "{\"phase\":\"ready\",\"port\":4321.5}"
+      },
+      "expected": null
+    },
+    {
+      "name": "ready with a string port",
+      "input": {
+        "line": "{\"phase\":\"ready\",\"port\":\"4321\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "ready without a port",
+      "input": {
+        "line": "{\"phase\":\"ready\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "applied",
+      "input": {
+        "line": "{\"phase\":\"applied\",\"revision\":3}"
+      },
+      "expected": {
+        "kind": "applied",
+        "revision": 3
+      }
+    },
+    {
+      "name": "applied at the largest safe integer",
+      "input": {
+        "line": "{\"phase\":\"applied\",\"revision\":9007199254740991}"
+      },
+      "expected": {
+        "kind": "applied",
+        "revision": 9007199254740991
+      }
+    },
+    {
+      "name": "applied above the largest safe integer",
+      "input": {
+        "line": "{\"phase\":\"applied\",\"revision\":9007199254740993}"
+      },
+      "expected": null
+    },
+    {
+      "name": "applied at zero",
+      "input": {
+        "line": "{\"phase\":\"applied\",\"revision\":0}"
+      },
+      "expected": null
+    },
+    {
+      "name": "closed",
+      "input": {
+        "line": "{\"phase\":\"closed\",\"reason\":\"STOPPED\",\"cleanup\":\"CONFIRMED\"}"
+      },
+      "expected": {
+        "kind": "closed",
+        "reason": "STOPPED",
+        "cleanup": "confirmed"
+      }
+    },
+    {
+      "name": "closed unconfirmed",
+      "input": {
+        "line": "{\"phase\":\"closed\",\"reason\":\"BAD_CONFIG\",\"cleanup\":\"UNCONFIRMED\"}"
+      },
+      "expected": {
+        "kind": "closed",
+        "reason": "BAD_CONFIG",
+        "cleanup": "unconfirmed"
+      }
+    },
+    {
+      "name": "closed with a lowercase reason",
+      "input": {
+        "line": "{\"phase\":\"closed\",\"reason\":\"stopped\",\"cleanup\":\"CONFIRMED\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "closed with a long reason",
+      "input": {
+        "line": "{\"phase\":\"closed\",\"reason\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"cleanup\":\"CONFIRMED\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "closed with a 32-letter reason",
+      "input": {
+        "line": "{\"phase\":\"closed\",\"reason\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"cleanup\":\"CONFIRMED\"}"
+      },
+      "expected": {
+        "kind": "closed",
+        "reason": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "cleanup": "confirmed"
+      }
+    },
+    {
+      "name": "closed with an empty reason",
+      "input": {
+        "line": "{\"phase\":\"closed\",\"reason\":\"\",\"cleanup\":\"CONFIRMED\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "closed with another cleanup",
+      "input": {
+        "line": "{\"phase\":\"closed\",\"reason\":\"STOPPED\",\"cleanup\":\"MAYBE\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an extra key",
+      "input": {
+        "line": "{\"phase\":\"starting\",\"extra\":1}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown phase",
+      "input": {
+        "line": "{\"phase\":\"running\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an array",
+      "input": {
+        "line": "[\"phase\",\"starting\"]"
+      },
+      "expected": null
+    },
+    {
+      "name": "null",
+      "input": {
+        "line": "null"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty object",
+      "input": {
+        "line": "{}"
+      },
+      "expected": null
+    },
+    {
+      "name": "starting with a port",
+      "input": {
+        "line": "{\"phase\":\"starting\",\"port\":1}"
+      },
+      "expected": null
+    },
+    {
+      "name": "closed without its cleanup",
+      "input": {
+        "line": "{\"phase\":\"closed\",\"reason\":\"STOP\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "applied without a revision",
+      "input": {
+        "line": "{\"phase\":\"applied\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "applied with a port",
+      "input": {
+        "line": "{\"phase\":\"applied\",\"revision\":1,\"port\":2}"
+      },
+      "expected": null
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "line": "starting"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty line",
+      "input": {
+        "line": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "surrounding whitespace",
+      "input": {
+        "line": " {\"phase\":\"starting\"} "
+      },
+      "expected": {
+        "kind": "starting"
+      }
+    },
+    {
+      "name": "a repeated key keeps the last",
+      "input": {
+        "line": "{\"phase\":\"ready\",\"phase\":\"starting\"}"
+      },
+      "expected": {
+        "kind": "starting"
+      }
+    },
+    {
+      "name": "a line of 256 units",
+      "input": {
+        "line": "{\"phase\":\"starting\"}                                                                                                                                                                                                                                            "
+      },
+      "expected": {
+        "kind": "starting"
+      }
+    },
+    {
+      "name": "a line of 257 units",
+      "input": {
+        "line": "{\"phase\":\"starting\"}                                                                                                                                                                                                                                             "
+      },
+      "expected": null
+    }
+  ]
+}

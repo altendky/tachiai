@@ -235,6 +235,15 @@ pub fn frame_text_sample_size(width: i32, height: i32, long_edge: i32) -> Option
     })
 }
 
+/// The higher-resolution capture's size, taken while a name's small reading
+/// is sought: the surface at the detail long edge, or None when that would
+/// be no wider than the `sample_width` sample, so nothing is gained.
+#[export]
+pub fn frame_text_detail_size(width: i32, height: i32, sample_width: i32) -> Option<FrameTextSize> {
+    frame_text_sample_size(width, height, TUNING.detail_long_edge)
+        .filter(|size| size.width > sample_width)
+}
+
 /// A box in sampled-frame pixels mapped to the view, given where the video
 /// surface sits in that view. Edges round outward. None for an empty frame.
 #[export]

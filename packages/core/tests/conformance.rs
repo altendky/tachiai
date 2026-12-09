@@ -169,6 +169,7 @@ functions! {
     frame_text_run(feed, override_on, main_pane, surface_readable);
     frame_text_main_feed(selected, primary);
     frame_text_sample_size(width, height, long_edge);
+    frame_text_detail_size(width, height, sample_width);
     frame_text_view_box(bounds, frame_width, frame_height, video);
     frame_text_clear_area(width, height, insets);
     frame_text_chip_place(target, chip_width, chip_height, clear);

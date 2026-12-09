@@ -1985,6 +1985,7 @@ sends them. Text recognition, translation and their models stay native.
 | Translate text in video (#664) | `frame_text_notice_text`, `frame_text_tuning`, `frame_text_enabled`, `frame_text_run`, `frame_text_main_feed` | `FrameTextTranslation.kt`, `NativePairViewer.kt` |
 | Sample and chip geometry (#664) | `frame_text_sample_size`, `frame_text_view_box`, `frame_text_clear_area`, `frame_text_chip_place`, `frame_text_chip_text_px`, `frame_text_detail_crop`, `frame_text_detail_box` | `FrameTextTranslation.kt`, `FrameTextOverlay.kt` |
 | Stable text (#664) | `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `FrameTextTranslation.kt` |
+| Translating provider text (#643, #765) | `translation_source_languages`, `translation_source_language_valid`, `translation_source_language_label`, `translation_limits`, `translation_wanted`, `translation_target_language`, `translation_source`, `translation_keeps_original`, `translation_model_retry_due`, `translation_availability`, `translation_settings_text` | `ProviderTextTranslation.kt`, `ProviderTextTranslationSettings.kt`, `MlKitTextTranslationEngine.kt` |
 | Picture jumps (#723) | `frame_text_position_check`, `frame_text_stream_position_ms`, `frame_text_discontinuity_action`, `frame_text_discontinuity_resets` | `FrameTextTranslation.kt` |
 
 Android reads text one UTF-16 unit at a time, so a character outside the
@@ -1999,6 +2000,10 @@ the host keeps. Pairing may need higher-resolution reads of the regions above
 names: `frame_text_names_pair` returns the next region to read, and the host
 calls it again with the reads so far until it returns the pairing. The host
 computes frame signatures from its own pixels; the core only compares them.
+
+The translator's language names are English names as Java 21's locale data
+gives them (for example Bangla for `bn`), the names Android showed; a
+device's own locale data could word a few of them differently.
 
 ## Behavior and platform boundary
 

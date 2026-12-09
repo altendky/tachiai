@@ -1,0 +1,139 @@
+{
+  "function": "translation_source_language_label",
+  "description": "A Source language's label (Android's providerSourceLanguageLabel): Auto, a listed language's English name, or the tag itself.",
+  "cases": [
+    {
+      "expected": "Auto",
+      "input": {
+        "tag": "auto"
+      },
+      "name": "\"auto\""
+    },
+    {
+      "expected": "Japanese",
+      "input": {
+        "tag": "ja"
+      },
+      "name": "\"ja\""
+    },
+    {
+      "expected": "English",
+      "input": {
+        "tag": "en"
+      },
+      "name": "\"en\""
+    },
+    {
+      "expected": "Korean",
+      "input": {
+        "tag": "ko"
+      },
+      "name": "\"ko\""
+    },
+    {
+      "expected": "Chinese",
+      "input": {
+        "tag": "zh"
+      },
+      "name": "\"zh\""
+    },
+    {
+      "expected": "Spanish",
+      "input": {
+        "tag": "es"
+      },
+      "name": "\"es\""
+    },
+    {
+      "expected": "Portuguese",
+      "input": {
+        "tag": "pt"
+      },
+      "name": "\"pt\""
+    },
+    {
+      "expected": "French",
+      "input": {
+        "tag": "fr"
+      },
+      "name": "\"fr\""
+    },
+    {
+      "expected": "German",
+      "input": {
+        "tag": "de"
+      },
+      "name": "\"de\""
+    },
+    {
+      "expected": "Italian",
+      "input": {
+        "tag": "it"
+      },
+      "name": "\"it\""
+    },
+    {
+      "expected": "Russian",
+      "input": {
+        "tag": "ru"
+      },
+      "name": "\"ru\""
+    },
+    {
+      "expected": "Thai",
+      "input": {
+        "tag": "th"
+      },
+      "name": "\"th\""
+    },
+    {
+      "expected": "Vietnamese",
+      "input": {
+        "tag": "vi"
+      },
+      "name": "\"vi\""
+    },
+    {
+      "expected": "Indonesian",
+      "input": {
+        "tag": "id"
+      },
+      "name": "\"id\""
+    },
+    {
+      "expected": "nl",
+      "input": {
+        "tag": "nl"
+      },
+      "name": "\"nl\""
+    },
+    {
+      "expected": "xx",
+      "input": {
+        "tag": "xx"
+      },
+      "name": "\"xx\""
+    },
+    {
+      "expected": "",
+      "input": {
+        "tag": ""
+      },
+      "name": "\"\""
+    },
+    {
+      "expected": "JA",
+      "input": {
+        "tag": "JA"
+      },
+      "name": "\"JA\""
+    },
+    {
+      "expected": "Auto",
+      "input": {
+        "tag": "Auto"
+      },
+      "name": "\"Auto\""
+    }
+  ]
+}

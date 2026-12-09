@@ -189,6 +189,18 @@ functions! {
     frame_text_name_tuning();
     frame_text_names_start();
     frame_text_names_pair(state, blocks, romanize, frame_width, frame_height, detail_possible, detail_reads);
+    // Translating provider text (#1383).
+    translation_source_languages();
+    translation_source_language_valid(tag);
+    translation_source_language_label(tag);
+    translation_limits();
+    translation_wanted(text, source_language, target_language);
+    translation_target_language(locale_tag);
+    translation_source(source_language, detected, target_language);
+    translation_keeps_original(text, translated);
+    translation_model_retry_due(failed_at_ms, now_ms);
+    translation_availability(unsupported_target, models);
+    translation_settings_text(line);
     feed_failure_limits();
     feed_failure_reasons();
     failure_journal_vocabulary();

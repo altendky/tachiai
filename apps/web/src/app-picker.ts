@@ -22,7 +22,7 @@ export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection'
   'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice' | 'watchBackground' | 'watchNavigation' |
   'pickerLiveApply' | 'pickerLiveStatusText' | 'twitchLiveBatches' | 'collectionEpisodesApply' | 'collectionEpisodesFooter' |
   'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' |
-  'collectionEpisodesFooterText' | 'abemaChannelLookupId' | 'pickerText' | 'settingsText' | 'routeSettingsText' | 'accountActionsPendingText' | 'catalogEntryDetailsText'> & AbemaAccountTextCore;
+  'collectionEpisodesFooterText' | 'abemaChannelLookupId' | 'pickerText' | 'settingsText' | 'routeSettingsText' | 'routeSetupUrl' | 'accountActionsPendingText' | 'catalogEntryDetailsText'> & AbemaAccountTextCore;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus, PlaybackNotice };
 
 let loading: Promise<PickerCore> | undefined;

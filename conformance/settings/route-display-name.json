@@ -1,0 +1,59 @@
+{
+  "function": "route_display_name",
+  "description": "A configured route's display name for the engine: the System network's, the saved route's own name, or \"Saved route\" when a host cannot read it (the web keeps only ids).",
+  "cases": [
+    {
+      "name": "system network",
+      "input": {
+        "choice": {
+          "kind": "systemNetwork"
+        },
+        "savedName": null
+      },
+      "expected": "System network"
+    },
+    {
+      "name": "system network ignores a name",
+      "input": {
+        "choice": {
+          "kind": "systemNetwork"
+        },
+        "savedName": "Tokyo"
+      },
+      "expected": "System network"
+    },
+    {
+      "name": "a saved route's name",
+      "input": {
+        "choice": {
+          "kind": "saved",
+          "routeId": "00000000-0000-0000-0000-000000000001"
+        },
+        "savedName": "Tokyo"
+      },
+      "expected": "Tokyo"
+    },
+    {
+      "name": "a saved route named like the system network",
+      "input": {
+        "choice": {
+          "kind": "saved",
+          "routeId": "00000000-0000-0000-0000-000000000001"
+        },
+        "savedName": "System network"
+      },
+      "expected": "System network"
+    },
+    {
+      "name": "a saved route without a name",
+      "input": {
+        "choice": {
+          "kind": "saved",
+          "routeId": "00000000-0000-0000-0000-000000000001"
+        },
+        "savedName": null
+      },
+      "expected": "Saved route"
+    }
+  ]
+}

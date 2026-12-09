@@ -1229,7 +1229,12 @@ deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
 Route changes during playback follow the engine's rules for every platform
 (R12, user decisions 2026-12-03): an unchanged route keeps playing, a
 playing route that was deleted or taken off the list moves its feeds, and a
-removed provider or stream stops its feeds. The playback hold of PR #980,
+removed provider or stream stops its feeds. Which streams were removed is the
+shared core's `configured_stream_removed`, with Android's rule on every platform
+(user decision on [#1381](https://github.com/altendky/tachiai/issues/1381),
+2026-12-09): only a stream deleted from its provider's readable list stops its
+feed, a stream whose link was edited keeps playing what it already has, and a
+setup that cannot be read is ignored. The playback hold of PR #980,
 which deferred such changes until the feeds stopped, is gone. Desktop saves
 no route edits (an edit is a new route), so the edited-route case only
 arises from the store's other changes. A route-sidecar that exits fails its

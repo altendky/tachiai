@@ -97,7 +97,7 @@ internal class PrototypeTwitchSession(
         } else {
             require(!replay && liveIdentityResolverFactory != null && broadcasterResource.providerId == ProviderId("twitch") &&
                 broadcasterResource.kind == "broadcaster" && broadcasterResource.intent == CatalogIntent.CHANNEL &&
-                broadcasterResource.identity == resource && Regex("[1-9][0-9]{0,31}").matches(resource))
+                broadcasterResource.identity == resource && validTwitchCatalogId(resource))
         }
         require(initialPositionMs >= 0 && (replay || initialPositionMs == 0L))
         require(authorization.profile == TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL)

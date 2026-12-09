@@ -10,7 +10,7 @@
 // No DOM and no Node APIs: desktop main compiles this file too
 // (tsconfig.shared.json).
 import type {
-  FailureRoute, FeedAutoRecoveryDecision, FeedPaneRecovery, FeedAutoRecoveryEvent, FeedAutoRecoveryOutcome, FeedAutoRecoveryState, FeedFailure,
+  FeedAutoRecoveryDecision, FeedPaneRecovery, FeedAutoRecoveryEvent, FeedAutoRecoveryOutcome, FeedAutoRecoveryState, FeedFailure,
   FeedPlaybackSample, RetryKind, RouteAnswer, RouteDiagnostic, RouteEffect, RouteEngineApplied, RouteEngineState, RouteEvent, RouteFeedSlot, RouteFeedTransport,
   RouteNotice, RouteQuery, RouteService, RouteStatusLine, RouteStep, RoutingCapabilities, RunScope, ViewerStop,
 } from '../../../build/core/web/tachiai_core_web.js';
@@ -312,5 +312,3 @@ export class RouteRuns {
     if (changed.length) try { run.sink.feeds(changed); } catch {}
   }
 }
-
-export const failureRouteName = (route: FailureRoute): string => route.kind === 'systemNetwork' ? 'System network' : route.title;

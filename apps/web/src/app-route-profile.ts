@@ -8,18 +8,15 @@ import { renderText } from './core-text.js';
 // certificate/tunnel.
 export type AppRouteKind = 'http-connect' | 'socks5' | 'wireguard' | 'openvpn' | 'openconnect';
 export type AppRouteFailure = 'SIZE' | 'TEXT' | 'FORMAT' | 'OPTION' | 'PEERS' | 'VALUE' | 'DNS' | 'STORAGE' | 'LIMIT' | 'NAME' | 'MISSING' | 'CONFLICT' | 'KIND';
-// The store's own messages. A refused import carries the core's English
-// (route_import_failure_text), so its category alone, as the desktop bridge
-// reports it, is never shown.
-const messages: Partial<Record<AppRouteFailure, string>> = {
-  STORAGE: 'Saved routes could not be read or saved. Nothing was replaced.', LIMIT: 'At most eight routes may be saved within 8 KiB.',
-  NAME: 'Use a name of 1 to 48 characters without hidden control characters.', MISSING: 'The selected saved route is unavailable.',
-  CONFLICT: 'Saved routes changed during this action. Read them again before retrying.',
-  KIND: 'This kind of route is not available on this computer yet. Nothing was saved.',
-};
+// A refused import carries the model's English (route_import_failure_text,
+// or route_kind_unavailable_text for a kind this desktop build does not run).
+// A store failure carries only its category: the Routes screen shows
+// Android's save, read or delete failure for it.
 export class AppRouteError extends Error {
-  constructor(readonly category: AppRouteFailure, message = messages[category] ?? category) { super(message); this.name = 'AppRouteError'; }
+  constructor(readonly category: AppRouteFailure, message: string = category) { super(message); this.name = 'AppRouteError'; }
 }
+// A kind this desktop build does not run (UX-016), in the model's English.
+export const appRouteKindUnavailable = (model: TachiaiModel) => new AppRouteError('KIND', renderText(model.routeKindUnavailableText()));
 // A configuration that could not be read at all (Android's): the model's
 // route_import_unreadable_text, which a test compares, so the line shows
 // without the model too.
@@ -68,7 +65,7 @@ export function appRouteRefusal(model: TachiaiModel, category: 'size' | 'text', 
 function routeFailure(model: TachiaiModel, error: unknown, offered: readonly AppRouteKind[]): AppRouteError {
   const refused = modelError<ModelRouteError>(error, 'RouteImportError');
   if (!refused) return refusal(model, 'value', 'general', offered);
-  return refused.category === 'kind' ? new AppRouteError('KIND') : refusal(model, refused.category, refused.detail, offered);
+  return refused.category === 'kind' ? appRouteKindUnavailable(model) : refusal(model, refused.category, refused.detail, offered);
 }
 function bytes(model: TachiaiModel, input: Uint8Array | string, offered: readonly AppRouteKind[]): Uint8Array {
   if (typeof input !== 'string') { if (!(input instanceof Uint8Array)) throw appRouteRefusal(model, 'text', offered); return input; }
@@ -80,7 +77,7 @@ type ParsedRoute = ReturnType<TachiaiModel['admitRouteImport']>;
 // A parsed route's public part and private configuration; the caller frees the handle.
 export function appRouteFromParsed(model: TachiaiModel, handle: ParsedRoute): AppRouteImport {
   const info = model.parsedRouteInfo(handle), kind = appKind(info.kind);
-  if (!kind) failAppRoute('KIND');
+  if (!kind) throw appRouteKindUnavailable(model);
   return new AppRouteImport(kind, info.endpoint, info.publicKey, model.revealRouteConfiguration(handle));
 }
 function route(model: TachiaiModel, offered: readonly AppRouteKind[], parse: () => ParsedRoute): AppRouteImport {

@@ -1,7 +1,7 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { createClosedBrowserFetch } from './twitch-transport';
 import type { MediaCheckpoint, MediaObservation, MediaObserver, MediaRefusal } from './twitch-media-diagnostic';
-import { mediaRetryDelay, retryWait, type MediaAttemptOutcome, type MediaRetryTable } from './media-retry';
+import { retryWait, type MediaAttemptOutcome, type MediaRules } from './media-retry';
 import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
 
 export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType, method: string) {
@@ -19,12 +19,13 @@ export function twitchMediaRequest(type: shaka.net.NetworkingEngine.RequestType,
 // filters also receive the advanced one. initSegment says whether a filter saw
 // the request as an initialization segment, which (as Android's
 // MEDIA_INITIALIZATION) is no media segment whose body may keep arriving.
-// A failed attempt is tried again as the shared core's retry rule says
-// (#1279), each with its own limits; only the last attempt's refusal is
-// observed, so a retried failure does not fail the feed.
+// The shared core decides whether each response is read, as on Android
+// (#1381), and whether a failed attempt is tried again (#1279), each with its
+// own limits; only the last attempt's refusal is observed, so a retried
+// failure does not fail the feed.
 export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
-  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming,
-  initSegment: (request: shaka.extern.Request) => boolean = () => false, retry?: MediaRetryTable): shaka.extern.SchemePlugin {
+  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming, rules: MediaRules,
+  initSegment: (request: shaka.extern.Request) => boolean = () => false): shaka.extern.SchemePlugin {
   const timing = mediaRequestTiming(limits);
   const plugin: shaka.extern.SchemePlugin = (uri, request, _type, progress, received) => {
     const controller = new AbortController();
@@ -45,7 +46,7 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
       why === 'fetch-aborted' || controller.signal.aborted ? { kind: 'cancelled' } :
       why === 'fetch-timeout' || why === 'fetch-rejected' || why === 'body-read' ? { kind: bodyArrived ? 'partialBody' : 'noAnswer' } :
       { kind: 'refused' };
-    const retried = () => mediaRetryDelay(retry, kind, outcome(refusal), failedBefore + 1);
+    const retried = () => rules.retryDelayMs(kind, outcome(refusal), failedBefore + 1);
     const report = (step: MediaCheckpoint, why?: MediaRefusal, http?: number) => {
       state.checkpoint = step; refusal ??= why;
       const event = { ...identity, checkpoint: step, ...(refusal ? { refusal } : {}), ...(http === undefined ? {} : { http }) };
@@ -75,17 +76,24 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
         const response = await fetcher(uri, { method: request.method, headers,
           signal: AbortSignal.any([controller.signal, timeout.signal]) });
         timeout.progressed();
-        report('response', undefined, Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : undefined);
-        if (![200, 206].includes(response.status)) {
+        const status = Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : undefined;
+        report('response', undefined, status);
+        // The core's admission (#1381): an HTTP refusal (#1234); a range from
+        // a later position the provider did not honor, which, as on Android,
+        // names no media failure of its own; then the limit for its kind
+        // (#1357) on the requested range or the declared length. A HEAD
+        // reads no body.
+        const declared = response.headers.get('content-length'), range = /^bytes=([0-9]+)-([0-9]*)$/.exec(headers.Range ?? '');
+        const position = range ? Number(range[1]) : 0, body = request.method !== 'HEAD';
+        const admission = rules.admission({ manifest: kind === 'manifest', httpStatus: status ?? null, position,
+          requestedBytes: body && range?.[2] ? Number(range[2]) - position + 1 : null,
+          declaredBytes: body && declared !== null && /^[0-9]+$/.test(declared) ? Number(declared) : null, limitBytes: maximum });
+        if (admission.kind === 'rejected') {
           answered = response.status;
           report('response', 'http-status'); await response.body?.cancel(); throw new Error('Media refused');
         }
-        // The core's limit for its kind (#1357): refused once the requested
-        // range, the declared length or the bytes received are more, as on Android.
-        const declared = response.headers.get('content-length'), range = /^bytes=([0-9]+)-([0-9]+)$/.exec(headers.Range ?? '');
-        if (request.method !== 'HEAD' && (range && Number(range[2]) - Number(range[1]) + 1 > maximum ||
-            declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > maximum)) {
-          await response.body?.cancel().catch(() => {}); deny('response', 'body-limit');
+        if (admission.kind !== 'accepted') {
+          await response.body?.cancel().catch(() => {}); deny('response', admission.kind === 'limitReached' ? 'body-limit' : 'processing');
         }
         const responseHeaders = Object.fromEntries(response.headers.entries());
         received(responseHeaders);
@@ -155,10 +163,10 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
 }
 
 export function installTwitchMediaTransport(admit: (uri: string) => boolean,
-  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming, retry?: MediaRetryTable): void {
+  beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming, rules: MediaRules): void {
   shaka.net.NetworkingEngine.unregisterScheme('http');
   shaka.net.NetworkingEngine.unregisterScheme('data');
   shaka.net.NetworkingEngine.unregisterScheme('https');
-  shaka.net.NetworkingEngine.registerScheme('https', createTwitchMediaPlugin(admit, beginObservation, limits, undefined, retry),
+  shaka.net.NetworkingEngine.registerScheme('https', createTwitchMediaPlugin(admit, beginObservation, limits, rules),
     shaka.net.NetworkingEngine.PluginPriority.APPLICATION, true);
 }

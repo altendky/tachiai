@@ -7,10 +7,19 @@ import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.core.DiagnosticField
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.HeldRouteEngine
+import net.fstab.tachiai.core.RouteEngineLease
+import net.fstab.tachiai.core.RouteEngineRefusal
+import net.fstab.tachiai.core.routeEngineLease
+import net.fstab.tachiai.core.routeEngineTimings
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
 import routebridge.Engine
+
+// The shared core's waits around route engines: idle retirement and a
+// playing viewer's settings check.
+internal val ROUTE_ENGINE_TIMINGS = routeEngineTimings()
 
 // One closed route engine event and its closed fields (#1330), written by the
 // core under TachiaiRouteEngine. [message] is the line without its process.
@@ -35,7 +44,9 @@ internal class NativeRouteEngine(private val engine: Engine) : RouteEngine {
 
 // Process-wide: at most one engine per conflict identity (for WireGuard, the
 // key pair), because two engines with one key displace each other's session at
-// the peer. Leases of the same configuration share it; an idle engine retires
+// the peer. Whether a lease joins, starts, replaces or is refused is the
+// shared core's decision (route_engine_lease); the engines, locks and timers
+// stay here. Leases of the same configuration share it; an idle engine retires
 // after idleMs. A different configuration with the same identity waits for
 // the old engine to retire. Unconfirmed engine cleanup blocks the identity in
 // this process instead of allowing a second engine.
@@ -65,8 +76,8 @@ internal class RouteEngineOwner(
         // 5 s of margin while still covering quick reuse such as a feed
         // change or a quick viewer reopen. Where a device freezes sooner, the
         // overdue retirement runs at the next thaw, as before; it never
-        // starts a second engine.
-        internal const val IDLE_MS = 5_000L
+        // starts a second engine. The shared core's value.
+        internal val IDLE_MS = ROUTE_ENGINE_TIMINGS.idleMs
         private val retirements = ScheduledThreadPoolExecutor(1) { task ->
             Thread(task, "route-engine-retire").apply { isDaemon = true }
         }
@@ -102,20 +113,23 @@ internal class RouteEngineOwner(
 
     private fun gate(conflict: String) = synchronized(lock) { gates.getOrPut(conflict) { Any() } }
 
+    // The held engine as the shared core sees it. Caller holds the identity gate.
+    private fun decide(conflict: String, configuration: String, job: Boolean): Pair<Entry?, RouteEngineLease> {
+        val held = synchronized(lock) { entries[conflict] }
+        val view = held?.let { synchronized(lock) { HeldRouteEngine(it.configuration, it.leases, it.job, it.poisoned) } }
+        return held to routeEngineLease(view, configuration, job)
+    }
+
     fun lease(configuration: String, conflict: String, security: RouteProxySecurity,
         create: () -> RouteEngine): RouteBackend = synchronized(gate(conflict)) {
-        var existing = synchronized(lock) { entries[conflict] }
-        if (synchronized(lock) { existing?.poisoned == true }) throw IOException("Route cleanup unconfirmed")
-        existing?.takeIf { it.job }?.let { job ->
-            retire(conflict, job, "LEASE_REQUESTED")
-            existing = null
+        val (held, decision) = decide(conflict, configuration, job = false)
+        val reusable = when (decision) {
+            is RouteEngineLease.Refused -> throw IOException(refusal(decision.reason))
+            RouteEngineLease.Join -> held
+            RouteEngineLease.Start -> null
+            RouteEngineLease.Replace -> { retire(conflict, checkNotNull(held)); null }
+            RouteEngineLease.RevokeJob -> { retire(conflict, checkNotNull(held), "LEASE_REQUESTED"); null }
         }
-        val held = existing
-        val reusable = if (held != null && held.configuration != configuration) {
-            if (synchronized(lock) { held.leases } > 0) throw IOException("Conflicting route in use")
-            retire(conflict, held)
-            null
-        } else held
         val active = reusable ?: Entry(configuration, create()).also { created ->
             synchronized(lock) { entries[conflict] = created }
             log(RouteEngineEvent("ENGINE_STARTED", DiagnosticKey.ENGINES to engineCount()))
@@ -126,19 +140,17 @@ internal class RouteEngineOwner(
     // A renewal job's lease: join the held engine, or start a job-bound one.
     fun leaseForJob(configuration: String, conflict: String, security: RouteProxySecurity,
         createBound: () -> RouteEngine): RouteBackend = synchronized(gate(conflict)) {
-        val held = synchronized(lock) { entries[conflict] }
-        if (synchronized(lock) { held?.poisoned == true }) {
-            log(RouteEngineEvent("JOB_LEASE_REFUSED", DiagnosticKey.REASON to "CLEANUP_UNCONFIRMED"))
-            throw IOException("Route cleanup unconfirmed")
-        }
-        val reusable = if (held != null && held.configuration != configuration) {
-            if (synchronized(lock) { held.leases } > 0) {
-                log(RouteEngineEvent("JOB_LEASE_REFUSED", DiagnosticKey.REASON to "CONFLICT"))
-                throw IOException("Conflicting route in use")
+        val (held, decision) = decide(conflict, configuration, job = true)
+        val reusable = when (decision) {
+            is RouteEngineLease.Refused -> {
+                log(RouteEngineEvent("JOB_LEASE_REFUSED", DiagnosticKey.REASON to decision.reason.name))
+                throw IOException(refusal(decision.reason))
             }
-            retire(conflict, held)
-            null
-        } else held
+            RouteEngineLease.Join -> held
+            RouteEngineLease.Start -> null
+            // A job's lease never revokes another job's engine: it joins it.
+            RouteEngineLease.Replace, RouteEngineLease.RevokeJob -> { retire(conflict, checkNotNull(held)); null }
+        }
         if (reusable != null) log(RouteEngineEvent("JOB_LEASE_JOINED", DiagnosticKey.ENGINE to if (reusable.job) "JOB" else "SHARED"))
         val active = reusable ?: Entry(configuration, try { createBound() } catch (error: CleanupUnconfirmed) {
             synchronized(lock) { entries[conflict] = Entry(configuration, Unconfirmed, job = true).apply { poisoned = true } }
@@ -149,6 +161,11 @@ internal class RouteEngineOwner(
             log(RouteEngineEvent("JOB_ENGINE_STARTED", DiagnosticKey.ENGINES to engineCount()))
         }
         open(conflict, active, security)
+    }
+
+    private fun refusal(reason: RouteEngineRefusal) = when (reason) {
+        RouteEngineRefusal.CLEANUP_UNCONFIRMED -> "Route cleanup unconfirmed"
+        RouteEngineRefusal.CONFLICT -> "Conflicting route in use"
     }
 
     // Caller holds the identity gate.

@@ -201,6 +201,15 @@ functions! {
     route_walk_order(configured, skip);
     routed_request_limits();
     route_startup_limits();
+    route_startup_terminal_phase(reason);
+    route_startup_stop_replaces(current, next);
+    shared_route_compatible(configurations);
+    route_configuration_names();
+    route_engine_timings();
+    route_engine_lease(held, configuration, job);
+    route_open_url_valid(url);
+    route_open_allowed(purpose, url);
+    route_purpose_isolated(purpose);
     startup_rejection_retryable(rejection);
     twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).

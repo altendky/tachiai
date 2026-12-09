@@ -1,0 +1,92 @@
+{
+  "function": "shared_route_compatible",
+  "description": "R5 (Android's ProviderInstanceRoutePlan abemaCompatible): instances of a service whose transport is process-wide play together only when there is at most one, or every one has a route and all are the same.",
+  "cases": [
+    {
+      "name": "no instances",
+      "input": {
+        "configurations": []
+      },
+      "expected": true
+    },
+    {
+      "name": "one instance",
+      "input": {
+        "configurations": [
+          "SYSTEM"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "one instance without a route stays its own failure",
+      "input": {
+        "configurations": [
+          null
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "the same System network",
+      "input": {
+        "configurations": [
+          "SYSTEM",
+          "SYSTEM"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "the same saved route",
+      "input": {
+        "configurations": [
+          "key-tokyo-1",
+          "key-tokyo-1",
+          "key-tokyo-1"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "different saved routes",
+      "input": {
+        "configurations": [
+          "key-tokyo-1",
+          "key-tokyo-2"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "System and a saved route",
+      "input": {
+        "configurations": [
+          "SYSTEM",
+          "key-tokyo-1"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an instance without a route",
+      "input": {
+        "configurations": [
+          "SYSTEM",
+          null
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "no instance has a route",
+      "input": {
+        "configurations": [
+          null,
+          null
+        ]
+      },
+      "expected": false
+    }
+  ]
+}

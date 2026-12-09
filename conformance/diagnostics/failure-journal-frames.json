@@ -1,0 +1,92 @@
+{
+  "function": "failure_journal_frames",
+  "description": "An error chain's stack elements as closed frames (Android's SafeFailure.capture): only allowlisted classes (an inner class as its outer class) with allowlisted methods, lines clamped to 0..100000, no repeats, at most 8.",
+  "cases": [
+    {
+      "name": "allowlisted class and method",
+      "input": {
+        "elements": [
+          {"className":"net.fstab.tachiai.platform.network.RouteSession","methodName":"close","line":77}
+        ]
+      },
+      "expected": [
+        {"owner":"routeSession","method":"close","line":77}
+      ]
+    },
+    {
+      "name": "an inner class counts as its outer class, and an async method by its own name",
+      "input": {
+        "elements": [
+          {"className":"net.fstab.tachiai.platform.network.RouteSession$close$1","methodName":"closeRoutesAsync","line":12},
+          {"className":"net.fstab.tachiai.provider.abema.AbemaPublicBundleHttp","methodName":"getResponseCode","line":3}
+        ]
+      },
+      "expected": [
+        {"owner":"routeSession","method":"closeRoutes","line":12},
+        {"owner":"bundleHttp","method":"connectionResponse","line":3}
+      ]
+    },
+    {
+      "name": "other classes, other methods and look-alike names are left out",
+      "input": {
+        "elements": [
+          {"className":"java.io.FileInputStream","methodName":"close","line":5},
+          {"className":"net.fstab.tachiai.platform.network.RouteSession","methodName":"secret","line":6},
+          {"className":"net.fstab.tachiai.platform.network.RouteSessionExtra","methodName":"close","line":7},
+          {"className":"https://example.invalid/?token=1","methodName":"close","line":8},
+          {"className":"NET.FSTAB.TACHIAI.PLATFORM.NETWORK.ROUTESESSION","methodName":"close","line":9}
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "lines are clamped and repeats dropped",
+      "input": {
+        "elements": [
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":-2},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":0},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":2147483647},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":100000}
+        ]
+      },
+      "expected": [
+        {"owner":"nativePlayer","method":"release","line":0},
+        {"owner":"nativePlayer","method":"release","line":100000}
+      ]
+    },
+    {
+      "name": "at most 8 frames",
+      "input": {
+        "elements": [
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":1},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":2},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":3},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":4},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":5},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":6},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":7},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":8},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":9},
+          {"className":"net.fstab.tachiai.platform.media.BoundedNativePlayer","methodName":"release","line":10}
+        ]
+      },
+      "expected": [
+        {"owner":"nativePlayer","method":"release","line":1},
+        {"owner":"nativePlayer","method":"release","line":2},
+        {"owner":"nativePlayer","method":"release","line":3},
+        {"owner":"nativePlayer","method":"release","line":4},
+        {"owner":"nativePlayer","method":"release","line":5},
+        {"owner":"nativePlayer","method":"release","line":6},
+        {"owner":"nativePlayer","method":"release","line":7},
+        {"owner":"nativePlayer","method":"release","line":8}
+      ]
+    },
+    {
+      "name": "no elements",
+      "input": {
+        "elements": []
+      },
+      "expected": []
+    }
+  ]
+}

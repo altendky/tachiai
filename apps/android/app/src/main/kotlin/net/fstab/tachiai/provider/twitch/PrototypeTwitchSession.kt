@@ -252,7 +252,7 @@ internal class PrototypeTwitchSession(
                     evidence?.let { diagnostics.observeNativeEvidence(NativeFailureStage.MEDIA_REQUEST_OPEN, it) }
                     if (evidence != null || twitchAccessUnanswered(error))
                         twitchPreparationFailureReason(TwitchPreparationStep.NETWORK_FAILED, null, false)
-                            ?.let { remember(PrototypeFeedFailure(it.toPrototype())) }
+                            ?.let { remember(PrototypeFeedFailure(it)) }
                 }
                 handler.post {
                     if (!closed.get() && active() && budget.active) fail()

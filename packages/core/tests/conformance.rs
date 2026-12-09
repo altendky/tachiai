@@ -161,6 +161,11 @@ functions! {
     dash_manifest_limits();
     media_retry_limits();
     text_may_be_in_language(text, language);
+    // Readings of Japanese names in the video (#1383).
+    japanese_kana_only(text);
+    japanese_short_kanji_only(text);
+    japanese_kanji_only(text);
+    romanize_kana(text);
     feed_failure_limits();
     feed_failure_reasons();
     failure_journal_vocabulary();

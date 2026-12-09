@@ -115,9 +115,6 @@ export interface CorsRule {
   origins?: readonly string[];
 }
 
-const host = (url: URL, name: string) => url.hostname === name;
-const path = (url: URL, pattern: RegExp, query = false) => pattern.test(url.pathname) && (query || url.search === '');
-
 // Twitch media: the shared core's media admission (#1372), the rule the
 // page's Twitch player and Android's player use. This layer cannot tell a
 // live feed's request from a replay's, so it admits what a replay may
@@ -138,27 +135,25 @@ export const twitchMediaRule = (core: TwitchMediaCore): CorsRule => ({
 // the page. ABEMA refused the guest login and media-token preflights from
 // localhost and hosted origins. The media CDN also answered the provider
 // frame origin, so media is not listed. The license endpoint answered
-// localhost but refuses the provider frame origin (#1256): see ABEMA_LICENSE_RULE.
+// localhost but refuses the provider frame origin (#1256): see abemaLicenseRule.
 const ABEMA_SERVICE_HOST = 'api.p-c3-e.abema-tv.com';
 const ABEMA_PLAYBACK_HOST = 'streaming-api-cf.p-c2-x.abema-tv.com';
-// The two region resources the region page may name (abema-account-policy.ts ABEMA_REGION_HOSTS).
-const ABEMA_REGION_CDN_HOSTS: readonly string[] = ['ds-glb-linear-abematv.akamaized.net', 'ds-linear-abematv.akamaized.net'];
 // The shared core's ABEMA request grammar (abema_request_operation, #1300):
 // a rule admits exactly the URLs the core builds for its endpoint, which the
 // web app's ABEMA adapter requests.
-export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaReplayLengthManifest'>;
+export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaReplayLengthManifest' | 'abemaApprovalPolicy'>;
 type AbemaRequestOperation = NonNullable<ReturnType<TachiaiCore['abemaRequestOperation']>>;
 const abemaRequest = (core: AbemaRequestCore, operation: AbemaRequestOperation) => (url: URL) =>
   core.abemaRequestOperation(url.href) === operation;
 export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
   { name: 'abema-guest', patterns: ['https://abema.tv/api/auth/login/guest'], methods: ['POST'], headers: ['content-type'],
     matches: abemaRequest(core, 'guest') },
-  // The guest's private user ID and the device's media-token query are not
-  // in the core's grammar.
+  // The guest's profile and playback's media token, as Android's metadata
+  // runtime admits them (#1373).
   { name: 'abema-profile', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/users/*`], methods: ['GET'], headers: ['authorization'],
-    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/users\/[A-Za-z0-9_-]{1,256}$/) },
+    matches: abemaRequest(core, 'profile') },
   { name: 'abema-media-token', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/media/token*`], methods: ['GET'], headers: ['authorization'],
-    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/media\/token$/, true) },
+    matches: abemaRequest(core, 'mediaToken') },
   { name: 'abema-program', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/video/programs/*`], methods: ['GET'], headers: ['authorization'],
     matches: abemaRequest(core, 'program') },
   { name: 'abema-playback-resources', patterns: [`https://${ABEMA_PLAYBACK_HOST}/v1/playbackResources/*`], methods: ['GET'], headers: [],
@@ -188,7 +183,8 @@ export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
     matches: abemaRequest(core, 'search') },
   { name: 'abema-region-page', patterns: ['https://abema.tv/now-on-air/abema-news'], methods: ['GET'], headers: [],
     matches: abemaRequest(core, 'regionPage') },
-  { name: 'abema-region-cdn', patterns: ABEMA_REGION_CDN_HOSTS.map(name => `https://${name}/region`), methods: ['GET'], headers: [],
+  // The two region resources the region page may name.
+  { name: 'abema-region-cdn', patterns: core.abemaApprovalPolicy().regionUrls, methods: ['GET'], headers: [],
     matches: abemaRequest(core, 'regionCheck') },
   // A listed broadcast's selected catch-up manifest, read for its replay
   // length (#672) as Android's metadata runtime reads it: the core's rule
@@ -200,38 +196,47 @@ export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
 ];
 
 // ABEMA's ClearKey license exchange (#1256): the one JSON POST the player
-// frame's key session sends, from the frame origin, never the app's. Live
-// channels and slots name t, ct and cid; a replay program may add the
-// template's tt, tk or dt. The body is neither read nor changed.
+// frame's key session sends, from the frame origin, never the app's. The body
+// is neither read nor changed. The URL passes the shared core's license rule
+// (abema_license_allowed, #1373), as on Android. This layer cannot know which
+// content the frame plays, so it binds the license to the content its own ct
+// and cid name: a channel or slot with exactly t, ct and cid, or a replay
+// program that may add the template's tt, tk or dt=web_android. The core
+// reads a slot's channel only for a continuous slot, which names ct=channel.
 const ABEMA_LICENSE_HOST = 'license.p-c3-e.abema-tv.com';
-const ABEMA_LICENSE_QUERY: readonly string[] = ['t', 'ct', 'cid', 'tt', 'tk', 'dt'];
-const abemaLicenseQuery = (url: URL) => {
-  const names = [...url.searchParams.keys()];
-  return names.length === new Set(names).size && names.every(name => ABEMA_LICENSE_QUERY.includes(name)) &&
-    (url.searchParams.get('t') ?? '') !== '' &&
-    ['channel', 'slot', 'program'].includes(url.searchParams.get('ct') ?? '') &&
-    /^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/.test(url.searchParams.get('cid') ?? '');
+export type AbemaLicenseCore = Pick<TachiaiCore, 'abemaLicenseAllowed' | 'abemaCdnHost'>;
+type AbemaLicenseBinding = Parameters<TachiaiCore['abemaLicenseAllowed']>[2];
+const abemaLicenseBinding = (url: URL): AbemaLicenseBinding | undefined => {
+  const content = url.searchParams.get('ct'), id = url.searchParams.get('cid');
+  if (id === null) return undefined;
+  return content === 'program' ? { kind: 'episode', episodeId: id } :
+    content === 'channel' ? { kind: 'channel', channelId: id, modern: false } :
+      content === 'slot' ? { kind: 'slot', channelId: id, slotId: id, continuous: false } : undefined;
 };
-export const ABEMA_LICENSE_RULE: CorsRule = {
+export const abemaLicenseRule = (core: AbemaLicenseCore): CorsRule => ({
   name: 'abema-license', origins: [providerFrameOrigin('abema')],
   patterns: [`https://${ABEMA_LICENSE_HOST}/abematv-dash*`], methods: ['POST'], headers: ['content-type'],
-  matches: url => host(url, ABEMA_LICENSE_HOST) && path(url, /^\/abematv-dash$/, true) && abemaLicenseQuery(url),
-};
+  matches: url => {
+    const binding = abemaLicenseBinding(url);
+    return binding !== undefined && core.abemaLicenseAllowed(url.href, 'POST', binding, null);
+  },
+});
 
 // ABEMA media: the manifests and segments ABEMA's player frame requests from
 // its own origin, on the CDN family the frame accepts as its media origin
-// (abema-provider-frame-entry.ts). The CDN grants foreign origins its
-// successes; the grant here makes its error statuses readable too (#1279), so
-// the frame reads a 403 or 503 as the status Android's player reads, and the
-// shared core's retry rule and failure reason see the same answer.
-export const ABEMA_MEDIA_RULE: CorsRule = {
+// (abema-provider-frame-entry.ts), the shared core's abema_cdn_host (#1373).
+// The CDN grants foreign origins its successes; the grant here makes its
+// error statuses readable too (#1279), so the frame reads a 403 or 503 as the
+// status Android's player reads, and the shared core's retry rule and failure
+// reason see the same answer.
+export const abemaMediaRule = (core: AbemaLicenseCore): CorsRule => ({
   name: 'abema-media', origins: [providerFrameOrigin('abema')],
   patterns: ['https://*.akamaized.net/*'], methods: ['GET', 'HEAD'], headers: [],
-  matches: url => /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname),
-};
+  matches: url => core.abemaCdnHost(url.hostname),
+});
 
-export const providerCorsRules = (core: AbemaRequestCore & TwitchMediaCore): readonly CorsRule[] =>
-  [twitchMediaRule(core), ...abemaApiRules(core), ABEMA_LICENSE_RULE, ABEMA_MEDIA_RULE];
+export const providerCorsRules = (core: AbemaRequestCore & AbemaLicenseCore & TwitchMediaCore): readonly CorsRule[] =>
+  [twitchMediaRule(core), ...abemaApiRules(core), abemaLicenseRule(core), abemaMediaRule(core)];
 
 export interface ProviderRequest {
   url: string;

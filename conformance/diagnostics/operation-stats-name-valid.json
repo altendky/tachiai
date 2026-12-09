@@ -1,0 +1,142 @@
+{
+  "function": "operation_stats_name_valid",
+  "description": "Which group and event names counters take (#1380, OperationStats's GROUP and EVENT patterns).",
+  "cases": [
+    {
+      "name": "group 'CHECK_STATS'",
+      "input": {
+        "kind": "group",
+        "name": "CHECK_STATS"
+      },
+      "expected": true
+    },
+    {
+      "name": "group 'A'",
+      "input": {
+        "kind": "group",
+        "name": "A"
+      },
+      "expected": true
+    },
+    {
+      "name": "group 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'",
+      "input": {
+        "kind": "group",
+        "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "expected": true
+    },
+    {
+      "name": "group 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'",
+      "input": {
+        "kind": "group",
+        "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "expected": false
+    },
+    {
+      "name": "group ''",
+      "input": {
+        "kind": "group",
+        "name": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "group 'check_stats'",
+      "input": {
+        "kind": "group",
+        "name": "check_stats"
+      },
+      "expected": false
+    },
+    {
+      "name": "group 'CHECK-STATS'",
+      "input": {
+        "kind": "group",
+        "name": "CHECK-STATS"
+      },
+      "expected": false
+    },
+    {
+      "name": "group 'STATS1'",
+      "input": {
+        "kind": "group",
+        "name": "STATS1"
+      },
+      "expected": false
+    },
+    {
+      "name": "event 'replyHop'",
+      "input": {
+        "kind": "event",
+        "name": "replyHop"
+      },
+      "expected": true
+    },
+    {
+      "name": "event 'a'",
+      "input": {
+        "kind": "event",
+        "name": "a"
+      },
+      "expected": true
+    },
+    {
+      "name": "event 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+      "input": {
+        "kind": "event",
+        "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": true
+    },
+    {
+      "name": "event 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+      "input": {
+        "kind": "event",
+        "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": false
+    },
+    {
+      "name": "event ''",
+      "input": {
+        "kind": "event",
+        "name": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "event 'ReplyHop'",
+      "input": {
+        "kind": "event",
+        "name": "ReplyHop"
+      },
+      "expected": false
+    },
+    {
+      "name": "event 'reply_hop'",
+      "input": {
+        "kind": "event",
+        "name": "reply_hop"
+      },
+      "expected": false
+    },
+    {
+      "name": "event 'hop1'",
+      "input": {
+        "kind": "event",
+        "name": "hop1"
+      },
+      "expected": false
+    },
+    {
+      "name": "event 'https://example.invalid/token'",
+      "input": {
+        "kind": "event",
+        "name": "https://example.invalid/token"
+      },
+      "expected": false
+    }
+  ]
+}

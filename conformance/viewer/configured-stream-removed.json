@@ -1,0 +1,136 @@
+{
+  "function": "configured_stream_removed",
+  "description": "Whether a playing feed's stream was deleted from the setup (#1381, Android's PrototypeActivity.processRouteSettings): only a stream missing from its instance's readable list stops its feed. An unreadable setup or list removes nothing, a removed provider is the route engine's, and an edited link keeps playing what it has.",
+  "cases": [
+    {
+      "name": "a stream still listed keeps playing, whatever its link now says",
+      "input": {
+        "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+        "streamId": "11111111-0000-0000-0000-000000000001",
+        "instances": [
+          {
+            "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+            "streamIds": [
+              "11111111-0000-0000-0000-000000000001",
+              "22222222-0000-0000-0000-000000000002"
+            ]
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a stream deleted from its instance's list stops its feed",
+      "input": {
+        "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+        "streamId": "11111111-0000-0000-0000-000000000001",
+        "instances": [
+          {
+            "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+            "streamIds": [
+              "22222222-0000-0000-0000-000000000002"
+            ]
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "an instance whose list is now empty removed the stream",
+      "input": {
+        "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+        "streamId": "11111111-0000-0000-0000-000000000001",
+        "instances": [
+          {
+            "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+            "streamIds": []
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "an unreadable setup removes nothing",
+      "input": {
+        "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+        "streamId": "11111111-0000-0000-0000-000000000001",
+        "instances": null
+      },
+      "expected": false
+    },
+    {
+      "name": "an unreadable stream list removes nothing",
+      "input": {
+        "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+        "streamId": "11111111-0000-0000-0000-000000000001",
+        "instances": [
+          {
+            "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+            "streamIds": null
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a removed provider is the route engine's, not a removed stream",
+      "input": {
+        "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+        "streamId": "11111111-0000-0000-0000-000000000001",
+        "instances": [
+          {
+            "instanceId": "bbbbbbbb-0000-0000-0000-000000000002",
+            "streamIds": [
+              "22222222-0000-0000-0000-000000000002"
+            ]
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a stream listed only under another instance was removed from its own",
+      "input": {
+        "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+        "streamId": "11111111-0000-0000-0000-000000000001",
+        "instances": [
+          {
+            "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+            "streamIds": [
+              "22222222-0000-0000-0000-000000000002"
+            ]
+          },
+          {
+            "instanceId": "bbbbbbbb-0000-0000-0000-000000000002",
+            "streamIds": [
+              "11111111-0000-0000-0000-000000000001"
+            ]
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "an instance listed twice is not trusted",
+      "input": {
+        "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+        "streamId": "11111111-0000-0000-0000-000000000001",
+        "instances": [
+          {
+            "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+            "streamIds": [
+              "22222222-0000-0000-0000-000000000002"
+            ]
+          },
+          {
+            "instanceId": "aaaaaaaa-0000-0000-0000-000000000001",
+            "streamIds": [
+              "22222222-0000-0000-0000-000000000002"
+            ]
+          }
+        ]
+      },
+      "expected": false
+    }
+  ]
+}

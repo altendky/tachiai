@@ -48,6 +48,11 @@ internal fun configuredRoute(choice: SourceRouteChoice, key: String?, present: B
 // System network, as proofs and transport sharing spell them.
 private val ROUTE_CONFIGURATION_NAMES = routeConfigurationNames()
 internal val MISSING_ROUTE_CONFIGURATION: String = ROUTE_CONFIGURATION_NAMES.missing
+// A route's configuration as proofs and transport sharing compare it: a
+// saved profile's key, or the System network's name.
+internal fun routeConfiguration(profile: ConnectionProfile?): String =
+    profile?.let(::routeConfigurationKey) ?: SYSTEM_ROUTE_CONFIGURATION
+
 internal val SYSTEM_ROUTE_CONFIGURATION: String = ROUTE_CONFIGURATION_NAMES.system
 
 internal fun ProviderTransportEvidence.toRouteCore() = RouteTransportEvidence(TransportFailure.valueOf(failure.name),

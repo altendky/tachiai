@@ -4,7 +4,7 @@ import type { TimingCore } from './player';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import { installTwitchMediaTransport, twitchMediaRequest } from './twitch-shaka-transport';
 import { loadMediaRequestTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
-import { loadMediaRetry } from './media-retry';
+import { loadMediaRules } from './media-retry';
 import { TwitchMediaDiagnostics, TwitchMediaObservers, ownedMediaObserver } from './twitch-media-diagnostic';
 
 // Separate provider host: BrowserPlayer's fixture-only source type and origin
@@ -29,7 +29,7 @@ let mediaEvidence: TwitchMediaDiagnostics | undefined;
 const mediaObservers = new TwitchMediaObservers();
 const play = document.getElementById('play') as HTMLButtonElement;
 installTwitchMediaTransport((uri) => !stopped && !ownership.retiring && selected !== undefined &&
-  allowedTwitchMedia(core, uri, TWITCH_CASES[selected].kind === 'replay'), (request) => mediaObservers.take(request), await loadMediaRequestTiming(), await loadMediaRetry());
+  allowedTwitchMedia(core, uri, TWITCH_CASES[selected].kind === 'replay'), (request) => mediaObservers.take(request), await loadMediaRequestTiming(), await loadMediaRules());
 
 function stopPlayer(): Promise<void> {
   ++generation;

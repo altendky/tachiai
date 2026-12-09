@@ -185,6 +185,10 @@ internal class CachedPrototypeAbemaSession(
         finishTransportCleanup(); onCleanupChanged()
     }
     private val deferredAccount = AbemaDeferredAccount()
+    // Kotlin reads the page's provider answers with the shared core (#1300).
+    // The slot authority it handed the page, for the slot read; memory only.
+    @Volatile private var bootstrapSlotAccount: AbemaBootstrapSlotAccount? = null
+    private var bootstrapDriver: AbemaBootstrapDriver? = null
     // A deferred host waits for its account without a provider-wait status.
     @Volatile private var awaitingAccount = false
     private var hostReadyRecorded = false
@@ -689,6 +693,8 @@ internal class CachedPrototypeAbemaSession(
                             val grant = checkNotNull(access.grant)
                             val argument = JSONObject().put("userId", grant.userId).put("bearer", grant.bearer)
                                 .put("expiresAtMs", grant.expiresAtMs).put("deviceId", checkNotNull(access.deviceId))
+                            var slotAccountPremium: Long? = null
+                            var slotAccountChase: Pair<Long, List<String>>? = null
                             if (slotResource != null) {
                                 val beganWall = System.currentTimeMillis()
                                 val beganElapsed = SystemClock.elapsedRealtime()
@@ -723,6 +729,7 @@ internal class CachedPrototypeAbemaSession(
                                         }
                                         argument.put("slotPremium", JSONObject().put("channelId", slotChannelId)
                                             .put("slotId", slotId).put("expiresAtMs", expiry))
+                                        slotAccountPremium = expiry
                                     }
                                 }
                                 val chase = subscription.chase
@@ -740,13 +747,17 @@ internal class CachedPrototypeAbemaSession(
                                                 throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
                                             slotChaseScope.set(scope); slotChaseReceipt.set(receipt)
                                         }
+                                        val authorityIds = chase.claims.map { it.id }.distinct()
                                         argument.put("slotChase", JSONObject().put("channelId", slotChannelId)
                                             .put("slotId", slotId).put("expiresAtMs", expiry)
-                                            .put("authorityIds", JSONArray(chase.claims.map { it.id }.distinct())))
+                                            .put("authorityIds", JSONArray(authorityIds)))
+                                        slotAccountChase = expiry to authorityIds
                                     }
                                 }
                             }
                             accountArgument = argument.toString()
+                            bootstrapSlotAccount = AbemaBootstrapSlotAccount(slotAccountPremium,
+                                slotAccountChase?.first, slotAccountChase?.second.orEmpty())
                             record(DiagnosticKey.STARTUP to "ACCOUNT_ARGUMENT_READY")
                         }
                         AbemaAccountAccessIpc.Status.GUEST -> {
@@ -815,6 +826,8 @@ internal class CachedPrototypeAbemaSession(
                         handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100)
                     }
                     "WAITING_SESSION", "WAITING_SOURCE", "UNAVAILABLE" -> {
+                        // The page waits for Kotlin to drive its media token and source.
+                        if (state == "WAITING_SESSION" && metadata?.phase == "MEDIA_TOKEN") bootstrapDriver(run).start()
                         if (!awaitingAccount) emit(PrototypeFeedEvent.WAITING_PROVIDER)
                         handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100)
                     }
@@ -823,6 +836,21 @@ internal class CachedPrototypeAbemaSession(
             }
         }
     }
+
+    private fun bootstrapDriver(run: Long): AbemaBootstrapDriver = bootstrapDriver ?: AbemaBootstrapDriver(
+        source = when {
+            slotResource != null -> AbemaBootstrapSource.Slot(slotChannelId, slotId, continuousSlotPlayback)
+            !replay -> AbemaBootstrapSource.Channel(channelResource?.identity ?: "abema-news", channelResource != null,
+                observeChannelPreparation, observeModernChannelContext)
+            else -> AbemaBootstrapSource.Replay(episodeId, episodeResource != null)
+        },
+        page = AbemaBootstrapWebPage({ view }, name) { allows(view.url) },
+        main = AbemaBootstrapHandlerMain(handler),
+        worker = { command -> worker.execute { command.run() } },
+        live = { current(run) && allows(view.url) },
+        slotAccount = { bootstrapSlotAccount },
+        onFailure = { error -> if (current(run)) diagnostics.report(FailureStage.CACHED_ABEMA_SOURCE_PREPARE, error) },
+    ).also { bootstrapDriver = it }
 
     private fun pollMetadata(run: Long, readDeadline: Long, onRead: (AbemaCachedHelperMetadata?) -> Unit) {
         if (!current(run) || SystemClock.elapsedRealtime() >= readDeadline || !allows(view.url)) return
@@ -1367,6 +1395,8 @@ internal class CachedPrototypeAbemaSession(
     private fun finish(event: PrototypeFeedEvent) {
         if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { finish(event) }; return }
         if (!closed.compareAndSet(false, true)) return
+        bootstrapDriver?.close()
+        bootstrapSlotAccount = null
         helperPreparationEvidence.seal()
         nativePreparationEvidence.seal(sourcePending.get()?.isDone == false, pending.get()?.isDone == false)
         deferredAccount.cancel()

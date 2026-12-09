@@ -889,7 +889,10 @@ The app page's guest also builds its ABEMA requests and reads the program,
 channel list, region page and slot with the core
 ([#1300](https://github.com/altendky/tachiai/issues/1300)), following
 Android's `native-bootstrap.js`; desktop main's CORS rules for those requests
-match the core's request grammar. The guest passes its capabilities to the
+match the core's request grammar. Since the 2026-12-08 decision on #1300
+Android reads those answers with the core too: its bootstrap page fetches
+them and `AbemaBootstrapDriver.kt` reads them with the core's bootstrap
+functions, which keep Android's closed refusals. The guest passes its capabilities to the
 slot plan (continuous broadcast playback, no Premium and no Chase authority).
 
 ### Route engine on web and desktop

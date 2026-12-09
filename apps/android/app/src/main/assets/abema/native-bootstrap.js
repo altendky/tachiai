@@ -1,5 +1,7 @@
 // App-owned orchestration. Provider algorithms remain in runtime-downloaded,
 // hash-verified unchanged modules. No provider page, password or media element.
+// Kotlin reads every provider answer with the shared core (#1300); this page
+// performs the requests and runs the provider's modules and license helper.
 (() => {
   'use strict';
   const stringify = JSON.stringify.bind(JSON);
@@ -52,6 +54,8 @@
   let deviceStatus;
   let deviceResponseId;
   const deviceCleanupOwners = new Set();
+  const replies = new Map();
+  let steps = new Set();
   const remember = category => { if (failure === 'NONE') failure = category; };
   const stop = (failed = false, cancelled = false) => {
     if (!stopped) {
@@ -70,6 +74,8 @@
     ramClear?.(); ramClear = undefined;
     if (modernContext) delete window.__CLIENT_REGION__;
     deviceStatus = deviceResponseId = undefined;
+    replies.clear();
+    steps = new Set();
   };
   window.addEventListener('error', event => { event.preventDefault(); stop(true); }, true);
   window.addEventListener('unhandledrejection', event => { event.preventDefault(); stop(true); });
@@ -429,6 +435,44 @@
     })();
     return 'WORKING';
   };
+  // Kotlin drives each step after the run's identity (#1300). The page
+  // performs the step's request with the provider's own modules and holds the
+  // answer for Kotlin to read back; Kotlin reads it with the shared core and
+  // hands back only what the next step needs. Phases stay the page's.
+  const replyChunk = 262144;
+  let nextReply = 0;
+  // Kotlin may call only the next steps; any other call ends the run.
+  const next = (...names) => { if (!stopped) steps = new Set(names); };
+  const hold = work => {
+    const handle = ++nextReply;
+    replies.set(handle, Object.freeze({ state: 'PENDING' }));
+    work.then(text => {
+      if (!stopped && replies.has(handle)) replies.set(handle, Object.freeze({ state: 'DONE', text }));
+    }, () => stop(true));
+    return handle;
+  };
+  // A provider answer as text. Its decoding failure keeps the old categories:
+  // a JSON answer's is a validation refusal, the region page's not.
+  const answer = async (url, options, maximum, page = false) => {
+    const bytes = await fetchBytes(url, options, maximum);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { if (page) throw new Error(); refuseResponse(); }
+    finally { bytes.fill(0); }
+  };
+  // Kotlin's handoffs are bounded JSON values; they decode as before.
+  const handed = text => {
+    if (typeof text !== 'string' || text.length > 1024 * 1024) throw new Error();
+    return parseBoundedJsonText(text);
+  };
+  const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
+  const expiry = value => Number.isSafeInteger(value) && value > 0;
+  const prefix = value => value === null || typeof value === 'string' && value.length >= 1 && value.length <= 512;
+  // The phases Kotlin may name for a refusal, beside the current one.
+  const refusals = new Set(['REPLAY_FREE', 'REPLAY_WINDOW', 'REPLAY_RENTAL', 'REPLAY_PRECEDENCE', 'REPLAY_DEVICE',
+    'REPLAY_TRIAL', 'REPLAY_PARTNER', 'REPLAY_EXTERNAL_CONTENT', 'REPLAY_EXTERNAL_PROVIDER', 'REPLAY_AUTHORITIES',
+    'REPLAY_TERMS', 'SLOT_FREE', 'SLOT_RESTRICTIONS', 'SLOT_WINDOW', 'SLOT_NOT_STARTED', 'SOURCE',
+    'CHANNEL_ENVELOPE_REFUSED', 'CHANNEL_SELECTION_REFUSED', 'CHANNEL_UNAVAILABLE', 'CHANNEL_PLAYLIST_REFUSED',
+    'CHANNEL_DRM_REFUSED', 'CHANNEL_ALTERNATE_REFUSED']);
   window.__tachiaiStartNativeBootstrap = (nonce, replay, requestedEpisode, requestedChannel, requestedSlot, requestedAccount, requestedChannelDiagnostic, requestedModernChannelContext, requestedContinuousSlotPlayback, requestedIsolateHelper, requestedAccountDeferred) => {
     const configured = requestedEpisode !== undefined;
     const configuredChannel = requestedChannel !== undefined;
@@ -455,8 +499,8 @@
     if (configured && (!replay || typeof requestedEpisode !== 'string' ||
       !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(requestedEpisode))) return;
     const episodeId = configured ? requestedEpisode : '394-72_s10_p8529';
-    const channelId = configuredChannel ? requestedChannel : 'abema-news';
     const slotRequest = configuredSlot ? requestedSlot.split('/') : undefined;
+    const channelId = configuredSlot ? slotRequest[0] : configuredChannel ? requestedChannel : 'abema-news';
     if (!/^[a-f0-9]{32}$/.test(nonce) || typeof replay !== 'boolean' || stopped || initialized) { stop(true); return; }
     initialized = true;
     continuousSlotPlayback = continuous;
@@ -464,6 +508,25 @@
     modernContext = requestedModernChannelContext === true;
     const name = '__tachiaiNative_' + nonce;
     const accountOffer = deferred ? new Promise(resolve => { offerAccount = resolve; }) : undefined;
+    let load, deviceId, browser, clientInfo, flags;
+    // The source being prepared: replay, channel (a slot's live channel too) or slot.
+    let content, stream, linearSlot = false, channelSlot = false, pendingTimeline, deviceTypeId;
+    // One step Kotlin calls. A call out of turn, or one that throws, ends the run.
+    const run = (step, body) => {
+      if (!usable()) return null;
+      if (!steps.has(step)) { stop(true); return null; }
+      steps = new Set();
+      try { return body(); } catch { stop(true); return null; }
+    };
+    const regionStep = () => configuredSlot ? 'SLOT' : 'CHANNEL';
+    const afterRegion = () => configuredSlot ? 'slot' : 'context';
+    const channelsURL = () => 'https://api.abema.io/v1/channels';
+    const fetchChannels = url => {
+      if (channelDiagnostic) phase = 'CHANNEL_REQUEST';
+      return answer(url, { credentials: 'omit' }, configuredChannel || channelSlot ? 512 * 1024 : 1024 * 1024)
+        .then(text => { next('channelSource'); return text; });
+    };
+    const ready = () => { alive(); phase = 'READY'; state = 'READY'; return 'READY'; };
     Object.defineProperty(window, name, { configurable: true, value: Object.freeze({
       status: () => { usable(); return state; },
       metadata: () => stringify(phase === 'SLOT_NOT_STARTED' && slotStartAt !== undefined ?
@@ -497,6 +560,320 @@
           return 'ACCEPTED';
         } catch { remember('RESPONSE_VALIDATION_REFUSED'); stop(true); return 'REFUSED'; }
       },
+      // The step Kotlin may call next, once the run's identity is ready.
+      step: () => usable() && steps.size ? [...steps].join(',') : null,
+      reply: handle => {
+        const entry = usable() && replies.get(handle);
+        if (!entry) return null;
+        return stringify({ state: entry.state, ...(entry.state === 'DONE' ? { length: entry.text.length } : {}) });
+      },
+      // A chunk never ends between the halves of a surrogate pair.
+      body: (handle, offset) => {
+        const entry = usable() && replies.get(handle);
+        if (!entry || entry.state !== 'DONE' || !Number.isSafeInteger(offset) || offset < 0 || offset > entry.text.length) return null;
+        let to = Math.min(offset + replyChunk, entry.text.length);
+        const last = entry.text.charCodeAt(to - 1);
+        if (to < entry.text.length && last >= 0xd800 && last <= 0xdbff) to--;
+        return entry.text.slice(offset, to);
+      },
+      release: handle => { replies.delete(handle); },
+      token: () => run('token', () => {
+        // No refresh is attempted; only this foreground bootstrap owns the grant.
+        const tokenURL = new URL('https://api.p-c3-e.abema-tv.com/v1/media/token');
+        for (const [key, value] of Object.entries({ osName: 'pc', osVersion: '1.0.0', osLang: navigator.language,
+          osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone, appVersion: 'v26.1126.0' })) tokenURL.searchParams.set(key, value);
+        return hold(answer(tokenURL, { credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken } }, 65536)
+          .then(text => { next('mediaToken'); return text; }));
+      }),
+      // The token Kotlin read from the token answer.
+      mediaToken: value => run('mediaToken', () => {
+        if (typeof value !== 'string' || !value || value.length > 8192) throw new Error();
+        user.mediaToken = value;
+        state = 'WAITING_SOURCE'; phase = 'CONTENT';
+        // Source/session construction below is supplied from reviewed provider
+        // interfaces; never fall back to the original page or a guessed MPD.
+        browser = load(60506).N;
+        clientInfo = {
+          app: { type: load(87328).xl() ? 'web' : 'webmobile', version: 'v26.1126.0', environment: 'production' },
+          appEngine: { name: browser.browser.name, version: browser.browser.version },
+          os: { name: browser.os.name, version: browser.os.version },
+          device: { id: deviceId, mode: 'normal' },
+          user: { id: user.userId, mediaToken: user.mediaToken },
+        };
+        // Invoke the provider's uninitialized/default feature adapter unchanged.
+        // Current remote flag evaluation is not established by this prototype.
+        flags = { getValue: (name, fallback) => load(17453).sD().stringVariation(name, fallback) };
+        if (configuredSlot) {
+          // Fixed public HTML is read as data in this cookie-free owned runtime.
+          // Never load/execute the page or fabricate GPS/country/timezone. A CDN200,
+          // saved route, returned playlist or Japan-only policy is not positive region proof.
+          phase = 'SLOT_REGION';
+          next('region');
+        } else if (!replay) {
+          if (modernContext) { phase = 'CHANNEL_REGION'; next('region'); }
+          else next('channels');
+        } else next('program');
+        return 'ACCEPTED';
+      }),
+      // The public region page, for the slot or the modern channel context.
+      region: () => run('region', () => {
+        // The caller owns this role. Provider data cannot supply phase names.
+        phase = regionStep() + '_REGION_PAGE';
+        return hold(answer('https://abema.tv/now-on-air/abema-news', { credentials: 'omit', cache: 'no-store' }, 512 * 1024, true)
+          .then(text => { next('regionCheck', afterRegion()); return text; }));
+      }),
+      // Provider status=true requires this additional CDN check. Requiring200
+      // rather than its transport-error fallback is a stricter local refusal;
+      // this status alone is never treated as returned Japan/country evidence.
+      regionCheck: cdnURL => run('regionCheck', () => {
+        if (!['https://ds-glb-linear-abematv.akamaized.net/region', 'https://ds-linear-abematv.akamaized.net/region'].includes(cdnURL)) throw new Error();
+        phase = regionStep() + '_REGION_CDN';
+        return hold(fetchBytes(cdnURL, { credentials: 'omit', cache: 'no-store' }, 4096)
+          .then(checked => { checked.fill(0); alive(); next(afterRegion()); return ''; }));
+      }),
+      slot: () => run('slot', () => {
+        alive();
+        phase = 'CONTENT';
+        return hold(answer('https://api.p-c3-e.abema-tv.com/v1/media/slots/' + slotRequest[1] + '?include=payperview', {
+          credentials: 'omit', cache: 'no-store', headers: { Authorization: 'Bearer ' + user.accessToken },
+        }, 512 * 1024).then(text => { next('linear', 'slotSource'); return text; }));
+      }),
+      // An airing slot plays its live channel. Linear viewing is a deliberate
+      // mode chosen from the fresh occurrence, not Chase entitlement or a
+      // fallback from a refused source. Its original account lifetime remains
+      // active across subsequent channel broadcasts.
+      linear: () => run('linear', () => {
+        phase = 'SLOT_RESTRICTIONS';
+        slotPremiumExpiry = slotPremiumCandidate = slotChaseCandidate = slotChaseExpiry = undefined;
+        modernContext = accountExpiry !== undefined;
+        linearSlot = channelSlot = true;
+        if (modernContext) { phase = 'CHANNEL_REGION'; next('context'); }
+        else next('channels');
+        return modernContext ? 'MODERN' : 'LEGACY';
+      }),
+      // The modern channel context with the region object Kotlin read, then
+      // the channel list it selects.
+      context: regionText => run('context', () => {
+        const region = handed(regionText);
+        if (!record(region)) throw new Error();
+        return hold((async () => {
+          alive();
+          window.__CLIENT_REGION__ = region;
+          installRamContext(load, user);
+          phase = 'CHANNEL_DEVICE';
+          const timer = setTimeout(() => { if (!stopped) { remember('TIMER_EXPIRED'); stop(true); } }, __ABEMA_REQUEST_MS__);
+          let result;
+          try { result = await load(44680).L().getDeviceTypeId(); }
+          finally { clearTimeout(timer); }
+          alive();
+          if (!result || deviceRequests !== 1 || (result.ok !== true && result.ok !== false)) refuseContext();
+          if (result.ok) {
+            deviceTypeId = result.val?.deviceTypeId;
+            if (deviceStatus !== 200 || deviceTypeId !== deviceResponseId ||
+              deviceTypeId !== undefined && !validDeviceId(deviceTypeId)) refuseContext();
+          } else if (![400, 500].includes(deviceStatus)) refuseContext();
+          const division = load(42561).w();
+          if (!division || typeof division !== 'object' || Array.isArray(division) ||
+            (region.divisionCode === 0 ? Object.keys(division).length !== 0 :
+              Object.keys(division).join(',') !== 'division' || division.division !== region.divisionCode)) refuseContext();
+          const channelURL = new URL('/v1/channels', load(74284).kt.api);
+          for (const [key, value] of Object.entries(division)) channelURL.searchParams.set(key, value);
+          if (deviceTypeId !== undefined) channelURL.searchParams.set('dtid', deviceTypeId);
+          return fetchChannels(channelURL);
+        })());
+      }),
+      channels: () => run('channels', () => hold(fetchChannels(channelsURL()))),
+      // The selected channel object Kotlin read from the channel list; the
+      // provider's selector picks its source.
+      channelSource: channelText => run('channelSource', () => {
+        if (channelDiagnostic) phase = 'CHANNEL_RESPONSE';
+        const channel = handed(channelText);
+        if (!record(channel) || channel.id !== channelId || !record(channel.playback) ||
+          typeof channel.playback.dash !== 'string') throw new Error();
+        phase = 'SOURCE';
+        const model = modernContext ? load(40579).c.fromObject(channel) : null;
+        if (modernContext && (model.id !== channelId || model.playlists?.dash !== channel.playback.dash ||
+          model.status?.drm !== (channel.status?.drm ?? false) ||
+          model.playlists?.yospace?.dash !== (channel.playback.yospace?.dash ?? (channel.playback.yospace !== undefined ? '' : undefined)))) refuseContext();
+        // Fresh owned identity + advertised playlists, not the full player's
+        // global token store. Only the modern context supplies the verified
+        // device ID. No ad cluster is invented or plain/ad-free selection forced.
+        selected = load(21470).tw({ sourceParam: { type: load(68610).Y1.Streaming,
+          playlists: modernContext ? model.playlists : channel.playback, isDrm: channel.status?.drm === true,
+          contentId: channel.id, mediaToken: user.mediaToken,
+          ...(modernContext ? { dtid: deviceTypeId ?? null } : {}) },
+          preferDashPlaylist: true, enforcePlainStream: false, ua: browser });
+        if (typeof selected !== 'string' || !selected) throw new Error();
+        // The provider may leave an advertised alternate unused. Its selector
+        // performs no I/O; Kotlin binds the returned choice before any native
+        // request, preserving its advertisement decision without a second selection.
+        next('license');
+        return stringify({ uri: selected, dtid: modernContext && deviceTypeId !== undefined ? String(deviceTypeId) : null });
+      }),
+      program: () => run('program', () => {
+        const metadataOrigin = configured ? load(74284).kt.api : 'https://api.abema.io';
+        return hold(answer(metadataOrigin + '/v1/video/programs/' + episodeId, {
+          credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken },
+        }, 512 * 1024).then(text => { next('programSource'); return text; }));
+      }),
+      // The program answer still held, with what Kotlin read from it: the
+      // provider's DTO and gateway choose the stream.
+      programSource: (handle, arin, expiresAtMs, timelinePrefix) => run('programSource', () => {
+        const entry = replies.get(handle);
+        replies.delete(handle);
+        if (entry?.state !== 'DONE' || typeof arin !== 'string' || !/^[A-Za-z0-9_:.~-]{1,256}$/.test(arin) ||
+          arin === '.' || arin === '..' || !expiry(expiresAtMs) || !prefix(timelinePrefix)) throw new Error();
+        let metadata;
+        try { metadata = parseBoundedJsonText(entry.text); } catch { refuseResponse(); }
+        // Publish the selected availability window for the native host to
+        // enforce after helper takeover; it is not a fixed app session limit.
+        phase = 'REPLAY_TERMS';
+        sourceExpiry = expiresAtMs;
+        sourceWall = Date.now();
+        alive();
+        phase = 'CONTENT';
+        const program = load(91060).OW.fromJSON(metadata);
+        if (program.id !== episodeId || program.playback?.arin !== arin) throw new Error();
+        content = { source: { type: 'program', programId: episodeId, arin } };
+        timeline = timelinePrefix ?? undefined;
+        if (configured) expectedGateway = 'https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/' + arin;
+        return hold((async () => {
+          const useCase = 'vod';
+          phase = 'SOURCE';
+          const providerFilter = new (load(18278).WebStreamFilter)(clientInfo, content.source, flags);
+          const mapping = load(43306);
+          // This native host supports protected DASH with the provider's custom
+          // Clear Key configuration, not Widevine/FairPlay or raw-key streams. Filter
+          // only real playback capabilities before unchanged provider ad ordering.
+          const nativeFilter = {
+            isAvailableStream: async (stream, kind) =>
+              mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology] === 'dash' &&
+              stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom && !mapping.isRawKeyStream(stream) &&
+              await providerFilter.isAvailableStream(stream, kind),
+            isAvailableManifest: (manifest, kind) => providerFilter.isAvailableManifest(manifest, kind),
+          };
+          const gateway = new (load(17046).PlaybackResourceGateway)(content,
+            nativeFilter,
+            new (load(29067).WebManifestComparator)(), load(87).DOMAINS);
+          const streams = await gateway.fetchAvailableStreams(useCase);
+          alive();
+          if (!Array.isArray(streams) || !streams.length) throw new Error();
+          stream = streams[0];
+          if (stream.streamingTechnology !== 'dash' || stream.drm !== 'custom' || stream.isRawKey ||
+            !Array.isArray(stream.manifestChain) || !stream.manifestChain.length) throw new Error();
+          const manifest = stream.manifestChain[0];
+          // Do not search for a different/ad-free source. CSAI orchestrates a separate
+          // client ad player; its presence is not evidence of a server access gate.
+          // The user requested removing our adapter prerequisite for this experiment.
+          // Keep the original selected content URL and query/configuration builders.
+          const modes = load(45808).PlaybackResourceAdInsertionMode;
+          const directModes = [modes.AD_INSERTION_MODE_NONE, modes.AD_INSERTION_MODE_CSAI,
+            modes.AD_INSERTION_MODE_ABEMA_DEFAULT].filter(mode => mode !== undefined);
+          if (!directModes.includes(manifest.adInsertion?.mode)) {
+            // MediaTailor needs the server-returned session manifest, not this URL.
+            // This is missing source resolution, not an ad-completion requirement.
+            phase = modes.AD_INSERTION_MODE_MEDIATAILOR !== undefined &&
+              manifest.adInsertion?.mode === modes.AD_INSERTION_MODE_MEDIATAILOR ?
+              'SOURCE_SESSION_REQUIRED' : 'SOURCE_MODE_UNSUPPORTED';
+            throw new Error();
+          }
+          const url = new URL(manifest.url);
+          for (const [name, value] of load(32025).getManifestQuery({ useCase, isAdEnabled: true,
+            appType: clientInfo.app.type, stream, manifest, contentSourceType: content.source.type,
+            safariMaxHeight: undefined })) if (value !== undefined) url.searchParams.append(name, value);
+          selected = load(65364).createMediaURL({ playbackURL: url.href, content,
+            query: { t: user.mediaToken, enc: 'clear', dtid: content.source.deviceTypeId } });
+          if (typeof selected !== 'string' || selected.length > 2048) throw new Error();
+          next('license');
+          return stringify({ uri: selected });
+        })());
+      }),
+      // What Kotlin read from the slot answer: its advertised playlist object
+      // and window, Chase or catch-up.
+      slotSource: (playlistsText, chase, expiresAtMs, timelinePrefix) => run('slotSource', () => {
+        if (typeof chase !== 'boolean' || !expiry(expiresAtMs) || !prefix(timelinePrefix) || chase && timelinePrefix !== null) throw new Error();
+        if (continuousSlotPlayback && slotPremiumCandidate !== undefined) {
+          slotPremiumExpiry = slotPremiumCandidate;
+          slotPremiumCandidate = undefined;
+          alive();
+        }
+        phase = 'SLOT_WINDOW';
+        // Ended ordinary catch-up keeps its existing independent Free/Premium
+        // windows. Unused Chase candidates never grant or truncate this arm.
+        if (chase) {
+          if (!slotChaseCandidate || slotChaseCandidate.expiresAtMs <= Date.now()) throw new Error();
+          slotChaseExpiry = slotChaseCandidate.expiresAtMs;
+        }
+        sourceExpiry = expiresAtMs;
+        sourceWall = Date.now();
+        alive();
+        const playlists = handed(playlistsText);
+        phase = 'SOURCE';
+        if (!record(playlists)) throw new Error();
+        // Provider initial ad-cluster0 and absent device classification are verified
+        // defaults. Keep truthful Android UA, unchanged ad selection, and no forced
+        // plain mode or invented completion/tracking. Separate IMA remains outside
+        // the user-approved debug native path, as for existing configured episodes.
+        // Kotlin's read refuses a DRM-marked slot.
+        selected = load(21470).tw({ sourceParam: { type: load(68610).Y1.Streaming,
+          playlists, isDrm: false, contentId: slotRequest[1],
+          mediaToken: user.mediaToken, cffId: 0, dtid: null },
+          preferDashPlaylist: true, enforcePlainStream: false, ua: browser });
+        if (typeof selected !== 'string' || !selected) throw new Error();
+        selectedChase = chase;
+        pendingTimeline = timelinePrefix ?? undefined;
+        next('license');
+        return stringify({ uri: selected });
+      }),
+      // After Kotlin accepts the selected source: the license configuration.
+      license: () => run('license', () => {
+        phase = 'CONFIG';
+        if (configuredSlot && !linearSlot) {
+          prepareLegacyLicense(load, user, slotRequest[1], 'slot');
+          selectedChannel = channelId;
+          selectedSlot = slotRequest[1];
+          timeline = pendingTimeline;
+          return ready();
+        }
+        if (!replay || linearSlot) {
+          prepareLegacyLicense(load, user, channelId);
+          selectedChannel = channelId;
+          if (linearSlot) { selectedSlot = slotRequest[1]; selectedLinear = true; }
+          return ready();
+        }
+        const configuration = load(73418).createConfiguration(stream.drm, stream.licenseTemplateURL,
+          stream.certificateTemplateURL, clientInfo, content);
+        if (configuration?.keySystemId !== load(75284).CUSTOM_KEY_SYSTEM_ID) throw new Error();
+        const licenseURL = new URL(configuration?.licenseUrl);
+        if (licenseURL.protocol !== 'https:' || licenseURL.hostname !== 'license.p-c3-e.abema-tv.com' || licenseURL.port ||
+          licenseURL.pathname !== '/abematv-dash' || licenseURL.username || licenseURL.password || licenseURL.hash) throw new Error();
+        if (configured) {
+          const names = Array.from(licenseURL.searchParams.keys());
+          if (new Set(names).size !== names.length ||
+            names.some(name => !['t', 'ct', 'cid', 'tt', 'tk', 'dt'].includes(name)) ||
+            licenseURL.searchParams.get('ct') !== 'program' || licenseURL.searchParams.get('cid') !== episodeId ||
+            licenseURL.searchParams.get('t') !== user.mediaToken) throw new Error();
+        }
+        selectedEpisode = episodeId;
+        license = licenseURL.href;
+        return ready();
+      }),
+      // Kotlin's refusal of an answer: a closed phase or the current one, a
+      // closed category and, for a future slot, its start in epoch seconds.
+      refuse: (refusedPhase, category, startAt) => {
+        if (stopped) return null;
+        if ((refusedPhase !== null && !refusals.has(refusedPhase)) ||
+          !['RESPONSE_VALIDATION_REFUSED', 'UNKNOWN', 'TIMER_EXPIRED'].includes(category) ||
+          (refusedPhase === 'SLOT_NOT_STARTED') !== (startAt !== undefined) ||
+          (startAt !== undefined && (!Number.isSafeInteger(startAt) || startAt <= 0 || startAt >= 100000000000))) {
+          stop(true); return null;
+        }
+        if (refusedPhase !== null) phase = refusedPhase;
+        if (startAt !== undefined) slotStartAt = startAt;
+        remember(category);
+        stop(true);
+        return 'REFUSED';
+      },
       begin,
       take: () => { if (!usable() || state !== 'RESPONSE' || !response) return null;
         const encoded = base64(response); stop(); return encoded; },
@@ -504,13 +881,12 @@
     }) });
     (async () => {
       try {
-        const load = loadModules();
+        load = loadModules();
         if ((configured || configuredChannel || configuredSlot) && load(74284).kt?.api !== 'https://api.p-c3-e.abema-tv.com') throw new Error();
         const utilities = load(27594);
         const helper = load(14405);
         operation = (helper.__esModule ? helper.default : helper)(utilities.__esModule ? utilities.default : utilities);
         if (typeof operation !== 'function') throw new Error();
-        let deviceId;
         if (deferred) {
           state = 'WAITING_ACCOUNT'; phase = 'ACCOUNT';
           const offered = await accountOffer;
@@ -551,8 +927,9 @@
               !Number.isSafeInteger(chase.expiresAtMs) || chase.expiresAtMs <= 0 ||
               !boundedAuthorityIds(chase.authorityIds)) refuseResponse();
             // An unused candidate may expire without revoking ordinary ended
-            // playback. Only the selected Chase arm activates its lifetime.
-            slotChaseCandidate = { expiresAtMs: chase.expiresAtMs, authorityIds: [...chase.authorityIds] };
+            // playback. Only the selected Chase arm activates its lifetime;
+            // Kotlin claims its authorities against the slot.
+            slotChaseCandidate = { expiresAtMs: chase.expiresAtMs };
           }
           deviceId = boundDevice;
           user = { userId, accessToken: bearer };
@@ -576,299 +953,12 @@
         }
         if (typeof user.userId !== 'string' || typeof user.accessToken !== 'string' ||
           !user.userId || user.userId.length > 256 || !user.accessToken || user.accessToken.length > 8192) throw new Error();
-        // No refresh is attempted; only this foreground bootstrap owns the grant.
         phase = 'MEDIA_TOKEN';
-        const tokenURL = new URL('https://api.p-c3-e.abema-tv.com/v1/media/token');
-        for (const [key, value] of Object.entries({ osName: 'pc', osVersion: '1.0.0', osLang: navigator.language,
-          osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone, appVersion: 'v26.1126.0' })) tokenURL.searchParams.set(key, value);
-        const token = await json(tokenURL, { credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken } }, 65536);
-        if (typeof token.token !== 'string' || !token.token || token.token.length > 8192) throw new Error();
-        user.mediaToken = token.token;
-        state = 'WAITING_SOURCE'; phase = 'CONTENT';
-        // Source/session construction below is supplied from reviewed provider
-        // interfaces; never fall back to the original page or a guessed MPD.
-        await prepareSource(load, user, replay, deviceId, configured, episodeId, configuredChannel, channelId, slotRequest, channelDiagnostic, modernContext);
-        alive();
-        phase = 'READY'; state = 'READY';
+        next('token');
       } catch { stop(true); }
     })();
   };
-  async function prepareSource(load, identity, replay, deviceId, configured, episodeId, configuredChannel, channelId, slotRequest, channelDiagnostic, modernChannelContext) {
-    const browser = load(60506).N;
-    const clientInfo = {
-      app: { type: load(87328).xl() ? 'web' : 'webmobile', version: 'v26.1126.0', environment: 'production' },
-      appEngine: { name: browser.browser.name, version: browser.browser.version },
-      os: { name: browser.os.name, version: browser.os.version },
-      device: { id: deviceId, mode: 'normal' },
-      user: { id: identity.userId, mediaToken: identity.mediaToken },
-    };
-    // Invoke the provider's uninitialized/default feature adapter unchanged.
-    // Current remote flag evaluation is not established by this prototype.
-    const flags = { getValue: (name, fallback) => load(17453).sD().stringVariation(name, fallback) };
-    if (slotRequest) {
-      await prepareSlotSource(load, identity, browser, slotRequest);
-      return;
-    }
-    if (!replay) {
-      await prepareChannelSource(load, identity, browser, configuredChannel, channelId, channelDiagnostic, modernChannelContext);
-      return;
-    }
-    let content;
-    if (replay) {
-      const metadataOrigin = configured ? load(74284).kt.api : 'https://api.abema.io';
-      const metadata = await json(metadataOrigin + '/v1/video/programs/' + episodeId, {
-        credentials: 'omit', headers: { Authorization: 'Bearer ' + identity.accessToken },
-      }, 512 * 1024);
-      // This is deliberately narrower than the provider's general entitlement
-      // model. Require explicit free/unrestricted metadata, not DTO-coerced
-      // truthiness. Publish the selected availability window for the native host
-      // to enforce after helper takeover; it is not a fixed app session limit.
-      // Current free-end/term consumers use epoch seconds. Milliseconds refuse.
-      const future = value => Number.isSafeInteger(value) && value < 100000000000 &&
-        value * 1000 > Date.now();
-      phase = 'REPLAY_FREE';
-      const mediaStatus = metadata?.mediaStatus;
-      // Provider drm=false/omitted can select Clear Key, not unencrypted media.
-      // This hint proves neither entitlement nor CENC; the MPD/CDM gate does.
-      if (metadata?.id !== episodeId || metadata.label?.free !== true ||
-        (mediaStatus != null && (typeof mediaStatus !== 'object' || Array.isArray(mediaStatus) ||
-          (mediaStatus.drm !== undefined && typeof mediaStatus.drm !== 'boolean') ||
-          (mediaStatus.downloadOnlyDrm !== undefined && mediaStatus.downloadOnlyDrm !== false)))) throw new Error();
-      phase = 'REPLAY_WINDOW';
-      // Current first-party consumers compare freeEndAt and term.endAt to
-      // floor(Date.now()/1000). Standalone endAt units remain a historical
-      // assumption and are not used as a new selected-program entitlement.
-      if (!future(metadata.freeEndAt) || (!configured && !future(metadata.endAt))) throw new Error();
-      phase = 'REPLAY_RESTRICTIONS';
-      for (const [field, marker] of [['rentalInfo', 'REPLAY_RENTAL'], ['precedenceTerm', 'REPLAY_PRECEDENCE'],
-        ['deviceRestriction', 'REPLAY_DEVICE']]) {
-        if (metadata[field] != null) { phase = marker; throw new Error(); }
-      }
-      phase = 'REPLAY_TRIAL';
-      const trial = metadata.trialWatching;
-      // Public DTO default is disabled, including an empty serialized object.
-      // Do not infer that an enabled trial or unknown shape is full free access.
-      if (trial != null && (typeof trial !== 'object' || Array.isArray(trial) ||
-        Object.keys(trial).some(key => key !== 'enabled') ||
-        (trial.enabled !== undefined && trial.enabled !== false))) throw new Error();
-      phase = 'REPLAY_RESTRICTIONS';
-      // Public DTOs/entity initialization also construct empty informational
-      // records. Partner/provider identities still require inactive defaults.
-      // External-content link/button metadata is separate promotional UI data,
-      // not playback eligibility; it is never navigated, fetched or logged here.
-      const record = value => value != null && typeof value === 'object' && !Array.isArray(value);
-      const emptyStrings = (value, fields, extras = []) => record(value) &&
-        Object.keys(value).every(key => fields.includes(key) || extras.includes(key)) &&
-        fields.every(key => value[key] === undefined || value[key] === '');
-      phase = 'REPLAY_PARTNER';
-      if (metadata.partnerService != null && !emptyStrings(metadata.partnerService, ['id', 'name', 'logoUrl'])) throw new Error();
-      phase = 'REPLAY_EXTERNAL_CONTENT';
-      const external = metadata.externalContent;
-      if (external != null && (!record(external) ||
-        Object.keys(external).some(key => !['link', 'linkText', 'buttonText', 'marks'].includes(key)) ||
-        Object.entries({ link: 2048, linkText: 512, buttonText: 512 }).some(([key, maximum]) =>
-          external[key] !== undefined && (typeof external[key] !== 'string' || external[key].length > maximum)) ||
-        (external.marks !== undefined && (!record(external.marks) ||
-          Object.keys(external.marks).some(key => key !== 'gambling') ||
-          (external.marks.gambling !== undefined && external.marks.gambling !== false))))) throw new Error();
-      phase = 'REPLAY_EXTERNAL_PROVIDER';
-      const provider = metadata.externalProvider;
-      if (provider != null && (!emptyStrings(provider,
-        ['originalId', 'originalSeriesId', 'originalSeasonId', 'originalProgramId'], ['type']) ||
-        (provider.type !== undefined && ![0, 'EXTERNAL_PROVIDER_TYPE_UNKNOWN'].includes(provider.type)))) throw new Error();
-      phase = 'REPLAY_AUTHORITIES';
-      if (metadata.partnerContentViewingAuthorities !== undefined &&
-        (!Array.isArray(metadata.partnerContentViewingAuthorities) || metadata.partnerContentViewingAuthorities.length)) throw new Error();
-      phase = 'REPLAY_TERMS';
-      if (configured && (!Array.isArray(metadata.terms) || !metadata.terms.length || metadata.terms.length > 64 ||
-        metadata.terms.some(term => !record(term) || Object.keys(term).length !== 2 ||
-          !Object.hasOwn(term, 'onDemandType') || !Object.hasOwn(term, 'endAt')))) throw new Error();
-      if (metadata.terms !== undefined && (!Array.isArray(metadata.terms) || metadata.terms.some(term =>
-          ![3, 'VIDEO_ON_DEMAND_TYPE_ADVERTISING'].includes(term?.onDemandType) || !future(term.endAt)))) throw new Error();
-      sourceExpiry = Math.min(metadata.freeEndAt, ...(!configured ? [metadata.endAt] : []),
-        ...(metadata.terms ?? []).map(term => term.endAt)) * 1000;
-      sourceWall = Date.now();
-      alive();
-      phase = 'CONTENT';
-      const program = load(91060).OW.fromJSON(metadata);
-      if (program.id !== episodeId || typeof metadata.playback?.arin !== 'string' ||
-        program.playback?.arin !== metadata.playback.arin || typeof program.playback?.arin !== 'string' ||
-        !/^[A-Za-z0-9_:.~-]{1,256}$/.test(program.playback.arin) ||
-        program.playback.arin === '.' || program.playback.arin === '..') throw new Error();
-      content = { source: { type: 'program', programId: episodeId, arin: program.playback.arin } };
-      timeline = timelineThumbnailPrefix(metadata.timelineThumbComponent, 'programs', episodeId);
-      if (configured) expectedGateway = 'https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/' + program.playback.arin;
-    }
-    const useCase = replay ? 'vod' : 'live';
-    phase = 'SOURCE';
-    const providerFilter = new (load(18278).WebStreamFilter)(clientInfo, content.source, flags);
-    const mapping = load(43306);
-    // This native host supports protected DASH with the provider's custom
-    // Clear Key configuration, not Widevine/FairPlay or raw-key streams. Filter
-    // only real playback capabilities before unchanged provider ad ordering.
-    const nativeFilter = {
-      isAvailableStream: async (stream, kind) =>
-        mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology] === 'dash' &&
-        stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom && !mapping.isRawKeyStream(stream) &&
-        await providerFilter.isAvailableStream(stream, kind),
-      isAvailableManifest: (manifest, kind) => providerFilter.isAvailableManifest(manifest, kind),
-    };
-    const gateway = new (load(17046).PlaybackResourceGateway)(content,
-      nativeFilter,
-      new (load(29067).WebManifestComparator)(), load(87).DOMAINS);
-    const streams = await gateway.fetchAvailableStreams(useCase);
-    alive();
-    if (!Array.isArray(streams) || !streams.length) throw new Error();
-    const stream = streams[0];
-    if (stream.streamingTechnology !== 'dash' || stream.drm !== 'custom' || stream.isRawKey ||
-      !Array.isArray(stream.manifestChain) || !stream.manifestChain.length) throw new Error();
-    const manifest = stream.manifestChain[0];
-    // Do not search for a different/ad-free source. CSAI orchestrates a separate
-    // client ad player; its presence is not evidence of a server access gate.
-    // The user requested removing our adapter prerequisite for this experiment.
-    // Keep the original selected content URL and query/configuration builders.
-    const modes = load(45808).PlaybackResourceAdInsertionMode;
-    const directModes = [modes.AD_INSERTION_MODE_NONE, modes.AD_INSERTION_MODE_CSAI,
-      modes.AD_INSERTION_MODE_ABEMA_DEFAULT].filter(mode => mode !== undefined);
-    if (!directModes.includes(manifest.adInsertion?.mode)) {
-      // MediaTailor needs the server-returned session manifest, not this URL.
-      // This is missing source resolution, not an ad-completion requirement.
-      phase = modes.AD_INSERTION_MODE_MEDIATAILOR !== undefined &&
-        manifest.adInsertion?.mode === modes.AD_INSERTION_MODE_MEDIATAILOR ?
-        'SOURCE_SESSION_REQUIRED' : 'SOURCE_MODE_UNSUPPORTED';
-      throw new Error();
-    }
-    const url = new URL(manifest.url);
-    for (const [name, value] of load(32025).getManifestQuery({ useCase, isAdEnabled: true,
-      appType: clientInfo.app.type, stream, manifest, contentSourceType: content.source.type,
-      safariMaxHeight: undefined })) if (value !== undefined) url.searchParams.append(name, value);
-    selected = load(65364).createMediaURL({ playbackURL: url.href, content,
-      query: { t: identity.mediaToken, enc: 'clear', dtid: content.source.deviceTypeId } });
-    if (typeof selected !== 'string' || selected.length > 2048) throw new Error();
-    if (configured) {
-      const sourceUrl = new URL(selected);
-      if (sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password || sourceUrl.hash ||
-        sourceUrl.port || !sourceUrl.pathname.endsWith('.mpd') ||
-        !new RegExp('(^|/)' + episodeId + '([/.]|$)').test(sourceUrl.pathname) ||
-        sourceUrl.pathname.includes('%') || sourceUrl.pathname.split('/').some(part => part === '.' || part === '..') ||
-        sourceUrl.searchParams.getAll('t').length !== 1 || sourceUrl.searchParams.get('t') !== identity.mediaToken) throw new Error();
-    }
-    phase = 'CONFIG';
-    const configuration = load(73418).createConfiguration(stream.drm, stream.licenseTemplateURL,
-      stream.certificateTemplateURL, clientInfo, content);
-    if (configuration?.keySystemId !== load(75284).CUSTOM_KEY_SYSTEM_ID) throw new Error();
-    const licenseURL = new URL(configuration?.licenseUrl);
-    if (licenseURL.protocol !== 'https:' || licenseURL.hostname !== 'license.p-c3-e.abema-tv.com' || licenseURL.port ||
-      licenseURL.pathname !== '/abematv-dash' || licenseURL.username || licenseURL.password || licenseURL.hash) throw new Error();
-    if (configured) {
-      const names = Array.from(licenseURL.searchParams.keys());
-      if (new Set(names).size !== names.length ||
-        names.some(name => !['t', 'ct', 'cid', 'tt', 'tk', 'dt'].includes(name)) ||
-        licenseURL.searchParams.get('ct') !== 'program' || licenseURL.searchParams.get('cid') !== episodeId ||
-        licenseURL.searchParams.get('t') !== identity.mediaToken) throw new Error();
-    }
-    selectedEpisode = episodeId;
-    license = licenseURL.href;
-  }
-  async function prepareChannelSource(load, identity, browser, configuredChannel, channelId, channelDiagnostic, modernChannelContext, freshRegion) {
-    const refuseChannel = category => { if (channelDiagnostic) phase = category; throw new Error(); };
-    let channelURL = 'https://api.abema.io/v1/channels';
-    let deviceTypeId;
-    if (modernChannelContext) {
-      phase = 'CHANNEL_REGION';
-      const region = freshRegion ?? await requireSlotRegion(true); alive();
-      window.__CLIENT_REGION__ = region;
-      installRamContext(load, identity);
-      phase = 'CHANNEL_DEVICE';
-      const timer = setTimeout(() => { if (!stopped) { remember('TIMER_EXPIRED'); stop(true); } }, __ABEMA_REQUEST_MS__);
-      let result;
-      try { result = await load(44680).L().getDeviceTypeId(); }
-      finally { clearTimeout(timer); }
-      alive();
-      if (!result || deviceRequests !== 1 || (result.ok !== true && result.ok !== false)) refuseContext();
-      if (result.ok) {
-        deviceTypeId = result.val?.deviceTypeId;
-        if (deviceStatus !== 200 || deviceTypeId !== deviceResponseId ||
-          deviceTypeId !== undefined && !validDeviceId(deviceTypeId)) refuseContext();
-      } else if (![400, 500].includes(deviceStatus)) refuseContext();
-      const division = load(42561).w();
-      if (!division || typeof division !== 'object' || Array.isArray(division) ||
-        (region.divisionCode === 0 ? Object.keys(division).length !== 0 :
-          Object.keys(division).join(',') !== 'division' || division.division !== region.divisionCode)) refuseContext();
-      channelURL = new URL('/v1/channels', load(74284).kt.api);
-      for (const [key, value] of Object.entries(division)) channelURL.searchParams.set(key, value);
-      if (deviceTypeId !== undefined) channelURL.searchParams.set('dtid', deviceTypeId);
-    }
-    if (channelDiagnostic) phase = 'CHANNEL_REQUEST';
-    const metadata = await json(channelURL, { credentials: 'omit' }, configuredChannel ? 512 * 1024 : 1024 * 1024);
-    if (channelDiagnostic) phase = 'CHANNEL_RESPONSE';
-    if (configuredChannel && (!metadata || !Array.isArray(metadata.channels) || metadata.channels.length > 500 ||
-      metadata.channels.some(channel => !channel || typeof channel !== 'object' || Array.isArray(channel) ||
-        typeof channel.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(channel.id)))) refuseChannel('CHANNEL_ENVELOPE_REFUSED');
-    const channels = metadata.channels?.filter(channel => channel.id === channelId);
-    if (!Array.isArray(channels) || channels.length !== 1) refuseChannel('CHANNEL_SELECTION_REFUSED');
-    // A channel ABEMA isn't opening for viewing (between broadcasts, #632) is
-    // still refused; this one closed phase is always reported so the viewer
-    // can wait for it instead of showing a preparation failure.
-    if (!modernChannelContext && channels[0].viewingOpened !== true) { phase = 'CHANNEL_UNAVAILABLE'; throw new Error(); }
-    if (typeof channels[0].playback?.dash !== 'string') refuseChannel('CHANNEL_PLAYLIST_REFUSED');
-    if (channels[0].status?.drm !== undefined && typeof channels[0].status.drm !== 'boolean') refuseChannel('CHANNEL_DRM_REFUSED');
-    const channel = channels[0];
-    if (configuredChannel) {
-      const playback = channel.playback;
-      if (!playback || typeof playback !== 'object' || Array.isArray(playback)) refuseChannel('CHANNEL_PLAYLIST_REFUSED');
-      if ((channel.status != null && (typeof channel.status !== 'object' || Array.isArray(channel.status))) ||
-        channel.status?.drm === true) refuseChannel('CHANNEL_DRM_REFUSED');
-      if (!usableChannelPlaylist(playback.dash, channelId)) refuseChannel('CHANNEL_PLAYLIST_REFUSED');
-      if (playback.yospace !== undefined && (!playback.yospace || typeof playback.yospace !== 'object' || Array.isArray(playback.yospace) ||
-          (playback.yospace.dash !== undefined && (typeof playback.yospace.dash !== 'string' ||
-            playback.yospace.dash.length > 2048 || /[\u0000-\u0020\\]/.test(playback.yospace.dash))))) refuseChannel('CHANNEL_ALTERNATE_REFUSED');
-    }
-    phase = 'SOURCE';
-    const model = modernChannelContext ? load(40579).c.fromObject(channel) : null;
-    if (modernChannelContext && (model.id !== channelId || model.playlists?.dash !== channel.playback.dash ||
-      model.status?.drm !== (channel.status?.drm ?? false) ||
-      model.playlists?.yospace?.dash !== (channel.playback.yospace?.dash ?? (channel.playback.yospace !== undefined ? '' : undefined)))) refuseContext();
-    // Fresh owned identity + advertised playlists, not the full player's
-    // global token store. Only the modern context supplies the verified
-    // device ID. No ad cluster is invented or plain/ad-free selection forced.
-    selected = load(21470).tw({ sourceParam: { type: load(68610).Y1.Streaming,
-      playlists: modernChannelContext ? model.playlists : channel.playback, isDrm: channel.status?.drm === true,
-      contentId: channel.id, mediaToken: identity.mediaToken,
-      ...(modernChannelContext ? { dtid: deviceTypeId ?? null } : {}) },
-      preferDashPlaylist: true, enforcePlainStream: false, ua: browser });
-    if (typeof selected !== 'string' || !selected) throw new Error();
-    if (configuredChannel) {
-      // The provider may leave an advertised alternate unused. Its selector
-      // performs no I/O; bind the returned choice before any native request,
-      // preserving its advertisement decision without a second selection.
-      const source = new URL(selected);
-      const allowed = new Set(['t', 'enc', 'dt', 'ut', 'sw']);
-      if (modernChannelContext && deviceTypeId !== undefined) allowed.add('dtid');
-      if (!usableChannelPlaylist(selected, channelId) || source.href.length > 2048 ||
-        [...source.searchParams.keys()].some(key => !allowed.has(key)) ||
-        source.search.slice(1).split('&').some(pair => !pair.includes('=') || !allowed.has(pair.split('=')[0]) || !pair.slice(pair.indexOf('=') + 1)) ||
-        new Set(source.searchParams.keys()).size !== [...source.searchParams.keys()].length ||
-        source.searchParams.get('t') !== identity.mediaToken || source.searchParams.get('enc') !== 'clear' ||
-        source.searchParams.get('ut') !== '1' || !['pc_chrome', 'pc_unknown'].includes(source.searchParams.get('dt')) ||
-        (modernChannelContext && source.searchParams.get('dtid') !== (deviceTypeId === undefined ? null : String(deviceTypeId))) ||
-        (source.searchParams.has('sw') && source.searchParams.get('sw') !== '0')) throw new Error();
-    }
-    phase = 'CONFIG';
-    await prepareLegacyLicense(load, identity, channelId);
-    selectedChannel = channelId;
-  }
-  function usableChannelPlaylist(value, channelId) {
-    if (typeof value !== 'string' || value.length < 1 || value.length > 2048 || /[\u0000-\u0020\\]/.test(value)) return false;
-    const raw = value.split('?')[0];
-    if (raw.includes('%') || raw.split('/').some(part => part === '.' || part === '..')) return false;
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash &&
-      /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname) &&
-      url.pathname.startsWith('/channel/' + channelId + '/') && url.pathname.endsWith('.mpd') &&
-      /^[A-Za-z0-9_./~$-]+$/.test(url.pathname);
-  }
-  async function prepareLegacyLicense(load, identity, contentId, contentType = 'channel') {
+  function prepareLegacyLicense(load, identity, contentId, contentType = 'channel') {
     // Public legacy DASH wrapper binds the Clear Key endpoint to a Linear
     // channel, or Timeshift slot, using these three parameters. Compose URL fields only;
     // response processing stays in the unchanged provider helper.
@@ -881,187 +971,9 @@
     url.searchParams.set('ct', contentType);
     license = url.href;
   }
-  async function prepareSlotSource(load, identity, browser, [channelId, slotId]) {
-    // Fixed public HTML is read as data in this cookie-free owned runtime.
-    // Never load/execute the page or fabricate GPS/country/timezone. A CDN200,
-    // saved route, returned playlist or Japan-only policy is not positive region proof.
-    phase = 'SLOT_REGION';
-    const region = await requireSlotRegion();
-    alive();
-    phase = 'CONTENT';
-    const raw = await json('https://api.p-c3-e.abema-tv.com/v1/media/slots/' + slotId + '?include=payperview', {
-      credentials: 'omit', cache: 'no-store', headers: { Authorization: 'Bearer ' + identity.accessToken },
-    }, 512 * 1024);
-    const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
-    if (!record(raw)) refuseResponse();
-    const slot = raw.slot;
-    if (!record(slot) || slot.id !== slotId || slot.channelId !== channelId) refuseResponse();
-    const seconds = value => Number.isSafeInteger(value) && value > 0 && value < 100000000000;
-    const future = value => seconds(value) && value * 1000 > Date.now();
-    if (!seconds(slot.startAt) || !seconds(slot.endAt) || slot.startAt >= slot.endAt) throw new Error();
-    const now = Date.now();
-    const chase = slot.startAt * 1000 <= now && now < slot.endAt * 1000;
-    if (slot.startAt * 1000 > now) { phase = 'SLOT_NOT_STARTED'; slotStartAt = slot.startAt; throw new Error(); }
-    if (chase && continuousSlotPlayback) {
-      phase = 'SLOT_RESTRICTIONS';
-      if ((slot.flags !== undefined && (!record(slot.flags) ||
-          (slot.flags.paused !== undefined && slot.flags.paused !== false))) ||
-        (slot.payperview !== undefined && slot.payperview !== null) ||
-        (raw.payperview !== undefined && raw.payperview !== null) ||
-        (raw.payPerView !== undefined && raw.payPerView !== null) ||
-        !record(slot.broadcastRegionPolicies) ||
-        ![0, 1, 'BROADCAST_REGION_ALLOW_ALL', 'BROADCAST_REGION_ALLOW_ONLY_JAPAN'].includes(slot.broadcastRegionPolicies.linear)) throw new Error();
-      // Linear viewing is a deliberate mode chosen from the fresh occurrence,
-      // not Chase entitlement or a fallback from a refused source. Its original
-      // account lifetime remains active across subsequent channel broadcasts.
-      slotPremiumExpiry = slotPremiumCandidate = slotChaseCandidate = slotChaseExpiry = undefined;
-      modernContext = accountExpiry !== undefined;
-      await prepareChannelSource(load, identity, browser, true, channelId, false, modernContext, region);
-      alive();
-      selectedSlot = slotId;
-      selectedLinear = true;
-      return;
-    }
-    if (continuousSlotPlayback && slotPremiumCandidate !== undefined) {
-      slotPremiumExpiry = slotPremiumCandidate;
-      slotPremiumCandidate = undefined;
-      alive();
-    }
-    phase = 'SLOT_FREE';
-    const premium = slotPremiumExpiry !== undefined;
-    if (!record(slot.flags) || (chase ? slot.flags.chasePlay !== true :
-      slot.flags.timeshift !== true || (!premium && slot.flags.timeshiftFree !== true))) throw new Error();
-    phase = 'SLOT_RESTRICTIONS';
-    if ((slot.flags.paused !== undefined && slot.flags.paused !== false) ||
-      (slot.mark !== undefined && (!record(slot.mark) || (slot.mark.drm !== undefined && slot.mark.drm !== false))) ||
-      (slot.payperview !== undefined && slot.payperview !== null) ||
-      // Outer PPV forms are unverified. Refuse non-null values locally rather
-      // than discard ambiguous paid metadata while unwrapping the known slot.
-      (raw.payperview !== undefined && raw.payperview !== null) ||
-      (raw.payPerView !== undefined && raw.payPerView !== null) ||
-      !record(slot.broadcastRegionPolicies) ||
-      ![0, 1, 'BROADCAST_REGION_ALLOW_ALL', 'BROADCAST_REGION_ALLOW_ONLY_JAPAN'].includes(slot.broadcastRegionPolicies.timeshift) ||
-      (chase && ![0, 1, 'BROADCAST_REGION_ALLOW_ALL', 'BROADCAST_REGION_ALLOW_ONLY_JAPAN'].includes(slot.broadcastRegionPolicies.linear))) throw new Error();
-    phase = 'SLOT_WINDOW';
-    if (chase) {
-      if (!slotChaseCandidate || slotChaseCandidate.expiresAtMs <= Date.now() ||
-        !boundedAuthorityIds(slot.chasePlayFeatureAuthorityIds) ||
-        !slot.chasePlayFeatureAuthorityIds.some(id => slotChaseCandidate.authorityIds.includes(id)) ||
-        !(premium ? future(slot.timeshiftEndAt) : future(slot.timeshiftFreeEndAt))) throw new Error();
-      slotChaseExpiry = slotChaseCandidate.expiresAtMs;
-      sourceExpiry = (premium ? slot.timeshiftEndAt : slot.timeshiftFreeEndAt) * 1000;
-      sourceWall = Date.now();
-      alive();
-    } else {
-      // Ended ordinary catch-up keeps its existing independent Free/Premium
-      // windows. Unused Chase candidates never grant or truncate this arm.
-      if (!future(slot.timeshiftEndAt) || (!premium && slot.timeshiftFreeEndAt !== undefined &&
-        slot.timeshiftFreeEndAt !== 0 && !future(slot.timeshiftFreeEndAt))) throw new Error();
-      sourceExpiry = Math.min(slot.timeshiftEndAt,
-        ...(!premium && slot.timeshiftFreeEndAt !== undefined && slot.timeshiftFreeEndAt !== 0
-          ? [slot.timeshiftFreeEndAt] : [])) * 1000;
-      sourceWall = Date.now();
-      alive();
-    }
-    const playlists = chase ? slot.chasePlayback : slot.playback;
-    phase = 'SOURCE';
-    if (!record(playlists) || !usableSlotPlaylist(playlists.dash, slotId) ||
-      (playlists.yospace !== undefined && (!record(playlists.yospace) ||
-        (playlists.yospace.dash !== undefined && (typeof playlists.yospace.dash !== 'string' ||
-          playlists.yospace.dash.length > 2048 || /[\u0000-\u0020\\]/.test(playlists.yospace.dash)))))) throw new Error();
-    // Provider initial ad-cluster0 and absent device classification are verified
-    // defaults. Keep truthful Android UA, unchanged ad selection, and no forced
-    // plain mode or invented completion/tracking. Separate IMA remains outside
-    // the user-approved debug native path, as for existing configured episodes.
-    selected = load(21470).tw({ sourceParam: { type: load(68610).Y1.Streaming,
-      playlists, isDrm: slot.mark?.drm === true, contentId: slotId,
-      mediaToken: identity.mediaToken, cffId: 0, dtid: null },
-      preferDashPlaylist: true, enforcePlainStream: false, ua: browser });
-    if (!usableSlotPlaylist(selected, slotId)) throw new Error();
-    const url = new URL(selected);
-    const allowed = new Set(['t', 'enc', 'dt', 'ut', 'ccf', 'sw']);
-    const names = [...url.searchParams.keys()];
-    if (new Set(names).size !== names.length || names.some(key => !allowed.has(key)) ||
-      url.search.slice(1).split('&').some(pair => !pair.includes('=') || !allowed.has(pair.split('=')[0]) || !pair.slice(pair.indexOf('=') + 1)) ||
-      url.searchParams.get('t') !== identity.mediaToken || url.searchParams.get('enc') !== 'clear' ||
-      url.searchParams.get('ut') !== '1' || url.searchParams.get('ccf') !== '0' ||
-      !['pc_chrome', 'pc_unknown'].includes(url.searchParams.get('dt')) ||
-      (url.searchParams.has('sw') && url.searchParams.get('sw') !== '0')) throw new Error();
-    phase = 'CONFIG';
-    await prepareLegacyLicense(load, identity, slotId, 'slot');
-    selectedChannel = channelId;
-    selectedSlot = slotId;
-    selectedChase = chase;
-    if (!chase) timeline = timelineThumbnailPrefix(slot.timelineThumbComponent, 'slots', slotId);
-  }
-  // Public timeline sprites on ABEMA's image host (#673), bound to the
-  // selected slot or program. Anything else means no thumbnails, never a failure.
-  function timelineThumbnailPrefix(component, kind, id) {
-    if (!component || typeof component !== 'object' || Array.isArray(component) ||
-      component.extension !== 'png' || typeof component.urlPrefix !== 'string') return undefined;
-    const prefix = component.urlPrefix;
-    const expected = 'https://image.p-c2-x.abema-tv.com/media/' + kind + '/' + id + '/';
-    if (prefix.length > 512 || !prefix.startsWith(expected) ||
-      !/^[A-Za-z0-9_-]{1,64}\/timeline$/.test(prefix.slice(expected.length))) return undefined;
-    return prefix;
-  }
   function boundedAuthorityIds(value) {
     return Array.isArray(value) && value.length >= 1 && value.length <= 1000 &&
       value.every(id => typeof id === 'string' && id.length >= 1 && id.length <= 256) &&
       new Set(value).size === value.length && value.reduce((size, id) => size + id.length, 0) <= 65536;
-  }
-  function usableSlotPlaylist(value, slotId) {
-    if (typeof value !== 'string' || value.length < 1 || value.length > 2048 ||
-      /[\u0000-\u0020\\#]/.test(value)) return false;
-    const raw = value.split('?')[0];
-    if (!/^https:\/\/[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net\//.test(raw) || raw.includes('%') ||
-      raw.split('/').some(part => part === '.' || part === '..')) return false;
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-      /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname) &&
-      url.pathname.split('/').includes(slotId) && url.pathname.endsWith('.mpd') &&
-      /^[A-Za-z0-9_./~$-]+$/.test(url.pathname);
-  }
-  async function requireSlotRegion(channel = false) {
-    // The caller owns this role. Provider data cannot supply phase names.
-    phase = channel ? 'CHANNEL_REGION_PAGE' : 'SLOT_REGION_PAGE';
-    const bytes = await fetchBytes('https://abema.tv/now-on-air/abema-news', { credentials: 'omit', cache: 'no-store' }, 512 * 1024);
-    let text;
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-    finally { bytes.fill(0); }
-    if (text.includes('com-application-SorryPage')) throw new Error();
-    const assignments = [...text.matchAll(/window\.__CLIENT_REGION__\s*=\s*/g)];
-    if (assignments.length !== 1) refuseResponse();
-    const start = assignments[0].index + assignments[0][0].length;
-    if (text[start] !== '{') refuseResponse();
-    let quoted = false, escaped = false, depth = 0, end = -1;
-    for (let at = start; at < Math.min(text.length, start + 8192); at++) {
-      const char = text[at];
-      if (quoted) {
-        if (escaped) escaped = false;
-        else if (char === '\\') escaped = true;
-        else if (char === '"') quoted = false;
-      } else if (char === '"') quoted = true;
-      else if (char === '{') depth++;
-      else if (char === '}' && --depth === 0) { end = at + 1; break; }
-    }
-    if (end < 0 || !/^\s*;/.test(text.slice(end))) refuseResponse();
-    let region;
-    try { region = parseBoundedJsonText(text.slice(start, end)); }
-    catch { refuseResponse(); }
-    if (!region || Array.isArray(region) || region.isAllowed !== true || typeof region.status !== 'boolean' ||
-      region.isoCountryCode !== 'JP' || region.divisionCode !== 0 ||
-      !['https://ds-glb-linear-abematv.akamaized.net/region', 'https://ds-linear-abematv.akamaized.net/region'].includes(region.cdnURL) ||
-      (region.timezone !== undefined && (typeof region.timezone !== 'string' || region.timezone.length > 64))) throw new Error();
-    if (region.status) {
-      // Provider status=true requires this additional CDN check. Requiring200
-      // rather than its transport-error fallback is a stricter local refusal;
-      // this status alone is never treated as returned Japan/country evidence.
-      phase = channel ? 'CHANNEL_REGION_CDN' : 'SLOT_REGION_CDN';
-      const checked = await fetchBytes(region.cdnURL, { credentials: 'omit', cache: 'no-store' }, 4096);
-      checked.fill(0);
-    }
-    alive();
-    return region;
   }
 })();

@@ -513,6 +513,25 @@ host class or port is left out instead of written `-`.
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 
+## Operation counters
+
+`packages/core/src/operation_stats.rs` (#1380) holds the rules of Android's
+process-local counters (`OperationStats`, used by `StoreLockStats`, ABEMA
+account checks and the failure journal's writer):
+
+- the default 30 s window;
+- the clamps for a peak (0 to 1,000,000,000) and a duration (0 to 86,400,000 ms);
+- the group and event name patterns (`operation_stats_name_valid`);
+- how a window becomes its lines (`operation_stats_drain`).
+
+The host keeps the running totals as plain storage and does not call the core
+for each count. It checks each distinct name once, and at a flush passes
+`operation_stats_drain` a snapshot (`OperationStatsWindow`). The core says
+whether the window is due and returns one line's fields per counter.
+`viewer_main_step_fields` writes `ViewerMainSteps`' line. The vectors are
+`conformance/diagnostics/operation-stats-*.json` and
+`viewer-main-step-fields.json`.
+
 ## Feed failures
 
 `packages/core/src/feed` holds the feed-failure engine (#991 phase 3), ported

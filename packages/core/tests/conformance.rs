@@ -126,6 +126,10 @@ functions! {
     replay_length_next(candidates);
     diagnostic_event_line(tag, event, fields);
     diagnostic_line(tag, fields);
+    operation_stats_limits();
+    operation_stats_name_valid(kind, name);
+    operation_stats_drain(window, now_ms, force);
+    viewer_main_step_fields(step, ms);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);

@@ -89,7 +89,9 @@ with a software CDM; a secure-decoder feed would be reported unavailable.
 Phone and TV share the code, setting and More item. The controlled browser
 fixture and the web client do not implement it, and no Apple implementation
 exists; a web version would need readable frames (for example a canvas copy of
-a non-protected video element) and its own recognizer.
+a non-protected video element) and its own recognizer. Which text is a
+name's printed reading, and its romanization, come from the shared core
+([#1383](https://github.com/altendky/tachiai/issues/1383)).
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).

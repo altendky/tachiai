@@ -1,0 +1,16 @@
+{
+  "function": "frame_text_stability_start",
+  "description": "An empty stability filter, counting identities from 1.",
+  "cases": [
+    {
+      "name": "empty",
+      "input": {},
+      "expected": {
+        "previous": [],
+        "held": [],
+        "replaced": [],
+        "nextId": 1
+      }
+    }
+  ]
+}

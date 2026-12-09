@@ -1,0 +1,1806 @@
+{
+  "function": "frame_text_boxes_overlap",
+  "description": "Whether a new box covers at least 0.3 of the smaller box (Android's frameTextBoxesOverlap).",
+  "cases": [
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x50 and 0,0 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x50 and 10,5 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x50 and 50,25 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x50 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "0,0 100x50 and 0,0 0x0"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "0,0 100x50 and 30,10 40x20"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x50 and 0,0 100x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "0,0 100x50 and 0,0 141x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "0,0 100x50 and 0,0 142x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "0,0 100x50 and -10,-10 30x30"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "10,5 100x50 and 0,0 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "10,5 100x50 and 10,5 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "10,5 100x50 and 50,25 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "10,5 100x50 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "10,5 100x50 and 0,0 0x0"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "10,5 100x50 and 30,10 40x20"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "10,5 100x50 and 0,0 100x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "10,5 100x50 and 0,0 141x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "10,5 100x50 and 0,0 142x100"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "10,5 100x50 and -10,-10 30x30"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "50,25 100x50 and 0,0 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "50,25 100x50 and 10,5 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "50,25 100x50 and 50,25 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "50,25 100x50 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "50,25 100x50 and 0,0 0x0"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "50,25 100x50 and 30,10 40x20"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "50,25 100x50 and 0,0 100x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "50,25 100x50 and 0,0 141x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "50,25 100x50 and 0,0 142x100"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "50,25 100x50 and -10,-10 30x30"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "100,0 100x50 and 0,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "100,0 100x50 and 10,5 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "100,0 100x50 and 50,25 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "100,0 100x50 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "100,0 100x50 and 0,0 0x0"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "100,0 100x50 and 30,10 40x20"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "100,0 100x50 and 0,0 100x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "100,0 100x50 and 0,0 141x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "100,0 100x50 and 0,0 142x100"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "100,0 100x50 and -10,-10 30x30"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 0x0 and 0,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "0,0 0x0 and 10,5 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "0,0 0x0 and 50,25 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 0x0 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "0,0 0x0 and 0,0 0x0"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "0,0 0x0 and 30,10 40x20"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 0x0 and 0,0 100x100"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "0,0 0x0 and 0,0 141x100"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "0,0 0x0 and 0,0 142x100"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "0,0 0x0 and -10,-10 30x30"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "30,10 40x20 and 0,0 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "30,10 40x20 and 10,5 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "30,10 40x20 and 50,25 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "30,10 40x20 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "30,10 40x20 and 0,0 0x0"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "30,10 40x20 and 30,10 40x20"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "30,10 40x20 and 0,0 100x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "30,10 40x20 and 0,0 141x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "30,10 40x20 and 0,0 142x100"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "30,10 40x20 and -10,-10 30x30"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x100 and 0,0 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x100 and 10,5 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x100 and 50,25 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x100 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "0,0 100x100 and 0,0 0x0"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "0,0 100x100 and 30,10 40x20"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 100x100 and 0,0 100x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "0,0 100x100 and 0,0 141x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "0,0 100x100 and 0,0 142x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "0,0 100x100 and -10,-10 30x30"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 141x100 and 0,0 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "0,0 141x100 and 10,5 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "0,0 141x100 and 50,25 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 141x100 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "0,0 141x100 and 0,0 0x0"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "0,0 141x100 and 30,10 40x20"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 141x100 and 0,0 100x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "0,0 141x100 and 0,0 141x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "0,0 141x100 and 0,0 142x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "0,0 141x100 and -10,-10 30x30"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 142x100 and 0,0 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "0,0 142x100 and 10,5 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "0,0 142x100 and 50,25 100x50"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 142x100 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "0,0 142x100 and 0,0 0x0"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "0,0 142x100 and 30,10 40x20"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "0,0 142x100 and 0,0 100x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "0,0 142x100 and 0,0 141x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "0,0 142x100 and 0,0 142x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "0,0 142x100 and -10,-10 30x30"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 50,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "-10,-10 30x30 and 0,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 50,
+          "left": 10,
+          "top": 5,
+          "width": 100
+        }
+      },
+      "name": "-10,-10 30x30 and 10,5 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 50,
+          "left": 50,
+          "top": 25,
+          "width": 100
+        }
+      },
+      "name": "-10,-10 30x30 and 50,25 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 50,
+          "left": 100,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "-10,-10 30x30 and 100,0 100x50"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        }
+      },
+      "name": "-10,-10 30x30 and 0,0 0x0"
+    },
+    {
+      "expected": false,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 20,
+          "left": 30,
+          "top": 10,
+          "width": 40
+        }
+      },
+      "name": "-10,-10 30x30 and 30,10 40x20"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        }
+      },
+      "name": "-10,-10 30x30 and 0,0 100x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 141
+        }
+      },
+      "name": "-10,-10 30x30 and 0,0 141x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 100,
+          "left": 0,
+          "top": 0,
+          "width": 142
+        }
+      },
+      "name": "-10,-10 30x30 and 0,0 142x100"
+    },
+    {
+      "expected": true,
+      "input": {
+        "a": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        },
+        "b": {
+          "height": 30,
+          "left": -10,
+          "top": -10,
+          "width": 30
+        }
+      },
+      "name": "-10,-10 30x30 and -10,-10 30x30"
+    }
+  ]
+}

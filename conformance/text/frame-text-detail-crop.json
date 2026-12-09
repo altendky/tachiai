@@ -1,0 +1,141 @@
+{
+  "function": "frame_text_detail_crop",
+  "description": "Where a region of the sample sits in the higher-resolution capture and how much its crop is enlarged (Android's FrameTextRunner recognizeRegion); none for an empty region.",
+  "cases": [
+    {
+      "expected": {
+        "crop": {
+          "height": 80,
+          "left": 200,
+          "top": 100,
+          "width": 400
+        },
+        "scale": 2.0,
+        "zoom": 2.0
+      },
+      "input": {
+        "detailHeight": 1080,
+        "detailWidth": 1920,
+        "region": {
+          "height": 40,
+          "left": 100,
+          "top": 50,
+          "width": 200
+        },
+        "sampleWidth": 960
+      },
+      "name": "100,50 200x40 of a 960 wide sample in a 1920x1080 capture"
+    },
+    {
+      "expected": {
+        "crop": {
+          "height": 1080,
+          "left": 0,
+          "top": 0,
+          "width": 1920
+        },
+        "scale": 2.0,
+        "zoom": 1.0
+      },
+      "input": {
+        "detailHeight": 1080,
+        "detailWidth": 1920,
+        "region": {
+          "height": 540,
+          "left": 0,
+          "top": 0,
+          "width": 960
+        },
+        "sampleWidth": 960
+      },
+      "name": "0,0 960x540 of a 960 wide sample in a 1920x1080 capture"
+    },
+    {
+      "expected": {
+        "crop": {
+          "height": 20,
+          "left": 1900,
+          "top": 1060,
+          "width": 20
+        },
+        "scale": 2.0,
+        "zoom": 3.0
+      },
+      "input": {
+        "detailHeight": 1080,
+        "detailWidth": 1920,
+        "region": {
+          "height": 50,
+          "left": 950,
+          "top": 530,
+          "width": 50
+        },
+        "sampleWidth": 960
+      },
+      "name": "950,530 50x50 of a 960 wide sample in a 1920x1080 capture"
+    },
+    {
+      "expected": {
+        "crop": {
+          "height": 13,
+          "left": 499,
+          "top": 316,
+          "width": 25
+        },
+        "scale": 1.5,
+        "zoom": 3.0
+      },
+      "input": {
+        "detailHeight": 810,
+        "detailWidth": 1440,
+        "region": {
+          "height": 9,
+          "left": 333,
+          "top": 211,
+          "width": 17
+        },
+        "sampleWidth": 960
+      },
+      "name": "333,211 17x9 of a 960 wide sample in a 1440x810 capture"
+    },
+    {
+      "expected": null,
+      "input": {
+        "detailHeight": 1080,
+        "detailWidth": 1920,
+        "region": {
+          "height": 9,
+          "left": 10,
+          "top": 10,
+          "width": 0
+        },
+        "sampleWidth": 960
+      },
+      "name": "10,10 0x9 of a 960 wide sample in a 1920x1080 capture"
+    },
+    {
+      "expected": {
+        "crop": {
+          "height": 600,
+          "left": 20,
+          "top": 20,
+          "width": 600
+        },
+        "scale": 2.0,
+        "zoom": 1.0
+      },
+      "input": {
+        "detailHeight": 1080,
+        "detailWidth": 1920,
+        "region": {
+          "height": 300,
+          "left": 10,
+          "top": 10,
+          "width": 300
+        },
+        "sampleWidth": 960
+      },
+      "name": "10,10 300x300 of a 960 wide sample in a 1920x1080 capture"
+    }
+  ]
+}

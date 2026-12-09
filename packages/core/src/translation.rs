@@ -1,8 +1,14 @@
-//! Which text a fixed source language may translate (#1357), and readings
-//! of Japanese names in the video (#664).
+//! Which text a fixed source language may translate (#1357), readings of
+//! Japanese names in the video, and the rules of translating text in the
+//! video (#664).
 
+mod frame;
+mod letters;
+mod names;
 mod reading;
 
+pub use frame::*;
+pub use names::*;
 pub use reading::*;
 
 use unicode_script::{Script, UnicodeScript};

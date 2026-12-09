@@ -1,19 +1,20 @@
 package net.fstab.tachiai.presentation
 
+import net.fstab.tachiai.core.PickerLegacyChoice
+import net.fstab.tachiai.core.pickerLegacyChoiceDecode
+import net.fstab.tachiai.core.pickerLegacyChoiceEncode
+
 // Save only public catalogue identity and a local instance UUID. Decoding is
 // independent of the registry: stale or wrong-provider IDs must remain explicit
 // until resolve rejects them, rather than silently selecting another account.
+// The core's former feed-choice string, <SOURCE>|<instance>.
 internal fun encodePrototypeFeedChoice(choice: PrototypeFeedChoice?): String? =
-    choice?.let { "${it.source.name}|${it.instanceId}" }
+    choice?.let { pickerLegacyChoiceEncode(PickerLegacyChoice(it.source.name, it.instanceId)) }
 
-internal fun decodePrototypeFeedChoice(encoded: String?): PrototypeFeedChoice? {
-    if (encoded == null || encoded.length > PrototypeSource.entries.maxOf { it.name.length } + 37) return null
-    return runCatching {
-        val parts = encoded.split('|')
-        check(parts.size == 2)
-        PrototypeFeedChoice(PrototypeSource.valueOf(parts[0]), parts[1])
-    }.getOrNull()
-}
+internal fun decodePrototypeFeedChoice(encoded: String?): PrototypeFeedChoice? =
+    encoded?.takeIf(::wellFormedUtf16)?.let(::pickerLegacyChoiceDecode)?.let {
+        PrototypeFeedChoice(PrototypeSource.valueOf(it.source), it.instance)
+    }
 
 internal fun prototypeFeedAssignments(selection: PrototypeSelection): PrototypeFeedAssignments =
     PrototypeFeedAssignments(selection.feeds[0], selection.feeds[1])

@@ -16,8 +16,9 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
-import net.fstab.tachiai.core.ProviderMediaEvent
-import net.fstab.tachiai.core.providerMediaResponseEvent
+import net.fstab.tachiai.core.MediaResponseAdmission
+import net.fstab.tachiai.core.MediaResponseCheck
+import net.fstab.tachiai.core.mediaResponseAdmission
 import net.fstab.tachiai.platform.network.ProgressingMediaResponse
 import net.fstab.tachiai.platform.network.RoutedHttpsConnection
 import net.fstab.tachiai.platform.network.ProviderTransportException
@@ -269,12 +270,16 @@ internal class BoundedMediaRequests(
                 responseHttp = status
                 openFailureEvent = NativeMediaEvent.RESPONSE_POLICY_FAILED
                 checkActive()
-                // The shared core decides which status is a refusal (#1234).
-                if (providerMediaResponseEvent(status.takeIf { it in 100..599 }) == ProviderMediaEvent.HTTP_REJECTED) {
+                // The shared core decides whether the response is read (#1234,
+                // #1381): a refusal, a range not honored, or one over its limit.
+                val admission = mediaResponseAdmission(MediaResponseCheck(type == C.DATA_TYPE_MANIFEST,
+                    status.takeIf { it in 100..599 }, position, length.takeIf { it != C.LENGTH_UNSET.toLong() },
+                    request.contentLengthLong.takeIf { it >= 0 }, limit))
+                if (admission is MediaResponseAdmission.Rejected) {
                     report(NativeMediaEvent.HTTP_REJECTED, status)
                     // Only bounded manifest-404 classification. No redirects, raw
                     // body logging, decoder exposure or provider knowledge here.
-                    if (type == C.DATA_TYPE_MANIFEST && status == 404 && request.contentLengthLong <= 4096) {
+                    admission.rejectionBodyBytes?.let { bodyLimit ->
                         val errorInput = openErrorInput(request)
                         val body = errorInput?.let {
                             try {
@@ -285,7 +290,7 @@ internal class BoundedMediaRequests(
                                     val count = errorInput.read(buffer)
                                     checkActive()
                                     if (count < 0) break
-                                    if (bytes.size() + count > 4096) throw IOException()
+                                    if (bytes.size() + count > bodyLimit) throw IOException()
                                     bytes.write(buffer, 0, count)
                                 }
                                 bytes.toString("UTF-8")
@@ -305,11 +310,11 @@ internal class BoundedMediaRequests(
                     throw NativeMediaRequestException(NativeMediaRequestFailure.HTTP_REJECTED,
                         httpStatus = status.takeIf { it in 100..599 })
                 }
-                if (position != 0L && status != 206) {
+                if (admission == MediaResponseAdmission.RangeNotHonored) {
                     report(NativeMediaEvent.RANGE_NOT_HONORED, status)
                     throw NativeMediaRequestException(NativeMediaRequestFailure.RANGE_NOT_HONORED)
                 }
-                if (request.contentLengthLong > limit || length > limit) {
+                if (admission == MediaResponseAdmission.LimitReached) {
                     report(NativeMediaEvent.LIMIT_REACHED)
                     responseLimitReached = true
                     throw NativeMediaRequestException(NativeMediaRequestFailure.RESPONSE_LIMIT)

@@ -1,0 +1,214 @@
+{
+  "function": "routed_request_method",
+  "description": "What a routed request's method allows (RoutedHttpsConnection): GET, POST, PUT, OPTIONS and HEAD; a body written only with output and POST or PUT; a body sent with output or by POST and PUT; and a progressing media body only for a GET without output.",
+  "cases": [
+    {
+      "name": "GET",
+      "input": {
+        "method": "GET",
+        "output": false
+      },
+      "expected": {
+        "allowed": true,
+        "writable": false,
+        "sendsBody": false,
+        "progressing": true
+      }
+    },
+    {
+      "name": "GET with output",
+      "input": {
+        "method": "GET",
+        "output": true
+      },
+      "expected": {
+        "allowed": true,
+        "writable": false,
+        "sendsBody": true,
+        "progressing": false
+      }
+    },
+    {
+      "name": "POST",
+      "input": {
+        "method": "POST",
+        "output": false
+      },
+      "expected": {
+        "allowed": true,
+        "writable": false,
+        "sendsBody": true,
+        "progressing": false
+      }
+    },
+    {
+      "name": "POST with output",
+      "input": {
+        "method": "POST",
+        "output": true
+      },
+      "expected": {
+        "allowed": true,
+        "writable": true,
+        "sendsBody": true,
+        "progressing": false
+      }
+    },
+    {
+      "name": "PUT",
+      "input": {
+        "method": "PUT",
+        "output": false
+      },
+      "expected": {
+        "allowed": true,
+        "writable": false,
+        "sendsBody": true,
+        "progressing": false
+      }
+    },
+    {
+      "name": "PUT with output",
+      "input": {
+        "method": "PUT",
+        "output": true
+      },
+      "expected": {
+        "allowed": true,
+        "writable": true,
+        "sendsBody": true,
+        "progressing": false
+      }
+    },
+    {
+      "name": "OPTIONS",
+      "input": {
+        "method": "OPTIONS",
+        "output": false
+      },
+      "expected": {
+        "allowed": true,
+        "writable": false,
+        "sendsBody": false,
+        "progressing": false
+      }
+    },
+    {
+      "name": "OPTIONS with output",
+      "input": {
+        "method": "OPTIONS",
+        "output": true
+      },
+      "expected": {
+        "allowed": true,
+        "writable": false,
+        "sendsBody": true,
+        "progressing": false
+      }
+    },
+    {
+      "name": "HEAD",
+      "input": {
+        "method": "HEAD",
+        "output": false
+      },
+      "expected": {
+        "allowed": true,
+        "writable": false,
+        "sendsBody": false,
+        "progressing": false
+      }
+    },
+    {
+      "name": "HEAD with output",
+      "input": {
+        "method": "HEAD",
+        "output": true
+      },
+      "expected": {
+        "allowed": true,
+        "writable": false,
+        "sendsBody": true,
+        "progressing": false
+      }
+    },
+    {
+      "name": "DELETE",
+      "input": {
+        "method": "DELETE",
+        "output": false
+      },
+      "expected": {
+        "allowed": false,
+        "writable": false,
+        "sendsBody": false,
+        "progressing": false
+      }
+    },
+    {
+      "name": "DELETE with output",
+      "input": {
+        "method": "DELETE",
+        "output": true
+      },
+      "expected": {
+        "allowed": false,
+        "writable": false,
+        "sendsBody": true,
+        "progressing": false
+      }
+    },
+    {
+      "name": "PATCH",
+      "input": {
+        "method": "PATCH",
+        "output": false
+      },
+      "expected": {
+        "allowed": false,
+        "writable": false,
+        "sendsBody": false,
+        "progressing": false
+      }
+    },
+    {
+      "name": "PATCH with output",
+      "input": {
+        "method": "PATCH",
+        "output": true
+      },
+      "expected": {
+        "allowed": false,
+        "writable": false,
+        "sendsBody": true,
+        "progressing": false
+      }
+    },
+    {
+      "name": "get",
+      "input": {
+        "method": "get",
+        "output": false
+      },
+      "expected": {
+        "allowed": false,
+        "writable": false,
+        "sendsBody": false,
+        "progressing": false
+      }
+    },
+    {
+      "name": "get with output",
+      "input": {
+        "method": "get",
+        "output": true
+      },
+      "expected": {
+        "allowed": false,
+        "writable": false,
+        "sendsBody": true,
+        "progressing": false
+      }
+    }
+  ]
+}

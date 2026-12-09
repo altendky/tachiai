@@ -45,8 +45,11 @@ test('ending the automatic retry bursts drops a pending attempt; the next failur
   runs.start(1, [{ feed: 0, instanceId: '00000000-0000-4000-8000-00000000000a', service: 'twitch' }], [],
     { effects: value => { effects.push(...value); }, feeds: value => { for (const view of value) views.set(view.feed, view); } });
   // A live feed that played just before an HTTP 503 schedules its first attempt 1 s later.
-  const fail = () => runs!.event(1, { kind: 'feedFailed', feed: 0, failure: feedFailure('httpRejected', { httpStatus: 503 }),
-    waiting: false, retryable: true, live: true, playedAgoMs: 100 });
+  const fail = () => {
+    runs!.event(1, { kind: 'feedObserved', feed: 0, blocked: false,
+      sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 1000, liveClock: true } });
+    runs!.event(1, { kind: 'feedFailed', feed: 0, failure: feedFailure('httpRejected', { httpStatus: 503 }), waiting: false, retryable: true, live: true });
+  };
   const automatic = () => effects.filter(effect => effect.kind === 'retryFeeds' && effect.retry === 'automatic').length;
   fail();
   expect(views.get(0)?.recovery).toEqual({ attempt: null, pending: true, exhausted: false });
@@ -60,6 +63,29 @@ test('ending the automatic retry bursts drops a pending attempt; the next failur
   await expect.poll(automatic, { timeout: 2500 }).toBe(1);
   expect(views.get(0)?.recovery).toEqual({ attempt: 1, pending: false, exhausted: false });
   runs.stopAll(); host.close();
+});
+
+// The burst judges sustained playback from the feed's observations, as on
+// Android (#1381): a minute of advancing clock resets its count, ends the
+// route recovery pass and drops a pending attempt; a clock that stands
+// still does not.
+test('a minute of advancing playback, judged by the core, resets the retry burst', () => {
+  for (const advancing of [true, false]) {
+    const views = new Map<number, RunFeedView>();
+    let runs: RouteRuns | undefined, clock = 0;
+    const host = new RouteEngineHost(core, PER_INSTANCE, effect => { runs?.handle(effect); }, () => runs?.settled(), () => clock);
+    runs = new RouteRuns(() => host, core);
+    runs.start(1, [{ feed: 0, instanceId: '00000000-0000-4000-8000-00000000000a', service: 'twitch' }], [],
+      { effects: () => {}, feeds: value => { for (const view of value) views.set(view.feed, view); } });
+    const observe = (clockMs: number) => runs!.event(1, { kind: 'feedObserved', feed: 0, blocked: false,
+      sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs, liveClock: true } });
+    observe(0);
+    runs.event(1, { kind: 'feedFailed', feed: 0, failure: feedFailure('httpRejected', { httpStatus: 503 }), waiting: false, retryable: true, live: true });
+    expect(views.get(0)?.recovery).toEqual({ attempt: null, pending: true, exhausted: false });
+    for (clock = 500; clock <= 61_500; clock += 500) observe(advancing ? clock : 0);
+    expect(views.get(0)?.recovery).toEqual({ attempt: null, pending: !advancing, exhausted: false });
+    runs.stopAll(); host.close();
+  }
 });
 
 test('the web\'s closed failure classification falls back to Android\'s reason for its step', () => {

@@ -163,6 +163,14 @@ functions! {
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
     chromium_transport_evidence(error);
+    transport_error_record(kind);
+    transport_record_evidence(record);
+    route_connect_answer(status);
+    routed_request_failure(input);
+    routed_connection_limits();
+    routed_timeout_ms(requested_ms);
+    routed_request_header_valid(name, value);
+    routed_request_method(method, output);
     provider_startup_rejection(read);
     route_engine_apply(capabilities, state, steps);
     route_engine_run(capabilities, steps);

@@ -6,11 +6,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URL
-import java.net.ConnectException
-import java.net.ProtocolException
 import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import java.io.InterruptedIOException
 import java.security.cert.Certificate
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
@@ -19,10 +15,15 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLSocketFactory
-import javax.net.ssl.SSLHandshakeException
-import javax.net.ssl.SSLPeerUnverifiedException
-import javax.net.ssl.SSLException
+import net.fstab.tachiai.core.RoutedCallPhase
+import net.fstab.tachiai.core.RoutedFailureInput
+import net.fstab.tachiai.core.TransportExceptionKind
+import net.fstab.tachiai.core.routedConnectionLimits
+import net.fstab.tachiai.core.routedRequestFailure
+import net.fstab.tachiai.core.routedRequestHeaderValid
 import net.fstab.tachiai.core.routedRequestLimits
+import net.fstab.tachiai.core.routedRequestMethod
+import net.fstab.tachiai.core.routedTimeoutMs
 import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.EventListener
@@ -35,6 +36,9 @@ import okhttp3.Response
 // The shared core's limits a configured route adds to each request (#1263):
 // the whole call, or a progressing media body's setup until it is accepted.
 internal val ROUTED_REQUEST_LIMITS = routedRequestLimits()
+// The shared core's limits of a routed request's own connection: timeouts,
+// its body and the wait to close its response.
+private val CONNECTION_LIMITS = routedConnectionLimits()
 
 internal enum class RoutedHttpsFailureCategory {
     TLS_HANDSHAKE, TLS_PEER, TLS_OTHER, SOCKET_TIMEOUT, DNS, CONNECT, PROTOCOL, INTERRUPTED_IO, IO, OTHER,
@@ -107,11 +111,11 @@ internal class RoutedHttpsConnection(
     private val headers = linkedMapOf<String, MutableList<String>>()
     private val body = object : ByteArrayOutputStream() {
         override fun write(value: Int) = synchronized(lock) {
-            writable(); if (count >= MAXIMUM_BODY) throw IOException("Route request body exceeds limit")
+            writable(); if (count >= CONNECTION_LIMITS.maxBodyBytes) throw IOException("Route request body exceeds limit")
             super.write(value)
         }
         override fun write(bytes: ByteArray, offset: Int, length: Int) = synchronized(lock) {
-            writable(); if (length < 0 || length > MAXIMUM_BODY - count) throw IOException("Route request body exceeds limit")
+            writable(); if (length < 0 || length > CONNECTION_LIMITS.maxBodyBytes - count) throw IOException("Route request body exceeds limit")
             super.write(bytes, offset, length)
         }
         fun erase() { buf.fill(0); reset() }
@@ -121,8 +125,8 @@ internal class RoutedHttpsConnection(
         require(url.protocol == "https" && url.userInfo == null && url.ref == null && url.port in listOf(-1, 443))
         instanceFollowRedirects = false
         useCaches = false
-        connectTimeout = 10_000
-        readTimeout = 10_000
+        connectTimeout = CONNECTION_LIMITS.defaultTimeoutMs
+        readTimeout = CONNECTION_LIMITS.defaultTimeoutMs
     }
 
     private fun writable() {
@@ -151,14 +155,14 @@ internal class RoutedHttpsConnection(
         check(!connected); headers.mapValues { it.value.toList() }
     }
 
+    // The shared core's header grammar (routed_request_header_valid). A
+    // header the core cannot receive (an unpaired surrogate) is refused.
     private fun validateHeader(key: String, value: String) {
-        require(key.length in 1..128 && value.length <= 8192 &&
-            Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+").matches(key) && value.none { it == '\r' || it == '\n' })
-        require(!key.equals("Proxy-Authorization", true) && !key.equals("Proxy-Authenticate", true))
+        require(net.fstab.tachiai.provider.abema.account.coreUrl { routedRequestHeaderValid(key, value) })
     }
 
     override fun getOutputStream(): OutputStream = synchronized(lock) {
-        writable(); check(doOutput && requestMethod in listOf("POST", "PUT")); body
+        writable(); check(routedRequestMethod(requestMethod, doOutput).writable); body
     }
 
     override fun connect() { response() }
@@ -191,14 +195,16 @@ internal class RoutedHttpsConnection(
                 // Keep native bounded-reader bytes unchanged. OkHttp otherwise
                 // adds gzip and transparently decompresses without caller consent.
                 if (headers.keys.none { it.equals("Accept-Encoding", true) }) builder.header("Accept-Encoding", "identity")
-                require(requestMethod in listOf("GET", "POST", "PUT", "OPTIONS", "HEAD"))
-                if (progressingBody) require(requestMethod == "GET" && !doOutput)
+                // The shared core's method rules (routed_request_method).
+                val method = routedRequestMethod(requestMethod, doOutput)
+                require(method.allowed)
+                if (progressingBody) require(method.progressing)
                 if (!doOutput) require(bytes.isEmpty())
-                builder.method(requestMethod, if (doOutput || requestMethod in listOf("POST", "PUT")) bytes.toRequestBody() else null).build()
+                builder.method(requestMethod, if (method.sendsBody) bytes.toRequestBody() else null).build()
             } finally { body.erase() }
             val configured = client.newBuilder()
-                .connectTimeout(connectTimeout.takeIf { it > 0 }?.coerceAtMost(15_000)?.toLong() ?: 15_000L, TimeUnit.MILLISECONDS)
-                .readTimeout(readTimeout.takeIf { it > 0 }?.coerceAtMost(15_000)?.toLong() ?: 15_000L, TimeUnit.MILLISECONDS)
+                .connectTimeout(routedTimeoutMs(connectTimeout).toLong(), TimeUnit.MILLISECONDS)
+                .readTimeout(routedTimeoutMs(readTimeout).toLong(), TimeUnit.MILLISECONDS)
                 .callTimeout(if (progressingBody) 0L else ROUTED_REQUEST_LIMITS.callMs.toLong(), TimeUnit.MILLISECONDS)
             // Typed request evidence is always available, independent of the
             // optional diagnostic observer. Preserve an existing listener.
@@ -263,66 +269,25 @@ internal class RoutedHttpsConnection(
         val routeActivity = if (localCancellation) null else runCatching(routeActive).getOrNull()
         val cancelled = localCancellation || routeActivity != true
         val setupExpired = synchronized(lock) { setupDeadline?.expired == true }
-        val observedPhase = if (!phaseAvailable.get()) ProviderTransportPhase.UNKNOWN else when (phase.get()) {
-            RoutedHttpsCallPhase.DNS -> ProviderTransportPhase.DNS
-            RoutedHttpsCallPhase.CONNECT -> ProviderTransportPhase.CONNECT
-            RoutedHttpsCallPhase.TLS -> ProviderTransportPhase.TLS
-            RoutedHttpsCallPhase.REQUEST_HEADERS, RoutedHttpsCallPhase.REQUEST_HEADERS_COMPLETE,
-            RoutedHttpsCallPhase.REQUEST_BODY -> ProviderTransportPhase.REQUEST
-            RoutedHttpsCallPhase.RESPONSE_HEADERS, RoutedHttpsCallPhase.RESPONSE_BODY -> ProviderTransportPhase.RESPONSE
-            else -> ProviderTransportPhase.UNKNOWN
-        }
-        // Our route's CONNECT refusal keeps its coarse UNKNOWN failure (and so
-        // existing retry decisions) but is named in diagnostics and messages.
-        val routeRefused = !cancelled && usingProxy() && isRouteConnectRefusal(error)
-        // Our route's 502 is its own failed dial (a dead proxy, VPN or
-        // network): connect evidence of route unavailability (#271), as
-        // desktop's dispatcher answer is (D6). Its exception kind stays I/O.
-        val routeUnavailable = !cancelled && usingProxy() && isRouteConnectUnavailable(error)
-        val classified = providerTransportEvidence(error).let {
-            if (routeRefused) it.copy(exceptionKind = ProviderTransportExceptionKind.ROUTE_REFUSED)
-            else if (routeUnavailable) it.copy(failure = ProviderTransportFailure.CONNECT, phase = ProviderTransportPhase.CONNECT)
-            else it
-        }
-        val base = if (cancelled) ProviderTransportEvidence(ProviderTransportFailure.CANCELLED, observedPhase, true)
-            else if (setupExpired) ProviderTransportEvidence(ProviderTransportFailure.TIMEOUT, observedPhase)
-            else classified.let { if (it.phase == ProviderTransportPhase.UNKNOWN) it.copy(phase = observedPhase) else it }
+        val callPhase = phase.get()
+        // The shared core classifies the failure (routed_request_failure): a
+        // local cancellation, a missed media setup deadline, the error's own
+        // evidence, and our route's CONNECT refusal (400/403, named only in
+        // diagnostics) or failed dial (502: connect evidence of route
+        // unavailability, #271, as desktop's dispatcher answer is, D6).
         // OkHttp can report responseBodyStart only after a first body read has
-        // made progress. Our owned stream knows a read was entered even when
-        // that first read times out. Keep coarse route/retry evidence unchanged.
-        val operation = if (!phaseAvailable.get()) ProviderTransportOperation.UNKNOWN
-        else if (bodyReadStarted.get()) ProviderTransportOperation.RESPONSE_BODY else when (phase.get()) {
-            RoutedHttpsCallPhase.NOT_STARTED -> ProviderTransportOperation.UNKNOWN
-            RoutedHttpsCallPhase.CALL -> ProviderTransportOperation.CALL
-            RoutedHttpsCallPhase.DNS -> ProviderTransportOperation.DNS
-            RoutedHttpsCallPhase.CONNECT -> ProviderTransportOperation.CONNECT
-            RoutedHttpsCallPhase.TLS -> ProviderTransportOperation.TLS
-            RoutedHttpsCallPhase.REQUEST_HEADERS -> ProviderTransportOperation.REQUEST_HEADERS
-            RoutedHttpsCallPhase.REQUEST_HEADERS_COMPLETE -> ProviderTransportOperation.REQUEST_HEADERS_COMPLETE
-            RoutedHttpsCallPhase.REQUEST_BODY -> ProviderTransportOperation.REQUEST_BODY
-            RoutedHttpsCallPhase.RESPONSE_HEADERS -> ProviderTransportOperation.RESPONSE_HEADERS
-            RoutedHttpsCallPhase.RESPONSE_BODY -> ProviderTransportOperation.RESPONSE_BODY
-        }
-        val evidence = base.copy(exceptionKind = classified.exceptionKind,
-            operation = classified.operation.takeUnless { it == ProviderTransportOperation.UNKNOWN } ?: operation,
-            phaseAvailable = classified.phaseAvailable || phaseAvailable.get(), proxyPresent = usingProxy())
+        // made progress; our owned stream knows a read was entered even when
+        // that first read times out.
+        val classified = routedRequestFailure(RoutedFailureInput(
+            TransportExceptionKind.valueOf(providerTransportExceptionKind(error).name),
+            (error as? ProviderTransportFailureCarrier)?.transportFailure?.toCore(), routeConnectStatus(error),
+            localCancellation, routeActivity, setupExpired, usingProxy(), phaseAvailable.get(),
+            RoutedCallPhase.valueOf(callPhase.name), bodyReadStarted.get()))
+        val evidence = classified.record.toEvidence()
         val observers = synchronized(lock) { failureObserver to additionalFailureObserver }
         if (observers.first == null && observers.second == null) return evidence
-        val category = if (setupExpired && !cancelled) RoutedHttpsFailureCategory.SOCKET_TIMEOUT
-        else if (routeRefused) RoutedHttpsFailureCategory.ROUTE_REFUSED else when (error) {
-            is SSLHandshakeException -> RoutedHttpsFailureCategory.TLS_HANDSHAKE
-            is SSLPeerUnverifiedException -> RoutedHttpsFailureCategory.TLS_PEER
-            is SSLException -> RoutedHttpsFailureCategory.TLS_OTHER
-            is SocketTimeoutException -> RoutedHttpsFailureCategory.SOCKET_TIMEOUT
-            is UnknownHostException -> RoutedHttpsFailureCategory.DNS
-            is ConnectException -> RoutedHttpsFailureCategory.CONNECT
-            is ProtocolException -> RoutedHttpsFailureCategory.PROTOCOL
-            is InterruptedIOException -> RoutedHttpsFailureCategory.INTERRUPTED_IO
-            is IOException -> RoutedHttpsFailureCategory.IO
-            else -> RoutedHttpsFailureCategory.OTHER
-        }
-        val snapshot = RoutedHttpsFailureDiagnostic(category, phase.get(), usingProxy(),
-            localCancellation, phaseAvailable.get(), routeActivity == false)
+        val snapshot = RoutedHttpsFailureDiagnostic(RoutedHttpsFailureCategory.valueOf(classified.category.name), callPhase,
+            usingProxy(), localCancellation, phaseAvailable.get(), classified.routeInactiveObserved)
         if (firstDiagnostic.compareAndSet(null, snapshot)) {
             try { observers.first?.invoke(snapshot) } catch (_: Throwable) { }
             try { observers.second?.invoke(snapshot) } catch (_: Throwable) { }
@@ -351,7 +316,7 @@ internal class RoutedHttpsConnection(
     }
 
     private fun <T> withResponseBodyLock(action: () -> T): T {
-        val acquired = try { responseBodyLock.tryLock(RESPONSE_CLOSE_WAIT_MS, TimeUnit.MILLISECONDS) }
+        val acquired = try { responseBodyLock.tryLock(CONNECTION_LIMITS.responseCloseWaitMs.toLong(), TimeUnit.MILLISECONDS) }
         catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             throw IOException("Routed response ownership wait interrupted")
@@ -365,7 +330,7 @@ internal class RoutedHttpsConnection(
     // and input acquisition remain interruptible; actual close errors still fail.
     private fun <T> withResponseBodyCleanupLock(action: () -> T): T {
         val started = System.nanoTime()
-        val limit = TimeUnit.MILLISECONDS.toNanos(RESPONSE_CLOSE_WAIT_MS)
+        val limit = TimeUnit.MILLISECONDS.toNanos(CONNECTION_LIMITS.responseCloseWaitMs.toLong())
         var interrupted = false
         try {
             while (true) {
@@ -437,9 +402,4 @@ internal class RoutedHttpsConnection(
     override fun setHostnameVerifier(verifier: HostnameVerifier) = throw UnsupportedOperationException("TLS overrides are not allowed")
     override fun setSSLSocketFactory(factory: SSLSocketFactory) = throw UnsupportedOperationException("TLS overrides are not allowed")
     override fun toString() = "RoutedHttpsConnection(redacted)"
-
-    companion object {
-        private const val MAXIMUM_BODY = 64 * 1024
-        private const val RESPONSE_CLOSE_WAIT_MS = 1_000L
-    }
 }

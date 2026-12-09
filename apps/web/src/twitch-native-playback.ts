@@ -1,4 +1,3 @@
-import { allowedTwitchMedia } from './twitch-proof';
 
 export type NativeRefusal = 'policy' | 'load-error' | 'load-timeout' | 'play-refused' | 'cancelled';
 export interface NativeEvidence { phase: 'loading' | 'ready' | 'playing' | 'failed'; refusal?: NativeRefusal; errorCode?: number }
@@ -15,9 +14,10 @@ export class TwitchNativePlayback {
   private cancelled = false;
   private evidence?: NativeEvidence;
 
+  // admit: the shared core's live media admission (allowedTwitchMedia).
   constructor(private readonly host: Pick<HTMLElement, 'append'>,
-    private readonly createVideo = () => document.createElement('video'),
-    private readonly admit = (uri: string) => allowedTwitchMedia(uri, false)) {}
+    private readonly createVideo: () => HTMLVideoElement = () => document.createElement('video'),
+    private readonly admit: (uri: string) => boolean) {}
 
   get occupied(): boolean { return this.video !== undefined || this.retirement !== undefined || this.cleanupFailed; }
   diagnostic(): NativeEvidence | undefined { return this.evidence ? { ...this.evidence } : undefined; }

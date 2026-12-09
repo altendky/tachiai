@@ -1,0 +1,19 @@
+{
+  "function": "diagnostic_page_tags",
+  "description": "The tags the interface page may write through the desktop app's diagnostics bridge (#1380), as the web's validDiagnosticEvent allowed them.",
+  "cases": [
+    {
+      "name": "the page's tags",
+      "input": {},
+      "expected": [
+        "viewer",
+        "abemaPlayback",
+        "twitchPlayback",
+        "abemaAccount",
+        "twitchAccount",
+        "catalog",
+        "routeEngine"
+      ]
+    }
+  ]
+}

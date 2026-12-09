@@ -189,8 +189,8 @@ class FailureJournalTest {
         val journal = FailureJournal(journalFile())
         val initial = observation()
         journal.record(initial)
-        journal.record(initial.copy(failure = SafeFailure(FailureCategory.IO, causes = listOf(FailureCategory.SECURITY))))
-        journal.record(initial.copy(failure = SafeFailure(FailureCategory.IO,
+        journal.record(initial.copy(failure = safeFailure(FailureCategory.IO, causes = listOf(FailureCategory.SECURITY))))
+        journal.record(initial.copy(failure = safeFailure(FailureCategory.IO,
             frames = listOf(FailureFrame(FailureOwner.ROUTE_SESSION, FailureMethod.CLOSE, 77)))))
         val reporter = FailureReporter(journal::record, clock = { initial.timestampMs })
         reporter.report(FailureStage.FEED_FAILURE, reason = PrototypeFailureReason.HTTP_REJECTED)
@@ -442,7 +442,7 @@ class FailureJournalTest {
             assertEquals(expected, safe.category)
             val record = FailureRecord(100_000, "1".repeat(32), "1".repeat(32), "2".repeat(32),
                 FailureStage.CATALOG_LOAD, FailureSlot.NONE, FailureRelation.FIRST, 1,
-                FailureThread.WORKER, safe)
+                FailureThread.WORKER, safe, null)
             assertEquals(listOf(record), FailureJournalCodec.decode(FailureJournalCodec.encode(listOf(record))))
         }
         assertEquals(FailureCategory.IO, SafeFailure.capture(IOException("private")).category)
@@ -486,7 +486,7 @@ class FailureJournalTest {
         assertTrue(safe.frames.isEmpty())
         val record = FailureRecord(100_000, "1".repeat(32), "1".repeat(32), "2".repeat(32),
             FailureStage.CATALOG_LOAD, FailureSlot.NONE, FailureRelation.FIRST, 1,
-            FailureThread.WORKER, safe)
+            FailureThread.WORKER, safe, null)
         val text = FailureJournalCodec.encode(listOf(record)).toString(Charsets.US_ASCII)
         listOf(secret, "private.example", "secret-password", "provider.private", "privateGrant").forEach {
             assertFalse(text.contains(it))
@@ -524,6 +524,6 @@ class FailureJournalTest {
     }
 
     private fun observation(stage: FailureStage = FailureStage.ROUTE_CREATE) = FailureObservation(
-        100_000, "1".repeat(32), stage, FailureSlot.NONE, FailureThread.WORKER, false, SafeFailure(FailureCategory.IO),
+        100_000, "1".repeat(32), stage, FailureSlot.NONE, FailureThread.WORKER, false, safeFailure(FailureCategory.IO), null,
     )
 }

@@ -10,4 +10,4 @@ import net.fstab.tachiai.platform.media.NativeTimingSnapshot
 internal fun endedFeedFailure(snapshot: NativeTimingSnapshot?, kind: PrototypePlaybackKind?): PrototypeFeedFailure? =
     feedEndedReason(snapshot?.state == 4 /* Player.STATE_ENDED */, snapshot?.playingAd == true,
         kind?.let { if (it == PrototypePlaybackKind.LIVE) FeedPlaybackKind.LIVE else FeedPlaybackKind.REPLAY })
-        ?.let { PrototypeFeedFailure(it.toPrototype()) }
+        ?.let { PrototypeFeedFailure(it) }

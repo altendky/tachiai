@@ -320,9 +320,10 @@ states, Mark, the pair offset session's status line, the picker's selection and
 status lines and its live status labels, a catalog item's listed length (`catalog_duration_text`), the
 catalog and episode listing failures and the Episodes footer, the [viewer](#viewer)'s feed panes and
 pair offset controls, Find streams' and Episodes' other lines
-(`catalog_notices.rs`), and the picker's lines about starting, stopping and
+(`catalog_notices.rs`), the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
-including why the route engine stopped the viewer). The settings screens
+including why the route engine stopped the viewer), and the desktop app's
+startup failure dialogs (`desktop_startup_failure_text`, #1380). The settings screens
 (Providers, a provider's Connection, name, account and stream sections, Find
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
@@ -420,6 +421,10 @@ Android's alone. Converting kept each line's tag, keys and values, except:
   writing `NONE`.
 - A native release time from an unavailable clock is left out instead of
   written `-1`.
+
+`diagnostic_page_tags` (#1380) lists the tags the interface page may write
+through the desktop app's diagnostics bridge (`installDiagnosticIpc`, checked
+by the web's `validDiagnosticEvent`); Android's own tags are not among them.
 
 `diagnostic_event_line` (#1320) writes a line that leads with a bare event
 name, `tag EVENT key=value …`, as Android's renewal lines do
@@ -526,6 +531,42 @@ and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
 | Ages | `native_diagnostic_age` | `nativeDiagnosticAge` |
 | Decoder counters | `NativeVideoCounterState`, `NativeVideoDiagnosticCounters`, `native_video_counter_state`, `native_video_counters_observe` | `NativeVideoCounterTracker` compares decoder identities and passes whether it is the same decoder |
 
+## Failure journal
+
+`packages/core/src/journal` holds the failure journal (#757, #1380): the
+bounded, app-private record of each run's first failure and the failures and
+blocked steps after it, in closed vocabulary only. Android keeps it in
+`no_backup/failure-diagnostics.tsv`. The core writes version 1 of Android's
+text byte for byte, so journals already on devices keep reading without a
+migration. The vectors are under `conformance/diagnostics/failure-journal-*.json`;
+the decode vector includes a journal in the format the app writes.
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Vocabulary | `FailureJournalStage`, `FailureJournalSlot`, `FailureJournalThread`, `FailureJournalRelation`, `FailureJournalCategory`, `FailureJournalOwner`, `FailureJournalMethod`, `failure_journal_vocabulary` | `FailureStage`, `FailureSlot`, … (aliases, `FailureJournal.kt`); `scripts/failure-diagnostics.py` reads the vocabulary vector |
+| Records | `FailureJournalFrame`, `FailureJournalFailure`, `FailureJournalObservation`, `FailureJournalRecord`, `failure_journal_limits` | `FailureFrame`, `SafeFailure`, `FailureObservation`, `FailureRecord` (aliases) |
+| Stack frames | `failure_journal_frames` | `SafeFailure.capture` passes an error chain's stack elements |
+| Text format | `failure_journal_decode`, `failure_journal_encode` | `FailureJournalCodec` (bytes as Latin-1 characters) |
+| Retention, repeats and relations | `failure_journal_apply` | `FailureJournal.recordAll` (fresh record identifiers, file lock, atomic replace) |
+
+Android still maps its own errors onto `FailureJournalCategory`
+(`SafeFailure.capture` and `SafeFailure.startup`). These maps cover
+exception classes and Android's own provider, transport and media failure
+enums. They are not yet core types.
+
+The timing failure journal (`journal/timing.rs`, #1380) keeps the newest 8
+timing operations the viewer could not confirm, in
+`no_backup/timing-failures.tsv`. Each record holds closed names and numbers
+relative to its own window. The core writes and reads version 1
+(`tachiai-timing-failures-v1`) byte for byte, so it needs no migration
+(`conformance/diagnostics/timing-failure-*.json`):
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Records | `TimingFailureKind`, `TimingFailureOutcome`, `TimingFailureSide`, `TimingFailureTarget`, `TimingFailureEvidence`, `timing_failure_evidence_is_valid`, `timing_failure_journal_limits` | The same names, as aliases (`TimingFailureJournal.kt`). The `TimingFailureEvidence(kind, delta, targets)` factory copies the targets and refuses an invalid record |
+| Retention | `timing_failure_journal_append` | `TimingFailureJournal.append` (file lock, atomic replace) |
+| Text format | `timing_failure_journal_encode`, `timing_failure_journal_decode` | `TimingFailureJournalCodec` |
+
 ## Feed failures
 
 `packages/core/src/feed` holds the feed-failure engine (#991 phase 3), ported
@@ -534,7 +575,7 @@ from Android's presentation rules with their tests turned into vectors under
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status`, `feed_failure_limits` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure`; the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf` and `playbackFailureView` (the routes and route titles a failure may name, #1357); desktop main's check of the page's failures (`validPageFeedFailure`) |
+| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status`, `feed_failure_limits`, `feed_failure_reasons` | `PrototypeFailureReason` (an alias of the core's enum, #1380), `PrototypeFeedFailure`; the failure journal collector's reason vocabulary (`scripts/failure-diagnostics.py` reads `feed_failure_reasons`' vector); the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf` and `playbackFailureView` (the routes and route titles a failure may name, #1357); desktop main's check of the page's failures (`validPageFeedFailure`) |
 | Which cause wins | `feed_failure_latch_apply` | `PrototypeFeedFailureLatch` |
 | Recovery actions | `feed_recovery_action`, `feed_recovery_action_text` | `FeedRecovery.kt` |
 | Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` and their text functions | Rendered with `Text.render` |
@@ -544,6 +585,7 @@ from Android's presentation rules with their tests turned into vectors under
 | Media responses (#1234) | `provider_media_response_event` | `BoundedMediaDataSource` (which response status is an HTTP refusal); the web's `twitchRequestReason` and `abemaMediaRequestReason` (#1263) |
 | Schedule lookups (#560) | `feed_airing_apply` | `FeedAiringLookup` (keeps titles) |
 | Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |
+| Web session failures (#1380) | `PlaybackFailureStage`, `PlaybackFailureObservation`, `playback_failure_reason`, `playback_failure_observation` | Android's sessions name their reason; the web's `feedFailureOf` and `failureObservation` take the adapter's reason or the core's fallback for the failed step, and enter the latch as Android's `fail(value)` |
 | Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |
 | Retry intent | `viewer_retry_intent_apply` | `ViewerRetryIntentPolicy` |
 | A viewer's recovery decisions (#1308) | `FeedRetryAvailability`, `feed_retry_available`, `FeedRetryOrigin`, `FeedRetryRequest`, `FeedRetryPlan`, `feed_retry_plan`, `FeedRetryBurstAction`, `feed_retry_burst_cancelled`, `FeedFailurePlanInput`, `FeedFailurePlan`, `feed_failure_plan`, `FeedViewerFeed`, `FeedViewerInput`, `FeedViewerPlan`, `feed_viewer_plan` | `PrototypeActivity`: `canRetryFeed`, `requestFeedRetry` (with `onRecoverFeed` and `processWaitingChecks`), `cancelRetryPlaybackIntent`, `failFeed` |
@@ -1424,6 +1466,8 @@ with their tests turned into vectors under `conformance/provider`:
 | Provider redirects (#1237) | `provider_http_redirect` | `refuseProviderRedirect` in every native provider transport (`BoundedMediaDataSource`, `AccessProbeHttp`, the Twitch and ABEMA HTTP transports, `boundedHttpsGet`): a redirect fails as a request without an answer | Fetch's `redirect: 'error'`, which fails the same redirects; desktop `net.request` treats Electron's `redirect` event as an error |
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | Twitch Continue watching | `twitch_continue_watching`, `twitch_continue_watching_request`, `twitch_continue_watching_limits` | `TwitchContinueWatchingProjection.kt`, `TwitchContinueWatchingTransport.kt` | not read yet |
+| Twitch media playback (#1372) | `twitch_media_admitted`, `twitch_low_latency_playlist`, `twitch_live_target_offset_ms`, `twitch_manifest_rejection` | `TwitchNativePlayback.kt` (`allowedTwitchMediaUri`, `parseTwitchManifestRejection`), `TwitchLowLatencyPlaylist.kt` | `twitch-proof.ts` (`allowedTwitchMedia`, used by the app's Twitch player and the diagnostics); desktop `policy.ts` (`twitchMediaRule`, asking as a replay because the request layer cannot tell the kind). The low-latency rewrite and target offset are Android's only |
+| Twitch public IDs and logins (#1372) | `twitch_public_id_valid`, `twitch_public_login_valid` | `TwitchCatalogPublicInput.kt` (`validTwitchCatalogId`, `validTwitchCatalogLogin`) | `twitch-app-catalog.ts`, `twitch-provider-player.ts` |
 | Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry` | `TwitchSeekPreviews.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |

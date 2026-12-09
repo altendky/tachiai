@@ -1418,7 +1418,10 @@ adb -s emulator-5580 exec-out run-as net.fstab.tachiai cat no_backup/failure-dia
 ```
 
 The collector validates size, vocabulary and record relationships before
-printing the validated TSV. Invalid or truncated input emits a fixed error without echoing
+printing the validated TSV. It reads the vocabulary from the shared core's
+conformance vectors (`conformance/diagnostics/failure-journal-vocabulary.json`
+and `conformance/feed/failure-reasons.json`). The core writes and reads the
+journal itself (#1380). Invalid or truncated input emits a fixed error without echoing
 the input. A missing journal means there is no retained failure evidence; do
 not substitute a broad logcat dump, export app-private directories or enable
 Media3 exception logging. The fixed `TachiaiFailure` logcat tag can distinguish

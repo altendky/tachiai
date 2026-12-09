@@ -57,6 +57,6 @@ class TwitchAccessUnansweredTest {
 
     @Test fun theCoreNamesItANetworkFailure() {
         assertEquals(PrototypeFailureReason.NETWORK_FAILED,
-            twitchPreparationFailureReason(TwitchPreparationStep.NETWORK_FAILED, null, false)?.toPrototype())
+            twitchPreparationFailureReason(TwitchPreparationStep.NETWORK_FAILED, null, false))
     }
 }

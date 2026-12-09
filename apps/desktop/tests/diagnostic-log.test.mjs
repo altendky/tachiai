@@ -117,7 +117,7 @@ test('the diagnostics bridge answers only the app window top frame, with a struc
   const handlers = new Map();
   installDiagnosticIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, windows,
     // As DiagnosticLog.record: a line the core refuses is dropped.
-    { record: (tag, fields) => { try { recorded.push(core.diagnosticLine(tag, fields)); } catch {} } });
+    { record: (tag, fields) => { try { recorded.push(core.diagnosticLine(tag, fields)); } catch {} } }, core.diagnosticPageTags());
   assert.deepEqual([...handlers.keys()], Object.values(DIAGNOSTIC_CHANNELS));
   const record = handlers.get(DIAGNOSTIC_CHANNELS.record), app = { sender, senderFrame: frame(APP_ENTRY) };
   const fields = diagnosticFields([['slot', 'B'], ['failure', 'networkFailed'], ['http', 0]]);

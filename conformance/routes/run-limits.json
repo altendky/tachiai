@@ -1,0 +1,13 @@
+{
+  "function": "route_run_limits",
+  "description": "A run's feed limits: at most two feeds, A (0) and B (1), with at most one provider instance each at startup.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "maxFeeds": 2
+      }
+    }
+  ]
+}

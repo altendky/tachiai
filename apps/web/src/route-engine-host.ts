@@ -10,8 +10,8 @@
 // No DOM and no Node APIs: desktop main compiles this file too
 // (tsconfig.shared.json).
 import type {
-  FailureRoute, FeedAutoRecoveryDecision, FeedPaneRecovery, FeedAutoRecoveryEvent, FeedAutoRecoveryOutcome, FeedAutoRecoveryState, FeedFailure,
-  RetryKind, RouteAnswer, RouteDiagnostic, RouteEffect, RouteEngineApplied, RouteEngineState, RouteEvent, RouteFeedSlot, RouteFeedTransport,
+  FeedAutoRecoveryDecision, FeedPaneRecovery, FeedAutoRecoveryEvent, FeedAutoRecoveryOutcome, FeedAutoRecoveryState, FeedFailure,
+  FeedPlaybackSample, RetryKind, RouteAnswer, RouteDiagnostic, RouteEffect, RouteEngineApplied, RouteEngineState, RouteEvent, RouteFeedSlot, RouteFeedTransport,
   RouteNotice, RouteQuery, RouteService, RouteStatusLine, RouteStep, RoutingCapabilities, RunScope, ViewerStop,
 } from '../../../build/core/web/tachiai_core_web.js';
 
@@ -102,14 +102,18 @@ export type RunEffect =
 // switch is moving it, and its automatic retry burst as its pane shows it.
 export interface RunFeedView { feed: number; status: RouteStatusLine | null; pane: RouteNotice | null; moving: boolean; recovery: FeedPaneRecovery }
 export interface RunSink { effects(effects: RunEffect[]): void; feeds(views: RunFeedView[]): void }
-// What the viewer reports. playedAgoMs: how long ago the feed was last seen
-// playing, for the retry burst's "recently played" rule; null when it never
-// played. retryable: the feed can still be retried and the viewer is not
-// closing.
+// A feed's player as the viewer sees it (null: no player for its current
+// attempt), for its retry burst: the core's FeedPlaybackSample, which the
+// burst's host stamps with its own clock. clockMs: the feed's own clock.
+export type RunFeedSample = Pick<FeedPlaybackSample, 'activity' | 'playing' | 'playWhenReady' | 'error' | 'clockMs' | 'liveClock'>;
+// What the viewer reports. feedObserved: each observation of a feed's
+// player, as Android's recordPlaybackHealth feeds its retry burst; blocked: a
+// pair operation holds playback. retryable: the feed can still be retried and
+// the viewer is not closing.
 export type RunEvent =
   | { kind: 'feedReady'; feed: number }
-  | { kind: 'feedFailed'; feed: number; failure: FeedFailure; waiting: boolean; retryable: boolean; live: boolean; playedAgoMs: number | null }
-  | { kind: 'feedHealthy'; feed: number; sustained: boolean }
+  | { kind: 'feedFailed'; feed: number; failure: FeedFailure; waiting: boolean; retryable: boolean; live: boolean }
+  | { kind: 'feedObserved'; feed: number; sample: RunFeedSample | null; blocked: boolean }
   | { kind: 'userRetry'; feed: number }
   // The user's Retry or a waiting check retries the feed itself.
   | { kind: 'manualRetry'; feed: number }
@@ -127,8 +131,6 @@ interface Run {
   sink: RunSink; service: Map<number, RouteService>; paused: boolean;
   bursts: Map<number, Burst>; pending: RunEffect[]; views: Map<number, string>;
 }
-
-const RECENT_PLAY_MS = 5000;
 
 // Playback runs on one engine: their events in, and their effects out to each
 // run's sink, batched per drain. `evidence` is the service's most recent
@@ -193,11 +195,18 @@ export class RouteRuns {
     if (!run) return;
     switch (event.kind) {
       case 'feedReady': this.settle(run, event.feed); host.post({ kind: 'feedReady', run: id, feed: event.feed }); return;
-      case 'feedHealthy':
-        // A minute of sustained playback resets the burst, as it ends the
-        // route recovery pass.
-        if (event.sustained) { const burst = run.bursts.get(event.feed); if (burst) { clearTimeout(burst.timer); burst.state = null; } }
-        host.post({ kind: 'feedHealthy', run: id, feed: event.feed, sustained: event.sustained }); return;
+      case 'feedObserved': {
+        const burst = run.bursts.get(event.feed);
+        if (!burst) return;
+        // The burst's own evidence: a minute of sustained progress resets its
+        // count (its rolling history stays) and ends the route recovery
+        // pass, as Android's processRouteNotices.
+        const [, sustained] = this.burst(run, event.feed, [{ kind: 'observe', member: burst.member, nowMs: now, blocked: event.blocked,
+          playingAd: false, sample: event.sample && { ...event.sample, observedAtMs: now, sampleAgeMs: 0, released: false, suppressed: false,
+            renderedFrames: null, decoderGeneration: null } }, { kind: 'sustained', nowMs: now }]);
+        if (sustained?.kind === 'answer' && sustained.value) host.post({ kind: 'feedHealthy', run: id, feed: event.feed, sustained: true });
+        return;
+      }
       case 'userRetry': host.post({ kind: 'userRetry', run: id, feed: event.feed }); return;
       // It ends the automatic retry burst, as Android's requestFeedRetry.
       case 'manualRetry': {
@@ -221,27 +230,23 @@ export class RouteRuns {
         const service = run.service.get(event.feed), burst = run.bursts.get(event.feed);
         if (!service || !burst) return;
         this.settle(run, event.feed);
+        // The core decides which transport failure is recent enough to count,
+        // for the burst and for the engine alike.
         const transport = this.evidence(service);
-        const recent = transport && transport.ageMs >= 0 && transport.ageMs <= RECENT_PLAY_MS ? transport : undefined;
-        const events: FeedAutoRecoveryEvent[] = [];
-        // The viewer's own observation that the feed was playing just before
-        // it failed stands in for the player samples Android feeds the burst.
-        if (event.playedAgoMs !== null && event.playedAgoMs >= 0 && event.playedAgoMs <= RECENT_PLAY_MS) events.push({ kind: 'observe',
-          member: burst.member, nowMs: now, blocked: false, playingAd: false, sample: { observedAtMs: now, sampleAgeMs: 0, released: false,
-            activity: 'ready', playing: true, playWhenReady: true, suppressed: false, error: false, clockMs: null, liveClock: null,
-            renderedFrames: null, decoderGeneration: null } });
-        // The burst's restoreOffset is not used here: the viewer gives the
-        // core's retry intent its own incident restore (#1308).
-        events.push({ kind: 'failed', member: burst.member, failure: event.failure, live: event.live, allowRecovery: !run.paused,
-          restoreOffset: true, nowMs: now, authorizationRefreshSupported: false, transientAccountReadiness: false, request: ++this.requests,
-          evidence: { transport: recent ? { stage: 'requestOpen', ageMs: recent.ageMs, failure: recent.evidence.failure, cause: 'io',
-            localCancellation: recent.evidence.localCancellation } : null,
+        // Whether the feed played just before it failed is the burst's own,
+        // from its observations. The burst's restoreOffset is not used here:
+        // the viewer gives the core's retry intent its own incident restore
+        // (#1308).
+        const [outcome] = this.burst(run, event.feed, [{ kind: 'failed', member: burst.member, failure: event.failure, live: event.live,
+          allowRecovery: !run.paused, restoreOffset: true, nowMs: now, authorizationRefreshSupported: false, transientAccountReadiness: false,
+          request: ++this.requests,
+          evidence: { transport: transport ? { stage: 'requestOpen', ageMs: transport.ageMs, failure: transport.evidence.failure, cause: 'io',
+            localCancellation: transport.evidence.localCancellation } : null,
           http: event.failure.httpStatus !== null ? { stage: 'requestOpen', ageMs: 0, status: event.failure.httpStatus } : null,
-          player: null, periodBoundaryAgeMs: null } });
-        const outcome = this.burst(run, event.feed, events).at(-1);
+          player: null, periodBoundaryAgeMs: null } }]);
         const decision: FeedAutoRecoveryDecision = outcome?.kind === 'decision' ? outcome.decision : 'skipped';
         if (decision === 'scheduled') this.arm(id, event.feed);
-        host.post({ kind: 'feedFailed', run: id, feed: event.feed, failure: { failure: event.failure, transport: recent ?? null, decision,
+        host.post({ kind: 'feedFailed', run: id, feed: event.feed, failure: { failure: event.failure, transport: transport ?? null, decision,
           waiting: event.waiting, retryable: event.retryable } });
       }
     }
@@ -307,5 +312,3 @@ export class RouteRuns {
     if (changed.length) try { run.sink.feeds(changed); } catch {}
   }
 }
-
-export const failureRouteName = (route: FailureRoute): string => route.kind === 'systemNetwork' ? 'System network' : route.title;

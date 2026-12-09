@@ -1,0 +1,231 @@
+{
+  "function": "transport_error_record",
+  "description": "The evidence of an error that carries none (providerTransportEvidence): TLS errors are TLS, DNS is DNS, a connection error is a connect failure, a socket timeout a timeout and another interrupted read or write a cancellation; anything else is unknown, with no phase.",
+  "cases": [
+    {
+      "name": "unknown",
+      "input": {
+        "kind": "unknown"
+      },
+      "expected": {
+        "failure": "unknown",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "unknown",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "tlsHandshake",
+      "input": {
+        "kind": "tlsHandshake"
+      },
+      "expected": {
+        "failure": "tls",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "tlsHandshake",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "tlsPeer",
+      "input": {
+        "kind": "tlsPeer"
+      },
+      "expected": {
+        "failure": "tls",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "tlsPeer",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "tlsOther",
+      "input": {
+        "kind": "tlsOther"
+      },
+      "expected": {
+        "failure": "tls",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "tlsOther",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "dns",
+      "input": {
+        "kind": "dns"
+      },
+      "expected": {
+        "failure": "dns",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "dns",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "connect",
+      "input": {
+        "kind": "connect"
+      },
+      "expected": {
+        "failure": "connect",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "connect",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "socketTimeout",
+      "input": {
+        "kind": "socketTimeout"
+      },
+      "expected": {
+        "failure": "timeout",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "socketTimeout",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "protocol",
+      "input": {
+        "kind": "protocol"
+      },
+      "expected": {
+        "failure": "unknown",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "protocol",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "eof",
+      "input": {
+        "kind": "eof"
+      },
+      "expected": {
+        "failure": "unknown",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "eof",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "socket",
+      "input": {
+        "kind": "socket"
+      },
+      "expected": {
+        "failure": "unknown",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "socket",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "channelClosed",
+      "input": {
+        "kind": "channelClosed"
+      },
+      "expected": {
+        "failure": "unknown",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "channelClosed",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "interruptedIo",
+      "input": {
+        "kind": "interruptedIo"
+      },
+      "expected": {
+        "failure": "cancelled",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "interruptedIo",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "io",
+      "input": {
+        "kind": "io"
+      },
+      "expected": {
+        "failure": "unknown",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "io",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "other",
+      "input": {
+        "kind": "other"
+      },
+      "expected": {
+        "failure": "unknown",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "other",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    },
+    {
+      "name": "routeRefused",
+      "input": {
+        "kind": "routeRefused"
+      },
+      "expected": {
+        "failure": "unknown",
+        "phase": "unknown",
+        "localCancellation": false,
+        "exceptionKind": "routeRefused",
+        "operation": "unknown",
+        "phaseAvailable": false,
+        "proxyPresent": false
+      }
+    }
+  ]
+}

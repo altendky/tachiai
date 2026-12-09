@@ -29,6 +29,8 @@ import net.fstab.tachiai.platform.network.checkConnectionImportUri
 import net.fstab.tachiai.platform.network.connectionImportUri
 import net.fstab.tachiai.platform.network.parseConnectionProfile
 import net.fstab.tachiai.core.RouteSettingsLine
+import net.fstab.tachiai.core.RouteSetupService
+import net.fstab.tachiai.core.routeSetupUrl
 import net.fstab.tachiai.platform.network.readConnectionUri
 import net.fstab.tachiai.platform.network.CONNECTION_IMPORT_TIMEOUT_MS
 
@@ -157,12 +159,12 @@ class ConnectionProfilesActivity : ComponentActivity() {
     private fun discard() { revision++; importSignal?.cancel(); importSignal = null; draft = null; busy = false }
 
     private fun openProton() {
-        try { startActivity(Intent(Intent.ACTION_VIEW, "https://account.protonvpn.com/downloads".toUri())) }
+        try { startActivity(Intent(Intent.ACTION_VIEW, routeSetupUrl(RouteSetupService.PROTON).toUri())) }
         catch (_: Exception) { message = RouteSettingsLine.ProtonUnavailable.render() }
     }
 
     private fun openWindscribe() {
-        try { startActivity(Intent(Intent.ACTION_VIEW, "https://windscribe.com/myaccount#configgenerator-wireguard".toUri())) }
+        try { startActivity(Intent(Intent.ACTION_VIEW, routeSetupUrl(RouteSetupService.WINDSCRIBE).toUri())) }
         catch (_: Exception) { message = RouteSettingsLine.WindscribeUnavailable.render() }
     }
 

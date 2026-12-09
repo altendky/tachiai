@@ -2,7 +2,8 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { AppRouteKind } from '#shared/app-route-profile';
-import { ROUTE_CREDENTIAL, ROUTE_KINDS, parseSidecarRecord } from './policy.js';
+import { ROUTE_CREDENTIAL, ROUTE_KINDS } from './policy.js';
+import type { RouteSidecarRecord } from '../../../build/core/node/tachiai_core_web.js';
 
 // Above the native sidecar's 35 s startup bound (OpenVPN and OpenConnect).
 const READY_TIMEOUT_MS = 40000;
@@ -69,14 +70,16 @@ export class RouteProcess {
   }
 
   // Starts the process and resolves once it reports ready, or undefined.
-  static async start(path: string | undefined, configuration: object, ended: () => void): Promise<RouteProcess | undefined> {
+  // `parse` reads one stdout line: the shared core's route_sidecar_record.
+  static async start(path: string | undefined, configuration: object, ended: () => void,
+    parse: (line: string) => RouteSidecarRecord | null): Promise<RouteProcess | undefined> {
     if (!path || !existsSync(path)) return undefined;
     let owned: RouteProcess;
     try { owned = new RouteProcess(path, ended); } catch { return undefined; }
-    return await owned.run(configuration) ? owned : (await owned.stop(), undefined);
+    return await owned.run(configuration, parse) ? owned : (await owned.stop(), undefined);
   }
 
-  private run(configuration: object): Promise<boolean> {
+  private run(configuration: object, parse: (line: string) => RouteSidecarRecord | null): Promise<boolean> {
     return new Promise(resolve => {
       let phase: 'input' | 'starting' | 'ready' | 'failed' = 'input', buffer = '';
       const timer = setTimeout(() => fail(), READY_TIMEOUT_MS);
@@ -99,10 +102,10 @@ export class RouteProcess {
         if (buffer.length > LINE_LIMIT) { fail(); return; }
         let end: number;
         while ((end = buffer.indexOf('\n')) >= 0) {
-          const record = parseSidecarRecord(buffer.slice(0, end)); buffer = buffer.slice(end + 1);
-          if (record?.phase === 'starting' && phase === 'input') phase = 'starting';
-          else if (record?.phase === 'ready' && phase === 'starting') { phase = 'ready'; clearTimeout(timer); this.port = record.port; resolve(true); }
-          else if (record?.phase === 'applied' && phase === 'ready' && this.acks.has(record.revision)) {
+          const record = parse(buffer.slice(0, end)); buffer = buffer.slice(end + 1);
+          if (record?.kind === 'starting' && phase === 'input') phase = 'starting';
+          else if (record?.kind === 'ready' && phase === 'starting') { phase = 'ready'; clearTimeout(timer); this.port = record.port; resolve(true); }
+          else if (record?.kind === 'applied' && phase === 'ready' && this.acks.has(record.revision)) {
             this.acks.get(record.revision)!(true); this.acks.delete(record.revision);
           } else { fail(); return; }
         }

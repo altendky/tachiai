@@ -366,6 +366,17 @@ from the page to Kotlin and the core, which parse them
 ([the fetch wrapper](abema-metadata-runtime.md#fetch-wrapper-and-the-shared-core),
 [#1340](https://github.com/altendky/tachiai/issues/1340)).
 
+The cached native bootstrap (`native-bootstrap.js`) is a fetch wrapper under
+the same decision. Its media token, region page, channel list, slot and
+program answers and the selector's choices pass in memory from the page to
+Kotlin (`AbemaBootstrapDriver.kt`) and the core, which read them and hand the
+page only what its next provider step needs: the media token, the region
+object, the chosen channel, the slot's playlists or the program's ARIN and
+windows. The page still sends each request, keeps the guest login, provider
+modules and selector, and runs the one opaque initial licence exchange
+unchanged. Its policy, CSP and route purposes admit the same requests as
+before.
+
 Unchanged: nothing logs, persists or sends off the device any URL, token, cookie
 or protected media. There is no native JavaScript bridge to provider content, no
 injection on login pages, no TLS bypass and no key extraction. Route and request

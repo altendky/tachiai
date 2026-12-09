@@ -158,12 +158,15 @@ class AbemaConfiguredEpisodePlaybackDeviceTest {
                 assertTrue("Owned fixture callback must complete", complete.await(5, TimeUnit.SECONDS))
                 return raw.get()?.let { JSONTokener(it).nextValue() as? String }
             }
+            // Kotlin reads each answer with the shared core and drives the page (#1300).
+            val bootstrap = AbemaBootstrapTestDriver(instrumentation, { view.get() }, nonce,
+                if (channel) AbemaBootstrapSource.Channel(id, true, false, false) else AbemaBootstrapSource.Replay(id, true))
             try {
                 val deadline = SystemClock.elapsedRealtime() + 10_000
                 var ready = false
                 while (SystemClock.elapsedRealtime() < deadline) {
                     if (evaluate("window.__tachiaiNative_$nonce?.status()") == "READY") { ready = true; break }
-                    Thread.sleep(50)
+                    bootstrap.poll(); Thread.sleep(50)
                 }
                 assertTrue("Two-id owned fixture must reach READY", ready)
                 val projection = if (channel) "channelBinding" else "sourceBinding"
@@ -177,7 +180,7 @@ class AbemaConfiguredEpisodePlaybackDeviceTest {
                 }
                 evaluate("window.__tachiaiNative_$nonce.stop(); window.__tachiaiNative_$nonce.status()")
                 assertNull(evaluate("window.__tachiaiNative_$nonce.$projection()"))
-            } finally { instrumentation.runOnMainSync { view.get().stopLoading(); view.get().destroy() } }
+            } finally { bootstrap.close(); instrumentation.runOnMainSync { view.get().stopLoading(); view.get().destroy() } }
         }
     }
 

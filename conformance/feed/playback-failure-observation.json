@@ -1,0 +1,142 @@
+{
+  "function": "playback_failure_observation",
+  "description": "How a failed web session's failure enters the feed's failure latch (#1380, from playback-failure.ts failureObservation), as Android's fail(value): a stop is remembered, an unclassified failure is a fallback, anything else terminal.",
+  "cases": [
+    {
+      "name": "account with no reason",
+      "input": {
+        "stage": "account",
+        "reason": null
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "identity with no reason",
+      "input": {
+        "stage": "identity",
+        "reason": null
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "stream with no reason",
+      "input": {
+        "stage": "stream",
+        "reason": null
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "gql with no reason",
+      "input": {
+        "stage": "gql",
+        "reason": null
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "permission with no reason",
+      "input": {
+        "stage": "permission",
+        "reason": null
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "media with no reason",
+      "input": {
+        "stage": "media",
+        "reason": null
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "timeout with no reason",
+      "input": {
+        "stage": "timeout",
+        "reason": null
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "cleanup with no reason",
+      "input": {
+        "stage": "cleanup",
+        "reason": null
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "cancelled with no reason",
+      "input": {
+        "stage": "cancelled",
+        "reason": null
+      },
+      "expected": "remember"
+    },
+    {
+      "name": "unknown with no reason",
+      "input": {
+        "stage": "unknown",
+        "reason": null
+      },
+      "expected": "fallback"
+    },
+    {
+      "name": "account with loginExpired",
+      "input": {
+        "stage": "account",
+        "reason": "loginExpired"
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "timeout with networkFailed",
+      "input": {
+        "stage": "timeout",
+        "reason": "networkFailed"
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "unknown with playerFailed",
+      "input": {
+        "stage": "unknown",
+        "reason": "playerFailed"
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "cancelled with stopped",
+      "input": {
+        "stage": "cancelled",
+        "reason": "stopped"
+      },
+      "expected": "remember"
+    },
+    {
+      "name": "media with stopped",
+      "input": {
+        "stage": "media",
+        "reason": "stopped"
+      },
+      "expected": "remember"
+    },
+    {
+      "name": "cancelled with routeSwitching",
+      "input": {
+        "stage": "cancelled",
+        "reason": "routeSwitching"
+      },
+      "expected": "terminal"
+    },
+    {
+      "name": "unknown with stopped",
+      "input": {
+        "stage": "unknown",
+        "reason": "stopped"
+      },
+      "expected": "remember"
+    }
+  ]
+}

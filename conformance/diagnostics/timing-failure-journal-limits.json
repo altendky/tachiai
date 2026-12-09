@@ -1,0 +1,15 @@
+{
+  "function": "timing_failure_journal_limits",
+  "description": "The timing failure journal's header and bounds (#1380, TimingFailureJournalCodec).",
+  "cases": [
+    {
+      "name": "version 1",
+      "input": {},
+      "expected": {
+        "header": "tachiai-timing-failures-v1",
+        "records": 8,
+        "bytes": 16384
+      }
+    }
+  ]
+}

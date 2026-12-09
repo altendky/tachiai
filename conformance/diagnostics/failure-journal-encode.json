@@ -1,0 +1,68 @@
+{
+  "function": "failure_journal_encode",
+  "description": "Writes records as Android's v1 failure journal, byte for byte as FailureJournalCodec.encode did, after the same checks as reading one.",
+  "cases": [
+    {
+      "name": "no records",
+      "input": {
+        "records": []
+      },
+      "expected": {
+        "ok": "tachiai-failure-diagnostics-v1\n"
+      }
+    },
+    {
+      "name": "the app's records",
+      "input": {
+        "records": [
+          {"timestampMs":1765180800000,"recordId":"11111111111111111111111111111111","rootId":"11111111111111111111111111111111","sessionId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","stage":"routeCreate","slot":"none","relation":"first","count":1,"thread":"worker","failure":{"category":"io","causes":["security","illegalState"],"frames":[{"owner":"routeSession","method":"close","line":77},{"owner":"nativePlayer","method":"release","line":0}]},"reason":null},
+          {"timestampMs":1765180800100,"recordId":"22222222222222222222222222222222","rootId":"11111111111111111111111111111111","sessionId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","stage":"playerRelease","slot":"a","relation":"secondary","count":3,"thread":"main","failure":{"category":"playerReleaseTimeout","causes":[],"frames":[]},"reason":"httpRejected"},
+          {"timestampMs":1765180800200,"recordId":"33333333333333333333333333333333","rootId":"11111111111111111111111111111111","sessionId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","stage":"viewerBlocked","slot":"b","relation":"blocked","count":40,"thread":"main","failure":{"category":"none","causes":[],"frames":[]},"reason":null},
+          {"timestampMs":1765180900000,"recordId":"44444444444444444444444444444444","rootId":"44444444444444444444444444444444","sessionId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","stage":"cachedAbemaSourcePrepare","slot":"none","relation":"first","count":65535,"thread":"worker","failure":{"category":"abemaCachedHttpRefused","causes":["transportRouteRefused"],"frames":[]},"reason":"routesExhausted"}
+        ]
+      },
+      "expected": {
+        "ok": "tachiai-failure-diagnostics-v1\n1765180800000\t11111111111111111111111111111111\t11111111111111111111111111111111\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tROUTE_CREATE\tNONE\tFIRST\t1\tWORKER\tIO\tSECURITY,ILLEGAL_STATE\tROUTE_SESSION:CLOSE:77,NATIVE_PLAYER:RELEASE:0\tNONE\n1765180800100\t22222222222222222222222222222222\t11111111111111111111111111111111\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tPLAYER_RELEASE\tA\tSECONDARY\t3\tMAIN\tPLAYER_RELEASE_TIMEOUT\t\t\tHTTP_REJECTED\n1765180800200\t33333333333333333333333333333333\t11111111111111111111111111111111\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tVIEWER_BLOCKED\tB\tBLOCKED\t40\tMAIN\tNONE\t\t\tNONE\n1765180900000\t44444444444444444444444444444444\t44444444444444444444444444444444\tbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\tCACHED_ABEMA_SOURCE_PREPARE\tNONE\tFIRST\t65535\tWORKER\tABEMA_CACHED_HTTP_REFUSED\tTRANSPORT_ROUTE_REFUSED\t\tROUTES_EXHAUSTED\n"
+      }
+    },
+    {
+      "name": "a record without its run's first record",
+      "input": {
+        "records": [
+          {"timestampMs":100000,"recordId":"33333333333333333333333333333333","rootId":"11111111111111111111111111111111","sessionId":"22222222222222222222222222222222","stage":"routeCreate","slot":"none","relation":"secondary","count":1,"thread":"worker","failure":{"category":"io","causes":[],"frames":[]},"reason":null}
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "a frame line out of bounds",
+      "input": {
+        "records": [
+          {"timestampMs":100000,"recordId":"11111111111111111111111111111111","rootId":"11111111111111111111111111111111","sessionId":"22222222222222222222222222222222","stage":"routeCreate","slot":"none","relation":"first","count":1,"thread":"worker","failure":{"category":"io","causes":[],"frames":[{"owner":"routeSession","method":"close","line":-1}]},"reason":null}
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "an identifier that is not 32 lowercase hexadecimal digits",
+      "input": {
+        "records": [
+          {"timestampMs":100000,"recordId":"secret","rootId":"secret","sessionId":"22222222222222222222222222222222","stage":"routeCreate","slot":"none","relation":"first","count":1,"thread":"worker","failure":{"category":"io","causes":[],"frames":[]},"reason":null}
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    }
+  ]
+}

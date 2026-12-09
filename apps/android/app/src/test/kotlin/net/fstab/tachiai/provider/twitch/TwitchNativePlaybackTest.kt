@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.twitch
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
+import net.fstab.tachiai.core.TwitchManifestRejection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -103,11 +104,13 @@ class TwitchNativePlaybackTest {
 
     @Test fun `transcode missing classification is exact status and fixed code only`() {
         assertEquals(TwitchManifestRejection.TRANSCODE_MISSING_REPORTED,
-            classifyTwitchManifestRejection(404, "transcode_does_not_exist"))
-        for (code in listOf(null, 1, "", "not_found", "TRANSCODE_DOES_NOT_EXIST", " transcode_does_not_exist ")) {
-            assertEquals(TwitchManifestRejection.UNCLASSIFIED, classifyTwitchManifestRejection(404, code))
+            parseTwitchManifestRejection(404, "[{\"error_code\":\"transcode_does_not_exist\"}]"))
+        for (code in listOf("null", "1", "\"\"", "\"not_found\"", "\"TRANSCODE_DOES_NOT_EXIST\"", "\" transcode_does_not_exist \"")) {
+            assertEquals(TwitchManifestRejection.UNCLASSIFIED, parseTwitchManifestRejection(404, "{\"error_code\":$code}"))
         }
-        assertEquals(TwitchManifestRejection.UNCLASSIFIED, classifyTwitchManifestRejection(403, "transcode_does_not_exist"))
+        assertEquals(TwitchManifestRejection.UNCLASSIFIED,
+            parseTwitchManifestRejection(403, "{\"error_code\":\"transcode_does_not_exist\"}"))
+        assertEquals(TwitchManifestRejection.UNCLASSIFIED, parseTwitchManifestRejection(404, "{\"error_code\":\"\uD800\"}"))
     }
 
     @Test fun `public resource inputs distinguish channel and replay syntax`() {

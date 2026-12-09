@@ -25,7 +25,7 @@ class ProviderFailureCategoryDeviceTest {
             FailureRecord(value.timestampMs, if (index == 0) "1".repeat(32) else "2".repeat(32),
                 "1".repeat(32), value.sessionId, value.stage, value.slot,
                 if (index == 0) FailureRelation.FIRST else FailureRelation.SECONDARY, 1,
-                value.thread, value.failure)
+                value.thread, value.failure, null)
         }
         assertEquals(records, FailureJournalCodec.decode(FailureJournalCodec.encode(records)))
     }
@@ -41,7 +41,7 @@ class ProviderFailureCategoryDeviceTest {
         assertTrue(safe.frames.isEmpty())
         val record = FailureRecord(100_000, "1".repeat(32), "1".repeat(32), "2".repeat(32),
             FailureStage.CATALOG_LOAD, FailureSlot.NONE, FailureRelation.FIRST, 1,
-            FailureThread.WORKER, safe)
+            FailureThread.WORKER, safe, null)
         val text = FailureJournalCodec.encode(listOf(record)).toString(Charsets.US_ASCII)
         assertFalse(text.contains(privateText))
         assertFalse(text.contains("fixture-secret"))

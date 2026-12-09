@@ -127,6 +127,10 @@ functions! {
     diagnostic_event_line(tag, event, fields);
     diagnostic_page_tags();
     diagnostic_line(tag, fields);
+    operation_stats_limits();
+    operation_stats_name_valid(kind, name);
+    operation_stats_drain(window, now_ms, force);
+    viewer_main_step_fields(step, ms);
     native_playback_liveness_tracker();
     native_playback_liveness_observe(tracker, sample);
     native_diagnostic_age(now, began);

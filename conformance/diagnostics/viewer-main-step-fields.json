@@ -1,0 +1,112 @@
+{
+  "function": "viewer_main_step_fields",
+  "description": "The viewer's main-thread step line (#769, #1380, Android's ViewerMainSteps.line): the step's event name and its milliseconds, clamped to 0 to 86,400,000; none for any other name.",
+  "cases": [
+    {
+      "name": "a step",
+      "input": {
+        "step": "playerRelease",
+        "ms": 42
+      },
+      "expected": [
+        {
+          "key": "viewer",
+          "value": {
+            "kind": "name",
+            "value": "MAIN_STEP"
+          }
+        },
+        {
+          "key": "step",
+          "value": {
+            "kind": "name",
+            "value": "playerRelease"
+          }
+        },
+        {
+          "key": "ms",
+          "value": {
+            "kind": "number",
+            "value": 42
+          }
+        }
+      ]
+    },
+    {
+      "name": "a negative duration",
+      "input": {
+        "step": "stop",
+        "ms": -5
+      },
+      "expected": [
+        {
+          "key": "viewer",
+          "value": {
+            "kind": "name",
+            "value": "MAIN_STEP"
+          }
+        },
+        {
+          "key": "step",
+          "value": {
+            "kind": "name",
+            "value": "stop"
+          }
+        },
+        {
+          "key": "ms",
+          "value": {
+            "kind": "number",
+            "value": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "a duration over a day",
+      "input": {
+        "step": "stop",
+        "ms": 86400001
+      },
+      "expected": [
+        {
+          "key": "viewer",
+          "value": {
+            "kind": "name",
+            "value": "MAIN_STEP"
+          }
+        },
+        {
+          "key": "step",
+          "value": {
+            "kind": "name",
+            "value": "stop"
+          }
+        },
+        {
+          "key": "ms",
+          "value": {
+            "kind": "number",
+            "value": 86400000
+          }
+        }
+      ]
+    },
+    {
+      "name": "a URL",
+      "input": {
+        "step": "https://example.invalid/x",
+        "ms": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "text with a space",
+      "input": {
+        "step": "Stop step",
+        "ms": 1
+      },
+      "expected": null
+    }
+  ]
+}

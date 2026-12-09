@@ -96,6 +96,28 @@ pub enum DiagnosticTag {
     BrowserSettings,
     /// Android's debug browser resource events (`TachiaiResource`).
     BrowserResource,
+    /// Android's debug ABEMA web-helper session (`TachiaiPrototypeAbema`, #1380).
+    ExperimentPrototypeAbema,
+    /// Android's debug ABEMA native request experiment (`TachiaiAbemaRequest`, #1380).
+    ExperimentAbemaRequest,
+    /// Android's debug ABEMA inspection browser (`TachiaiAbemaInspect`, #1380).
+    ExperimentAbemaInspect,
+    /// Android's debug ABEMA cached helper experiment (`TachiaiAbemaBundle`, #1380).
+    ExperimentAbemaBundle,
+    /// Android's debug ABEMA guest bootstrap experiment (`TachiaiAbemaGuest`, #1380).
+    ExperimentAbemaGuest,
+    /// Android's debug opaque broker's mixed pair (`TachiaiMixedPair`, #1380).
+    ExperimentMixedPair,
+    /// Android's debug opaque broker's timing actions (`TachiaiAbemaTiming`, #1380).
+    ExperimentAbemaTiming,
+    /// Android's debug opaque broker's lifecycle and probes (`TachiaiAbemaBroker`, #1380).
+    ExperimentAbemaBroker,
+    /// Android's debug opaque broker's web player readback (`TachiaiAbemaWeb`, #1380).
+    ExperimentAbemaWeb,
+    /// Android's debug opaque broker's source checks (`TachiaiAbemaSource`, #1380).
+    ExperimentAbemaSource,
+    /// Android's debug opaque broker's native playback (`TachiaiAbemaPlayback`, #1380).
+    ExperimentAbemaPlayback,
 }
 
 impl DiagnosticTag {
@@ -138,6 +160,17 @@ impl DiagnosticTag {
             Self::Popup => "TachiaiPopup",
             Self::BrowserSettings => "TachiaiSettings",
             Self::BrowserResource => "TachiaiResource",
+            Self::ExperimentPrototypeAbema => "TachiaiPrototypeAbema",
+            Self::ExperimentAbemaRequest => "TachiaiAbemaRequest",
+            Self::ExperimentAbemaInspect => "TachiaiAbemaInspect",
+            Self::ExperimentAbemaBundle => "TachiaiAbemaBundle",
+            Self::ExperimentAbemaGuest => "TachiaiAbemaGuest",
+            Self::ExperimentMixedPair => "TachiaiMixedPair",
+            Self::ExperimentAbemaTiming => "TachiaiAbemaTiming",
+            Self::ExperimentAbemaBroker => "TachiaiAbemaBroker",
+            Self::ExperimentAbemaWeb => "TachiaiAbemaWeb",
+            Self::ExperimentAbemaSource => "TachiaiAbemaSource",
+            Self::ExperimentAbemaPlayback => "TachiaiAbemaPlayback",
         }
     }
 }
@@ -817,6 +850,64 @@ pub enum DiagnosticKey {
     Port,
     /// Whether a line sums identical repeats.
     Collapsed,
+    // The debug experiments' fields (#1380).
+    Inspection,
+    Runtime,
+    Access,
+    Cdn,
+    Broker,
+    CapturePath,
+    Readback,
+    Policy,
+    Preparation,
+    RouteMode,
+    ViewerOrientation,
+    CatchUpSide,
+    NativeSelection,
+    InitialHelperArm,
+    ManifestProtection,
+    ManifestRefusalStage,
+    DeclaredPathPolicy,
+    ReplayDeclaredPathPolicy,
+    ReplaySourcePolicy,
+    OriginalPause,
+    SelectionOutcome,
+    Session,
+    Match,
+    Kids,
+    Finishing,
+    Paused,
+    Muted,
+    PauseRequested,
+    PlayRequested,
+    Init,
+    FactoryPresent,
+    HooksOwned,
+    TopVideoPlayed,
+    ChildFrame,
+    PriorCallbackPresent,
+    FactoryCalled,
+    DashCreateCalled,
+    LoadLibCalled,
+    LoadResolved,
+    ManagerHooksPresent,
+    ManagerFactoryInstalled,
+    ManagerFactoryCalled,
+    ManagerSessionCalled,
+    DashNamespaceHookPresent,
+    DashNamespaceCalled,
+    RawDashCreated,
+    AutoDashVideoPlayed,
+    RequestFilterCalled,
+    RequestBeforeConfiguration,
+    ConfiguredRequestMatched,
+    CapturedVideoPlayed,
+    EncryptedEventSeen,
+    ShiftMs,
+    RelativeMs,
+    InstallCount,
+    SourceCharacters,
+    Bytes,
 }
 
 /// How a key's value is checked.
@@ -1156,6 +1247,63 @@ impl DiagnosticKey {
             Self::HostClass => "hostClass",
             Self::Port => "port",
             Self::Collapsed => "collapsed",
+            Self::Inspection => "inspection",
+            Self::Runtime => "runtime",
+            Self::Access => "access",
+            Self::Cdn => "cdn",
+            Self::Broker => "broker",
+            Self::CapturePath => "capturePath",
+            Self::Readback => "readback",
+            Self::Policy => "policy",
+            Self::Preparation => "preparation",
+            Self::RouteMode => "routeMode",
+            Self::ViewerOrientation => "viewerOrientation",
+            Self::CatchUpSide => "catchUpSide",
+            Self::NativeSelection => "nativeSelection",
+            Self::InitialHelperArm => "initialHelperArm",
+            Self::ManifestProtection => "manifestProtection",
+            Self::ManifestRefusalStage => "manifestRefusalStage",
+            Self::DeclaredPathPolicy => "declaredPathPolicy",
+            Self::ReplayDeclaredPathPolicy => "replayDeclaredPathPolicy",
+            Self::ReplaySourcePolicy => "replaySourcePolicy",
+            Self::OriginalPause => "originalPause",
+            Self::SelectionOutcome => "selectionOutcome",
+            Self::Session => "session",
+            Self::Match => "match",
+            Self::Kids => "kids",
+            Self::Finishing => "finishing",
+            Self::Paused => "paused",
+            Self::Muted => "muted",
+            Self::PauseRequested => "pauseRequested",
+            Self::PlayRequested => "playRequested",
+            Self::Init => "init",
+            Self::FactoryPresent => "factoryPresent",
+            Self::HooksOwned => "hooksOwned",
+            Self::TopVideoPlayed => "topVideoPlayed",
+            Self::ChildFrame => "childFrame",
+            Self::PriorCallbackPresent => "priorCallbackPresent",
+            Self::FactoryCalled => "factoryCalled",
+            Self::DashCreateCalled => "dashCreateCalled",
+            Self::LoadLibCalled => "loadLibCalled",
+            Self::LoadResolved => "loadResolved",
+            Self::ManagerHooksPresent => "managerHooksPresent",
+            Self::ManagerFactoryInstalled => "managerFactoryInstalled",
+            Self::ManagerFactoryCalled => "managerFactoryCalled",
+            Self::ManagerSessionCalled => "managerSessionCalled",
+            Self::DashNamespaceHookPresent => "dashNamespaceHookPresent",
+            Self::DashNamespaceCalled => "dashNamespaceCalled",
+            Self::RawDashCreated => "rawDashCreated",
+            Self::AutoDashVideoPlayed => "autoDashVideoPlayed",
+            Self::RequestFilterCalled => "requestFilterCalled",
+            Self::RequestBeforeConfiguration => "requestBeforeConfiguration",
+            Self::ConfiguredRequestMatched => "configuredRequestMatched",
+            Self::CapturedVideoPlayed => "capturedVideoPlayed",
+            Self::EncryptedEventSeen => "encryptedEventSeen",
+            Self::ShiftMs => "shiftMs",
+            Self::RelativeMs => "relativeMs",
+            Self::InstallCount => "installCount",
+            Self::SourceCharacters => "sourceCharacters",
+            Self::Bytes => "bytes",
         }
     }
 
@@ -1346,6 +1494,37 @@ impl DiagnosticKey {
             Self::SpeedPpm => ValueKind::Number(0, MAX_RATE),
             Self::Port => ValueKind::Number(1, MAX_PORT),
             Self::Collapsed => ValueKind::Flag,
+            Self::Finishing
+            | Self::Paused
+            | Self::Muted
+            | Self::PauseRequested
+            | Self::PlayRequested
+            | Self::Init
+            | Self::FactoryPresent
+            | Self::HooksOwned
+            | Self::TopVideoPlayed
+            | Self::ChildFrame
+            | Self::PriorCallbackPresent
+            | Self::FactoryCalled
+            | Self::DashCreateCalled
+            | Self::LoadLibCalled
+            | Self::LoadResolved
+            | Self::ManagerHooksPresent
+            | Self::ManagerFactoryInstalled
+            | Self::ManagerFactoryCalled
+            | Self::ManagerSessionCalled
+            | Self::DashNamespaceHookPresent
+            | Self::DashNamespaceCalled
+            | Self::RawDashCreated
+            | Self::AutoDashVideoPlayed
+            | Self::RequestFilterCalled
+            | Self::RequestBeforeConfiguration
+            | Self::ConfiguredRequestMatched
+            | Self::CapturedVideoPlayed
+            | Self::EncryptedEventSeen => ValueKind::Flag,
+            Self::ShiftMs | Self::RelativeMs => ValueKind::Number(-MAX_ELAPSED_MS, MAX_ELAPSED_MS),
+            Self::InstallCount | Self::Kids => ValueKind::Number(0, MAX_COUNT),
+            Self::Bytes | Self::SourceCharacters => ValueKind::Number(0, MAX_RATE),
             _ => ValueKind::Name,
         }
     }

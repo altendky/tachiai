@@ -93,6 +93,11 @@ import net.fstab.tachiai.provider.twitch.NativePairTwitchPreparation
 import net.fstab.tachiai.provider.twitch.allowedTwitchMediaUri
 import org.json.JSONTokener
 import org.json.JSONObject
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
+import net.fstab.tachiai.platform.diagnostics.logDiagnosticEvent
+import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 
 // Debug-only isolated process/profile. No DevTools, addJavascriptInterface or opaque logging.
 @UnstableApi
@@ -114,6 +119,31 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
     private var name = ""
     private var lastMarker = ""
     private var lastMetadata = ""
+    // The capture probe's flags and their diagnostic keys.
+    private val probeKeys = mapOf(
+        "factoryPresent" to DiagnosticKey.FACTORY_PRESENT,
+        "hooksOwned" to DiagnosticKey.HOOKS_OWNED,
+        "topVideoPlayed" to DiagnosticKey.TOP_VIDEO_PLAYED,
+        "childFrame" to DiagnosticKey.CHILD_FRAME,
+        "priorCallbackPresent" to DiagnosticKey.PRIOR_CALLBACK_PRESENT,
+        "factoryCalled" to DiagnosticKey.FACTORY_CALLED,
+        "dashCreateCalled" to DiagnosticKey.DASH_CREATE_CALLED,
+        "loadLibCalled" to DiagnosticKey.LOAD_LIB_CALLED,
+        "loadResolved" to DiagnosticKey.LOAD_RESOLVED,
+        "managerHooksPresent" to DiagnosticKey.MANAGER_HOOKS_PRESENT,
+        "managerFactoryInstalled" to DiagnosticKey.MANAGER_FACTORY_INSTALLED,
+        "managerFactoryCalled" to DiagnosticKey.MANAGER_FACTORY_CALLED,
+        "managerSessionCalled" to DiagnosticKey.MANAGER_SESSION_CALLED,
+        "dashNamespaceHookPresent" to DiagnosticKey.DASH_NAMESPACE_HOOK_PRESENT,
+        "dashNamespaceCalled" to DiagnosticKey.DASH_NAMESPACE_CALLED,
+        "rawDashCreated" to DiagnosticKey.RAW_DASH_CREATED,
+        "autoDashVideoPlayed" to DiagnosticKey.AUTO_DASH_VIDEO_PLAYED,
+        "requestFilterCalled" to DiagnosticKey.REQUEST_FILTER_CALLED,
+        "requestBeforeConfiguration" to DiagnosticKey.REQUEST_BEFORE_CONFIGURATION,
+        "configuredRequestMatched" to DiagnosticKey.CONFIGURED_REQUEST_MATCHED,
+        "capturedVideoPlayed" to DiagnosticKey.CAPTURED_VIDEO_PLAYED,
+        "encryptedEventSeen" to DiagnosticKey.ENCRYPTED_EVENT_SEEN,
+    )
     private var nativeResult: String? = null
     private var newsStarted = false
     private var originalOnly = false
@@ -150,8 +180,8 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
             val now = SystemClock.elapsedRealtime()
             if (now - pairLastSampleMs >= 5_000) {
                 pairLastSampleMs = now
-                Log.d("TachiaiMixedPair", "side=A ${nativeTimingSummary(selected.a.timingSnapshot())}")
-                Log.d("TachiaiMixedPair", "side=B ${nativeTimingSummary(selected.b.timingSnapshot())}")
+                logNativeTiming(DiagnosticTag.EXPERIMENT_MIXED_PAIR, "SAMPLE", selected.a.timingSnapshot(), DiagnosticKey.SIDE to "A")
+                logNativeTiming(DiagnosticTag.EXPERIMENT_MIXED_PAIR, "SAMPLE", selected.b.timingSnapshot(), DiagnosticKey.SIDE to "B")
             }
             if (now - pairLastStorageCheckMs >= 5_000 && pairStorageChecking.compareAndSet(false, true)) {
                 pairLastStorageCheckMs = now
@@ -179,7 +209,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
     private val timingTicker = object : Runnable {
         override fun run() {
             val selected = nativeHost ?: return
-            Log.d("TachiaiAbemaTiming", "sample ${nativeTimingSummary(selected.timingSnapshot())}")
+            logNativeTiming(DiagnosticTag.EXPERIMENT_ABEMA_TIMING, "SAMPLE", selected.timingSnapshot())
             handler.postDelayed(this, 5_000)
         }
     }
@@ -210,7 +240,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
         // The separate viewer entry accepts only already bounded relative cases.
         if (preliminaryViewer && (!nativePair || !nativeRelativeControls)) { finish(); return }
         sharedDashCapture = nativePlayback || replaySourceProbe || intent.getBooleanExtra("net.fstab.tachiai.extra.ABEMA_BROKER_SHARED_DASH_CAPTURE", false)
-        Log.d("TachiaiAbemaBroker", "capturePath=${if (originalOnly) "NONE" else if (sharedDashCapture) "SHARED_DASH" else "LEGACY_LOAD"}")
+        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_BROKER, DiagnosticKey.CAPTURE_PATH to (if (originalOnly) "NONE" else if (sharedDashCapture) "SHARED_DASH" else "LEGACY_LOAD"))
         if (!profileConfigured) { WebView.setDataDirectorySuffix("abema-opaque-broker"); profileConfigured = true }
         if (profileConfigured) net.fstab.tachiai.platform.web.DeveloperAccess.configureWebInspection()
         host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -241,7 +271,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                     onShift = { side, delta ->
                         pairPlayGate.invalidate()
                         val plan = mixedPair?.shift(side, delta)
-                        Log.d("TachiaiMixedPair", "side=${side.name} shiftMs=$delta outcome=${plan?.outcome?.name} targetMs=${plan?.targetMs}")
+                        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.SIDE to side, DiagnosticKey.SHIFT_MS to delta, DiagnosticKey.OUTCOME to plan?.outcome, DiagnosticKey.TARGET_MS to plan?.targetMs)
                     }, onRelativeShift = if (nativeRelativeControls) ::shiftPairRelative else null,
                     onLiveRecovery = if (nativeRelativeControls) ::catchUpPair else null).also {
                         if (!preliminaryViewer) host.addView(it)
@@ -267,16 +297,16 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             })
             host.addView(LinearLayout(this).apply {
-                fun control(label: Int, action: String, operation: (BoundedNativeDashPlayer) -> String) {
+                fun control(label: Int, action: String, operation: (BoundedNativeDashPlayer) -> Any) {
                     addView(Button(this@AbemaOpaqueBrokerActivity).apply {
                         setText(label); setOnClickListener { timingAction(action, operation) }
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                 }
-                control(R.string.abema_native_pause, "PAUSE") { "requested=${it.setTimingPlaying(false)}" }
-                control(R.string.abema_native_play, "PLAY") { "requested=${it.setTimingPlaying(true)}" }
-                control(R.string.abema_native_back, "BACK_5") { it.shiftByMs(-5_000).toString() }
-                control(R.string.abema_native_forward, "FORWARD_5") { it.shiftByMs(5_000).toString() }
-                control(R.string.abema_native_live, "LIVE_DEFAULT") { it.seekLiveDefault().toString() }
+                control(R.string.abema_native_pause, "PAUSE") { it.setTimingPlaying(false) }
+                control(R.string.abema_native_play, "PLAY") { it.setTimingPlaying(true) }
+                control(R.string.abema_native_back, "BACK_5") { it.shiftByMs(-5_000) }
+                control(R.string.abema_native_forward, "FORWARD_5") { it.shiftByMs(5_000) }
+                control(R.string.abema_native_live, "LIVE_DEFAULT") { it.seekLiveDefault() }
             })
             }
             nativeSurface = (if (preliminaryViewer) layoutInflater.inflate(R.layout.native_viewer_player, host, false) as PlayerView
@@ -326,54 +356,58 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
             fun play() {
                 if (resumed.get() && revision.get() == run && browser === view && mixedPair === selected &&
                     allows(view.url) && completePlay()) {
-                    Log.d("TachiaiMixedPair", "playRequested=${selected.play()}")
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.PLAY_REQUESTED to selected.play())
                     pairViewer?.refresh()
                 }
             }
             if (nativeReplay) pauseOriginalReplay { play() }
             else view.evaluateJavascript(abemaNewsPauseOriginalVideoScript()) { paused ->
-                if (paused == "true") play() else Log.d("TachiaiMixedPair", "originalPause=UNAVAILABLE")
+                if (paused == "true") play() else logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.ORIGINAL_PAUSE to "UNAVAILABLE")
             }
         }
     }
-    private fun pausePair() { pairPlayGate.invalidate(); Log.d("TachiaiMixedPair", "pauseRequested=${mixedPair?.pause()}") }
+    private fun pausePair() { pairPlayGate.invalidate(); logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.PAUSE_REQUESTED to mixedPair?.pause()) }
     private fun shiftPairRelative(delta: Long) {
         pairPlayGate.invalidate()
         val plan = mixedPair?.shiftRelative(delta)
         val choice = mixedPair?.lastRelativePlan
-        Log.d("TachiaiMixedPair", "relativeMs=$delta selection=${choice?.outcome?.name} side=${choice?.side?.name} movementMs=${choice?.movementMs} outcome=${plan?.outcome?.name} targetMs=${plan?.targetMs}")
+        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.RELATIVE_MS to delta, DiagnosticKey.SELECTION_OUTCOME to choice?.outcome, DiagnosticKey.SIDE to choice?.side, DiagnosticKey.MOVEMENT_MS to choice?.movementMs, DiagnosticKey.OUTCOME to plan?.outcome, DiagnosticKey.TARGET_MS to plan?.targetMs)
     }
     private fun catchUpPair(side: NativeMixedSide) {
         pairPlayGate.invalidate()
         val plan = mixedPair?.catchUp(side)
-        Log.d("TachiaiMixedPair", "catchUpSide=${side.name} outcome=${plan?.outcome?.name} targetMs=${plan?.targetMs}")
+        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.CATCH_UP_SIDE to side, DiagnosticKey.OUTCOME to plan?.outcome, DiagnosticKey.TARGET_MS to plan?.targetMs)
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         if (preliminaryViewer) {
             pairViewer?.requestLayout()
-            Log.d("TachiaiMixedPair", "viewerOrientation=${if (newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) "LANDSCAPE" else "PORTRAIT"}")
+            logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.VIEWER_ORIENTATION to (if (newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) "LANDSCAPE" else "PORTRAIT"))
         }
     }
 
     private fun marker(value: String) {
         if (destroyed.get()) return
         status.text = getString(R.string.abema_broker_status, value)
-        if (lastMarker != value) { lastMarker = value; Log.d("TachiaiAbemaBroker", "broker=$value") }
+        if (lastMarker != value) { lastMarker = value; logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_BROKER, DiagnosticKey.BROKER to value) }
     }
 
     private fun allows(value: String?): Boolean = value == (if (replaySourceProbe || nativeReplay) AbemaInspectionSource.REPLAY else AbemaInspectionSource.NEWS).url
 
-    private fun timingAction(action: String, operation: (BoundedNativeDashPlayer) -> String) {
+    // The timing probe's lines (#1330): the snapshot before and after, and the request.
+    private fun timingAction(action: String, operation: (BoundedNativeDashPlayer) -> Any) {
         val selected = nativeHost ?: return
         val run = revision.get()
         val id = ++timingActionId
-        Log.d("TachiaiAbemaTiming", "action=$id before=$action ${nativeTimingSummary(selected.timingSnapshot())}")
-        Log.d("TachiaiAbemaTiming", "action=$id request=$action ${operation(selected)}")
+        logNativeTiming(DiagnosticTag.EXPERIMENT_ABEMA_TIMING, "BEFORE", selected.timingSnapshot(),
+            DiagnosticKey.REVISION to id, DiagnosticKey.ACTION to action)
+        logDiagnosticEvent(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_TIMING, "REQUEST",
+            diagnosticFields(DiagnosticKey.REVISION to id, DiagnosticKey.ACTION to action) + requestFields(operation(selected)))
         handler.postDelayed({
             if (resumed.get() && revision.get() == run && nativeHost === selected && timingActionId == id)
-                Log.d("TachiaiAbemaTiming", "action=$id after=$action ${nativeTimingSummary(selected.timingSnapshot())}")
+                logNativeTiming(DiagnosticTag.EXPERIMENT_ABEMA_TIMING, "AFTER", selected.timingSnapshot(),
+                    DiagnosticKey.REVISION to id, DiagnosticKey.ACTION to action)
         }, 1_500)
     }
 
@@ -397,9 +431,9 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                 val muted = value?.opt("muted") as? Boolean
                 val position = (value?.opt("positionMs") as? Number)?.toLong()?.takeIf { it in 0..86_400_000 }
                 if (value?.length() == 3 && paused != null && muted != null) {
-                    Log.d("TachiaiAbemaWeb", "action=$id pauseRequested=$pause paused=$paused muted=$muted positionMs=$position")
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_WEB, DiagnosticKey.REVISION to id, DiagnosticKey.PAUSE_REQUESTED to pause, DiagnosticKey.PAUSED to paused, DiagnosticKey.MUTED to muted, DiagnosticKey.POSITION_MS to position)
                     if (pause && paused && muted) onPaused()
-                } else Log.d("TachiaiAbemaWeb", "action=$id readback=UNAVAILABLE")
+                } else logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_WEB, DiagnosticKey.REVISION to id, DiagnosticKey.READBACK to "UNAVAILABLE")
             }
         }
         read(true)
@@ -524,7 +558,15 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
         val installs = objectValue.opt("installCount") as? Int ?: return
         if (installs !in 0..2) return
         val closed = names.joinToString(" ") { "$it=${objectValue.getBoolean(it)}" } + " installCount=$installs"
-        if (lastMetadata != closed) { lastMetadata = closed; Log.d("TachiaiAbemaBroker", "probe=$closed") }
+        if (lastMetadata != closed) {
+            lastMetadata = closed
+            // Two lines of 11 flags each: a line holds at most 16 fields.
+            names.chunked(11).forEach { chunk ->
+                logDiagnosticEvent(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_BROKER, "PROBE",
+                    *chunk.map { probeKeys.getValue(it) to objectValue.getBoolean(it) }.toTypedArray(),
+                    DiagnosticKey.INSTALL_COUNT to installs)
+            }
+        }
     }
 
     private fun begin() {
@@ -575,7 +617,10 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
             val shape = parsed.optString("shape").takeIf { it in setOf("UNSEEN", "TYPE_OR_SIZE", "AUTHORITY", "USER_INFO", "QUERY", "FRAGMENT", "NOT_MPD", "PATH", "MPD", "UNRECOGNIZED") } ?: return@evaluateJavascript
             val cdn = parsed.optString("cdn").takeIf { it in setOf("NONE", "VOD_AKAMAI", "DS_VOD_AKAMAI", "LINEAR_AKAMAI", "OTHER") } ?: return@evaluateJavascript
             val closed = "shape=$shape cdn=$cdn"
-            if (closed != lastSourceMetadata) { lastSourceMetadata = closed; Log.d("TachiaiAbemaSource", closed) }
+            if (closed != lastSourceMetadata) {
+                lastSourceMetadata = closed
+                logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_SOURCE, DiagnosticKey.SHAPE to shape, DiagnosticKey.CDN to cdn)
+            }
         }
     }
 
@@ -594,7 +639,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
             fun finishArm(accepted: Boolean, verdict: String) {
                 if (!helperArm.complete(accepted)) return
                 if (active() && browser === view && allows(view.url)) {
-                    Log.d("TachiaiAbemaPlayback", "initialHelperArm=$verdict")
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.INITIAL_HELPER_ARM to verdict)
                     if (!accepted) {
                         cancel(); nativeResult = "INITIAL_HELPER_ARM_FAILED"; marker(checkNotNull(nativeResult))
                     }
@@ -624,7 +669,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                         ?: throw IllegalStateException()
                     val fetchBudget = NativePlaybackBudget(deadline - SystemClock.elapsedRealtime(), ::active)
                     val requests = BoundedMediaRequests(fetchBudget, { it == uri },
-                        { event, code -> Log.d("TachiaiAbemaPlayback", "source=${event.name} code=$code") })
+                        { event, code -> logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.SOURCE to event, DiagnosticKey.CODE to code) })
                     sourceRequests.set(requests)
                     try {
                         val resolved = resolveAbemaReplayNativeSource(uri, requests)
@@ -643,7 +688,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                     if (!active()) { it.close(); throw IllegalStateException() }
                 } else null
                 val twitchSource = twitchPreparation?.resolve(nativeTwitchReplay) { endpoint, code ->
-                    Log.d("TachiaiMixedPair", "endpoint=$endpoint http=$code")
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.ENDPOINT to endpoint, DiagnosticKey.HTTP to code)
                 }
                 if (nativePair && nativeReplay) check(active() && selectedReplaySource(view, ::active,
                     minOf(deadline, SystemClock.elapsedRealtime() + 10_000)) == source.uri)
@@ -656,12 +701,12 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                         if (nativeReplay) {
                             // The shared core's declared-media rule (#991); a closed category only.
                             val verdict = abemaDeclaredMediaVerdict(it.toString(), source.uri.toString())
-                            if (verdict != AbemaMediaUrlVerdict.ALLOWED) Log.d("TachiaiAbemaPlayback", "replayDeclaredPathPolicy=${verdict.name}")
+                            if (verdict != AbemaMediaUrlVerdict.ALLOWED) logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.REPLAY_DECLARED_PATH_POLICY to verdict)
                             return@DeclaredDashMediaPolicy verdict == AbemaMediaUrlVerdict.ALLOWED
                         }
                         val verdict = abemaNewsCdnUriPolicy(it)
                         if (verdict != AbemaNewsMediaUriPolicy.ALLOWED)
-                            Log.d("TachiaiAbemaPlayback", "declaredPathPolicy=${verdict.name}")
+                            logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.DECLARED_PATH_POLICY to verdict)
                         verdict == AbemaNewsMediaUriPolicy.ALLOWED
                     }
                     val lastInitializationShape = AtomicReference<String>()
@@ -673,24 +718,25 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                                 val accepted = transitionPolicy.accepts(body)
                                 val verdict = transitionPolicy.verdict.name
                                 if (lastTransitionVerdict.getAndSet(verdict) != verdict)
-                                    Log.d("TachiaiAbemaPlayback", "transition=$verdict")
+                                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.TRANSITION to verdict)
                                 return@BoundedDashManifestParser accepted
                             }
                             val initialization = parseAbemaRequestInitialization(body) { diagnostic ->
                                 val shape = diagnostic.closedSummary()
                                 if (lastInitializationShape.getAndSet(shape) != shape)
-                                    Log.d("TachiaiAbemaPlayback", "initialization $shape")
+                                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, diagnostic.closedFields())
                             }
                             val matches = initialization?.kids?.toSet() == source.kids.toSet()
-                            if (!matches) Log.d("TachiaiAbemaPlayback", "manifestProtection=${
-                                if (initialization == null) "UNRECOGNIZED"
-                                else if (source.kids.containsAll(initialization.kids)) "KID_SET_REMOVED_ONLY"
-                                else "KID_SET_ADDED"}")
+                            if (!matches) logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK,
+                                DiagnosticKey.MANIFEST_PROTECTION to
+                                    if (initialization == null) "UNRECOGNIZED"
+                                    else if (source.kids.containsAll(initialization.kids)) "KID_SET_REMOVED_ONLY"
+                                    else "KID_SET_ADDED")
                             matches
                         },
                         canRun = { active() && budget.active },
-                        onEvent = { event, count -> Log.d("TachiaiAbemaPlayback", "manifest=${event.name} count=$count") },
-                        onRefusal = { stage -> Log.d("TachiaiAbemaPlayback", "manifestRefusalStage=${stage.name}") },
+                        onEvent = { event, count -> logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.MANIFEST to event, DiagnosticKey.COUNT to count) },
+                        onRefusal = { stage -> logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.MANIFEST_REFUSAL_STAGE to stage) },
                         validateModel = { parsed ->
                             transitionPolicy?.requiresDeclarationFreeModel != true ||
                                 (0 until parsed.periodCount).all { period ->
@@ -704,12 +750,12 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                             val allowed = mediaPolicy.allows(uri)
                             if (!allowed) {
                                 if (nativeReplay) {
-                                    Log.d("TachiaiAbemaPlayback", "replaySourcePolicy=UNDECLARED")
+                                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.REPLAY_SOURCE_POLICY to "UNDECLARED")
                                     return@BoundedNativeDashPlayer false
                                 }
                                 val reason = abemaNewsCdnUriPolicy(uri).takeIf { it != AbemaNewsMediaUriPolicy.ALLOWED }
                                     ?: AbemaNewsMediaUriPolicy.UNDECLARED
-                                Log.d("TachiaiAbemaPlayback", "sourcePolicy=${reason.name}")
+                                logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.SOURCE_POLICY to reason)
                             }
                             allowed
                         }, manifestUri = source.uri, manifestParser = manifestParser,
@@ -721,7 +767,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                                 handler.post {
                                     if (resumed.get() && revision.get() == run && browser === view) {
                                         nativeStatus?.text = getString(R.string.abema_native_playback_status, event.name, code)
-                                        Log.d("TachiaiAbemaPlayback", "event=${event.name} code=$code")
+                                        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.EVENT to event, DiagnosticKey.CODE to code)
                                         if (event == NativeDashEvent.STOPPED) {
                                             if (nativePair) {
                                                 cancel(); nativeResult = "PAIR_STOPPED"; marker(checkNotNull(nativeResult))
@@ -735,7 +781,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                                     }
                                 }
                             }, onMediaEvent = { event, code ->
-                                Log.d("TachiaiAbemaPlayback", "media=${event.name} code=$code")
+                                logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.MEDIA to event, DiagnosticKey.CODE to code)
                             }, beforeRelease = { mediaPolicy.close(); pending.getAndSet(null)?.complete(null) },
                             keepDrmSessionForClearTransitions = nativeTransitions,
                             initialDrmFormat = if (nativePrewarm) Format.Builder()
@@ -759,7 +805,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                                 handleAudioFocus = false, canRequest = { twitchPreparation.checkStored() },
                                 onEvent = { event, code -> handler.post {
                                     if (active() && browser === view) {
-                                        Log.d("TachiaiMixedPair", "side=B event=${event.name} code=$code")
+                                        logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_MIXED_PAIR, DiagnosticKey.SIDE to "B", DiagnosticKey.EVENT to event, DiagnosticKey.CODE to code)
                                         if (event == NativeMediaEvent.STOPPED) {
                                             cancel(); nativeResult = "PAIR_STOPPED"; marker(checkNotNull(nativeResult))
                                         }
@@ -799,7 +845,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
         if (nativePreparationDelayMs == 0L) prepare.run()
         else {
             delayedNativePreparation = prepare
-            Log.d("TachiaiAbemaPlayback", "preparation=FIXED_LATE_START")
+            logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_PLAYBACK, DiagnosticKey.PREPARATION to "FIXED_LATE_START")
             handler.postDelayed(prepare, nativePreparationDelayMs)
         }
         handler.postDelayed({ if (revision.get() == run && resumed.get()) {
@@ -817,7 +863,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                 else {
                     val uri = try { URI(quoted(raw, 12_000) ?: "") } catch (_: Exception) { null }
                     val verdict = uri?.let(::abemaReplaySelectedSourcePolicy)
-                    Log.d("TachiaiAbemaSource", "nativeSelection=${verdict?.name ?: "UNAVAILABLE"}")
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_SOURCE, DiagnosticKey.NATIVE_SELECTION to (verdict?.name ?: "UNAVAILABLE"))
                     completion.complete(uri?.takeIf { verdict == AbemaReplayUriPolicy.ALLOWED })
                 }
             }
@@ -906,7 +952,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
         if (profileConfigured) net.fstab.tachiai.platform.web.DeveloperAccess.configureWebInspection()
     }
 
-    override fun onResume() { super.onResume(); Log.d("TachiaiAbemaBroker", "lifecycle=RESUME"); resumed.set(true); if (profileConfigured && browser == null) createBrowser() }
-    override fun onPause() { Log.d("TachiaiAbemaBroker", "lifecycle=PAUSE finishing=$isFinishing"); resumed.set(false); disposeBrowser(); super.onPause() }
-    override fun onDestroy() { Log.d("TachiaiAbemaBroker", "lifecycle=DESTROY"); destroyed.set(true); disposeBrowser(); worker.shutdownNow(); super.onDestroy() }
+    override fun onResume() { super.onResume(); logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_BROKER, DiagnosticKey.LIFECYCLE to "RESUME"); resumed.set(true); if (profileConfigured && browser == null) createBrowser() }
+    override fun onPause() { logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_BROKER, DiagnosticKey.LIFECYCLE to "PAUSE", DiagnosticKey.FINISHING to isFinishing); resumed.set(false); disposeBrowser(); super.onPause() }
+    override fun onDestroy() { logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_BROKER, DiagnosticKey.LIFECYCLE to "DESTROY"); destroyed.set(true); disposeBrowser(); worker.shutdownNow(); super.onDestroy() }
 }

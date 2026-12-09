@@ -1,0 +1,76 @@
+{
+  "function": "frame_text_notice_text",
+  "description": "The viewer's Translate text in video item and notices (Android's NativePairViewer).",
+  "cases": [
+    {
+      "name": "choice",
+      "input": {
+        "notice": "choice"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translate text in video"
+          }
+        ]
+      }
+    },
+    {
+      "name": "choiceUnavailable",
+      "input": {
+        "notice": "choiceUnavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translate text in video (unavailable for this feed)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "turnedOn",
+      "input": {
+        "notice": "turnedOn"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translating text in video for this stream"
+          }
+        ]
+      }
+    },
+    {
+      "name": "turnedOff",
+      "input": {
+        "notice": "turnedOff"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Not translating text in video for this stream"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unavailable",
+      "input": {
+        "notice": "unavailable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Text in video: unavailable for this feed"
+          }
+        ]
+      }
+    }
+  ]
+}

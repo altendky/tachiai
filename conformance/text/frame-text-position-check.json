@@ -1,0 +1,806 @@
+{
+  "function": "frame_text_position_check",
+  "description": "The position change between two measurements against what playback explains, and whether it jumped by more than 3000 ms (Android's frameTextPositionCheck).",
+  "cases": [
+    {
+      "expected": {
+        "deltaMs": 0,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": false,
+        "movedMs": 2000,
+        "positionMs": 12000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 12000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 12000 at 3000, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 0,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": false,
+        "movedMs": 2000,
+        "positionMs": 12000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 12000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 12000 at 3000, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 0,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": false,
+        "movedMs": 2000,
+        "positionMs": 12000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 12000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 12000 at 3000, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 2000,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 2000,
+        "positionMs": 12000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 12000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 12000 at 3000, paused then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 4000,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": true,
+        "movedMs": 6000,
+        "positionMs": 16000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 16000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 16000 at 3000, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 4000,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": true,
+        "movedMs": 6000,
+        "positionMs": 16000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 16000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 16000 at 3000, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 4000,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": true,
+        "movedMs": 6000,
+        "positionMs": 16000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 16000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 16000 at 3000, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 6000,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": 6000,
+        "positionMs": 16000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 16000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 16000 at 3000, paused then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": -2000,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": false,
+        "movedMs": 0,
+        "positionMs": 10000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 10000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 10000 at 3000, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 0,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 0,
+        "positionMs": 10000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 10000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 10000 at 3000, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 0,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 0,
+        "positionMs": 10000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 10000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 10000 at 3000, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 0,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 0,
+        "positionMs": 10000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 10000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 10000 at 3000, paused then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": -7000,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": true,
+        "movedMs": -5000,
+        "positionMs": 5000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 5000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 5000 at 3000, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": -5000,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": -5000,
+        "positionMs": 5000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 5000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 5000 at 3000, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": -5000,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": -5000,
+        "positionMs": 5000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 5000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 5000 at 3000, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": -5000,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": -5000,
+        "positionMs": 5000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 5000,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 5000 at 3000, paused then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 1001,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": false,
+        "movedMs": 3001,
+        "positionMs": 13001,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 13001,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 13001 at 3000, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 1001,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": false,
+        "movedMs": 3001,
+        "positionMs": 13001,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 13001,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 13001 at 3000, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 1001,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": false,
+        "movedMs": 3001,
+        "positionMs": 13001,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 13001,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 13001 at 3000, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 3001,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": 3001,
+        "positionMs": 13001,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 13001,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 13001 at 3000, paused then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 3001,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": true,
+        "movedMs": 5001,
+        "positionMs": 15001,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 15001,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 15001 at 3000, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 3001,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": true,
+        "movedMs": 5001,
+        "positionMs": 15001,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 15001,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 1000 to 15001 at 3000, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 3001,
+        "elapsedMs": 2000,
+        "expectedMs": 2000,
+        "jumped": true,
+        "movedMs": 5001,
+        "positionMs": 15001,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": true,
+        "positionMs": 15001,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 15001 at 3000, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 5001,
+        "elapsedMs": 2000,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": 5001,
+        "positionMs": 15001,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 3000,
+        "playing": false,
+        "positionMs": 15001,
+        "previousAtMs": 1000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 1000 to 15001 at 3000, paused then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 4000,
+        "elapsedMs": -2000,
+        "expectedMs": -2000,
+        "jumped": true,
+        "movedMs": 2000,
+        "positionMs": 12000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 1000,
+        "playing": true,
+        "positionMs": 12000,
+        "previousAtMs": 3000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 3000 to 12000 at 1000, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 2000,
+        "elapsedMs": -2000,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 2000,
+        "positionMs": 12000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 1000,
+        "playing": false,
+        "positionMs": 12000,
+        "previousAtMs": 3000,
+        "previousPositionMs": 10000,
+        "wasPlaying": true
+      },
+      "name": "10000 at 3000 to 12000 at 1000, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 2000,
+        "elapsedMs": -2000,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 2000,
+        "positionMs": 12000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 1000,
+        "playing": true,
+        "positionMs": 12000,
+        "previousAtMs": 3000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 3000 to 12000 at 1000, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 2000,
+        "elapsedMs": -2000,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 2000,
+        "positionMs": 12000,
+        "previousPositionMs": 10000
+      },
+      "input": {
+        "atMs": 1000,
+        "playing": false,
+        "positionMs": 12000,
+        "previousAtMs": 3000,
+        "previousPositionMs": 10000,
+        "wasPlaying": false
+      },
+      "name": "10000 at 3000 to 12000 at 1000, paused then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 3000,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 3000,
+        "positionMs": 3000,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": true,
+        "positionMs": 3000,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": true
+      },
+      "name": "0 at 0 to 3000 at 0, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 3000,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 3000,
+        "positionMs": 3000,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": false,
+        "positionMs": 3000,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": true
+      },
+      "name": "0 at 0 to 3000 at 0, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 3000,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 3000,
+        "positionMs": 3000,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": true,
+        "positionMs": 3000,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": false
+      },
+      "name": "0 at 0 to 3000 at 0, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 3000,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": false,
+        "movedMs": 3000,
+        "positionMs": 3000,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": false,
+        "positionMs": 3000,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": false
+      },
+      "name": "0 at 0 to 3000 at 0, paused then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 3001,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": 3001,
+        "positionMs": 3001,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": true,
+        "positionMs": 3001,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": true
+      },
+      "name": "0 at 0 to 3001 at 0, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 3001,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": 3001,
+        "positionMs": 3001,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": false,
+        "positionMs": 3001,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": true
+      },
+      "name": "0 at 0 to 3001 at 0, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": 3001,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": 3001,
+        "positionMs": 3001,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": true,
+        "positionMs": 3001,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": false
+      },
+      "name": "0 at 0 to 3001 at 0, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": 3001,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": 3001,
+        "positionMs": 3001,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": false,
+        "positionMs": 3001,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": false
+      },
+      "name": "0 at 0 to 3001 at 0, paused then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": -3001,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": -3001,
+        "positionMs": -3001,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": true,
+        "positionMs": -3001,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": true
+      },
+      "name": "0 at 0 to -3001 at 0, playing then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": -3001,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": -3001,
+        "positionMs": -3001,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": false,
+        "positionMs": -3001,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": true
+      },
+      "name": "0 at 0 to -3001 at 0, playing then paused"
+    },
+    {
+      "expected": {
+        "deltaMs": -3001,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": -3001,
+        "positionMs": -3001,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": true,
+        "positionMs": -3001,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": false
+      },
+      "name": "0 at 0 to -3001 at 0, paused then playing"
+    },
+    {
+      "expected": {
+        "deltaMs": -3001,
+        "elapsedMs": 0,
+        "expectedMs": 0,
+        "jumped": true,
+        "movedMs": -3001,
+        "positionMs": -3001,
+        "previousPositionMs": 0
+      },
+      "input": {
+        "atMs": 0,
+        "playing": false,
+        "positionMs": -3001,
+        "previousAtMs": 0,
+        "previousPositionMs": 0,
+        "wasPlaying": false
+      },
+      "name": "0 at 0 to -3001 at 0, paused then paused"
+    }
+  ]
+}

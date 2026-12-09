@@ -1,0 +1,750 @@
+{
+  "function": "frame_text_run",
+  "description": "Whether a pane reads its video's text (Android's frameTextRun): only the main pane, when on, and reported unavailable when its frames or surface cannot be read.",
+  "cases": [
+    {
+      "name": "no feed, no override, inset pane, surface unreadable",
+      "input": {
+        "feed": null,
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, no override, inset pane, surface readable",
+      "input": {
+        "feed": null,
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, no override, main pane, surface unreadable",
+      "input": {
+        "feed": null,
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, no override, main pane, surface readable",
+      "input": {
+        "feed": null,
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, turned off, inset pane, surface unreadable",
+      "input": {
+        "feed": null,
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, turned off, inset pane, surface readable",
+      "input": {
+        "feed": null,
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, turned off, main pane, surface unreadable",
+      "input": {
+        "feed": null,
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, turned off, main pane, surface readable",
+      "input": {
+        "feed": null,
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, turned on, inset pane, surface unreadable",
+      "input": {
+        "feed": null,
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, turned on, inset pane, surface readable",
+      "input": {
+        "feed": null,
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, turned on, main pane, surface unreadable",
+      "input": {
+        "feed": null,
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "no feed, turned on, main pane, surface readable",
+      "input": {
+        "feed": null,
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, no override, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, no override, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, no override, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, no override, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, turned off, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, turned off, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, turned off, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, turned off, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, turned on, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, turned on, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames unreadable, turned on, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "off by default, frames unreadable, turned on, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": false
+        },
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "off by default, frames readable, no override, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, no override, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, no override, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, no override, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, turned off, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, turned off, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, turned off, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, turned off, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, turned on, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, turned on, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "off by default, frames readable, turned on, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "off by default, frames readable, turned on, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "running"
+    },
+    {
+      "name": "on by default, frames unreadable, no override, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames unreadable, no override, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames unreadable, no override, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "on by default, frames unreadable, no override, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "on by default, frames unreadable, turned off, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames unreadable, turned off, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames unreadable, turned off, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames unreadable, turned off, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames unreadable, turned on, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames unreadable, turned on, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames unreadable, turned on, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "on by default, frames unreadable, turned on, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "on by default, frames readable, no override, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames readable, no override, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames readable, no override, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "on by default, frames readable, no override, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "running"
+    },
+    {
+      "name": "on by default, frames readable, turned off, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames readable, turned off, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": false,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames readable, turned off, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames readable, turned off, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": false,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames readable, turned on, inset pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": false
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames readable, turned on, inset pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": true,
+        "mainPane": false,
+        "surfaceReadable": true
+      },
+      "expected": "off"
+    },
+    {
+      "name": "on by default, frames readable, turned on, main pane, surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": false
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "on by default, frames readable, turned on, main pane, surface readable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": true,
+        "mainPane": true,
+        "surfaceReadable": true
+      },
+      "expected": "running"
+    }
+  ]
+}

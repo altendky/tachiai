@@ -173,7 +173,7 @@ internal fun ViewerRouteRun.ownerCheck(slot: Int, instanceId: String, choice: Ro
 // refusal keeps Android's own rejection when the viewer knows it, for its
 // transport diagnostics.
 internal fun FeedFailure.toPrototype(startup: ProviderStartupRejection? = null): PrototypeFeedFailure =
-    PrototypeFeedFailure(reason.toPrototype(), httpStatus, player?.code, transientPreparation, scheduledStartEpochMs,
+    PrototypeFeedFailure(reason, httpStatus, player?.code, transientPreparation, scheduledStartEpochMs,
         routes.map { it.toPrototype() }, this.startup?.let { reason ->
             startup?.takeIf { it.reason.name == reason.name } ?: ProviderStartupRejection(ProviderStartupFailure.valueOf(reason.name))
         })

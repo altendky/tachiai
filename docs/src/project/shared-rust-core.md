@@ -518,7 +518,7 @@ from Android's presentation rules with their tests turned into vectors under
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status`, `feed_failure_limits` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure`; the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf` and `playbackFailureView` (the routes and route titles a failure may name, #1357); desktop main's check of the page's failures (`validPageFeedFailure`) |
+| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid`, `feed_failure_http_status`, `feed_failure_limits`, `feed_failure_reasons` | `PrototypeFailureReason` (an alias of the core's enum, #1380), `PrototypeFeedFailure`; the failure journal collector's reason vocabulary (`scripts/failure-diagnostics.py` reads `feed_failure_reasons`' vector); the status a failure carries from its request (`failureHttpStatus`); the web's `feedFailureOf` and `playbackFailureView` (the routes and route titles a failure may name, #1357); desktop main's check of the page's failures (`validPageFeedFailure`) |
 | Which cause wins | `feed_failure_latch_apply` | `PrototypeFeedFailureLatch` |
 | Recovery actions | `feed_recovery_action`, `feed_recovery_action_text` | `FeedRecovery.kt` |
 | Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` and their text functions | Rendered with `Text.render` |

@@ -3,7 +3,6 @@ package net.fstab.tachiai.presentation
 import java.util.concurrent.atomic.AtomicLong
 import net.fstab.tachiai.core.FailureRoute
 import net.fstab.tachiai.core.FeedFailure
-import net.fstab.tachiai.core.FeedFailureReason
 import net.fstab.tachiai.core.FeedProvider
 import net.fstab.tachiai.core.PlayerFailure
 import net.fstab.tachiai.core.PlayerFailureCategory
@@ -22,11 +21,9 @@ import net.fstab.tachiai.core.ProviderStartupFailure as CoreStartupFailure
 private val feedIds = AtomicLong()
 internal fun nextFeedId(): Long = feedIds.incrementAndGet()
 
-internal fun PrototypeFailureReason.toCore(): FeedFailureReason = FeedFailureReason.valueOf(name)
-internal fun FeedFailureReason.toPrototype(): PrototypeFailureReason = PrototypeFailureReason.valueOf(name)
 // The HTTP status a failure with this reason carries, from its failed
 // request's status: the shared core's rule (#1185).
-internal fun PrototypeFailureReason.failureHttpStatus(status: Int?): Int? = feedFailureHttpStatus(toCore(), status)
+internal fun PrototypeFailureReason.failureHttpStatus(status: Int?): Int? = feedFailureHttpStatus(this, status)
 
 // Native media events as the core's neutral ones; null for an event that is
 // no failure.
@@ -50,7 +47,7 @@ internal fun NativeDashEvent.providerMedia(): ProviderMediaEvent? = when (this) 
 // The feed's reason for a media event (the shared core's rule); `code` is
 // an HTTP refusal's status.
 internal fun ProviderMediaEvent.feedReason(code: Int): PrototypeFailureReason =
-    providerMediaFailureReason(this, code).toPrototype()
+    providerMediaFailureReason(this, code)
 
 // Media3's error codes as the core's neutral categories. The code itself is
 // only shown in the feed text.
@@ -81,6 +78,6 @@ internal fun PrototypeService.toCore(): FeedProvider = when (this) {
 }
 internal fun ProviderStartupFailure.toCore(): CoreStartupFailure = CoreStartupFailure.valueOf(name)
 
-internal fun PrototypeFeedFailure.toCore(): FeedFailure = FeedFailure(reason.toCore(), httpStatus,
+internal fun PrototypeFeedFailure.toCore(): FeedFailure = FeedFailure(reason, httpStatus,
     media3PlayerFailure(playerCode), transientPreparation, scheduledStartEpochMs, routes.map { it.toCore() },
     startup?.reason?.toCore())

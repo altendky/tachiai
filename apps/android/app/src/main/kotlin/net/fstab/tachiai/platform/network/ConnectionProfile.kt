@@ -12,8 +12,11 @@ import net.fstab.tachiai.model.openconnectRouteParts
 import net.fstab.tachiai.model.parsedRouteInfo
 import net.fstab.tachiai.model.revealOpenconnectKey
 import net.fstab.tachiai.model.revealRouteConfiguration
+import net.fstab.tachiai.presentation.MODEL_LIMITS
+import net.fstab.tachiai.presentation.validModelText
 
-internal const val CONNECTION_IMPORT_LIMIT = 8192
+// The model's route import limit, in UTF-8 bytes.
+internal val CONNECTION_IMPORT_LIMIT: Int = MODEL_LIMITS.routeImportLimit.toInt()
 
 // Not a data class: generated diagnostics/copy/component methods must not expose secrets.
 internal class ConnectionProfile private constructor(
@@ -91,5 +94,5 @@ internal fun readConnectionImport(input: InputStream): ByteArray {
 
 internal fun parseConnectionProfile(bytes: ByteArray): ConnectionProfile = routeProtocols.admit(bytes)
 
-internal fun validConnectionName(value: String): Boolean = value == value.trim() && value.length in 1..48 &&
-    value.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+// The model's text rule at its route name limit.
+internal fun validConnectionName(value: String): Boolean = validModelText(value, MODEL_LIMITS.maxRouteName)

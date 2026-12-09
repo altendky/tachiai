@@ -1,12 +1,16 @@
 //! The viewer's feed panes and pair offset controls.
 
-use super::{Text, feed_failure_text, feed_recovery_action_text, feed_waiting_text};
+use super::{Text, TextPart, feed_failure_text, feed_recovery_action_text, feed_waiting_text};
+use super::{pair_adjustment_text, quality_request_text, quality_scope_text};
 use super::{pair_offset_message_text, playback_clock_text, route_notice_text};
+use super::{skip_amount_text, transport_position_text, viewer_status_text};
 use crate::{
     FeedPaneAction, FeedPaneActionLabel, FeedPaneAutomatic, FeedPaneLine, FeedPaneMessage,
     PairOffsetReadbackLine, PairOffsetReadbackMessage, PairOffsetToggle, PairOffsetToggleState,
     TimelineConsistency, export,
 };
+use crate::{FeedSide, FloatingFeedSize, PairAdjustment, QualityKind, QualityRequest};
+use crate::{QualityScope, SkipAmount, TransportPosition, ViewerPanel, ViewerStatus};
 use crate::{ViewerNotice, ViewerNoticeLine};
 
 /// A feed pane's text. `title` is a waiting channel's program title and
@@ -156,4 +160,461 @@ pub(crate) fn viewer_notice_line_text(line: &ViewerNoticeLine) -> Text {
         ViewerNoticeLine::FeedReady { name } => Text::from(format!("{name} ready")),
         ViewerNoticeLine::FeedUnavailable { name } => Text::from(format!("{name} unavailable")),
     }
+}
+
+/// The viewer's own labels, accessibility names and lines (#1376), in
+/// Android's `NativePairViewer` wording. Feed labels (which already name
+/// their slot, "A · …") and texts the host already rendered are host text.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewerLine {
+    /// The top bar's Audio.
+    Audio,
+    /// The top bar's Timing.
+    Timing,
+    /// ⋯ More's accessibility name.
+    More,
+    /// The top bar's Stop.
+    Stop,
+    /// Stop's accessibility name.
+    StopDescription,
+    /// The transport's Live.
+    Live,
+    /// Live's state while the view is already at live (#660).
+    AtLive,
+    /// A skip button's amount: "1 min" or "10 s".
+    SkipButton {
+        delta_ms: i64,
+    },
+    /// A skip button's accessibility name: "Back 1 minute", "Forward 10 seconds".
+    SkipDescription {
+        delta_ms: i64,
+    },
+    /// The scrub bar before it follows a feed.
+    PlaybackPosition,
+    /// The scrub bar following the feed titled `title`.
+    PositionIn {
+        title: String,
+    },
+    /// An open panel's title: "Audio controls".
+    PanelTitle {
+        panel: ViewerPanel,
+    },
+    /// A panel's back button.
+    BackToControls,
+    /// Fit video, in a panel that keeps its own space.
+    FitVideo {
+        on: bool,
+    },
+    FitVideoDescription,
+    /// Audio's overall volume: "Overall · 50%".
+    Overall {
+        percent: i64,
+    },
+    OverallDescription,
+    /// Audio's mix: "Mix A ↔ B · 50% toward B (50% = equal)".
+    Mix {
+        balance: i64,
+    },
+    /// The mix bar's accessibility name, between the feeds `a` and `b`.
+    MixDescription {
+        a: String,
+        b: String,
+    },
+    /// A mix nudge button's accessibility name, toward the feed `label`.
+    Nudge {
+        label: String,
+    },
+    CentreMix,
+    /// A mute button: "Mute A" or "Unmute A".
+    Mute {
+        side: FeedSide,
+        muted: bool,
+    },
+    /// Its accessibility name: "Mute <feed>".
+    MuteDescription {
+        label: String,
+        muted: bool,
+    },
+    /// Status's audio warning.
+    VolumeFailed,
+    /// Timing's row for the feed `label`: "Advance <feed>".
+    Advance {
+        label: String,
+    },
+    /// A Timing step: "0.25 s".
+    TimingStep {
+        step_ms: i64,
+    },
+    /// A step's accessibility name: "Advance <feed> by 0.25 s relative to <other>".
+    AdvanceStepDescription {
+        label: String,
+        step_ms: i64,
+        other: String,
+    },
+    /// Mark's accessibility name for the feed `label`.
+    MarkDescription {
+        label: String,
+    },
+    /// The event marks line's accessibility name; `marks` is the line.
+    EventMarksDescription {
+        a: String,
+        b: String,
+        marks: String,
+    },
+    /// The requested adjustment's accessibility name; `adjustment` is the line.
+    AdjustmentDescription {
+        a: String,
+        b: String,
+        adjustment: String,
+    },
+    /// The pair offset toggle's accessibility name; `toggle` is its label.
+    PairOffsetDescription {
+        a: String,
+        b: String,
+        toggle: String,
+    },
+    /// The pair offset readback's accessibility name; `readback` is its text.
+    PairOffsetReadbackDescription {
+        a: String,
+        b: String,
+        readback: String,
+    },
+    /// Status's Copy.
+    Copy,
+    /// Copy's accessibility name.
+    CopyStatus,
+    /// The note under Status.
+    StatusNote,
+    /// Status's accessibility name; `details` is what it shows.
+    StatusDescription {
+        details: String,
+    },
+    /// The note at the top of Quality.
+    QualityNote,
+    SaveStreamDefault,
+    ResetStreamDefault,
+    /// Save's accessibility name for the feed `label`.
+    SaveStreamDefaultDescription {
+        label: String,
+        media: QualityKind,
+    },
+    /// Reset's accessibility name for the feed `label`.
+    ResetStreamDefaultDescription {
+        label: String,
+        media: QualityKind,
+    },
+    /// A quality field's choice, for accessibility: the feed, the kind, which
+    /// request applies and the request, each "unavailable" when unknown.
+    QualityChooseDescription {
+        label: String,
+        media: QualityKind,
+        scope: Option<QualityScope>,
+        requested: Option<QualityRequest>,
+    },
+    /// A feed pane's accessibility name; a pair's floating feed swaps on tap.
+    FeedDescription {
+        label: String,
+        paired: bool,
+    },
+    /// A pane's line for accessibility: "<feed>: <text>".
+    FeedLine {
+        label: String,
+        text: String,
+    },
+    /// A pane's recovery button for accessibility: "<feed> · <action>".
+    FeedAction {
+        label: String,
+        action: String,
+    },
+    /// A slot's label without a source: "A · No source selected".
+    NoSourceSelected {
+        side: FeedSide,
+    },
+    /// A television's ⋯ More submenu for the floating feed's corner.
+    FloatingPosition,
+    /// One of its corners: "Top left".
+    FloatingCorner {
+        right: bool,
+        bottom: bool,
+    },
+    /// A television's ⋯ More submenu for the floating feed's size.
+    FloatingSize,
+    /// One of its sizes: "Medium".
+    FloatingSizeChoice {
+        size: FloatingFeedSize,
+    },
+    /// The web's status line while saved quality defaults are read.
+    QualityDefaultsReading,
+    /// The web's line when saved quality defaults could not be read;
+    /// `reopen` adds how to retry.
+    QualityDefaultsUnreadable {
+        reopen: bool,
+    },
+    /// The web's status line once its timing core is ready.
+    TimingCoreReady,
+    /// The web's line when its Back navigation could not be prepared.
+    NavigationUnavailable,
+}
+
+fn slot(side: FeedSide) -> &'static str {
+    match side {
+        FeedSide::A => "A",
+        FeedSide::B => "B",
+    }
+}
+
+fn mute(muted: bool) -> &'static str {
+    if muted { "Unmute" } else { "Mute" }
+}
+
+/// The line's English.
+#[export]
+pub fn viewer_text(line: ViewerLine) -> Text {
+    use ViewerLine as L;
+    let long = |delta_ms: i64| delta_ms.unsigned_abs() >= 60_000;
+    let kind = |media: QualityKind| match media {
+        QualityKind::Video => "video",
+        QualityKind::Audio => "audio",
+    };
+    Text::from(match line {
+        L::Audio => "Audio".to_owned(),
+        L::Timing => "Timing".to_owned(),
+        L::More => "More".to_owned(),
+        L::Stop => "Stop".to_owned(),
+        L::StopDescription => "Stop playback".to_owned(),
+        L::Live => "Live".to_owned(),
+        L::AtLive => "At live".to_owned(),
+        L::SkipButton { delta_ms } => if long(delta_ms) { "1 min" } else { "10 s" }.to_owned(),
+        L::SkipDescription { delta_ms } => format!(
+            "{} {}",
+            if delta_ms < 0 { "Back" } else { "Forward" },
+            if long(delta_ms) {
+                "1 minute"
+            } else {
+                "10 seconds"
+            }
+        ),
+        L::PlaybackPosition => "Playback position".to_owned(),
+        L::PositionIn { title } => format!("Position in {title}"),
+        L::PanelTitle { panel } => format!(
+            "{} controls",
+            match panel {
+                ViewerPanel::Audio => "Audio",
+                ViewerPanel::Timing => "Timing",
+                ViewerPanel::Status => "Status",
+                ViewerPanel::Quality => "Quality",
+            }
+        ),
+        L::BackToControls => "Back to playback controls".to_owned(),
+        L::FitVideo { on } => format!("Fit video: {}", if on { "on" } else { "off" }),
+        L::FitVideoDescription => {
+            "Fit video beside visible controls; toggle without restarting playback".to_owned()
+        }
+        L::Overall { percent } => format!("Overall · {percent}%"),
+        L::OverallDescription => "Overall mix volume".to_owned(),
+        L::Mix { balance } => format!("Mix A ↔ B · {balance}% toward B (50% = equal)"),
+        L::MixDescription { a, b } => format!("Mix: {a} to {b}; centre is equal"),
+        L::Nudge { label } => format!("Mix one percent toward {label}; hold to repeat"),
+        L::CentreMix => "Centre mix".to_owned(),
+        L::Mute { side, muted } => format!("{} {}", mute(muted), slot(side)),
+        L::MuteDescription { label, muted } => format!("{} {label}", mute(muted)),
+        L::VolumeFailed => {
+            "Volume request failed; shown mix is requested, not confirmed.".to_owned()
+        }
+        L::Advance { label } => format!("Advance {label}"),
+        L::TimingStep { step_ms } => step(step_ms),
+        L::AdvanceStepDescription {
+            label,
+            step_ms,
+            other,
+        } => format!("Advance {label} by {} relative to {other}", step(step_ms)),
+        L::MarkDescription { label } => format!("Mark matching event in feed {label}"),
+        L::EventMarksDescription { a, b, marks } => {
+            format!("Event marks for {a} and {b}: {marks}")
+        }
+        L::AdjustmentDescription { a, b, adjustment } => {
+            format!("{a} relative to {b}: {adjustment}")
+        }
+        L::PairOffsetDescription { a, b, toggle } => {
+            format!("Pair offset for {a} and {b}: {toggle}")
+        }
+        L::PairOffsetReadbackDescription { a, b, readback } => {
+            format!("Offset for {a} and {b}: {readback}")
+        }
+        L::Copy => "Copy".to_owned(),
+        L::CopyStatus => "Copy playback status".to_owned(),
+        L::StatusNote => "Requested offsets are not measured synchronization. \
+            Live movement is limited to the available window."
+            .to_owned(),
+        L::StatusDescription { details } => format!("Playback status: {details}"),
+        L::QualityNote => "Feed overrides last for this session. Save stream defaults \
+            explicitly. Auto retains audio-first selection and device constraints."
+            .to_owned(),
+        L::SaveStreamDefault => "Save stream default".to_owned(),
+        L::ResetStreamDefault => "Reset stream default".to_owned(),
+        L::SaveStreamDefaultDescription { label, media } => {
+            format!("Save {label} {} preference as stream default", kind(media))
+        }
+        L::ResetStreamDefaultDescription { label, media } => format!(
+            "Reset {label} stream {} default to Auto; retain feed override",
+            kind(media)
+        ),
+        L::QualityChooseDescription {
+            label,
+            media,
+            scope,
+            requested,
+        } => {
+            let name = match media {
+                QualityKind::Video => "Video",
+                QualityKind::Audio => "Audio",
+            };
+            let scope = scope.map_or_else(
+                || "unavailable".to_owned(),
+                |scope| render(quality_scope_text(scope)),
+            );
+            let requested = requested.map_or_else(
+                || "unavailable".to_owned(),
+                |value| render(quality_request_text(value)),
+            );
+            format!("{label} {name} quality; {scope}; requested {requested}; choose")
+        }
+        L::FeedDescription { label, paired } => {
+            if paired {
+                format!("{label} feed; tap floating feed to swap, drag to move")
+            } else {
+                format!("{label} feed")
+            }
+        }
+        L::FeedLine { label, text } => format!("{label}: {text}"),
+        L::FeedAction { label, action } => format!("{label} · {action}"),
+        L::NoSourceSelected { side } => format!("{} · No source selected", slot(side)),
+        L::FloatingPosition => "Floating feed position".to_owned(),
+        L::FloatingCorner { right, bottom } => format!(
+            "{} {}",
+            if bottom { "Bottom" } else { "Top" },
+            if right { "right" } else { "left" }
+        ),
+        L::FloatingSize => "Floating feed size".to_owned(),
+        L::FloatingSizeChoice { size } => match size {
+            FloatingFeedSize::Small => "Small",
+            FloatingFeedSize::Medium => "Medium",
+            FloatingFeedSize::Large => "Large",
+        }
+        .to_owned(),
+        L::QualityDefaultsReading => "Reading saved quality defaults…".to_owned(),
+        L::QualityDefaultsUnreadable { reopen } => {
+            let line = "Saved quality defaults could not be read. Nothing was replaced.";
+            if reopen {
+                format!("{line} Close and reopen to retry.")
+            } else {
+                line.to_owned()
+            }
+        }
+        L::TimingCoreReady => "Timing core ready".to_owned(),
+        L::NavigationUnavailable => {
+            "Navigation could not be prepared. Reload this page to retry.".to_owned()
+        }
+    })
+}
+
+/// A text of literals only, as one string.
+fn render(text: Text) -> String {
+    text.parts
+        .into_iter()
+        .map(|part| match part {
+            TextPart::Literal { text } => text,
+            _ => String::new(),
+        })
+        .collect()
+}
+
+/// A Timing step in seconds with trailing zeros removed: "0.25 s", "1 s".
+fn step(step_ms: i64) -> String {
+    let sign = if step_ms < 0 { "−" } else { "" };
+    let magnitude = step_ms.unsigned_abs();
+    let fraction = format!("{:03}", magnitude % 1_000);
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.is_empty() {
+        format!("{sign}{} s", magnitude / 1_000)
+    } else {
+        format!("{sign}{}.{fraction} s", magnitude / 1_000)
+    }
+}
+
+/// One feed's line in Status: its slot and host text.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewerFeedText {
+    pub side: FeedSide,
+    pub text: String,
+}
+
+/// What the Status panel shows (#732): the audio warning and play status,
+/// the requested adjustment, then each selected feed's route and quality.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewerStatusDetails {
+    /// The last mix request was refused, so the shown mix is not confirmed.
+    pub volume_failed: bool,
+    pub status: ViewerStatus,
+    pub adjustment: PairAdjustment,
+    /// Each selected feed's current route name, in feed order.
+    pub routes: Vec<ViewerFeedText>,
+    /// Each selected feed's quality lines, in feed order.
+    pub quality: Vec<ViewerFeedText>,
+}
+
+/// The play status line, after the audio warning when the mix was refused.
+/// Its changes show as brief notices.
+#[export]
+pub fn viewer_status_line_text(status: ViewerStatus, volume_failed: bool) -> Text {
+    let status = viewer_status_text(status);
+    if volume_failed {
+        viewer_text(ViewerLine::VolumeFailed)
+            .push("\n")
+            .append(status)
+    } else {
+        status
+    }
+}
+
+/// The Status panel's text, one line each: the status line, the requested
+/// adjustment, "A route: …" per feed and "A quality:" with its lines.
+#[export]
+pub fn viewer_status_details_text(details: ViewerStatusDetails) -> Text {
+    let routes = details
+        .routes
+        .into_iter()
+        .map(|route| Text::from(format!("{} route: {}", slot(route.side), route.text)));
+    let quality = details
+        .quality
+        .into_iter()
+        .map(|quality| Text::from(format!("{} quality:\n{}", slot(quality.side), quality.text)));
+    Text::join(
+        [
+            viewer_status_line_text(details.status, details.volume_failed),
+            pair_adjustment_text(details.adjustment),
+        ]
+        .into_iter()
+        .chain(routes)
+        .chain(quality),
+        "\n",
+    )
+}
+
+/// The scrub bar's pending choice before it commits: "→ 1:42:10 / 3:24:00",
+/// or "→ −1:35" or "→ LIVE" on a live feed.
+#[export]
+pub fn scrub_target_text(position: TransportPosition) -> Text {
+    Text::from("→ ").append(transport_position_text(position))
+}
+
+/// A skip's brief position flash: "+10 s · 1:42:10 / 3:24:00".
+#[export]
+pub fn skip_flash_text(amount: SkipAmount, position: TransportPosition) -> Text {
+    skip_amount_text(amount)
+        .push(" · ")
+        .append(transport_position_text(position))
 }

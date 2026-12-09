@@ -7,9 +7,15 @@ import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportExceptionKind
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
 import net.fstab.tachiai.platform.network.ProviderTransportPhase
+import net.fstab.tachiai.core.FeedSide
+import net.fstab.tachiai.core.PairAdjustment
+import net.fstab.tachiai.core.ViewerFeedText
+import net.fstab.tachiai.core.ViewerStatus
+import net.fstab.tachiai.core.ViewerStatusDetails
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.viewerStatusDetailsText
 import org.junit.Assert.*
 import org.junit.Test
-import net.fstab.tachiai.core.render
 
 // The viewer's inputs to the engine's recovery trigger and its English. Group,
 // walk order and passes are the engine's own, checked by ViewerRouteRunTest.
@@ -101,7 +107,10 @@ class FeedRouteRecoveryTest {
     }
 
     @Test fun `status names each feed's route and follows a switch and Retry after exhaustion`() {
-        fun status(a: String?, b: String?) = viewerRouteStatus(listOf("A" to a, "B" to b))
+        // Status's route lines (the shared core's), after its status and adjustment lines.
+        fun status(a: String?, b: String?) = viewerStatusDetailsText(ViewerStatusDetails(false, ViewerStatus.NoPlayback,
+            PairAdjustment.Unpaired, listOfNotNull(a?.let { ViewerFeedText(FeedSide.A, it) },
+                b?.let { ViewerFeedText(FeedSide.B, it) }), emptyList())).render().lines().drop(2).joinToString("\n")
         // Playing on the first configured route; System network has no imported route.
         assertEquals("A route: Tokyo 1\nB route: System network", status(
             feedRouteLabel("Tokyo 1", switching = false, exhausted = false),

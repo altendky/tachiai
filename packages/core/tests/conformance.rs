@@ -170,6 +170,11 @@ functions! {
     timing_failure_journal_append(records, value);
     timing_failure_journal_encode(records) -> Result;
     timing_failure_journal_decode(text) -> Result;
+    playback_health_journal_limits();
+    playback_health_record_is_valid(record);
+    playback_health_journal_append(records, value);
+    playback_health_journal_encode(records) -> Result;
+    playback_health_journal_decode(text) -> Result;
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
     media_retry_table();

@@ -515,6 +515,27 @@ role is in capitals, as in the route engine's events
 (`ROUTE_REFUSED process=MAIN purpose=PLAYBACK …`), and a missing or invalid
 host class or port is left out instead of written `-`.
 
+Android's debug-only experiments in `apps/android/app/src/debug` followed
+(#1380), keeping their logcat tags as the `Experiment…` tags
+(`TachiaiPrototypeAbema`, `TachiaiAbemaRequest`, `TachiaiAbemaInspect`,
+`TachiaiAbemaBundle`, `TachiaiAbemaGuest`, `TachiaiMixedPair`,
+`TachiaiAbemaTiming`, `TachiaiAbemaBroker`, `TachiaiAbemaWeb`,
+`TachiaiAbemaSource`, `TachiaiAbemaPlayback`), with keys for their fields.
+What changed:
+
+- Timing snapshots and actions use the timing probe's lines: `SAMPLE`,
+  `BEFORE` and `AFTER` with their `_PLAYER` lines, and
+  `REQUEST revision=… action=…` with `requested=…` or a seek plan's
+  `outcome` and `targetMs`. The web player readback's action is
+  `revision=…`.
+- The broker's capture probe is two `PROBE` lines of 11 flags each, both
+  with `installCount`, because a line holds at most 16 fields.
+- A request initialization is the core's initialization fields
+  (`initialization=… periods=… adaptations=…`) instead of
+  `initialization reason=…`, and an absent value is left out rather than
+  written `null`.
+- An oversized license request's size of `-1` is written `REDACTED`.
+
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 

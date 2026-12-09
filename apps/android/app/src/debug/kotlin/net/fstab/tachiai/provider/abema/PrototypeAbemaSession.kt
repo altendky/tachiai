@@ -66,6 +66,9 @@ import org.json.JSONTokener
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.diagnostics.nativeObserver
+import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 
 // Additive prototype adapter, not a replacement for historical experiments.
 // Each slot owns an original page/helper and a fresh, one-exchange native CDM.
@@ -236,7 +239,7 @@ internal class PrototypeAbemaSession(
                 "WAITING_TRANSPORT", "TRANSPORT_REFUSED", "UNAVAILABLE", "STOPPED", "STALE", "FAILED") } ?: "UNAVAILABLE"
             if (lastHelperState != state) {
                 lastHelperState = state
-                Log.d("TachiaiPrototypeAbema", "kind=${if (replay) "REPLAY" else "LIVE"} helper=$state")
+                logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_PROTOTYPE_ABEMA, DiagnosticKey.KIND to (if (replay) "REPLAY" else "LIVE"), DiagnosticKey.HELPER to state)
             }
             when (state) {
                 "READY" -> if (!preparingNative) { preparingNative = true; armAndPrepare(run) }
@@ -265,9 +268,9 @@ internal class PrototypeAbemaSession(
             try {
                 check(current(run) && CookieHandler.getDefault() == null)
                 check(arm.get(maxOf(1L, armDeadline - SystemClock.elapsedRealtime()), TimeUnit.MILLISECONDS))
-                Log.d("TachiaiPrototypeAbema", "phase=INITIAL_ARM_ACCEPTED")
+                logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_PROTOTYPE_ABEMA, DiagnosticKey.PHASE to "INITIAL_ARM_ACCEPTED")
                 val source = resolveSource(run)
-                Log.d("TachiaiPrototypeAbema", "phase=SOURCE_RESOLVED")
+                logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_PROTOTYPE_ABEMA, DiagnosticKey.PHASE to "SOURCE_RESOLVED")
                 check(current(run))
                 if (replay) check(selectedReplaySource(run, minOf(deadline, SystemClock.elapsedRealtime() + 10_000)) == source.uri)
                 handler.post { if (current(run) && allows(view.url)) createNative(source, run) }
@@ -294,7 +297,7 @@ internal class PrototypeAbemaSession(
         val uri = selectedReplaySource(run, minOf(deadline, SystemClock.elapsedRealtime() + 10_000))
             ?: throw IllegalStateException()
         val requests = BoundedMediaRequests(checkNotNull(budget).child(), { it == uri }, { event, code ->
-            Log.d("TachiaiPrototypeAbema", "phase=REPLAY_MANIFEST event=${event.name} code=$code")
+            logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_PROTOTYPE_ABEMA, DiagnosticKey.PHASE to "REPLAY_MANIFEST", DiagnosticKey.EVENT to event, DiagnosticKey.CODE to code)
             rememberMedia(event, code)
         })
         sourceRequests.set(requests)
@@ -373,7 +376,7 @@ internal class PrototypeAbemaSession(
                 else {
                     val uri = try { URI(quoted(raw, 12_000) ?: "") } catch (_: Exception) { null }
                     val policy = uri?.let(::abemaReplaySelectedSourcePolicy)
-                    Log.d("TachiaiPrototypeAbema", "phase=REPLAY_SOURCE policy=${policy?.name ?: "UNAVAILABLE"}")
+                    logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_PROTOTYPE_ABEMA, DiagnosticKey.PHASE to "REPLAY_SOURCE", DiagnosticKey.POLICY to (policy?.name ?: "UNAVAILABLE"))
                     if (uri != null && policy != AbemaReplayUriPolicy.ALLOWED)
                         remember(PrototypeFeedFailure(PrototypeFailureReason.MEDIA_BLOCKED))
                     completion.complete(uri?.takeIf { policy == AbemaReplayUriPolicy.ALLOWED })

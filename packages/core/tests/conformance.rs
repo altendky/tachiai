@@ -306,6 +306,7 @@ functions! {
     mark_receipt(last, adjustment_ms);
     mark_receipt_check(receipt, current, busy, settlement);
     marked_alignment_plan(a, b, delta_ms);
+    full_step_available(selected, other, movement_ms);
     nudge_delay_limited(a, b, delta_ms);
     oldest_resume_notice(plan, pair);
     oldest_resume_plan(feeds);

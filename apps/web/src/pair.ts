@@ -728,12 +728,21 @@ export class PairFixture {
     this.playStatusLeft = undefined;
     const scope = this.core.viewerTransportOffer(this.observe().transportMode).scope;
     // Play's checks are the shared core's (#1377), as Android's: every feed
-    // the transport controls must be ready (a pair does not play one feed
-    // while the other buffers); #618: a live feed paused past its oldest
-    // recorded point resumes there.
+    // the transport controls must be ready, so a pair does not play one feed
+    // while the other is still moving to its position; #618: a live feed
+    // paused past its oldest recorded point resumes there. A paused browser
+    // element may hold back buffering until it plays, so a feed counts as
+    // ready for Play unless it is seeking (Media3's paused player keeps
+    // buffering and is ready).
     let plan: PlayPlan;
-    try { plan = this.core.playPlan(feedSamples(this.samples(players.map(({ side }) => side))), true); }
-    catch { plan = { kind: 'notReady' }; }
+    try {
+      const samples = this.samples(players.map(({ side }) => side));
+      for (const { side, player } of players) {
+        const sample = samples[side];
+        if (sample) samples[side] = { ...sample, ready: player?.observe().seeking !== true };
+      }
+      plan = this.core.playPlan(feedSamples(samples), true);
+    } catch { plan = { kind: 'notReady' }; }
     if (plan.kind === 'noFeeds' || plan.kind === 'notReady') {
       this.pendingPlay = undefined; this.status = 'unavailable';
       this.reconcileBlockedPlay();

@@ -1064,7 +1064,7 @@ those tests assert:
 | --- | --- | --- |
 | Neutral input | `TimingSample` (ready, play requested, playing, a `PlaybackSpeed` category, live/dynamic window, clocks), `FeedSample`, `FeedSide`, `SeekOutcome` | `TimingCore.kt` maps `NativeTimingSnapshot` (Media3 state 3 is `ready`) |
 | Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice`, `outside_live_window`, `play_plan` (#1377) | `NativeLiveRewind.kt`, `NativeMixedPair.play`, `PrototypePlaybackController.play` |
-| Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded` | `NativeRelativeNudge.kt` |
+| Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded`, `full_step_available` (#1377) | `NativeRelativeNudge.kt`, `NativeMixedPair.shift` |
 | Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice`, `mark_receipt`, `mark_dispatch`, `mark_receipt_check` (#1377) | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` |
 | Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown` | `NativeDelayBuild.kt` |
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
@@ -1120,7 +1120,12 @@ settles by the core's `target_settled` and `settle_expired` and checks a
 marked target with `timing_target_problem` before resuming, as
 `NativeMixedPair` does. Play's checks are `play_plan` on both (#1377): every
 feed the transport controls must be ready, so a pair does not play one feed
-while the other buffers. Play on a live feed paused past its oldest recorded
+while the other buffers. Android passes Media3's ready state; the web passes
+"not seeking", because a paused browser element may hold back buffering until
+it plays, while Media3's paused player keeps buffering. A Timing step is a
+full step by `full_step_available` before Android holds; a live feed behind
+its window start may step forward into the window on both (user decision,
+2026-12-09). Play on a live feed paused past its oldest recorded
 point resumes it at `oldest_resume_plan`'s targets and shows
 `oldest_resume_notice` on both. A feed still outside its window
 (`outside_live_window`) fails as `LiveWindowExpired` and the other plays on

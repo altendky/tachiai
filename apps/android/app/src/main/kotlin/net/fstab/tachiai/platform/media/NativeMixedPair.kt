@@ -36,6 +36,7 @@ import net.fstab.tachiai.core.delayBuildProgress
 import net.fstab.tachiai.core.delayBuildReanchorTargetMs
 import net.fstab.tachiai.core.delayBuildRestoreShiftMs
 import net.fstab.tachiai.core.delayBuildResumed
+import net.fstab.tachiai.core.fullStepAvailable
 import net.fstab.tachiai.core.heldReady as coreHeldReady
 import net.fstab.tachiai.core.settleExpired
 import net.fstab.tachiai.core.settleToleranceMs
@@ -303,8 +304,10 @@ internal class NativeMixedPair(
             statusMessage = ViewerStatus.DelayLimited
             return NativeSeekPlan(NativeSeekOutcome.OUTSIDE_WINDOW)
         }
-        if (requireFullStep && (plan.outcome != NativeSeekOutcome.REQUESTED || movement != deltaMs ||
-                position < 0 || position > checkNotNull(selected.durationMs) || sa?.state != 3 || sb?.state != 3)) {
+        // The shared core's full-step check (#1377): a live feed behind its
+        // window start may step forward into it (user decision, 2026-12-09).
+        if (requireFullStep && (movement != deltaMs ||
+                !fullStepAvailable(selected.core(), (if (side == NativeMixedSide.A) sb else sa)?.core(), movement))) {
             statusMessage = ViewerStatus.FullStepUnavailable
             return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         }

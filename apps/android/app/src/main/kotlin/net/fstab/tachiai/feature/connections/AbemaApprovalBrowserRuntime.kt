@@ -382,7 +382,7 @@ internal class AbemaApprovalBrowserRuntime(
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             // A pending reset cannot complete here; it stays for a later WebView.
             if (!announce) { prepareRoute(); return }
-            status("Fresh sign-in is unavailable with this WebView. Return to Tachiai.")
+            status(approvalText(AbemaApprovalLine.FRESH_SIGN_IN_UNAVAILABLE))
             return
         }
         if (announce) status(approvalText(AbemaApprovalLine.CLEARING))

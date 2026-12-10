@@ -417,6 +417,8 @@ functions! {
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
     picker_text(line);
+    provider_inline_name(primary, provider);
+    android_text(line);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_choice_encode(choice);

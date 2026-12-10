@@ -339,7 +339,13 @@ discovery or playback support) and the desktop app's Check for updates dialogs
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
 line enum, in Android's wording, and `catalog_entry_details_text` writes a
-configured or listed item's details line. `route_display_name` names a
+configured or listed item's details line. The picker's lines include its
+Watch, ⋮ and feed labels, a stream's saved availability, a collection's
+chosen episode and the Episodes subtitle, and `provider_inline_name` joins a
+provider instance's display names on one line (#1496). After a user's own
+Stop that cleaned up, `playback_stopped_text` gives no picker line (#1496).
+Text only Android shows (screen sharing setup, the developer menu's Android
+version notice) is `android_text`. `route_display_name` names a
 configured route for the route engine: the System network's name, or the
 saved route's own ("Saved route" where the web or desktop cannot read it). The pair offset reasons the hosts
 gave as text (returned to live, waiting to restore after recovery, resumed from

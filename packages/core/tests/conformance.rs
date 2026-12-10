@@ -605,6 +605,8 @@ functions! {
     viewer_overlay_plan(input);
     viewer_pane_insets(pane, clear_top, clear_right, clear_bottom);
     viewer_notice_timing();
+    scrub_preview_size(width, density, horizontal_padding, vertical_padding);
+    scrub_preview_place(size, bar, row_top, thumb_x, density);
     viewer_notices_next(state, event);
     quality_request_valid(kind, request);
     quality_resolve(input);
@@ -636,6 +638,8 @@ functions! {
     viewer_status_details_text(details);
     scrub_target_text(position);
     skip_flash_text(amount, position);
+    viewer_interaction();
+    viewer_controls_auto_hide(input);
 }
 
 fn camel_case(snake: &str) -> String {

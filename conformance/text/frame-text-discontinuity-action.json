@@ -1,0 +1,134 @@
+{
+  "function": "frame_text_discontinuity_action",
+  "description": "What a player discontinuity means for held text (Android's frameTextDiscontinuityAction): seeks, adjustments, skips and moves to another item drop it; moving on within an item rebases the jump check; a removed period checks the position.",
+  "cases": [
+    {
+      "name": "autoTransition within the item",
+      "input": {
+        "reason": "autoTransition",
+        "sameItem": true
+      },
+      "expected": "rebase"
+    },
+    {
+      "name": "autoTransition into another item",
+      "input": {
+        "reason": "autoTransition",
+        "sameItem": false
+      },
+      "expected": "reset"
+    },
+    {
+      "name": "seek within the item",
+      "input": {
+        "reason": "seek",
+        "sameItem": true
+      },
+      "expected": "reset"
+    },
+    {
+      "name": "seek into another item",
+      "input": {
+        "reason": "seek",
+        "sameItem": false
+      },
+      "expected": "reset"
+    },
+    {
+      "name": "seekAdjustment within the item",
+      "input": {
+        "reason": "seekAdjustment",
+        "sameItem": true
+      },
+      "expected": "reset"
+    },
+    {
+      "name": "seekAdjustment into another item",
+      "input": {
+        "reason": "seekAdjustment",
+        "sameItem": false
+      },
+      "expected": "reset"
+    },
+    {
+      "name": "skip within the item",
+      "input": {
+        "reason": "skip",
+        "sameItem": true
+      },
+      "expected": "reset"
+    },
+    {
+      "name": "skip into another item",
+      "input": {
+        "reason": "skip",
+        "sameItem": false
+      },
+      "expected": "reset"
+    },
+    {
+      "name": "remove within the item",
+      "input": {
+        "reason": "remove",
+        "sameItem": true
+      },
+      "expected": "checkPosition"
+    },
+    {
+      "name": "remove into another item",
+      "input": {
+        "reason": "remove",
+        "sameItem": false
+      },
+      "expected": "reset"
+    },
+    {
+      "name": "internal within the item",
+      "input": {
+        "reason": "internal",
+        "sameItem": true
+      },
+      "expected": "ignore"
+    },
+    {
+      "name": "internal into another item",
+      "input": {
+        "reason": "internal",
+        "sameItem": false
+      },
+      "expected": "ignore"
+    },
+    {
+      "name": "silenceSkip within the item",
+      "input": {
+        "reason": "silenceSkip",
+        "sameItem": true
+      },
+      "expected": "ignore"
+    },
+    {
+      "name": "silenceSkip into another item",
+      "input": {
+        "reason": "silenceSkip",
+        "sameItem": false
+      },
+      "expected": "ignore"
+    },
+    {
+      "name": "other within the item",
+      "input": {
+        "reason": "other",
+        "sameItem": true
+      },
+      "expected": "ignore"
+    },
+    {
+      "name": "other into another item",
+      "input": {
+        "reason": "other",
+        "sameItem": false
+      },
+      "expected": "ignore"
+    }
+  ]
+}

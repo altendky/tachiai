@@ -1506,9 +1506,9 @@ its request interception on the browser's profile and a refusal on every other
 profile's, with network loads blocked until that browser resumes, and blocks
 them all again when it closes; route and request admission therefore cover
 every profile. An interactive sign-in always uses the instance's own profile;
-once its grant is saved the main process records the instance as moved
-(`no_backup/abema-approval-profiles-v1.bin`, the shared core's document, read
-as "none moved" when absent). Instances signed in before this kept the shared
+once its grant is saved the main process records the instance as moved, with
+its approval slot (below; `no_backup/abema-approval-profiles-v1.bin`, the
+shared core's document, read as "none moved" when absent). Instances signed in before this kept the shared
 profile, so their renewals keep using it, without a forced reconnect, until
 their next interactive sign-in moves them; new instances sign in within their
 own profile from the start. The shared core's `abema_approval_profile` makes
@@ -1518,11 +1518,31 @@ shared profile as before, and its visible limit remains: with several ABEMA
 instances signed in to different accounts, only the account signed in last
 can renew automatically, and another instance's renewal asks the user to
 choose its account. Desktop already keeps one sign-in profile per instance.
-Every Android approval profile, shared or own, lives in the one approval
-process's WebView data directory (`app_webview_abema-provider-approval`), and
-a profile cannot move to another process's directory; concurrent renewal with
-several approval processes is
-[#1483](https://github.com/altendky/tachiai/issues/1483).
+
+Android ABEMA approval slots
+([#1483](https://github.com/altendky/tachiai/issues/1483)): a WebView's proxy
+override (the instance's route) is process-wide, so an approval process holds
+one browser. The manifest declares three approval processes, the slots, each
+with its own WebView data directory, browser Activity and renewal Service:
+slot 0 is the original `:abema_approval_browser` process and
+`app_webview_abema-provider-approval` directory, and slots 1 and 2 add
+`:abema_approval_browser_1` and `_2` with directories suffixed `-1` and `-2`.
+A profile cannot move between data directories, and browser data is never
+copied, so each instance's own profile stays in the slot where its first
+interactive sign-in created it, its home; that sign-in picks the slot home to
+the fewest instances, and the record keeps the slot (version 2; #1467's
+version 1 records, with one process, read as every instance in slot 0). Its
+renewals and later sign-ins run there. The shared profile is slot 0's, so
+instances that have not moved, and every instance on a WebView without
+`MULTI_PROFILE`, use slot 0. Each slot's process sets its own data directory,
+keeps the full route and request admission and the service-worker coverage
+above, refuses a request for another slot, leases routes from the main process
+like slot 0, and deletes a removed instance's profile from its own directory
+(deletion marks are per slot, and every slot is marked, since an unfinished
+sign-in may have created the profile outside its home). Nothing else is shared
+between slots except the app's normal storage. The shared core's
+`abema_approval_profile` and `abema_approval_profile_removal` decide the slot,
+the home and these steps.
 
 Desktop ABEMA account renewal
 ([#969](https://github.com/altendky/tachiai/issues/969)) ports Android's
@@ -1557,15 +1577,13 @@ main-frame network or HTTP error, a region rejection, a TLS error, a lost
 renderer or route, or a page that has not committed (Electron's main-frame
 `did-navigate`, for Android's `onPageCommitVisible`) 30 seconds after it
 started ends the attempt. The shared core's readiness memo allows one
-renewal at a time per sign-in profile key (#1374). Android's instances may
-each have their own approval profile
-([#1467](https://github.com/altendky/tachiai/issues/1467)), but every
-profile's browser runs in the one approval process, whose WebView proxy
-override (the instance's route) is process-wide and whose renewal service
-hosts one browser, so that process holds one browser at a time and Android
-passes one shared key: one renewal per device, and a manual approval holds the
-browser. Renewals that fall due together therefore run one after another on
-Android. Desktop profiles are per instance and desktop passes the instance as
+renewal at a time per sign-in profile key (#1374). Android passes the
+renewal's approval slot (`abema_approval_slot_key`,
+[#1483](https://github.com/altendky/tachiai/issues/1483)): each slot's process
+holds one browser, so renewals of instances in different slots run at the
+same time, while renewals in one slot, including every instance still on the
+shared profile, run one after another, and a manual approval holds its slot's
+browser. Desktop profiles are per instance and desktop passes the instance as
 the key, so it allows one renewal per instance, and a sign-in for that instance ends its renewal, which
 the timer then postpones until the sign-in ends. Android's renewal job wakes a process
 that is not running; desktop has no closed-app execution, so both the timer

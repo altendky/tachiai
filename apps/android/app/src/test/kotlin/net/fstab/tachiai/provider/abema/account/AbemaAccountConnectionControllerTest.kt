@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.AbemaApprovalHome
 import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.CountDownLatch
@@ -49,8 +50,11 @@ class AbemaAccountConnectionControllerTest {
         // Per-instance profiles (#1467): null keeps the binding's shared default.
         var profilesSupported: Boolean? = null
         var moved = false
+        // The moved instance's home; another instance is at home in slot 0 (#1483).
+        var homeSlot = 2
         val profileAsks = mutableListOf<Boolean>()
         var profileMoves = 0
+        val movedSlots = mutableListOf<Int>()
         private val later = mutableListOf<Pair<Long, () -> Unit>>()
         val binding = object : AbemaAccountConnectionBinding {
             override val store = this@Fixture.store
@@ -58,9 +62,12 @@ class AbemaAccountConnectionControllerTest {
             override fun sameOwner(owner: AbemaCatalogRouteOwner): Boolean { ownerReads++; onMatch(); return matching && owner === this@Fixture.owner }
             override fun approvalProfile(interactive: Boolean): AbemaApprovalProfileChoice {
                 profileAsks += interactive
-                return profilesSupported?.let { abemaApprovalProfile(it, interactive, moved) } ?: ABEMA_SHARED_APPROVAL_PROFILE
+                val homes = listOf(AbemaApprovalHome(PROFILE_OTHER, 0u)) +
+                    listOfNotNull(AbemaApprovalHome(PROFILE_INSTANCE, homeSlot.toUInt()).takeIf { moved })
+                return profilesSupported?.let { abemaApprovalProfile(it, interactive, PROFILE_INSTANCE, homes, 3u) }
+                    ?: ABEMA_SHARED_APPROVAL_PROFILE
             }
-            override fun approvalProfileMoved() { profileMoves++; moved = true }
+            override fun approvalProfileMoved(slot: Int) { profileMoves++; movedSlots += slot; moved = true; homeSlot = slot }
             override fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean) = object : AbemaAccountBootstrap {
                 override fun prepare(): AbemaAccountChallenge? { preparations++; return fixtureAccountChallenge(1000000).takeIf { gate() && foreground() } }
                 override fun cancel() = Unit
@@ -577,11 +584,24 @@ class AbemaAccountConnectionControllerTest {
             val f = Fixture(); f.profilesSupported = supported
             val request = f.emailOpened()
             assertEquals(supported == true, request.ownProfile); assertEquals(listOf(true), f.profileAsks)
+            // The emptiest slot (#1483): another instance is at home in slot 0.
+            assertEquals(if (supported == true) 1 else 0, request.slot)
             f.emailReturned(request); assertEquals(0, f.profileMoves)
             f.controller.finishEmailConnection(); f.pump()
             assertEquals(AbemaAccountStatus.CONNECTED, f.controller.state.value.status)
-            assertEquals(if (supported == true) 1 else 0, f.profileMoves)
+            assertEquals(if (supported == true) listOf(1) else emptyList(), f.movedSlots)
         }
+    }
+
+    // A moved instance signs in again in its home slot and stays there (#1483).
+    @Test fun aMovedInstanceSignsInAgainInItsHomeSlot() {
+        val f = Fixture(); f.profilesSupported = true; f.moved = true
+        val request = f.emailOpened()
+        assertTrue(request.ownProfile); assertEquals(2, request.slot)
+        f.emailReturned(request)
+        f.controller.finishEmailConnection(); f.pump()
+        assertEquals(AbemaAccountStatus.CONNECTED, f.controller.state.value.status)
+        assertEquals(0, f.profileMoves)
     }
 
     @Test fun anInteractiveSignInThatIsNotSavedDoesNotMoveTheInstance() {
@@ -605,6 +625,7 @@ class AbemaAccountConnectionControllerTest {
             val completed = mutableListOf<AbemaAutomaticRenewalResult>()
             val request = checkNotNull(f.renewalOpened(f.expiredSnapshot(), completed))
             assertEquals(moved, request.ownProfile); assertEquals(listOf(false), f.profileAsks)
+            assertEquals(if (moved) 2 else 0, request.slot)
             f.renewalReturned(request, f.renewedGrant())
             assertEquals(listOf(AbemaAutomaticRenewalResult.SUCCESS), completed)
             assertEquals(0, f.profileMoves)
@@ -1089,5 +1110,10 @@ class AbemaAccountConnectionControllerTest {
                 }
             } finally { release.countDown(); worker.shutdownNow(); ui.shutdownNow() }
         }
+    }
+
+    private companion object {
+        const val PROFILE_INSTANCE = "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60"
+        const val PROFILE_OTHER = "00000000-0000-4000-8000-000000000002"
     }
 }

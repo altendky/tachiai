@@ -23,7 +23,7 @@ class AbemaAccountRenewalOperationTest {
         override fun execute(command: Runnable) { queue.add(command) }
         fun one() = queue.removeFirstOrNull()?.let { it.run(); true } ?: false
     }
-    private class Fixture {
+    private class Fixture(val keyedProfile: AbemaApprovalProfileChoice? = null) {
         val id = UUID.randomUUID().toString()
         val storage = MemoryAbemaAccountStorage()
         val store = AbemaAccountGrantStore(id, storage)
@@ -98,7 +98,7 @@ class AbemaAccountRenewalOperationTest {
             override fun approvalProfile(interactive: Boolean): AbemaApprovalProfileChoice {
                 profileAsks += interactive; check(!profileFails) { "unreadable" }; return profileChoice
             }
-            override fun approvalProfileMoved() { profileMoves++ }
+            override fun approvalProfileMoved(slot: Int) { profileMoves++ }
             override fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean) = object : AbemaAccountTransport {
                 override fun profile(id: String, bearer: String): AbemaAccountProfileResult {
                     check(gate()); profiles++; profileHook()
@@ -128,7 +128,8 @@ class AbemaAccountRenewalOperationTest {
             }, { wait, action -> check(!timersFail) { "Owned timer dispatcher refused" }; later.add(elapsed + wait to action) },
             { elapsed }, { wall }, { scopeHook(); scope }, { id, deadline, gate -> startupAdmission ?:
                 if (beforeApproval(id, deadline, gate)) ProviderStartupCleanupAdmission.READY else ProviderStartupCleanupAdmission.CANCELLED },
-            { outcomes.add(it); completionHook(it) }, completionUnavailable = { outcomes.add(it); completionHook(it) })
+            { outcomes.add(it); completionHook(it) }, completionUnavailable = { outcomes.add(it); completionHook(it) },
+            approvalProfile = keyedProfile)
         fun owned(): Owned {
             val coordinator = AbemaRenewalReadinessCoordinator<Unit>({ elapsed }, { "a".repeat(32) })
             val operations = ConcurrentHashMap<String, AbemaAccountRenewalOperation>()
@@ -240,11 +241,19 @@ class AbemaAccountRenewalOperationTest {
 
     // A renewal asks for its instance's profile as a renewal, never moves it (#1467).
     @Test fun renewalUsesTheProfileTheBindingChoseAndNeverMovesIt() {
-        val f = Fixture(); f.profileChoice = AbemaApprovalProfileChoice(own = true, moves = false); f.start()
-        assertTrue(f.request!!.ownProfile); assertEquals(listOf(false), f.profileAsks)
+        val f = Fixture(); f.profileChoice = AbemaApprovalProfileChoice(own = true, moves = false, slot = 2u); f.start()
+        assertTrue(f.request!!.ownProfile); assertEquals(2, f.request!!.slot); assertEquals(listOf(false), f.profileAsks)
         assertTrue(f.deliver()); f.browserDone()
         assertEquals(AbemaAutomaticRenewalResult.SUCCESS, f.onlyResult())
         assertEquals(0, f.profileMoves)
+    }
+
+    // The choice its readiness work was keyed by (#1483) runs the browser, unasked again.
+    @Test fun renewalUsesTheProfileItsReadinessWorkWasKeyedBy() {
+        val f = Fixture(AbemaApprovalProfileChoice(own = true, moves = false, slot = 1u)); f.start()
+        assertTrue(f.request!!.ownProfile); assertEquals(1, f.request!!.slot); assertEquals(emptyList<Boolean>(), f.profileAsks)
+        assertTrue(f.deliver()); f.browserDone()
+        assertEquals(AbemaAutomaticRenewalResult.SUCCESS, f.onlyResult())
     }
 
     @Test fun aFailedProfileChoiceRenewsFromTheSharedProfile() {

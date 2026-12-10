@@ -13,7 +13,8 @@ import net.fstab.tachiai.feature.connections.AbemaApprovalObservation
 
 // Application-owned, unattached browser. This service never starts an Activity,
 // adopts a grant, resets the remembered profile or collects user credentials.
-class AbemaRenewalBrowserService : Service() {
+// One per approval slot (#1483), each declared in its slot's process.
+open class AbemaRenewalBrowserService : Service() {
     private val diagnostics = AbemaRenewalDiagnostics()
     private val main = Handler(Looper.getMainLooper())
     private var runtime: AbemaApprovalBrowserRuntime? = null
@@ -26,8 +27,8 @@ class AbemaRenewalBrowserService : Service() {
     private var timedOut = false
     private var cleanupUnconfirmed = false
     private val death = IBinder.DeathRecipient { main.post { cancel() } }
-    private fun enabled() = Build.VERSION.SDK_INT >= 28 &&
-        Application.getProcessName() == "$packageName:abema_approval_browser"
+    private fun enabled() = Build.VERSION.SDK_INT >= 28 && AbemaApprovalSlots.of(Application.getProcessName(), packageName)
+        .let { slot -> slot != null && AbemaApprovalSlots.service(slot) == javaClass }
 
     private val messenger = Messenger(object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(message: Message) {
@@ -119,3 +120,7 @@ class AbemaRenewalBrowserService : Service() {
         reply = null; request = null; runtime = null
     }
 }
+
+// Approval slots 1 and 2 (#1483): the same service in their own processes.
+class AbemaRenewalBrowserService1 : AbemaRenewalBrowserService()
+class AbemaRenewalBrowserService2 : AbemaRenewalBrowserService()

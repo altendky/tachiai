@@ -9,7 +9,7 @@ import org.junit.Test
 
 class AbemaRenewalBrowserProtocolTest {
     private val fields = mapOf("instance" to "00000000-0000-4000-8000-000000000001",
-        "proof" to "a".repeat(64), "nonce" to "b".repeat(32), "deadline" to 91_000L, "profile" to false)
+        "proof" to "a".repeat(64), "nonce" to "b".repeat(32), "deadline" to 91_000L, "profile" to false, "slot" to 0L)
     private fun request() = checkNotNull(AbemaRenewalBrowserProtocol.decodeRequest(fields, 10, 10, 1_000))
 
     // JVM mockable SDK identity only. This does not exercise Android Parcelable or a real Network.
@@ -115,7 +115,9 @@ class AbemaRenewalBrowserProtocolTest {
             fields + ("deadline" to 91_000), fields + ("deadline" to 91_001L), fields + ("deadline" to 1_000L),
             fields + ("deadline" to Long.MAX_VALUE), fields + ("instance" to "invalid"),
             fields + ("proof" to "invalid"), fields + ("nonce" to "invalid"), fields - "profile",
-            fields + ("profile" to "true"), fields + ("profile" to null))) {
+            fields + ("profile" to "true"), fields + ("profile" to null), fields - "slot", fields + ("slot" to 0),
+            fields + ("slot" to "0"), fields + ("slot" to -1L), fields + ("slot" to AbemaApprovalSlots.COUNT.toLong()),
+            fields + ("slot" to 1L), fields + ("slot" to Int.MAX_VALUE + 1L))) {
             assertNull(AbemaRenewalBrowserProtocol.decodeRequest(changed, 10, 10, 1_000))
         }
         assertNull(AbemaRenewalBrowserProtocol.decodeRequest(fields, 11, 10, 1_000))
@@ -137,7 +139,7 @@ class AbemaRenewalBrowserProtocolTest {
         for (changed in listOf(fields + ("instance" to "00000000-0000-4000-8000-000000000002"),
             fields + ("proof" to "c".repeat(64)), fields + ("nonce" to "d".repeat(32)),
             fields + ("deadline" to 91_001L), fields - "nonce", fields + ("extra" to true),
-            fields + ("profile" to true), fields - "profile")) {
+            fields + ("profile" to true), fields - "profile", fields - "slot")) {
             assertFalse(AbemaRenewalBrowserProtocol.matches(changed, 10, 10, parsed))
             assertNull(AbemaRenewalBrowserProtocol.decodeResult(changed + ("result" to "DELIVERED"), 10, 10, parsed))
         }
@@ -185,5 +187,19 @@ class AbemaRenewalBrowserProtocolTest {
         assertTrue(AbemaRenewalBrowserProtocol.matches(own, 10, 10, parsed))
         assertFalse(AbemaRenewalBrowserProtocol.matches(fields, 10, 10, parsed))
         assertTrue(AbemaRenewalBrowserProtocol.accepts(parsed, 1_000))
+    }
+
+    // The slot (#1483) crosses too: the bound slot's process runs only its own
+    // slot's requests, and the shared profile only in slot 0.
+    @Test fun theSlotCrossesWithTheRequest() {
+        val own = fields + ("profile" to true) + ("slot" to 2L)
+        val parsed = checkNotNull(AbemaRenewalBrowserProtocol.decodeRequest(own, 10, 10, 1_000))
+        assertEquals(2, parsed.slot)
+        assertEquals(own, AbemaRenewalBrowserProtocol.requestFields(parsed))
+        assertFalse(AbemaRenewalBrowserProtocol.matches(own + ("slot" to 1L), 10, 10, parsed))
+        assertTrue(AbemaRenewalBrowserProtocol.accepts(parsed, 1_000))
+        assertEquals(0, request().slot)
+        assertThrows(IllegalArgumentException::class.java) { AbemaApprovalBrowserRequest(parsed.instanceId,
+            parsed.ownerProof, "https://abema.tv/account", 91_000, parsed.emailNonce, automaticReturn = true, slot = 1) }
     }
 }

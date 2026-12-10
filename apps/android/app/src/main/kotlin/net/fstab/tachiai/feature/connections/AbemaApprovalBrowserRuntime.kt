@@ -149,6 +149,7 @@ internal class AbemaApprovalBrowserRuntime(
         // One browser at a time in this process, whatever its profile (#1467):
         // the WebView proxy override that carries an instance's route is
         // process-wide, so two browsers could not each keep their own route.
+        // Concurrent browsers run in separate approval slots (#1483).
         private val occupied = AtomicBoolean()
         private val poisoned = AtomicBoolean()
         private var profileConfigured = false
@@ -229,7 +230,8 @@ internal class AbemaApprovalBrowserRuntime(
     fun start() {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (Build.VERSION.SDK_INT < 28 ||
-            Application.getProcessName() != "$packageName:abema_approval_browser" || poisoned.get() ||
+            // Only the request's own slot (#1483): the process holding its profile.
+            AbemaApprovalSlots.of(Application.getProcessName(), packageName) != request.slot || poisoned.get() ||
             !request.current(SystemClock.elapsedRealtime()) || !operationCurrent() ||
             !occupied.compareAndSet(false, true)) {
             diagnostics.refuse(Phase.ADMISSION, Reason.REFUSED)
@@ -239,7 +241,7 @@ internal class AbemaApprovalBrowserRuntime(
         stall.started()
         try {
             if (!profileConfigured) {
-                WebView.setDataDirectorySuffix(AbemaApprovalBrowserPolicy.PROFILE_SUFFIX)
+                WebView.setDataDirectorySuffix(AbemaApprovalSlots.dataSuffix(request.slot))
                 profileConfigured = true
             }
             net.fstab.tachiai.platform.web.DeveloperAccess.configureWebInspection()
@@ -298,7 +300,8 @@ internal class AbemaApprovalBrowserRuntime(
             // the shared profile, once no remaining instance uses it (#893,
             // #1467), uses the same reset without Sign in again's status line,
             // before a user's approval. Automatic renewal never resets a profile.
-            val sharedPending = !request.automaticReturn &&
+            // The shared profile is slot 0's (#1483).
+            val sharedPending = request.slot == 0 && !request.automaticReturn &&
                 runCatching { profileResetMarker.pending() }.getOrDefault(true)
             val storage = profile?.webStorage ?: WebStorage.getInstance()
             val resets = if (request.ownProfile) listOfNotNull(storage.takeIf { request.resetBrowserSession },
@@ -355,9 +358,10 @@ internal class AbemaApprovalBrowserRuntime(
     // browser exists, so no browser uses them. WebView refuses to delete a
     // profile this process has loaded, so one used since the process started
     // stays marked until a later approval process deletes it. A request for a
-    // deleted instance is refused rather than recreate its profile.
+    // deleted instance is refused rather than recreate its profile. Each slot
+    // (#1483) has its own marks, for the profiles in its own data directory.
     private fun deletePendingProfiles(): Boolean {
-        val deletions = AndroidAbemaApprovalProfiles.deletions(applicationContext)
+        val deletions = AndroidAbemaApprovalProfiles.deletions(applicationContext, request.slot)
         val pending = runCatching { deletions.pending() }.getOrNull() ?: return !request.ownProfile
         if (request.instanceId in pending) return false
         if (pending.isEmpty()) return true

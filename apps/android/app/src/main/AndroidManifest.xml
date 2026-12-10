@@ -43,8 +43,15 @@
         <service android:name=".provider.abema.account.AbemaAccountReadinessService" android:exported="false" />
         <service android:name=".provider.abema.account.AbemaRenewalJobService"
             android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
+        <!-- Approval slots (#1483): one approval process per slot, each with its
+             own renewal service and browser Activity. Keep in step with
+             AbemaApprovalSlots. -->
         <service android:name=".provider.abema.account.AbemaRenewalBrowserService"
             android:exported="false" android:process=":abema_approval_browser" />
+        <service android:name=".provider.abema.account.AbemaRenewalBrowserService1"
+            android:exported="false" android:process=":abema_approval_browser_1" />
+        <service android:name=".provider.abema.account.AbemaRenewalBrowserService2"
+            android:exported="false" android:process=":abema_approval_browser_2" />
         <activity
             android:name=".feature.connections.AbemaShareActivity"
             android:theme="@style/Theme.Tachiai.Prototype"
@@ -72,6 +79,20 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:process=":abema_approval_browser" />
+        <activity
+            android:name=".feature.connections.AbemaApprovalBrowserActivity1"
+            android:theme="@style/Theme.Tachiai.Prototype"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation|density|fontScale"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":abema_approval_browser_1" />
+        <activity
+            android:name=".feature.connections.AbemaApprovalBrowserActivity2"
+            android:theme="@style/Theme.Tachiai.Prototype"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation|density|fontScale"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":abema_approval_browser_2" />
         <activity
             android:name=".feature.connections.ManageStreamsActivity"
             android:theme="@style/Theme.Tachiai.Prototype"

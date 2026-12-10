@@ -36,6 +36,24 @@ class AbemaRenewalReadinessCoordinatorTest {
         f.now += 5000
         assertTrue(f.coordinator.busy())
     }
+    // Each approval slot holds one browser (#1483): work keyed by different
+    // slots runs at once, work in the same slot waits, and busy() sees any slot.
+    @Test fun slotsRunAtOnceAndWorkInOneSlotTakesTurns() {
+        var now = 100L
+        var nonce = 0
+        val coordinator = AbemaRenewalReadinessCoordinator<Pair<String, Int>>({ now },
+            { (++nonce).toString(16).padStart(32, '0') }, lifetimeMs = 1000, cooldownMs = 500,
+            keyOf = { AbemaApprovalSlots.key(it.second) })
+        val inTwo = checkNotNull(coordinator.check("a", "record", "a" to 2).ticket)
+        assertTrue(coordinator.busy())
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, coordinator.check("b", "record", "b" to 0).status)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.WAIT, coordinator.check("c", "record", "c" to 2).status)
+        assertEquals("a" to 2, coordinator.claim(inTwo))
+        coordinator.finish(inTwo, true)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, coordinator.check("c", "record", "c" to 2).status)
+        now += 2000
+        assertFalse(coordinator.busy())
+    }
     @Test fun sharedBrowserSerializesDifferentInstancesWithoutDiscardingOriginalFlight() {
         val f = Fixture()
         val first = checkNotNull(f.coordinator.check("a", "route", "a").ticket)

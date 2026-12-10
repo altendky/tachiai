@@ -259,10 +259,12 @@ class RouteLeaseTest {
 
     // #275 stage 4: the WebView processes lease too; the owner's own process never does.
     @Test fun playbackAndWebViewProcessesLeaseFromTheOwner() {
-        for (name in listOf("prototype_cached_player", "abema_guest_bootstrap", "abema_approval_browser"))
+        for (name in listOf("prototype_cached_player", "abema_guest_bootstrap", "abema_approval_browser",
+                "abema_approval_browser_1", "abema_approval_browser_2"))
             assertTrue(name, routeLeasesFromOwner("net.fstab.tachiai:$name", "net.fstab.tachiai"))
         for (name in listOf(null, "net.fstab.tachiai", "net.fstab.tachiai:other", "other:prototype_cached_player",
-            "other:abema_guest_bootstrap", "net.fstab.tachiai:abema_guest_bootstrap:x"))
+            "other:abema_guest_bootstrap", "net.fstab.tachiai:abema_guest_bootstrap:x", "net.fstab.tachiai:abema_approval_browser_3",
+            "other:abema_approval_browser_1"))
             assertFalse(routeLeasesFromOwner(name, "net.fstab.tachiai"))
     }
 

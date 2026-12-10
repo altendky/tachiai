@@ -1,0 +1,105 @@
+{
+  "function": "live_recorded_format",
+  "description": "The one format a pinned player may use (#711, Android's nativeRecordedFormat, from NativeRecordedRenditionSelectionTest).",
+  "cases": [
+    {
+      "name": "the recorded representation itself",
+      "input": {
+        "formats": [
+          {
+            "id": "360",
+            "bitrate": 800000
+          },
+          {
+            "id": "720",
+            "bitrate": 3000000
+          }
+        ],
+        "recorded": {
+          "id": "720",
+          "bandwidth": 3000000
+        }
+      },
+      "expected": 1
+    },
+    {
+      "name": "an ad period's closest bitrate",
+      "input": {
+        "formats": [
+          {
+            "id": "ad-lo",
+            "bitrate": 700000
+          },
+          {
+            "id": "ad-mid",
+            "bitrate": 2500000
+          },
+          {
+            "id": "ad-hi",
+            "bitrate": 5000000
+          }
+        ],
+        "recorded": {
+          "id": "720",
+          "bandwidth": 3000000
+        }
+      },
+      "expected": 1
+    },
+    {
+      "name": "an ad period's lowest for a low recording",
+      "input": {
+        "formats": [
+          {
+            "id": "ad-lo",
+            "bitrate": 700000
+          },
+          {
+            "id": "ad-mid",
+            "bitrate": 2500000
+          },
+          {
+            "id": "ad-hi",
+            "bitrate": 5000000
+          }
+        ],
+        "recorded": {
+          "id": "360",
+          "bandwidth": 800000
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "no formats",
+      "input": {
+        "formats": [],
+        "recorded": {
+          "id": "720",
+          "bandwidth": 3000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "formats without ids or bitrates",
+      "input": {
+        "formats": [
+          {
+            "id": null,
+            "bitrate": -1
+          },
+          {
+            "id": null,
+            "bitrate": 2000000
+          }
+        ],
+        "recorded": {
+          "id": "720",
+          "bandwidth": 3000000
+        }
+      },
+      "expected": 1
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "function": "dash_segment_window",
+  "description": "The window of a period's segments a manifest declares (#568, Android's BoundedDashManifestParser.segmentNumbers).",
+  "cases": [
+    {
+      "name": "a static manifest uses the index's availability",
+      "input": {
+        "input": {
+          "dynamic": false,
+          "segmentCount": 100,
+          "availabilityStartMs": 0,
+          "periodStartMs": 0,
+          "timeShiftBufferDepthMs": 0,
+          "periodDurationUs": 200000000,
+          "nowMs": 1800000000000
+        }
+      },
+      "expected": {
+        "kind": "available",
+        "nowUs": 1800000000000000,
+        "endUs": 1800000120000000
+      }
+    },
+    {
+      "name": "an unbounded live index uses its availability",
+      "input": {
+        "input": {
+          "dynamic": true,
+          "segmentCount": -1,
+          "availabilityStartMs": 1799992800000,
+          "periodStartMs": 0,
+          "timeShiftBufferDepthMs": 60000,
+          "periodDurationUs": null,
+          "nowMs": 1800000000000
+        }
+      },
+      "expected": {
+        "kind": "available",
+        "nowUs": 1800000000000000,
+        "endUs": 1800000120000000
+      }
+    },
+    {
+      "name": "a live manifest without an availability start",
+      "input": {
+        "input": {
+          "dynamic": true,
+          "segmentCount": 100,
+          "availabilityStartMs": null,
+          "periodStartMs": 0,
+          "timeShiftBufferDepthMs": 60000,
+          "periodDurationUs": null,
+          "nowMs": 1800000000000
+        }
+      },
+      "expected": {
+        "kind": "available",
+        "nowUs": 1800000000000000,
+        "endUs": 1800000120000000
+      }
+    },
+    {
+      "name": "a live manifest without a window",
+      "input": {
+        "input": {
+          "dynamic": true,
+          "segmentCount": 100,
+          "availabilityStartMs": 1799992800000,
+          "periodStartMs": 0,
+          "timeShiftBufferDepthMs": 0,
+          "periodDurationUs": null,
+          "nowMs": 1800000000000
+        }
+      },
+      "expected": {
+        "kind": "available",
+        "nowUs": 1800000000000000,
+        "endUs": 1800000120000000
+      }
+    },
+    {
+      "name": "a finite live index: the window and two minutes ahead",
+      "input": {
+        "input": {
+          "dynamic": true,
+          "segmentCount": 3600,
+          "availabilityStartMs": 1799992800000,
+          "periodStartMs": 0,
+          "timeShiftBufferDepthMs": 60000,
+          "periodDurationUs": null,
+          "nowMs": 1800000000000
+        }
+      },
+      "expected": {
+        "kind": "live",
+        "lowerUs": 7140000000,
+        "upperUs": 7320000000
+      }
+    },
+    {
+      "name": "a closed period entirely before the window",
+      "input": {
+        "input": {
+          "dynamic": true,
+          "segmentCount": 100,
+          "availabilityStartMs": 1799992800000,
+          "periodStartMs": 0,
+          "timeShiftBufferDepthMs": 60000,
+          "periodDurationUs": 600000000,
+          "nowMs": 1800000000000
+        }
+      },
+      "expected": {
+        "kind": "empty"
+      }
+    },
+    {
+      "name": "an empty index",
+      "input": {
+        "input": {
+          "dynamic": true,
+          "segmentCount": 0,
+          "availabilityStartMs": 1799992800000,
+          "periodStartMs": 0,
+          "timeShiftBufferDepthMs": 60000,
+          "periodDurationUs": null,
+          "nowMs": 1800000000000
+        }
+      },
+      "expected": {
+        "kind": "empty"
+      }
+    },
+    {
+      "name": "a period that starts after the declared future",
+      "input": {
+        "input": {
+          "dynamic": true,
+          "segmentCount": 10,
+          "availabilityStartMs": 1799992800000,
+          "periodStartMs": 7400000,
+          "timeShiftBufferDepthMs": 60000,
+          "periodDurationUs": null,
+          "nowMs": 1800000000000
+        }
+      },
+      "expected": {
+        "kind": "empty"
+      }
+    },
+    {
+      "name": "a negative period duration is refused",
+      "input": {
+        "input": {
+          "dynamic": true,
+          "segmentCount": 10,
+          "availabilityStartMs": 1799992800000,
+          "periodStartMs": 0,
+          "timeShiftBufferDepthMs": 60000,
+          "periodDurationUs": -1,
+          "nowMs": 1800000000000
+        }
+      },
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "function": "dash_retained_periods",
+  "description": "How many dropped periods a live manifest keeps (#722, Android's nativeRetainedDashPeriods, from NativeRetainedDashPeriodsTest).",
+  "cases": [
+    {
+      "name": "every dropped period cached",
+      "input": {
+        "previous": [
+          {
+            "id": "programme",
+            "startMs": 0
+          },
+          {
+            "id": "ad1",
+            "startMs": 600000
+          },
+          {
+            "id": "ad2",
+            "startMs": 630000
+          },
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "server": [
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "retainable": [
+          "programme",
+          "ad1",
+          "ad2"
+        ]
+      },
+      "expected": 3
+    },
+    {
+      "name": "a gap ends retention",
+      "input": {
+        "previous": [
+          {
+            "id": "programme",
+            "startMs": 0
+          },
+          {
+            "id": "ad1",
+            "startMs": 600000
+          },
+          {
+            "id": "ad2",
+            "startMs": 630000
+          },
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "server": [
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "retainable": [
+          "programme",
+          "ad2"
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "nothing cached",
+      "input": {
+        "previous": [
+          {
+            "id": "programme",
+            "startMs": 0
+          },
+          {
+            "id": "ad1",
+            "startMs": 600000
+          },
+          {
+            "id": "ad2",
+            "startMs": 630000
+          },
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "server": [
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "retainable": []
+      },
+      "expected": 0
+    },
+    {
+      "name": "a period without an id ends retention",
+      "input": {
+        "previous": [
+          {
+            "id": null,
+            "startMs": 0
+          },
+          {
+            "id": "ad1",
+            "startMs": 600000
+          },
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "server": [
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "retainable": [
+          "ad1"
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "a period the provider still lists is not retained",
+      "input": {
+        "previous": [
+          {
+            "id": "ad1",
+            "startMs": 600000
+          },
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "server": [
+          {
+            "id": "ad1",
+            "startMs": 660000
+          }
+        ],
+        "retainable": [
+          "ad1"
+        ]
+      },
+      "expected": 0
+    },
+    {
+      "name": "no server periods",
+      "input": {
+        "previous": [
+          {
+            "id": "programme",
+            "startMs": 0
+          },
+          {
+            "id": "ad1",
+            "startMs": 600000
+          },
+          {
+            "id": "ad2",
+            "startMs": 630000
+          },
+          {
+            "id": "live",
+            "startMs": 660000
+          }
+        ],
+        "server": [],
+        "retainable": [
+          "programme"
+        ]
+      },
+      "expected": 0
+    }
+  ]
+}

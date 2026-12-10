@@ -1,0 +1,54 @@
+{
+  "function": "live_recorded_rendition_pinned",
+  "description": "Whether the player stays on the recorded rendition (#711, Android's NativeLiveSegmentCache.recordedRendition).",
+  "cases": [
+    {
+      "name": "near live",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 5000
+      },
+      "expected": false
+    },
+    {
+      "name": "at the margin",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 20000
+      },
+      "expected": false
+    },
+    {
+      "name": "inside the margin",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 20001
+      },
+      "expected": true
+    },
+    {
+      "name": "past the window",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 90000
+      },
+      "expected": true
+    },
+    {
+      "name": "no window yet",
+      "input": {
+        "providerWindowMs": 0,
+        "behindLiveMs": 90000
+      },
+      "expected": false
+    },
+    {
+      "name": "a window shorter than the margin",
+      "input": {
+        "providerWindowMs": 5000,
+        "behindLiveMs": 0
+      },
+      "expected": true
+    }
+  ]
+}

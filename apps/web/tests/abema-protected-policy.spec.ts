@@ -81,9 +81,7 @@ test('malformed, conflicting and foreign protection declarations refuse before C
     const cases = [xml(''), xml(common('00000000-0000-0000-0000-000000000000')), xml(common('not-a-uuid')),
       xml(common().replace('value="cenc"', 'value="cbcs"')), xml(common() + common(other)),
       xml(common().replace('xmlns:cenc="urn:mpeg:cenc:2013"', 'xmlns:cenc="urn:foreign"')),
-      xml(common() + '<ContentProtection schemeIdUri="urn:uuid:81376844-f976-481e-a84e-cc25d39b0b33"><Laurl>PRIVATE_URL</Laurl></ContentProtection>'),
-      xml(common() + '<ContentProtection schemeIdUri="urn:uuid:81376844-f976-481e-a84e-cc25d39b0b33"><Unknown href="PRIVATE_URL"/></ContentProtection>'),
-      xml(common() + '<pssh>PRIVATE_PAYLOAD</pssh>'), xml(common()).replace('<AdaptationSet>', '<AdaptationSet xmlns="urn:foreign">'),
+      xml(common()).replace('<AdaptationSet>', '<AdaptationSet xmlns="urn:foreign">'),
       xml(common(Array.from({ length: 17 }, (_, i) => '00112233-4455-6677-8899-' + (i + 1).toString(16).padStart(12, '0')).join(' ')))];
     return cases.map(text => { const f = make(); try { f.audit(text); } catch {} return { boundary: f.policy.boundary, binds: f.gate.binds, calls: f.calls.length }; });
   });
@@ -100,6 +98,65 @@ test('opaque provider PSSH is inert while rebinding the program KID set is refus
     return { before, after: f.gate.binds, boundary: f.policy.boundary, calls: f.calls.length };
   });
   expect(result).toEqual({ before: 2, after: 2, boundary: 'PROTECTION', calls: 0 });
+});
+
+// Android's rules, through the core's (#1375): a replay checks only the
+// declared key IDs; a live source's refreshes keep the first protected
+// manifest's protection shapes and markers. Licence URLs and payloads in the
+// manifest are never read: the licence goes only to the bound URL.
+test('protection a replay ignores is bound only by its first manifest on live', async ({ page }) => {
+  const results = await page.evaluate(async liveSource => {
+    const { make, xml, common } = (window as any).protectedPolicyTest;
+    const scope = { mode: 'live', sourceId: liveSource, channelId: 'abema-news' };
+    const live = () => make({ scope, binding: { episodeId: 'abema-news', scope, live: { type: 'channel', id: 'abema-news' }, expiresAtMs: Infinity, deadlineMs: 2 ** 40 } });
+    const extras = ['<ContentProtection schemeIdUri="urn:uuid:81376844-f976-481e-a84e-cc25d39b0b33"><Laurl>PRIVATE_URL</Laurl></ContentProtection>',
+      '<ContentProtection schemeIdUri="urn:uuid:81376844-f976-481e-a84e-cc25d39b0b33"><Unknown href="PRIVATE_URL"/></ContentProtection>',
+      '<pssh>PRIVATE_PAYLOAD</pssh>', '<ContentProtection schemeIdUri="urn:mpeg:dash:sea:2012" licenseUrl="PRIVATE_URL"/>'];
+    const out = [];
+    for (const extra of extras) {
+      const replay = make(); replay.audit(xml(common() + extra)); await replay.policy.publish(replay.model);
+      const info = replay.stream.drmInfos[0];
+      const started = live(); started.audit(xml(common() + extra)); started.audit(xml(common() + extra)); started.audit(xml());
+      const added = live(); added.audit(xml()); let refused = false;
+      try { added.audit(xml(common() + extra)); } catch { refused = added.policy.boundary === 'PROTECTION'; }
+      out.push({ replay: replay.policy.boundary, license: info.licenseServerUri === replay.binding.licenseUri && !info.serverCertificateUri,
+        started: started.policy.boundary, binds: started.gate.binds, refused });
+    }
+    return out;
+  }, liveSource);
+  for (const result of results) expect(result).toEqual({ replay: 'NONE', license: true, started: 'NONE', binds: 3, refused: true });
+});
+
+test('a live clear period plays between protected periods, as on Android; a clear start does not', async ({ page }) => {
+  const result = await page.evaluate(async liveSource => {
+    const { make, xml, common, kid, other } = (window as any).protectedPolicyTest;
+    const scope = { mode: 'live', sourceId: liveSource, channelId: 'abema-news' };
+    const live = () => make({ scope, binding: { episodeId: 'abema-news', scope, live: { type: 'channel', id: 'abema-news' }, expiresAtMs: Infinity, deadlineMs: 2 ** 40 } });
+    const clear = '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="dynamic"><Period id="ad"><AdaptationSet><Representation id="c"/></AdaptationSet></Period></MPD>';
+    const f = live(); f.audit(); await f.policy.publish(f.model);
+    const protectedInfo = f.stream.drmInfos[0];
+    // The SDK keeps the protected period's combined stream and adds the
+    // clear period's own stream, which carries no protection.
+    f.audit(clear);
+    const clearStream = { ...f.stream, originalId: 'c', encrypted: false, drmInfos: [], keyIds: new Set() };
+    f.model.variants.push({ video: clearStream });
+    await f.policy.publish(f.model);
+    const during = { boundary: f.policy.boundary, clearInfos: clearStream.drmInfos.length, protectedKept: f.stream.drmInfos[0].initData[0].initData.length === protectedInfo.initData[0].initData.length };
+    f.audit(); await f.policy.publish(f.model);
+    const after = { boundary: f.policy.boundary, binds: f.gate.binds, kids: f.gate.kids };
+    // A clear stream may not claim a protected scope, and a protected stream may not turn clear.
+    const scoped = live(); scoped.audit(); scoped.stream.encrypted = false; scoped.stream.keyIds = new Set(); let scopedRefused = false;
+    try { await scoped.policy.publish(scoped.model); } catch { scopedRefused = scoped.policy.boundary === 'PROTECTION'; }
+    const start = live(); let startRefused = false; try { start.audit(clear); } catch { startRefused = start.policy.boundary === 'PROTECTION'; }
+    const marked = live(); marked.audit(); let markedRefused = false;
+    try { marked.audit(clear.replace('<Representation id="c"/>', '<Representation id="c"/><pssh>PRIVATE</pssh>')); } catch { markedRefused = marked.policy.boundary === 'PROTECTION'; }
+    const changed = live(); changed.audit(); changed.audit(clear); let changedRefused = false;
+    try { changed.audit(xml(common(other))); } catch { changedRefused = changed.policy.boundary === 'PROTECTION'; }
+    return { during, after, scopedRefused, startRefused, markedRefused, changedRefused, kid };
+  }, liveSource);
+  expect(result.during).toEqual({ boundary: 'NONE', clearInfos: 0, protectedKept: true });
+  expect(result.after).toEqual({ boundary: 'NONE', binds: 2, kids: [result.kid] });
+  expect(result).toMatchObject({ scopedRefused: true, startRefused: true, markedRefused: true, changedRefused: true });
 });
 
 test('clear, empty, foreign and changed stream KIDs never become fabricated encrypted models', async ({ page }) => {

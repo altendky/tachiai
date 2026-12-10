@@ -2,6 +2,7 @@ package net.fstab.tachiai.platform.media
 
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.nativePlayerTuning
 
 internal enum class NativeMediaEvent {
     MANIFEST_BYTES, PLAYLIST_PARSED, MEDIA_BYTES, HTTP_REJECTED, RANGE_NOT_HONORED, SOURCE_NOT_ALLOWLISTED, REQUEST_FAILED, REQUEST_CANCELLED,
@@ -18,9 +19,9 @@ internal class NativePlaybackBudget private constructor(
 ) {
     // Historical probes and tests explicitly retain their finite observation window.
     constructor(remainingRetentionMs: Long, canContinue: () -> Boolean,
-        clockMs: () -> Long = { System.nanoTime() / 1_000_000 }, maximumDurationMs: Long = 120_000L) :
+        clockMs: () -> Long = { System.nanoTime() / 1_000_000 }, maximumDurationMs: Long = TUNING.budgetDefaultMs) :
         this(canContinue, clockMs, minOf(maximumDurationMs, maxOf(0L, remainingRetentionMs))) {
-        require(maximumDurationMs in 1..300_000L)
+        require(maximumDurationMs in 1..TUNING.budgetMaxMs)
     }
     companion object {
         fun continuous(canContinue: () -> Boolean,
@@ -47,11 +48,21 @@ internal class NativePlaybackBudget private constructor(
     // Temporary request groups own their child, not the shared presentation.
     // Parent invalidation/expiry still gates it; creating a child never renews time.
     fun child(): NativePlaybackBudget = if (isTimeBounded)
-        NativePlaybackBudget(remainingMs, { active }, clockMs, maximumDurationMs = 300_000)
+        NativePlaybackBudget(remainingMs, { active }, clockMs, maximumDurationMs = TUNING.budgetMaxMs)
         else continuous({ active }, clockMs)
     fun stop() { stopped.set(true) }
     fun check() { if (!active) throw IOException("Playback budget ended") }
 }
+
+// The shared core's fixed player tuning (#1375).
+internal val TUNING = nativePlayerTuning()
+
+// Equal minimum and maximum keep loading continuously; see the core's
+// NativePlayerTuning.
+@androidx.media3.common.util.UnstableApi
+internal fun nativeLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
+    androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(TUNING.bufferMinMs, TUNING.bufferMaxMs,
+        TUNING.bufferForPlaybackMs, TUNING.bufferForPlaybackAfterRebufferMs).build()
 
 internal fun unencryptedHls(text: String): Boolean = text.startsWith("#EXTM3U") &&
     text.lineSequence().map { it.trim() }.none { line ->

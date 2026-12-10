@@ -150,7 +150,7 @@ internal class BoundedMediaRequests(
             val admitted = try { canRequest() } finally { costs?.end(admission) }
             if (Thread.currentThread().isInterrupted) throw NativeMediaRequestException(NativeMediaRequestFailure.CANCELLED)
             if (!admitted) throw NativeMediaRequestException(NativeMediaRequestFailure.REQUEST_ADMISSION_REFUSED)
-            if (!mediaBodyAccepted && clockMs() - requestStarted >= 30_000)
+            if (!mediaBodyAccepted && clockMs() - requestStarted >= TUNING.mediaSetupMs)
                 throw NativeMediaRequestException(NativeMediaRequestFailure.REQUEST_DEADLINE)
         }
 

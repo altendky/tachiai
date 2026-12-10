@@ -21,12 +21,15 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import net.fstab.tachiai.core.QualityBandwidth
 import net.fstab.tachiai.core.QualityCandidate
 import net.fstab.tachiai.core.QualityDetailsInput
+import net.fstab.tachiai.core.QualityFormat
+import net.fstab.tachiai.core.QualityKind
 import net.fstab.tachiai.core.QualityOption
 import net.fstab.tachiai.core.QualityResolveInput
 import net.fstab.tachiai.core.QualitySample
 import net.fstab.tachiai.core.qualityDetails
 import net.fstab.tachiai.core.qualityDetailsText
 import net.fstab.tachiai.core.qualityResolve
+import net.fstab.tachiai.core.qualityTrackOfFormat
 import net.fstab.tachiai.core.qualityTrackText
 import net.fstab.tachiai.core.render
 
@@ -221,26 +224,7 @@ internal data class NativeQualitySnapshot(
 // Only numeric properties and closed codec names leave the SDK. Never expose
 // Format.toString(), id, label, language, metadata, URLs or DRM initialization.
 @UnstableApi
-internal fun nativeQualityTrack(format: Format, type: Int): NativeQualityTrack {
-    val codec = when (format.sampleMimeType) {
-        "video/avc" -> NativeQualityCodec.AVC
-        "video/hevc" -> NativeQualityCodec.HEVC
-        "video/av01" -> NativeQualityCodec.AV1
-        "video/x-vnd.on2.vp8" -> NativeQualityCodec.VP8
-        "video/x-vnd.on2.vp9" -> NativeQualityCodec.VP9
-        "audio/mp4a-latm" -> NativeQualityCodec.AAC
-        "audio/opus" -> NativeQualityCodec.OPUS
-        "audio/vorbis" -> NativeQualityCodec.VORBIS
-        "audio/ac3" -> NativeQualityCodec.AC3
-        "audio/eac3", "audio/eac3-joc" -> NativeQualityCodec.EAC3
-        "audio/mpeg" -> NativeQualityCodec.MP3
-        else -> NativeQualityCodec.OTHER
-    }
-    val video = type == C.TRACK_TYPE_VIDEO
-    return NativeQualityTrack(if (video) NativeQualityKind.VIDEO else NativeQualityKind.AUDIO, codec,
-        format.bitrate.takeIf { it > 0 },
-        if (video) format.width.takeIf { it in 1..16384 } else null,
-        if (video) format.height.takeIf { it in 1..16384 } else null,
-        if (!video) format.channelCount.takeIf { it in 1..64 } else null,
-        if (!video) format.sampleRate.takeIf { it in 1..768000 } else null)
-}
+internal fun nativeQualityTrack(format: Format, type: Int): NativeQualityTrack =
+    qualityTrackOfFormat(QualityFormat(if (type == C.TRACK_TYPE_VIDEO) QualityKind.VIDEO else QualityKind.AUDIO,
+        format.sampleMimeType, format.bitrate, format.width, format.height, format.channelCount, format.sampleRate))
+        .toNative()

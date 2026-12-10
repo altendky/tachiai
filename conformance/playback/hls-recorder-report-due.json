@@ -1,0 +1,296 @@
+{
+  "function": "hls_recorder_report_due",
+  "description": "Whether a recorder refresh is logged (#618, Android's NativeHlsLiveRecorder.report).",
+  "cases": [
+    {
+      "name": "the first refresh is logged",
+      "input": {
+        "previous": null,
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "nowMs": 0,
+        "lastLoggedMs": null
+      },
+      "expected": true
+    },
+    {
+      "name": "the same refresh within 10 s is not",
+      "input": {
+        "previous": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "nowMs": 9999,
+        "lastLoggedMs": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "the same refresh after 10 s is",
+      "input": {
+        "previous": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "nowMs": 10000,
+        "lastLoggedMs": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "a clock that went back logs",
+      "input": {
+        "previous": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "nowMs": -1,
+        "lastLoggedMs": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "a longer history within 10 s is not",
+      "input": {
+        "previous": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 4,
+          "retainedMs": 8000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "nowMs": 5000,
+        "lastLoggedMs": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "a shorter history logs",
+      "input": {
+        "previous": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 2,
+          "retainedMs": 4000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "nowMs": 5000,
+        "lastLoggedMs": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "another reason logs",
+      "input": {
+        "previous": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "horizon",
+          "reset": "none"
+        },
+        "nowMs": 5000,
+        "lastLoggedMs": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "another rendition logs",
+      "input": {
+        "previous": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "refresh": {
+          "rendition": 2,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "nowMs": 5000,
+        "lastLoggedMs": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "a reset logs",
+      "input": {
+        "previous": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "noOverlap"
+        },
+        "nowMs": 5000,
+        "lastLoggedMs": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "a refresh never logged before logs",
+      "input": {
+        "previous": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 5,
+          "providerCached": 5,
+          "retained": 3,
+          "retainedMs": 6000,
+          "firstSequence": 100,
+          "discontinuitySequence": 0,
+          "stop": "notCached",
+          "reset": "none"
+        },
+        "nowMs": 5000,
+        "lastLoggedMs": null
+      },
+      "expected": true
+    }
+  ]
+}

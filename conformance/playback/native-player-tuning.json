@@ -1,0 +1,25 @@
+{
+  "function": "native_player_tuning",
+  "description": "A native player's fixed tuning (Android's BoundedNativePlayer, BoundedNativeDashPlayer, NativePlaybackBudget and BoundedMediaDataSource).",
+  "cases": [
+    {
+      "name": "the tuning",
+      "input": {},
+      "expected": {
+        "bufferMinMs": 30000,
+        "bufferMaxMs": 30000,
+        "bufferForPlaybackMs": 1000,
+        "bufferForPlaybackAfterRebufferMs": 2000,
+        "liveTargetOffsetMinMs": 1000,
+        "liveTargetOffsetMaxMs": 60000,
+        "liveMinPlaybackSpeed": 0.97,
+        "liveMaxPlaybackSpeed": 1.03,
+        "playlistMaxChars": 524288,
+        "drmSessionKeepaliveMs": 300000,
+        "budgetDefaultMs": 120000,
+        "budgetMaxMs": 300000,
+        "mediaSetupMs": 30000
+      }
+    }
+  ]
+}

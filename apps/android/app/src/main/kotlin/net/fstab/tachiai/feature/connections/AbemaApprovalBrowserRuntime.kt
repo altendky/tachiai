@@ -152,6 +152,10 @@ internal class AbemaApprovalBrowserRuntime(
         private val occupied = AtomicBoolean()
         private val poisoned = AtomicBoolean()
         private var profileConfigured = false
+        // Profiles this process has loaded besides the default one (#1467).
+        // WebView keeps a loaded profile until the process ends, and only a
+        // loaded profile can run service workers.
+        private val loadedProfiles = linkedSetOf<String>()
         private val proxy = AbemaWebViewRoute()
         private val workers = Executors.newSingleThreadExecutor { Thread(it, "abema-approval").apply { isDaemon = true } }
         private val cleanup = Executors.newSingleThreadExecutor { Thread(it, "abema-approval-close").apply { isDaemon = true } }
@@ -247,7 +251,10 @@ internal class AbemaApprovalBrowserRuntime(
             val browser = WebView(context)
             view = browser
             // Before anything else touches the browser (#1467).
-            if (request.ownProfile) WebViewCompat.setProfile(browser, abemaApprovalProfileName(request.instanceId))
+            if (request.ownProfile) abemaApprovalProfileName(request.instanceId).let { name ->
+                loadedProfiles += name
+                WebViewCompat.setProfile(browser, name)
+            }
             val profile = if (profiles) WebViewCompat.getProfile(browser) else null
             approvalEvent("APPROVAL_PROFILE", DiagnosticKey.KIND to if (request.ownProfile) "OWN" else "SHARED")
             browser.configureSecureSettings()
@@ -332,18 +339,23 @@ internal class AbemaApprovalBrowserRuntime(
     private fun sharedStorage(): WebStorage =
         (if (profiles) ProfileStore.getInstance().getProfile(Profile.DEFAULT_PROFILE_NAME)?.webStorage else null)
             ?: WebStorage.getInstance()
+    // Every profile this process has loaded: the default one and each one a
+    // browser used. A profile it has not loaded runs no service worker here,
+    // and loading it only to configure it would also keep it from deletion.
     private fun profileServiceWorkers(): List<ServiceWorkerController> {
         val all = mutableListOf(ServiceWorkerController.getInstance())
         if (profiles) {
             val store = ProfileStore.getInstance()
-            for (name in store.allProfileNames) store.getProfile(name)?.serviceWorkerController?.let(all::add)
+            store.getProfile(Profile.DEFAULT_PROFILE_NAME)?.serviceWorkerController?.let(all::add)
+            for (name in loadedProfiles.toList()) store.getProfile(name)?.serviceWorkerController?.let(all::add)
         }
         return all
     }
     // Deleted instances' own profiles (#1467), before this process's one
-    // browser exists, so no browser uses them. A profile still in use stays
-    // marked for a later browser. A request for a deleted instance is refused
-    // rather than recreate its profile.
+    // browser exists, so no browser uses them. WebView refuses to delete a
+    // profile this process has loaded, so one used since the process started
+    // stays marked until a later approval process deletes it. A request for a
+    // deleted instance is refused rather than recreate its profile.
     private fun deletePendingProfiles(): Boolean {
         val deletions = AndroidAbemaApprovalProfiles.deletions(applicationContext)
         val pending = runCatching { deletions.pending() }.getOrNull() ?: return !request.ownProfile

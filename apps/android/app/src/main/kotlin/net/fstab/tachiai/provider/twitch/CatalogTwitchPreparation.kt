@@ -12,6 +12,7 @@ import net.fstab.tachiai.platform.media.closeNativeResources
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.twitch.catalog.*
+import net.fstab.tachiai.platform.network.routeConfiguration
 
 // The main viewer consumes the instance's single scoped Smart TV connection.
 // Construction is cheap; owner, route and protected grant reads start on resolve's
@@ -100,8 +101,8 @@ internal class CatalogTwitchPreparation(context: Context, private val instanceId
             val actual = checkNotNull(route.instance.setup.route)
             check(route.instance.id == instanceId && route.instance.service == PrototypeService.TWITCH &&
                 actual.mode == expectedRoute.mode && actual.connectionId == expectedRoute.connectionId &&
-                (route.profile?.let(::routeConfigurationKey) ?: "SYSTEM") ==
-                (expectedProfile?.let(::routeConfigurationKey) ?: "SYSTEM"))
+                routeConfiguration(route.profile) ==
+                routeConfiguration(expectedProfile))
             val captured = owned.owner()
             check(captured.routeUsable && captured.sameOwnership(route.presentation))
             owner = captured

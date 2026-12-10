@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.runBlocking
 import net.fstab.tachiai.platform.media.*
+import net.fstab.tachiai.platform.net.AccessProbeHttp
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
@@ -22,8 +23,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// Actual Android factory/session/preparation with distinct synthetic catalog
-// and LOCAL grants. No saved device data, consent, provider or media network.
+// Actual Android factory/session with a synthetic catalog grant and a separate
+// injected playback preparation. No saved device data, consent, provider or
+// media network.
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ConfiguredTwitchBroadcasterSessionDeviceTest {
@@ -51,6 +53,25 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
         override fun getLocalCertificates(): Array<Certificate>? = null
         override fun getServerCertificates(): Array<Certificate> = emptyArray()
     }
+    // A separately authorized playback preparation over the real access request;
+    // the catalog grant never substitutes for it.
+    private class Playback(saved: Boolean, private val active: () -> Boolean,
+        private val open: (URL) -> HttpsURLConnection, private val order: MutableList<String>) : TwitchPlaybackPreparation {
+        val valid = AtomicBoolean(saved)
+        override val acceptanceDeadlineMs = Long.MAX_VALUE
+        override fun canContinue() = valid.get() && active()
+        override fun checkStored(force: Boolean) = canContinue()
+        override fun resolve(replay: Boolean, resource: String, onStatus: (String, Int) -> Unit): TwitchPlaybackSource {
+            if (!valid.get()) { onStatus("STORAGE_MISSING", 0); throw IOException("Fixture playback grant missing") }
+            order.add("local-validate")
+            onStatus("VALIDATE", 200)
+            return AccessProbeHttp(open = open, canRequest = { checkStored() }).use { request ->
+                resolveTwitchPlayback(request, if (replay) TwitchAccessCase.REPLAY else TwitchAccessCase.LIVE,
+                    resource, "fixture-local-access", onHttpStatus = { onStatus("ACCESS", it) })
+            }
+        }
+        override fun close() = Unit
+    }
     private fun page(rows: List<Map<String, Any?>>) = helixResponse(200,
         mapOf("data" to rows, "pagination" to emptyMap<String, Any?>()))
     private fun user(id: String = "123") = mapOf<String, Any?>("id" to id, "login" to "renamed_channel", "display_name" to "Renamed")
@@ -65,11 +86,10 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
         val bindingOpen = AtomicBoolean(true)
         val budget = NativePlaybackBudget(60_000L, { active.get() })
         val catalogStore = TwitchCatalogGrantStore(Memory(workerOnly = true), instanceId)
-        val local = TwitchSavedAuthorization(Memory(), profile = TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL)
         val order = CopyOnWriteArrayList<String>()
+        val local = Playback(localSaved, { active.get() }, ::open, order)
         val events = CopyOnWriteArrayList<PrototypeFeedEvent>()
         val nativeRequests = CopyOnWriteArrayList<Connection>()
-        val nativeValidation = CopyOnWriteArrayList<Connection>()
         val media = CopyOnWriteArrayList<Connection>()
         var mono = 10_000L
         var confirmationOwner = "123"
@@ -85,8 +105,6 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
             if (catalogSaved) catalogStore.commitConnection(catalogStore.beginConnection(), TwitchCatalogReplacement(
                 TwitchCatalogCredentials("fixture-catalog-access", "fixture-catalog-refresh", 7200_000L),
                 TwitchCatalogValidation("catalog-user", setOf(TWITCH_CATALOG_SCOPE), 7200_000L), 7200_000L))!!
-            if (localSaved) runBlocking { local.saveValidated("fixture-local-access",
-                System.nanoTime() / 1_000_000 + 3_600_000L, local.revision()) }
             instrumentation.runOnMainSync {
                 session = configuredTwitchBroadcasterSession(instrumentation.targetContext, resource, { active.get() },
                     { events.add(it) }, liveIdentityResolverFactory = {
@@ -143,25 +161,20 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
                                         override fun close() = Unit
                                     } })
                             }, expectedRoute = SourceRouteChoice.system)
-                    }, openConnection = { url ->
-                        when {
-                            url.toExternalForm() == "https://id.twitch.tv/oauth2/validate" -> {
-                                order.add("local-validate")
-                                Connection(url, """{"client_id":"$SMART_TV_TWITCH_CLIENT_ID","user_id":"local-user","expires_in":3600,"scopes":[]}""")
-                                    .also { nativeValidation.add(it) }
-                            }
-                            url.toExternalForm() == "https://gql.twitch.tv/gql" -> {
-                                order.add("native-access")
-                                afterNativeAccess()
-                                Connection(url, """{"data":{"streamPlaybackAccessToken":{"signature":"fixture_sig","value":"fixture-value","authorization":{"isForbidden":false,"forbiddenReasonCode":"NONE"}}}}""")
-                                    .also { nativeRequests.add(it) }
-                            }
-                            url.host == "usher.ttvnw.net" -> Connection(url, "", true).also { media.add(it) }
-                            else -> throw IOException("Unexpected fixture route")
-                        }
-                    }, authorization = local)
+                    }, openConnection = ::open, preparationFactory = { local })
             }
         }
+        fun open(url: URL): HttpsURLConnection =
+            when {
+                url.toExternalForm() == "https://gql.twitch.tv/gql" -> {
+                    order.add("native-access")
+                    afterNativeAccess()
+                    Connection(url, """{"data":{"streamPlaybackAccessToken":{"signature":"fixture_sig","value":"fixture-value","authorization":{"isForbidden":false,"forbiddenReasonCode":"NONE"}}}}""")
+                        .also { nativeRequests.add(it) }
+                }
+                url.host == "usher.ttvnw.net" -> Connection(url, "", true).also { media.add(it) }
+                else -> throw IOException("Unexpected fixture route")
+            }
         fun barrier() {
             val worker = PrototypeTwitchSession::class.java.getDeclaredField("worker").apply { isAccessible = true }
                 .get(session) as ExecutorService
@@ -193,7 +206,6 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
             assertEquals("StreamPlaybackAccessToken", request.getString("operationName"))
             assertEquals("renamed_channel", request.getJSONObject("variables").getString("login"))
             assertFalse(request.getJSONObject("variables").has("id"))
-            assertEquals("OAuth fixture-local-access", fixture.nativeValidation.single().getRequestProperty("Authorization"))
             assertEquals("OAuth fixture-local-access", fixture.nativeRequests.single().getRequestProperty("Authorization"))
             assertTrue(fixture.resolverClosed)
             // Catalog is identity authority at publication, not continuing
@@ -239,7 +251,7 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
                         "close" -> fixture.session.close()
                         "background" -> fixture.active.set(false)
                         "catalog-forget" -> fixture.catalogStore.invalidate()
-                        "local-forget" -> fixture.local.forget()
+                        "local-forget" -> fixture.local.valid.set(false)
                         "deadline" -> fixture.mono += TWITCH_CATALOG_VALIDATION_INTERVAL_MS
                         "binding-close" -> fixture.bindingOpen.set(false)
                         "lease-replaced" -> {

@@ -5,8 +5,8 @@
 //! (`packages/model/src/route/messages.rs`); its headings and common actions
 //! are [`super::SettingsLine`].
 
-use super::Text;
-use crate::export;
+use super::{Text, route_name};
+use crate::{FailureRoute, RouteChoice, export};
 
 /// A line of the Routes screen.
 #[export]
@@ -150,4 +150,15 @@ pub fn route_settings_text(line: RouteSettingsLine) -> Text {
             windscribe.com → My Account → Config Generator → WireGuard."
             .to_owned(),
     })
+}
+
+/// A configured route's display name for the route engine: the System
+/// network's, or the saved route's own name. A host that cannot read a saved
+/// route's name (the web keeps only its id) names it "Saved route".
+#[export]
+pub fn route_display_name(choice: RouteChoice, saved_name: Option<String>) -> String {
+    match choice {
+        RouteChoice::SystemNetwork => route_name(&FailureRoute::SystemNetwork).to_owned(),
+        RouteChoice::Saved { .. } => saved_name.unwrap_or_else(|| "Saved route".to_owned()),
+    }
 }

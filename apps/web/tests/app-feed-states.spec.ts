@@ -9,7 +9,7 @@ import { FEED_FAILURE_REASONS, coreFeedReason, feedFailure, mediaGaveUpReason, r
 import { localTextFormats, renderText } from '../src/core-text';
 import { feedPane } from '../src/feed-pane';
 import { failureObservation, feedFailureOf, playbackFailureView, type PlaybackFailure } from '../src/playback-failure';
-import { shakaPlayerCategory, twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerReason,
+import { twitchAccessFeedReason, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerFailure,
   twitchRequestReason } from '../src/twitch-feed-failure';
 import { AppCatalogError } from '../src/app-services';
 import { abemaAppRequestReason, abemaMediaRequestReason } from '../src/abema-feed-failure';
@@ -183,8 +183,8 @@ test('a media request given up without an answer is reported over the player fai
   expect(report([{ kind: 'remember', failure: refused }, { kind: 'gaveUp', failure: gaveUp },
     failureObservation(core, { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' })])).toBe(refused);
   // A decoder or format failure (Shaka's media category) stays the player's.
-  const decoder: PlaybackFailure = { stage: 'media', phase: 'media', reason: twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 }),
-    playerCategory: shakaPlayerCategory(3, 3016, false) };
+  const shaka = twitchPlayerFailure(core, { checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 }, false);
+  const decoder: PlaybackFailure = { stage: 'media', phase: 'media', reason: shaka.reason, playerCategory: shaka.category };
   expect(report([{ kind: 'remember', failure: gaveUp }, failureObservation(core, decoder)])).toBe(decoder);
   expect(viewer(decoder)).toBe('The video player could not continue.');
 });
@@ -244,14 +244,16 @@ test('Twitch refusals map to Android\'s reasons', () => {
   expect(twitchRequestReason(core, undefined, 'fetch-aborted')).toBeUndefined();
   expect(twitchRequestReason(core, 200, undefined)).toBeUndefined();
   // The player's own failure: a license failure, or the player's with a neutral category.
-  expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 6, sdkCode: 6007 })).toBe('license-failed');
-  expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 })).toBe('player-failed');
-  expect(shakaPlayerCategory(1, 1002, false)).toBe('ioConnectionFailed');
-  expect(shakaPlayerCategory(1, 1003, false)).toBe('ioConnectionTimeout');
-  expect(shakaPlayerCategory(1, 1001, false)).toBe('ioUnspecified');
-  expect(shakaPlayerCategory(3, 3016, false)).toBe('unspecified');
-  expect(shakaPlayerCategory(undefined, undefined, false)).toBeUndefined();
-  expect(shakaPlayerCategory(1, 1001, true)).toBe('behindLiveWindow');
+  const shaka = (sdkCategory: number | undefined, sdkCode: number | undefined, behind: boolean) =>
+    twitchPlayerFailure(core, { checkpoint: 'sdk', refusal: 'sdk', sdkCategory, sdkCode }, behind);
+  expect(shaka(6, 6007, false)).toEqual({ reason: 'license-failed' });
+  expect(shaka(6, 6007, true)).toEqual({ reason: 'license-failed' });
+  expect(shaka(3, 3016, false)).toEqual({ reason: 'player-failed', category: 'unspecified' });
+  expect(shaka(1, 1002, false)).toEqual({ reason: 'player-failed', category: 'ioConnectionFailed' });
+  expect(shaka(1, 1003, false)).toEqual({ reason: 'player-failed', category: 'ioConnectionTimeout' });
+  expect(shaka(1, 1001, false)).toEqual({ reason: 'player-failed', category: 'ioUnspecified' });
+  expect(shaka(undefined, undefined, false)).toEqual({ reason: 'player-failed' });
+  expect(shaka(1, 1001, true)).toEqual({ reason: 'player-failed', category: 'behindLiveWindow' });
 });
 
 // A guest request's failure, as Android's CachedPrototypeAbemaSession takes
@@ -504,6 +506,61 @@ test('passing failures while waiting give up after five checks and show the fail
   await expect(page.getByRole('button', { name: 'A · Owned channel · Retry', exact: true })).toBeEnabled();
   await page.clock.runFor(30 * 60_000);
   expect(await loads(page)).toEqual({ 'owned:a': 6 });
+});
+
+test('as on Android, only a deleted stream stops its feed; an edited link and an unreadable setup keep it', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore, configuredSources } from '/harness/src/app-config.ts';
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw);
+        if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
+          signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    const store = new AppConfigStore();
+    await store.changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1];
+      config.assignments.A = { instanceId: provider.id, itemId: provider.streams[2].id }; config.assignments.B = null; return config; });
+    const playback = new BrowserAppPlayback(accounts), config = await store.read(), providers = config.providers.map(provider => provider.id);
+    const sources = configuredSources(config), playing = sources.find(source => source.title === 'Virtual Japan · Live');
+    window.streamChanges = {
+      edited: () => playback.configChanged(sources.map(source => source === playing
+        ? { ...source, resource: { ...source.resource, identity: '456' } } : source), providers),
+      unreadable: () => playback.configChanged(undefined),
+      deleted: () => playback.configChanged(sources.filter(source => source !== playing), providers),
+    };
+    void bootApp(playback);
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  const advancing = () => page.evaluate(async () => {
+    const video = document.querySelector('video'); if (!video || video.paused) return false;
+    const start = video.currentTime; await new Promise(resolve => setTimeout(resolve, 400)); return video.currentTime > start;
+  });
+  await expect.poll(advancing, { timeout: 15000 }).toBe(true);
+  // An edited link keeps playing what its feed already has.
+  await page.evaluate(() => (window as any).streamChanges.edited());
+  await expect.poll(advancing).toBe(true);
+  await expect(page.locator('#message-A')).toBeHidden();
+  // An unreadable setup is ignored.
+  await page.evaluate(() => (window as any).streamChanges.unreadable());
+  await expect.poll(advancing).toBe(true);
+  await expect(page.locator('#message-A')).toBeHidden();
+  // A deleted stream stops its feed.
+  await page.evaluate(() => (window as any).streamChanges.deleted());
+  await expect(page.locator('#message-A span')).toHaveText('This stream was removed.');
 });
 
 test('a Twitch channel that is offline waits, then plays once it is live', async ({ page, baseURL }) => {

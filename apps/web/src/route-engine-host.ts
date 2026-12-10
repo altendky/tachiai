@@ -10,15 +10,16 @@
 // No DOM and no Node APIs: desktop main compiles this file too
 // (tsconfig.shared.json).
 import type {
-  FailureRoute, FeedAutoRecoveryDecision, FeedPaneRecovery, FeedAutoRecoveryEvent, FeedAutoRecoveryOutcome, FeedAutoRecoveryState, FeedFailure,
+  FeedAutoRecoveryDecision, FeedPaneRecovery, FeedAutoRecoveryEvent, FeedAutoRecoveryOutcome, FeedAutoRecoveryState, FeedFailure,
   FeedPlaybackSample, RetryKind, RouteAnswer, RouteDiagnostic, RouteEffect, RouteEngineApplied, RouteEngineState, RouteEvent, RouteFeedSlot, RouteFeedTransport,
-  RouteNotice, RouteQuery, RouteService, RouteStatusLine, RouteStep, RoutingCapabilities, RunScope, ViewerStop,
+  RouteNotice, RouteQuery, RouteRunState, RouteService, RouteStatusLine, RouteStep, RoutingCapabilities, RunScope, ViewerStop,
 } from '../../../build/core/web/tachiai_core_web.js';
 
 // The core functions a host needs; the Node and browser builds both have them.
 export interface RouteCore {
   routeEngineApply(capabilities: RoutingCapabilities, state: RouteEngineState | null | undefined, steps: RouteStep[]): RouteEngineApplied;
   routeFor(state: RouteEngineState, query: RouteQuery): RouteAnswer;
+  routeFeedMoving(run: RouteRunState, feed: number): boolean;
   feedAutoRecoveryApply(state: FeedAutoRecoveryState | null | undefined, events: FeedAutoRecoveryEvent[]): { state: FeedAutoRecoveryState; outcomes: FeedAutoRecoveryOutcome[] };
 }
 
@@ -302,8 +303,9 @@ export class RouteRuns {
     for (const feed of run.service.keys()) {
       const answer = host.query({ kind: 'feed', run: id, feed }), burst = run.bursts.get(feed);
       const view: RunFeedView = { feed, status: answer.kind === 'feed' ? answer.status : null, pane: answer.kind === 'feed' ? answer.pane : null,
-        // As Android's ViewerRouteRun.moving: in the active switch or queued for one.
-        moving: state?.switch?.feeds.includes(feed) === true || state?.pending.some(pending => pending.feed === feed) === true,
+        // The core's rule, as Android's ViewerRouteRun.moving: in the active
+        // switch or queued for one.
+        moving: state !== undefined && this.core.routeFeedMoving(state, feed),
         recovery: { attempt: burst?.state?.automaticAttemptActive && burst.automatic ? burst.state.attemptCount : null,
           pending: !!burst?.state?.pending, exhausted: !!burst?.state?.exhausted } };
       const key = JSON.stringify(view);
@@ -312,5 +314,3 @@ export class RouteRuns {
     if (changed.length) try { run.sink.feeds(changed); } catch {}
   }
 }
-
-export const failureRouteName = (route: FailureRoute): string => route.kind === 'systemNetwork' ? 'System network' : route.title;

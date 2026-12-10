@@ -4,8 +4,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AbemaNativeViewerCaseTest {
-    @Test fun `viewer accepts only the four existing relative cases without changing policy`() {
-        val accepted = listOf("LIVE_RELATIVE", "REPLAY_RELATIVE", "LIVE_REPLAY_RELATIVE", "REPLAY_LIVE_RELATIVE")
+    @Test fun `viewer accepts only the two existing relative cases without changing policy`() {
+        val accepted = listOf("LIVE_RELATIVE", "REPLAY_RELATIVE")
         assertEquals(accepted, AbemaNativePairCase.entries.mapNotNull { abemaNativeViewerCase(it.name)?.name })
         for (name in accepted) assertSame(abemaNativePairCase(name), abemaNativeViewerCase(name))
     }

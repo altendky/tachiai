@@ -28,3 +28,30 @@ test('the provider frame applies the shared core ABEMA media rules', async ({ pa
   expect(mismatches).toEqual([]);
   expect(suites.reduce((count, suite) => count + suite.cases.length, 0)).toBeGreaterThan(200);
 });
+
+// The frame's copy of the core's protected manifest audits (#1375).
+const audits = ['request-initialization', 'manifest-transitions', 'manifest-transition', 'common-pssh'].map(name => vectors(name));
+
+test('the provider frame applies the shared core protected manifest audits', async ({ page }) => {
+  const mismatches = await page.evaluate(async (suites) => {
+    const audit = await import('/harness/src/abema-manifest-audit.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const limits = core.dashManifestLimits();
+    const run: Record<string, (input: any) => unknown> = {
+      abema_request_initialization: input => audit.abemaRequestInitialization(input.document, limits),
+      abema_manifest_transitions: input => audit.abemaManifestTransitions(input.expectedKids, limits) ?? null,
+      abema_manifest_transition: input => audit.abemaManifestTransition(input.transitions, input.document, limits),
+      abema_common_pssh_hex: input => audit.abemaCommonPsshHex(input.kids, limits) ?? null,
+    };
+    const canonical = (value: unknown): string => JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item) ?
+      Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : 1)) : item);
+    const failed: string[] = [];
+    for (const suite of suites) for (const item of suite.cases) {
+      const actual = run[suite.function](item.input);
+      if (canonical(actual) !== canonical(item.expected)) failed.push(`${suite.function}: ${item.name}: ${canonical(actual)}`);
+    }
+    return failed;
+  }, audits);
+  expect(mismatches).toEqual([]);
+  expect(audits.reduce((count, suite) => count + suite.cases.length, 0)).toBeGreaterThan(100);
+});

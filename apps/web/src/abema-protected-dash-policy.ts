@@ -4,6 +4,8 @@ import { AbemaDashPolicy, type AbemaBoundary, type DashAdmission } from './abema
 import type { MediaRetryTable } from './media-retry';
 import { ABEMA_UNBOUNDED_MS, abemaAppScope, type AbemaAppScope } from './abema-app-scope';
 import { abemaLicenseAllowed, abemaLiveLicense, abemaLiveSource, abemaMediaSourceVerdict } from './abema-protected-binding';
+import { abemaCommonPsshHex, abemaManifestTransition, abemaManifestTransitions, abemaRequestInitialization,
+  type AbemaManifestTransitions } from './abema-manifest-audit';
 
 // episodeId is the licensed content id: the replay's episode, or for live the
 // channel or slot named by `live`. A live channel's expiresAtMs is Infinity.
@@ -38,8 +40,6 @@ export type AbemaLicenseOutcome = { failure: AbemaLicenseFailure; http: number }
 type LicenseReceipt = { request: shaka.extern.Request; body: Uint8Array; headers: string;
   response?: shaka.extern.Response; raw?: ArrayBuffer; dispatched: boolean; consumed: boolean };
 const dash = 'urn:mpeg:dash:schema:mpd:2011', cenc = 'urn:mpeg:cenc:2013';
-const commonScheme = 'urn:mpeg:dash:mp4protection:2011';
-const uuid = /^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
 const hex = (kid: string) => kid.replaceAll('-', '');
 const signature = (kids: Iterable<string>) => [...kids].sort().join(',');
 const bytesOf = (value: shaka.extern.Request['body']): Uint8Array => value instanceof ArrayBuffer ? new Uint8Array(value) :
@@ -90,6 +90,8 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
   private lastWall = Date.now();
   private kids: string[] = [];
   private initialization?: Uint8Array;
+  // A live source's manifest transitions, from its first manifest (the core's rule).
+  private transitions?: AbemaManifestTransitions;
   private epoch = 0;
   private scopes = new Map<string, string | undefined>();
   private readonly streams = new WeakMap<shaka.extern.Stream, { ids: string; epoch: number; info: shaka.extern.DrmInfo }>();
@@ -126,75 +128,73 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     super.close(); this.license?.body.fill(0); this.license = undefined;
   }
 
-  protected override checkProtectionElement(element: Element): void {
-    const name = element.localName.toLowerCase();
-    if (['pro', 'laurl', 'license', 'protectionheader', 'certurl', 'servercertificate'].includes(name)) this.fail('PROTECTION');
-    if (element.parentElement?.namespaceURI === dash && element.parentElement.localName === 'ContentProtection' &&
-        (element.namespaceURI !== cenc || element.localName !== 'pssh')) this.fail('PROTECTION');
-    if (element.namespaceURI === cenc && (element.localName !== 'pssh' || element.parentElement?.localName !== 'ContentProtection' ||
-        element.parentElement.namespaceURI !== dash || element.children.length || (element.textContent?.length ?? 0) > 131072 ||
-        !/^[A-Za-z0-9+/=\s]*$/.test(element.textContent ?? ''))) this.fail('PROTECTION');
-    if (name === 'pssh' && element.namespaceURI !== cenc) this.fail('PROTECTION');
-  }
+  // The protection audit is the core's (abema-manifest-audit.ts), run on the
+  // whole document in audit(); the base element check is for clear policies.
+  protected override checkProtectionElement(): void {}
 
   override audit(bytes: Uint8Array): void {
     this.active();
-    // The base retains XML/resource/auxiliary/reference bounds. This pass only
-    // adds standard CENC namespace, hierarchy and identifier binding.
+    // The base retains XML/resource/auxiliary/reference bounds. This pass
+    // applies Android's protection rules, through the core's (#1375).
     try { super.audit(bytes); } catch {
       if (this.boundary === 'NONE') this.fail('MANIFEST');
       throw new Error('Manifest refused');
     }
-    const document = new DOMParser().parseFromString(new TextDecoder('utf-8', { fatal: true }).decode(bytes), 'application/xml');
-    const root = document.documentElement, declarations = new Map<Element, string[]>(), all = new Set<string>();
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     // The base audit refuses a policy without the core's limits (#1276).
-    const keyIds = this.admission!.keyIds;
-    const representations: Element[] = [];
-    for (const element of [root, ...root.querySelectorAll('*')]) {
-      const parent = element.parentElement, name = element.localName;
-      if (['MPD', 'Period', 'AdaptationSet', 'Representation', 'ContentProtection'].includes(name) && element.namespaceURI !== dash) this.fail('PROTECTION');
-      const required = ({ Period: 'MPD', AdaptationSet: 'Period', Representation: 'AdaptationSet' } as Record<string, string>)[name];
-      if (name === 'MPD' && parent || required && (parent?.namespaceURI !== dash || parent.localName !== required)) this.fail('PROTECTION');
-      if (name === 'ContentProtection' && (parent?.namespaceURI !== dash || !['AdaptationSet', 'Representation'].includes(parent.localName))) this.fail('PROTECTION');
-      const ids = [...element.attributes].filter(attribute => attribute.localName.toLowerCase() === 'default_kid');
-      for (const attribute of element.attributes) {
-        if (attribute.localName.toLowerCase() === 'kid' || attribute.namespaceURI === cenc &&
-            (attribute.localName !== 'default_KID' || name !== 'ContentProtection' || element.namespaceURI !== dash)) this.fail('PROTECTION');
+    const limits = this.admission!;
+    // A replay's every manifest declares the bound key IDs. A live source's
+    // first must; each refresh keeps them with the first one's protection
+    // shapes and markers, or declares no protection at all (a clear period).
+    const declared = abemaRequestInitialization(text, limits);
+    if (this.binding.live) {
+      if (!this.transitions) {
+        if (declared.reason !== 'accepted') this.fail('PROTECTION');
+        this.transitions = abemaManifestTransitions(declared.kids, limits) ?? this.fail('PROTECTION');
       }
-      const common = name === 'ContentProtection' && element.getAttribute('schemeIdUri') === commonScheme;
-      if (name === 'ContentProtection' && (!common && !/^urn:uuid:[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/.test(element.getAttribute('schemeIdUri') ?? '') ||
-          [...element.attributes].some(attribute => /(?:url|href)$/i.test(attribute.localName)))) this.fail('PROTECTION');
-      if (common && element.getAttribute('value') !== 'cenc') this.fail('PROTECTION');
-      if (ids.length) {
-        if (ids.length !== 1 || ids[0].namespaceURI !== cenc || ids[0].localName !== 'default_KID' || !common || !parent) this.fail('PROTECTION');
-        const values = ids[0].value.trim().split(/\s+/);
-        if (values.length > keyIds || values.some(kid => !uuid.test(kid) || /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(kid))) this.fail('PROTECTION');
-        const canonical = [...new Set(values.map(kid => kid.toLowerCase()))].sort();
-        if (declarations.has(parent) && signature(declarations.get(parent)!) !== signature(canonical)) this.fail('PROTECTION');
-        declarations.set(parent, canonical); for (const kid of canonical) all.add(kid);
-        if (all.size > keyIds) this.fail('PROTECTION');
-      }
-      if (name === 'Representation') representations.push(element);
+      const step = abemaManifestTransition(this.transitions, text, limits);
+      this.transitions = step.transitions;
+      if (!step.accepted) this.fail('PROTECTION');
+    } else if (declared.reason !== 'accepted' || this.kids.length && signature(declared.kids) !== signature(this.kids)) {
+      this.fail('PROTECTION');
     }
-    const kids = [...all].sort();
-    if (!kids.length || this.kids.length && signature(kids) !== signature(this.kids)) this.fail('PROTECTION');
+    if (declared.reason !== 'accepted') {
+      // A clear period: its streams carry no protection, and the bound key
+      // IDs and initialization stay for the protected periods around it.
+      this.active(); this.scopes = new Map(); this.epoch++;
+      return;
+    }
+    // Each scope's declared key IDs, which its representations' streams must carry.
+    const document = new DOMParser().parseFromString(text, 'application/xml'), declarations = new Map<Element, string[]>();
+    const representations: Element[] = [];
+    for (const element of document.documentElement.querySelectorAll('*')) {
+      if (element.namespaceURI !== dash) continue;
+      if (element.localName === 'Representation') representations.push(element);
+      const ids = element.localName === 'ContentProtection' ? element.getAttributeNS(cenc, 'default_KID') : null;
+      if (ids !== null && element.parentElement) {
+        declarations.set(element.parentElement, [...new Set(ids.split(/[ \t\n\x0b\f\r]+/).filter(Boolean).map(kid => kid.toLowerCase()))].sort());
+      }
+    }
+    const kids = [...new Set(declared.kids)].sort();
     const scopes = new Map<string, string | undefined>();
     for (const representation of representations) {
       const id = representation.getAttribute('id');
       const effective = declarations.get(representation) ?? (representation.parentElement && declarations.get(representation.parentElement));
       if (id) scopes.set(id, scopes.has(id) || !effective ? undefined : signature(effective.map(hex)));
     }
-    const initialization = new Uint8Array(36 + kids.length * 16), view = new DataView(initialization.buffer);
-    view.setUint32(0, initialization.length); view.setUint32(4, 0x70737368); view.setUint32(8, 0x01000000);
-    initialization.set([0x10, 0x77, 0xef, 0xec, 0xc0, 0xb2, 0x4d, 0x02, 0xac, 0xe3, 0x3c, 0x1e, 0x52, 0xe2, 0xfb, 0x4b], 12);
-    view.setUint32(28, kids.length);
-    kids.forEach((kid, index) => initialization.set(Uint8Array.from(hex(kid).match(/../g)!, pair => parseInt(pair, 16)), 32 + index * 16));
+    const pssh = abemaCommonPsshHex(kids, limits) ?? this.fail('PROTECTION');
+    const initialization = Uint8Array.from(pssh.match(/../g)!, pair => parseInt(pair, 16));
     try { this.options.cdm.bindInitialization(Object.freeze([...kids]), initialization.slice()); }
     catch { this.fail('PROTECTION'); }
     this.active(); this.kids = kids; this.initialization = initialization; this.scopes = scopes; this.epoch++;
   }
 
   protected override checkProtectionStream(stream: shaka.extern.Stream): void {
+    // A representation the manifest leaves clear, such as a live clear
+    // period's, plays clear as on Android: it carries no protection at all and
+    // never did, and no declared scope binds it to key IDs.
+    if (this.initialization && !stream.encrypted && !stream.keyIds.size && !stream.drmInfos.length && !this.streams.has(stream) &&
+        (stream.originalId ? this.scopes.get(stream.originalId) : undefined) === undefined) return;
     if (!this.initialization || !stream.encrypted || !stream.keyIds.size ||
         [...stream.keyIds].some(kid => !this.kids.some(bound => hex(bound) === kid))) this.fail('PROTECTION');
     const ids = signature(stream.keyIds), scoped = stream.originalId ? this.scopes.get(stream.originalId) : undefined;

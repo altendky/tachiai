@@ -747,7 +747,8 @@ jobs:
   # tests. The harness job saves the caches this job restores.
   web-build:
     name: Web / Build
-    runs-on: ubuntu-latest
+    # Some Ubuntu 26.04 images lack the Ubuntu package sources (#1456).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -755,7 +756,7 @@ jobs:
 
       - uses: ./.github/actions/setup-rust
         with:
-          cache-shared-key: web
+          cache-shared-key: web-ubuntu-24.04
           cache-save: "false"
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
@@ -775,7 +776,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: apps/web/build/tools/ffmpeg-8.1
-          key: web-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-web-fixture-ffmpeg.sh') }}
+          key: web-ffmpeg-${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-${{ hashFiles('scripts/build-web-fixture-ffmpeg.sh') }}
 
       - name: Build the browser interface
         working-directory: apps/web
@@ -803,7 +804,8 @@ jobs:
 
   web:
     name: Web / ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    # Match web-build so the jobs can share their native build caches.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -821,17 +823,15 @@ jobs:
 
       - uses: ./.github/actions/setup-rust
         with:
-          cache-shared-key: web
+          cache-shared-key: web-ubuntu-24.04
           cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.part == 'harness' }}
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
         with:
           cache: true
 
-      # Some runners have had only Microsoft's package source configured when
-      # this step ran, so Ubuntu's ffmpeg and build-essential were not found
-      # (#1456). Update and install a bounded number of times, listing the
-      # configured sources after a failed attempt.
+      # Retry temporary package mirror failures and log the configured sources
+      # when an attempt fails.
       - name: Install fixture packaging prerequisites
         run: |
           for attempt in 1 2 3; do
@@ -882,7 +882,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: apps/web/build/tools/ffmpeg-8.1
-          key: web-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-web-fixture-ffmpeg.sh') }}
+          key: web-ffmpeg-${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-${{ hashFiles('scripts/build-web-fixture-ffmpeg.sh') }}
 
       # The Core job checks the Rust workspace; build only the browser harness here.
       - name: Build the browser harness

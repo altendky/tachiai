@@ -16,7 +16,8 @@ export type AbemaProtectedBinding = {
 export interface AbemaProtectedCdmGate {
   bindInitialization(kids: readonly string[], commonPssh: Uint8Array): void;
   admitInitialRequest(request: shaka.extern.Request): void;
-  expectResponse(data: ArrayBuffer): void;
+  // The licence the CDM may read: the standard Clear Key licence of the answer.
+  expectResponse(data: ArrayBuffer): ArrayBuffer;
 }
 export type AbemaProtectedFixture = { manifest: string; licenseUri: string; media: (uri: string) => boolean;
   clock?: { now(): number; wall(): number } };
@@ -319,8 +320,8 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
         if (this.boundary === 'NONE') this.licenseEnd = 'REFUSED';
         throw new Error();
       }
-      this.licenseActive(receipt); this.options.cdm.expectResponse(transformed as ArrayBuffer); this.active();
-      response.data = transformed as ArrayBuffer; this.responses++; this.transformed = true;
+      this.licenseActive(receipt); const licence = this.options.cdm.expectResponse(transformed as ArrayBuffer); this.active();
+      response.data = licence; this.responses++; this.transformed = true;
     } catch { this.fail('PROTECTION'); }
   }
 

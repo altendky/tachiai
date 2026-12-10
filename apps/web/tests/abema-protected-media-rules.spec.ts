@@ -46,3 +46,40 @@ test('the provider frame applies the shared core ABEMA media rules', async ({ pa
   expect(mismatches).toEqual([]);
   expect(suites.reduce((count, suite) => count + suite.cases.length, 0)).toBeGreaterThan(200);
 });
+
+// The provider frame's copy of the core's Clear Key challenge rule (#1373).
+test('the provider frame applies the shared core Clear Key challenge rule', async ({ page }) => {
+  const suite = JSON.parse(readFileSync(new URL('../../../conformance/playback/clear-key-request.json', import.meta.url), 'utf8'));
+  const mismatches = await page.evaluate(async (suite) => {
+    const { clearKeyRequest } = await import('/harness/src/abema-clear-key.ts');
+    return suite.cases.flatMap((item: any) => {
+      const actual = clearKeyRequest(item.input.body, item.input.expectedKids);
+      return JSON.stringify(actual) === JSON.stringify(item.expected) ? [] : [`${item.name}: ${JSON.stringify(actual)}`];
+    });
+  }, suite);
+  expect(mismatches).toEqual([]);
+  expect(suite.cases.length).toBeGreaterThan(30);
+});
+
+// The provider frame's copy of the core's Clear Key licence rule (#1373),
+// given the challenge's key IDs as the CDM owner gives them.
+test('the provider frame applies the shared core Clear Key licence rule', async ({ page }) => {
+  const suite = JSON.parse(readFileSync(new URL('../../../conformance/playback/clear-key-license.json', import.meta.url), 'utf8'));
+  const mismatches = await page.evaluate(async (suite) => {
+    const { clearKeyLicense, clearKeyRequest } = await import('/harness/src/abema-clear-key.ts');
+    const decoded = (text: string) => {
+      try { const binary = atob(text); return btoa(binary) === text ? Uint8Array.from(binary, character => character.charCodeAt(0)) : undefined; }
+      catch { return undefined; }
+    };
+    return suite.cases.flatMap((item: any) => {
+      const answer = decoded(item.input.answer), request = decoded(item.input.request);
+      const standard = request !== undefined && clearKeyRequest(item.input.request, []).shape === 'standardKidsJson';
+      const kids: string[] = standard ? JSON.parse(new TextDecoder().decode(request)).kids : [];
+      const licence = standard && answer !== undefined ? clearKeyLicense(answer, kids) : undefined;
+      const actual = licence === undefined ? null : new TextDecoder().decode(licence);
+      return actual === item.expected ? [] : [`${item.name}: ${actual}`];
+    });
+  }, suite);
+  expect(mismatches).toEqual([]);
+  expect(suite.cases.length).toBeGreaterThan(20);
+});

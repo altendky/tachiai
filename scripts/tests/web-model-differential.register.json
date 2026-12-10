@@ -112,6 +112,14 @@
    "reason": "The reserved instance IDs; the web keeps literal copies only for the default view shown when the model could not load."
   },
   {
+   "suites": "provider-registry/provider-is-service-default.json",
+   "reason": "Whether the picker's Assign names an instance: the web app calls the model for it once loaded, keeping a literal copy only for the default view shown when the model could not load (#1496)."
+  },
+  {
+   "suites": "provider-registry/service-title.json",
+   "reason": "Service titles: the web app calls the model for them once loaded, keeping a literal copy only for the default view shown when the model could not load (#1496)."
+  },
+  {
    "suites": "provider-registry/provider-registry-",
    "reason": "Registry edits (add, create with a caller ID, rename, remove, reorder, set routes), naming and validation: the web's setup calls the model for these (#991)."
   },

@@ -18,7 +18,7 @@ use crate::provider::kotlin_space;
 const LONG_MARK: char = 'ー';
 const MIDDLE_DOT: char = '・';
 /// The most kanji a name may have.
-const MAX_NAME_KANJI: usize = 6;
+pub(super) const MAX_NAME_KANJI: usize = 6;
 
 fn hiragana(character: char) -> bool {
     ('ぁ'..='ゖ').contains(&character)
@@ -40,7 +40,7 @@ fn kanji(character: char) -> bool {
 
 /// What a `\s` matches in Android's regular expressions (ICU): tab, line
 /// feed, form feed, carriage return and the separators (Zs, Zl and Zp).
-fn regex_space(character: char) -> bool {
+pub(super) fn regex_space(character: char) -> bool {
     matches!(
         character,
         '\t' | '\n' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'

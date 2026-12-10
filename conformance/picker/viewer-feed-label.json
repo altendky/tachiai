@@ -1,0 +1,22 @@
+{
+  "function": "viewer_feed_label",
+  "description": "A feed's label in the viewer (#1381, Android's sourceLabel): its side, then its stream's label or that no stream is selected.",
+  "cases": [
+    {
+      "name": "a selected stream",
+      "input": {
+        "feed": "A",
+        "sourceLabel": "Tokyo · Twitch · Sumo"
+      },
+      "expected": "A · Tokyo · Twitch · Sumo"
+    },
+    {
+      "name": "no stream",
+      "input": {
+        "feed": "B",
+        "sourceLabel": null
+      },
+      "expected": "B · No source selected"
+    }
+  ]
+}

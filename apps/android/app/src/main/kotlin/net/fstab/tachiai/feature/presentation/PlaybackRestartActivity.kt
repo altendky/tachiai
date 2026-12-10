@@ -10,6 +10,9 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.widget.Button
+import net.fstab.tachiai.core.RestartRelayLine
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.restartRelayText
 import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -95,7 +98,7 @@ class PlaybackRestartActivity : ComponentActivity() {
         }
     }
 
-    private fun showWaiting() { message.show("Restarting the player…") }
+    private fun showWaiting() { message.show(restartRelayText(RestartRelayLine.PLAYER_RESTARTING).render()) }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -104,9 +107,9 @@ class PlaybackRestartActivity : ComponentActivity() {
 
     private fun showFailure() {
         handler.removeCallbacks(poll)
-        setContentView(restartRelayLayout(this, "The player could not be restarted safely. Saved setup and picker choices have been kept.").apply {
+        setContentView(restartRelayLayout(this, restartRelayText(RestartRelayLine.PLAYER_RESTART_FAILED).render()).apply {
             if (coordinator != null) addView(Button(this@PlaybackRestartActivity).apply {
-                text = "Check again"
+                text = restartRelayText(RestartRelayLine.CHECK_AGAIN).render()
                 setOnClickListener {
                     coordinator = PlaybackRestartCoordinator(priorPid, Process.myUid(),
                         "$packageName:prototype_cached_player", SystemClock.elapsedRealtime())

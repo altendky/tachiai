@@ -1,0 +1,110 @@
+{
+  "function": "preparing_feeds_text",
+  "description": "The English of the page shown while the viewer's feeds prepare (#1381, Android's PrototypeActivity).",
+  "cases": [
+    {
+      "name": "heading",
+      "input": {
+        "line": {
+          "kind": "heading"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Preparing feeds"
+          }
+        ]
+      }
+    },
+    {
+      "name": "back",
+      "input": {
+        "line": {
+          "kind": "backToSources"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to sources"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notice pair=False cachedAbema=False",
+      "input": {
+        "line": {
+          "kind": "notice",
+          "pair": false,
+          "cachedAbema": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Preparing your feed…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notice pair=False cachedAbema=True",
+      "input": {
+        "line": {
+          "kind": "notice",
+          "pair": false,
+          "cachedAbema": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Preparing your feed…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notice pair=True cachedAbema=True",
+      "input": {
+        "line": {
+          "kind": "notice",
+          "pair": true,
+          "cachedAbema": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Preparing your feeds… ABEMA uses cached provider modules, without opening its player page. No account entry is needed."
+          }
+        ]
+      }
+    },
+    {
+      "name": "notice pair=True cachedAbema=False",
+      "input": {
+        "line": {
+          "kind": "notice",
+          "pair": true,
+          "cachedAbema": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Preparing your feeds… ABEMA may ask you to keep using the web player. No account entry is needed for these fixed sources."
+          }
+        ]
+      }
+    }
+  ]
+}

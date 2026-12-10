@@ -16,6 +16,9 @@ import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.ProviderCatalog
 
+// The shared core's limit for one catalog request (#1381).
+private val CATALOG_REQUEST_MS = net.fstab.tachiai.core.playbackLimits().catalogRequestMs.toLong()
+
 // Constructed on a worker. Unreadable routes keep configured items available for
 // local management while preventing every provider request; they never pick System.
 internal fun androidTwitchProviderCatalog(context: Context, instanceId: String,
@@ -131,10 +134,10 @@ internal class OwnedTwitchHelixTransport(
         instanceId?.let(TwitchContinueWatchingAdmission::poisoned) != true && !run.preparation.isCancelled
     private fun current(run: Run): Boolean {
         val now = try { clockMs() } catch (_: Throwable) { return false }
-        if (!local(run) || now < run.began || now - run.began >= 30_000) return false
+        if (!local(run) || now < run.began || now - run.began >= CATALOG_REQUEST_MS) return false
         val allowed = try { canRequest() } catch (_: Throwable) { false }
         val after = try { clockMs() } catch (_: Throwable) { return false }
-        return allowed && local(run) && after >= run.began && after - run.began < 30_000
+        return allowed && local(run) && after >= run.began && after - run.began < CATALOG_REQUEST_MS
     }
     private fun poison(run: Run) {
         synchronized(lock) { poisoned = true; closed = true; revision++ }

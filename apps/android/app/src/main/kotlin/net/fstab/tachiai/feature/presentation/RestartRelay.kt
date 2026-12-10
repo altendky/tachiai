@@ -11,11 +11,16 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import net.fstab.tachiai.core.restartRelayLimits
+import net.fstab.tachiai.core.restartMessageShown as coreRestartMessageShown
 
 // Shared by the main-process (#773) and viewer (#784) restart relays.
 
+// The relays' timing is the shared core's (#1381).
+private val RESTART_RELAY_LIMITS = restartRelayLimits()
+
 // A stop or destroy that never arrives still ends the process after this limit.
-internal const val RESTART_COVER_LIMIT_MS = 2_000L
+internal val RESTART_COVER_LIMIT_MS = RESTART_RELAY_LIMITS.coverLimitMs
 
 // The restarting process ends only once the relay covers this Activity: ending
 // it earlier removed its window before the relay's appeared, showing black frames.
@@ -50,11 +55,11 @@ internal fun whenCovered(activity: Activity, action: () -> Unit) {
 // least RESTART_MESSAGE_MIN_MS after it first showed, so it can be read. A
 // message that has not shown delays the restart by at most
 // RESTART_MESSAGE_WAIT_MS after the old process ended.
-internal const val RESTART_MESSAGE_MIN_MS = 500L
-internal const val RESTART_MESSAGE_WAIT_MS = 1_000L
+internal val RESTART_MESSAGE_MIN_MS = RESTART_RELAY_LIMITS.messageMinMs
+internal val RESTART_MESSAGE_WAIT_MS = RESTART_RELAY_LIMITS.messageWaitMs
 
 internal fun restartMessageShown(now: Long, drawnAt: Long?, readyAt: Long): Boolean =
-    if (drawnAt != null) now - drawnAt >= RESTART_MESSAGE_MIN_MS else now - readyAt >= RESTART_MESSAGE_WAIT_MS
+    coreRestartMessageShown(now, drawnAt, readyAt)
 
 // A relay's page: its message, clear of the edge-to-edge system bars.
 internal fun restartRelayLayout(activity: Activity, message: String) = LinearLayout(activity).apply {

@@ -337,6 +337,14 @@ functions! {
     media_retry_table();
     media_response_admission(check);
     media_attempt_outcome(failure, http_status, bytes_loaded);
+    playback_limits();
+    restart_relay_text(line);
+    restart_relay_limits();
+    restart_message_shown(now_ms, drawn_at_ms, ready_at_ms);
+    picker_restore_failed_text();
+    preparing_feeds_text(line);
+    viewer_source_label(primary, provider, title);
+    viewer_feed_label(feed, source_label);
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     playback_failure_reason(stage, reason);

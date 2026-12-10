@@ -1,0 +1,51 @@
+{
+  "function": "restart_message_shown",
+  "description": "Whether a restart relay may go on (#1381, Android's restartMessageShown): its message has shown for 500 ms, or, never drawn, the old process ended 1 s ago.",
+  "cases": [
+    {
+      "name": "drawn 499 ms ago",
+      "input": {
+        "nowMs": 1499,
+        "drawnAtMs": 1000,
+        "readyAtMs": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "drawn 500 ms ago",
+      "input": {
+        "nowMs": 1500,
+        "drawnAtMs": 1000,
+        "readyAtMs": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "never drawn, ready 999 ms ago",
+      "input": {
+        "nowMs": 1999,
+        "drawnAtMs": null,
+        "readyAtMs": 1000
+      },
+      "expected": false
+    },
+    {
+      "name": "never drawn, ready 1000 ms ago",
+      "input": {
+        "nowMs": 2000,
+        "drawnAtMs": null,
+        "readyAtMs": 1000
+      },
+      "expected": true
+    },
+    {
+      "name": "drawn recently though ready long ago",
+      "input": {
+        "nowMs": 10000,
+        "drawnAtMs": 9900,
+        "readyAtMs": 0
+      },
+      "expected": false
+    }
+  ]
+}

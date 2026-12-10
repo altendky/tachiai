@@ -186,17 +186,16 @@ const elapsedMs = () => Math.floor(performance.now());
 // A uniform jitter sample from 0 to the core's JITTER_SCALE.
 const waitingJitter = () => Math.floor(Math.random() * 1_000_001);
 
-// Bounds the wait for a fresh feed's media before its position is restored.
-const RESTORE_READY_TIMEOUT_MS = 10_000;
 
 // Waits until a freshly loaded feed's media is ready, the feed stops being
 // current or ready, or the bound passes.
-function untilMediaReady(player: PlayerSession, current: () => boolean): Promise<'ready' | 'stopped' | 'timed-out'> {
+// The core's playback limits bound the wait.
+function untilMediaReady(player: PlayerSession, current: () => boolean, limitMs: number): Promise<'ready' | 'stopped' | 'timed-out'> {
   return new Promise((resolve) => {
     const started = performance.now();
     const check = () => {
       const result = !current() || player.observe().state !== 'ready' ? 'stopped' : mediaReady(player) ? 'ready' :
-        performance.now() - started >= RESTORE_READY_TIMEOUT_MS ? 'timed-out' : undefined;
+        performance.now() - started >= limitMs ? 'timed-out' : undefined;
       if (result) { clearInterval(timer); resolve(result); }
     };
     const timer = window.setInterval(check, 50);
@@ -1801,7 +1800,7 @@ export class PairFixture {
   // Seeks a fresh replay to its resume target once its media is ready, and
   // waits while it loads, bounded by the core's stall and time limits (#747).
   private async resume(side: Side, player: PlayerSession, target: number, fromSaved: boolean, current: () => boolean): Promise<CommandResult> {
-    const media = await untilMediaReady(player, current);
+    const media = await untilMediaReady(player, current, this.core.playbackLimits().restoreReadyMs);
     if (!current()) return 'cancelled';
     if (media !== 'ready') return 'failed';
     const value = player.observe(), duration = value.durationMs, position = value.positionMs;

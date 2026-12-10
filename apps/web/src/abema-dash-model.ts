@@ -119,11 +119,24 @@ function scaleLargeValue(value: bigint, multiplier: bigint, divisor: bigint): bi
 // as Media3's parseSegmentTimeline expands them and each counted by
 // dashTimelineElement; undefined refuses the manifest.
 export function dashSegmentTimeline(input: DashSegmentTimelineInput, limits: DashModelLimits): number | undefined {
+  return dashSegmentTimelineExpansion(input, limits)?.count;
+}
+
+// Each entry's expansion: how many elements Media3 makes of it (none when
+// at most zero) and the time it starts at.
+export type DashSegmentTimelineEntryExpansion = { elements: number; start: bigint; open: boolean };
+
+// dashSegmentTimeline, with each entry's expansion, so that a page can
+// write out an open-ended entry (a negative `r`) as the elements Media3
+// makes of it.
+export function dashSegmentTimelineExpansion(input: DashSegmentTimelineInput, limits: DashModelLimits):
+  { count: number; entries: DashSegmentTimelineEntryExpansion[] } | undefined {
   const timescale = input.timescale == null ? 1n : javaLong(input.timescale);
   const periodMs = input.periodDuration == null ? TIME_UNSET : xsDurationMs(input.periodDuration);
   if (timescale === undefined || periodMs === undefined) return undefined;
   let count: number | undefined = input.prior, elapsed = 0n;
   let previous: { duration: bigint; repeat: number } | undefined;
+  const entries: DashSegmentTimelineEntryExpansion[] = [];
   const expand = (start: bigint, duration: bigint, repeat: number, end: bigint): bigint | undefined => {
     let elements: number;
     if (repeat >= 0) elements = (repeat + 1) | 0;
@@ -131,6 +144,7 @@ export function dashSegmentTimeline(input: DashSegmentTimelineInput, limits: Das
       if (duration === 0n) return undefined;
       elements = Number(BigInt.asIntN(32, javaDiv(wrap(wrap(wrap(end - start) + duration) - 1n), duration)));
     }
+    entries.push({ elements: Math.max(elements, 0), start, open: repeat < 0 });
     let time = start;
     for (let index = 0; index < elements; index++) {
       count = dashTimelineElement(count!, duration, limits);
@@ -157,7 +171,7 @@ export function dashSegmentTimeline(input: DashSegmentTimelineInput, limits: Das
     const end = scaleLargeValue(periodMs, timescale, 1000n);
     if (end === undefined || expand(elapsed, previous.duration, previous.repeat, end) === undefined) return undefined;
   }
-  return count;
+  return count === undefined ? undefined : { count, entries };
 }
 
 // One more BaseURL element after `prior`: the manifest's at most

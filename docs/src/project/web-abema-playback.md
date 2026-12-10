@@ -167,6 +167,8 @@ Android's parser ignores `UTCTiming` wherever it appears, XLink attributes,
 `SegmentTemplate@index`; it uses the device clock for every manifest. The pinned
 Shaka parser would act on each, so after the audit the page removes them from
 the manifest before Shaka parses it, and Shaka also uses the device clock.
+Each open-ended segment timeline entry (a negative `r`) is written out as the
+elements Media3 makes of it, so Shaka's own expansion stays within the bound.
 `dash.clockSyncUri` is explicitly empty; every TIMING networking request remains
 denied. A single-file (`SegmentBase`) representation plays: Shaka reads its
 index while the page builds the stream's declared files, and the page admits

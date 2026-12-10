@@ -985,6 +985,11 @@ tested against the core's vectors. The mechanisms differ where the players do
   fetch more, so after the audit `abema-dash-policy.ts` removes them from the
   manifest before Shaka parses it. Both players then play the same manifests
   without those requests.
+- **Open-ended timeline entries are written out.** Shaka expands an `S` with
+  a negative `r` from its own inputs (another period end, presentation time
+  offset and timescale), which the audit's bound does not cover. The page
+  writes each as the elements Media3 makes of it (`r` set to that count less
+  one), and removes one Media3 makes none of, giving the next entry its start.
 - **A single-file index is read during publication.** Android declares a
   `SegmentBase` representation's index with its files. Shaka reads the index
   while the page builds the stream's declared files, so the page admits at most

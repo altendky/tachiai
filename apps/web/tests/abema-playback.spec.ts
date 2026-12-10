@@ -191,6 +191,40 @@ test('segment timelines, base URLs and periods follow the core model rules', asy
     tooManyPeriods: 'LIMIT', relativeBases: 'NONE', tooManyResolved: 'LIMIT' });
 });
 
+// Shaka would expand an open-ended entry from its own inputs, without the
+// audit's bound: the SDK reads each as the elements Media3 makes of it.
+test('open-ended timeline entries reach the SDK written out as Android expands them', async ({ page }) => {
+  await page.goto('./');
+  const written = await page.evaluate(async () => {
+    const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
+    const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
+    const write = (entries: string, period = '') => {
+      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
+      const bytes = new TextEncoder().encode('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period' + period + '><AdaptationSet>' +
+        '<SegmentTemplate media="$Time$.m4s"><SegmentTimeline>' + entries + '</SegmentTimeline></SegmentTemplate><Representation id="v"/></AdaptationSet></Period></MPD>');
+      try { policy.audit(bytes); } catch { return policy.boundary; }
+      const text = new TextDecoder().decode((policy as any).withoutIgnoredFeatures(bytes));
+      return text.slice(text.indexOf('<SegmentTimeline>') + 17, text.indexOf('</SegmentTimeline>')).replace(/ xmlns="[^"]*"/g, '');
+    };
+    return {
+      untilNext: write('<S t="0" d="2" r="-1"/><S t="10" d="2"/>'),
+      untilPeriodEnd: write('<S t="0" d="1" r="-1"/>', ' duration="PT10S"'),
+      // Media3 makes no element of an entry already past the next one's start.
+      none: write('<S t="10" d="2" r="-1"/><S t="4" d="2"/>'),
+      noneThenUntimed: write('<S t="6" d="2"/><S t="10" d="2" r="-1"/><S d="3"/>', ' duration="PT20S"'),
+      unchanged: write('<S t="0" d="2" r="3"/>'),
+    };
+  });
+  expect(written).toEqual({
+    untilNext: '<S t="0" d="2" r="4"/><S t="10" d="2"/>',
+    untilPeriodEnd: '<S t="0" d="1" r="9"/>',
+    none: '<S t="4" d="2"/>',
+    noneThenUntimed: '<S t="6" d="2"/><S d="3" t="10"/>',
+    unchanged: '<S t="0" d="2" r="3"/>',
+  });
+});
+
 // Android uses the device's clock for every manifest (#1375): its UTCTiming,
 // valid or not, is removed before the SDK reads the manifest.
 test('pinned SDK uses the device clock without timing requests whatever the manifest UTCTiming says', async ({ page }) => {

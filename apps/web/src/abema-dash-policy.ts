@@ -2,7 +2,7 @@ import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { abemaDeclaredMediaVerdict } from './abema-protected-binding';
 import { dashManifestLoad, type DashManifestLoadHistory } from './abema-dash-loads';
 import { dashBaseUrlElement, dashLocationAllowed, dashManifestShapeAllowed, dashRepresentationBaseUrlsAllowed,
-  dashSegmentTimeline } from './abema-dash-model';
+  dashSegmentTimelineExpansion } from './abema-dash-model';
 import { createClosedBrowserFetch } from './twitch-transport';
 import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
 import { mediaRetryDelay, retryWait, type MediaAttemptOutcome, type MediaRetryTable } from './media-retry';
@@ -89,6 +89,8 @@ export class AbemaDashPolicy {
   private indexing = false;
   // The requests admitted while the stream being indexed reads its index.
   private indexRequests = 0;
+  // The last manifest the audit admitted, as the SDK will read it.
+  private audited?: { bytes: Uint8Array; document: Document; rewritten: boolean };
   private bytes = 0;
   private requests = 0;
   // The source's manifest loads so far, by the core's rule (#1373).
@@ -179,18 +181,19 @@ export class AbemaDashPolicy {
       this.checkProtectionElement(element);
       for (const child of element.children) nodes.push([child, depth + 1]);
     }
-    this.auditModel(document.documentElement, limits);
+    const rewritten = this.auditModel(document.documentElement, limits);
+    this.audited = { bytes, document, rewritten };
   }
 
   // The core's model rules (#1375), on the elements Android's Media3 parser
   // reads, by their written names: its periods and representations, each
   // base URL, each segment timeline's elements, and a Location naming the
   // manifest itself.
-  private auditModel(root: Element, limits: DashAdmission): void {
+  private auditModel(root: Element, limits: DashAdmission): boolean {
     const children = (element: Element, name: string) => [...element.children].filter(child => child.tagName === name);
     const segmentKinds = ['SegmentBase', 'SegmentList', 'SegmentTemplate'];
     type Base = { kind: string; timescale?: string };
-    let timeline = 0, baseUrls = 0, periods = 0, representations = 0;
+    let timeline = 0, baseUrls = 0, periods = 0, representations = 0, rewritten = false;
     // Each level's base URLs: one for each absolute BaseURL and one for each
     // inherited per relative one; the inherited ones without any.
     const level = (element: Element, inherited: number) => {
@@ -212,9 +215,26 @@ export class AbemaDashPolicy {
         timescale: element.getAttribute('timescale') ?? (parent?.kind === element.tagName ? parent.timescale : undefined) };
       if (base.kind === 'SegmentBase') return base;
       for (const list of children(element, 'SegmentTimeline')) {
-        timeline = dashSegmentTimeline({ prior: timeline, periodDuration, timescale: base.timescale,
-          entries: children(list, 'S').map(entry => ({ t: entry.getAttribute('t'), d: entry.getAttribute('d'), r: entry.getAttribute('r') })) },
+        const entries = children(list, 'S');
+        const expansion = dashSegmentTimelineExpansion({ prior: timeline, periodDuration, timescale: base.timescale,
+          entries: entries.map(entry => ({ t: entry.getAttribute('t'), d: entry.getAttribute('d'), r: entry.getAttribute('r') })) },
         limits) ?? this.fail('LIMIT');
+        timeline = expansion.count;
+        // Shaka would expand an open-ended entry from its own inputs, without
+        // this bound: each is written out as the elements Media3 makes of it,
+        // and one it makes none of is removed, the next entry keeping its start.
+        entries.forEach((entry, index) => {
+          const { elements, start, open } = expansion.entries[index];
+          if (open) {
+            if (elements) entry.setAttribute('r', String(elements - 1));
+            else {
+              const next = entries[index + 1];
+              if (next && !next.hasAttribute('t')) next.setAttribute('t', String(start));
+              entry.remove();
+            }
+            rewritten = true;
+          }
+        });
       }
       return base;
     };
@@ -241,18 +261,20 @@ export class AbemaDashPolicy {
       }
     }
     if (!dashManifestShapeAllowed(periods, representations, limits)) this.fail('LIMIT');
+    return rewritten;
   }
 
   // Android's Media3 parser reads none of these: it uses the device's clock
   // for every manifest, and does not follow XLink, content steering, MPD
   // patches, XInclude or a template's index. Shaka would act on each, so
   // they are removed before it parses the manifest (#1375).
+  // The audited document is used, with its timelines written out.
   private withoutIgnoredFeatures(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    // Each is spelled out in the text: the audit refused entities.
-    if (!/UTCTiming|ContentSteering|PatchLocation|XInclude|xlink|index\s*=/.test(text)) return bytes;
-    const document = new DOMParser().parseFromString(text, 'application/xml');
-    let changed = false;
+    const audited = this.audited;
+    this.audited = undefined;
+    if (audited?.bytes !== bytes) this.fail('MANIFEST');
+    const { document } = audited;
+    let changed = audited.rewritten;
     for (const element of [...document.getElementsByTagName('*')]) {
       if (!element.isConnected) continue;
       if (['UTCTiming', 'ContentSteering', 'PatchLocation'].includes(element.localName) ||

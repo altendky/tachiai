@@ -177,7 +177,15 @@ export function abemaMediaSourceVerdict(url: string, source: AbemaMediaSource, m
   return verdict(() => sourceVerdict(url, source, mediaToken ?? undefined));
 }
 
-export function abemaReplaySourceBound(url: string, advertised: string, episodeId: string, mediaToken: string): boolean {
+// One pair the provider's manifest-query builder adds, not encoded.
+export type AbemaQueryPair = { name: string; value: string };
+export type AbemaReplayStream = { technology: string; systemId: string; rawKey: boolean; adMode: string };
+export function abemaReplayStreamAllowed(stream: AbemaReplayStream): boolean {
+  return stream.technology === 'dash' && stream.systemId === '81376844-f976-481e-a84e-cc25d39b0b33' && !stream.rawKey &&
+    ['NONE', 'CSAI', 'ABEMA_DEFAULT'].includes(stream.adMode);
+}
+export function abemaReplaySourceBound(url: string, advertised: string, episodeId: string, mediaToken: string,
+  manifestQuery: readonly AbemaQueryPair[]): boolean {
   const source: AbemaMediaSource = { kind: 'episode', episodeId };
   if (abemaMediaSourceVerdict(url, source, mediaToken) !== 'allowed') return false;
   let selected: MediaUrl, original: MediaUrl;
@@ -186,8 +194,12 @@ export function abemaReplaySourceBound(url: string, advertised: string, episodeI
   const initial = original.query === undefined ? [] : pairs(original.query);
   if (!initial || initial.some(([name]) => ['t', 'enc', 'dtid'].includes(name) || formDecoded(name) !== name)) return false;
   const chosen = replayQuery(selected.query ?? '', mediaToken);
-  return !!chosen && selected.host === original.host && selected.path === original.path && chosen.length === initial.length + 2 &&
-    initial.every(([name, item]) => chosen.some(([seen, raw]) => seen === name && raw === item));
+  const added = manifestQuery.every(({ name, value: item }, at) => !['t', 'enc', 'dtid'].includes(name) &&
+    !initial.some(([seen]) => seen === name) && !manifestQuery.slice(0, at).some(seen => seen.name === name) &&
+    !!chosen?.some(([seen, raw]) => seen === name && formDecoded(raw) === item));
+  return !!chosen && selected.host === original.host && selected.path === original.path &&
+    chosen.length === initial.length + manifestQuery.length + 2 &&
+    initial.every(([name, item]) => chosen.some(([seen, raw]) => seen === name && raw === item)) && added;
 }
 
 export function abemaDeclaredMediaVerdict(url: string, manifest: string): AbemaMediaUrlVerdict {
@@ -220,10 +232,12 @@ export function abemaLicenseAllowed(url: string, method: string, binding: AbemaL
 // caller has it, or this frame's tested copy.
 export interface AbemaMediaRules {
   abemaMediaSourceVerdict(url: string, source: AbemaMediaSource, mediaToken?: string | null): AbemaMediaUrlVerdict;
-  abemaReplaySourceBound(url: string, advertised: string, episodeId: string, mediaToken: string): boolean;
+  abemaReplaySourceBound(url: string, advertised: string, episodeId: string, mediaToken: string,
+    manifestQuery: AbemaQueryPair[]): boolean;
+  abemaReplayStreamAllowed(stream: AbemaReplayStream): boolean;
   abemaLicenseAllowed(url: string, method: string, binding: AbemaLicenseBinding, mediaToken?: string | null): boolean;
 }
-const frameRules: AbemaMediaRules = { abemaMediaSourceVerdict, abemaReplaySourceBound, abemaLicenseAllowed };
+const frameRules: AbemaMediaRules = { abemaMediaSourceVerdict, abemaReplaySourceBound, abemaReplayStreamAllowed, abemaLicenseAllowed };
 
 // Same contract as abemaAppReplayScope. This module keeps no runtime imports:
 // the playback protocol tests load it directly with plain Node, which cannot
@@ -258,7 +272,7 @@ export function protectedReplayBinding(value: unknown, now = performance.now(), 
   if (!keys(request, ['episodeId', 'nonce', 'uri', 'advertisement', 'mediaToken', 'protection', 'adMode', 'clockSampleNs', 'deadlineNs', 'expiresAtMs'])) refused();
   const input = request as Record<string, unknown>;
   if (input.episodeId !== expectedEpisode || typeof input.nonce !== 'string' || !/^[a-f0-9]{32}$/.test(input.nonce) ||
-    input.protection !== 'CUSTOM' || input.adMode !== 'CSAI' ||
+    input.protection !== 'CUSTOM' || typeof input.adMode !== 'string' ||
     typeof input.mediaToken !== 'string' || !/^[\x21-\x7e]{1,8192}$/.test(input.mediaToken) ||
     typeof packet.userId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(packet.userId) ||
     typeof packet.licenseUri !== 'string' || typeof packet.deadlineMs !== 'number' || !Number.isFinite(packet.deadlineMs) ||
@@ -269,14 +283,22 @@ export function protectedReplayBinding(value: unknown, now = performance.now(), 
   if (end <= sample || end > sample + 120000000000n ||
     !scope && (packet.deadlineMs as number) - now > Number(end - sample) / 1000000) refused();
   const advertised = input.advertisement;
-  if (!keys(advertised, ['uri', 'systemId', 'adMode'])) refused();
+  // manifestQuery: the provider's manifest-query pairs, none when absent.
+  if (!keys(advertised, ['uri', 'systemId', 'adMode']) && !keys(advertised, ['uri', 'systemId', 'adMode', 'manifestQuery'])) refused();
   const advertisement = advertised as Record<string, unknown>;
   const modes = new Map<unknown, string>([[0, 'NONE'], [1, 'ABEMA_DEFAULT'], [4, 'CSAI'],
     ['AD_INSERTION_MODE_NONE', 'NONE'], ['AD_INSERTION_MODE_ABEMA_DEFAULT', 'ABEMA_DEFAULT'], ['AD_INSERTION_MODE_CSAI', 'CSAI']]);
-  if (advertisement.systemId !== '81376844-f976-481e-a84e-cc25d39b0b33' || modes.get(advertisement.adMode) !== input.adMode) refused();
+  const query = advertisement.manifestQuery ?? [];
+  // The app page checked the stream's technology and raw-key verdict with the
+  // shared core; this frame sees the advertised system ID and ad mode.
+  if (typeof advertisement.systemId !== 'string' || modes.get(advertisement.adMode) !== input.adMode ||
+    !rules.abemaReplayStreamAllowed({ technology: 'dash', systemId: advertisement.systemId, rawKey: false, adMode: input.adMode as string }) ||
+    !Array.isArray(query) || query.length > 64 ||
+    !query.every(pair => keys(pair, ['name', 'value']) && typeof pair.name === 'string' && typeof pair.value === 'string')) refused();
   const token = input.mediaToken as string;
+  const manifestQuery = (query as AbemaQueryPair[]).map(({ name, value }) => ({ name, value }));
   if (typeof input.uri !== 'string' || typeof advertisement.uri !== 'string' ||
-    !rules.abemaReplaySourceBound(input.uri, advertisement.uri, expectedEpisode, token) ||
+    !rules.abemaReplaySourceBound(input.uri, advertisement.uri, expectedEpisode, token, manifestQuery) ||
     !rules.abemaLicenseAllowed(packet.licenseUri as string, 'POST', { kind: 'episode', episodeId: expectedEpisode }, token)) refused();
   return Object.freeze({ uri: input.uri as string, nonce: input.nonce as string, episodeId: expectedEpisode,
     mediaToken: input.mediaToken as string, licenseUri: packet.licenseUri as string, userId: packet.userId as string,

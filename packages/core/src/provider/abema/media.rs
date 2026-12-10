@@ -394,17 +394,60 @@ fn slot_query(query: &str, token: Option<&str>) -> bool {
         && token_matches(&pairs, token)
 }
 
+/// ABEMA's custom Clear Key DRM system ID.
+const CUSTOM_SYSTEM_ID: &str = "81376844-f976-481e-a84e-cc25d39b0b33";
+
+/// A replay stream the provider's playback gateway offers, as its player
+/// sees it: the provider's streaming-technology name, the DRM system ID, the
+/// provider's raw-key verdict, and the advertised manifest's ad insertion
+/// mode by its short name (`NONE`, `CSAI`, `ABEMA_DEFAULT`, ...).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaReplayStream {
+    pub technology: String,
+    pub system_id: String,
+    pub raw_key: bool,
+    pub ad_mode: String,
+}
+
+/// Whether a replay may play this stream (#1373, Android's
+/// `native-bootstrap.js` `nativeFilter` and direct ad modes): DASH with the
+/// custom Clear Key system ID, not raw-key, and an advertised manifest the
+/// player opens directly: no ads (`NONE`), client-side ads (`CSAI`) or
+/// `ABEMA_DEFAULT`. A MediaTailor or unknown mode needs a server-made session
+/// manifest the player does not have.
+#[export]
+pub fn abema_replay_stream_allowed(stream: AbemaReplayStream) -> bool {
+    stream.technology == "dash"
+        && stream.system_id == CUSTOM_SYSTEM_ID
+        && !stream.raw_key
+        && ["NONE", "CSAI", "ABEMA_DEFAULT"].contains(&stream.ad_mode.as_str())
+}
+
+/// One pair the provider's manifest-query builder (`getManifestQuery`) adds
+/// to a replay's advertised manifest, as it gives it: not encoded.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaQueryPair {
+    pub name: String,
+    pub value: String,
+}
+
 /// Whether a replay's selected manifest is the provider's advertised one
-/// with only the media token and ClearKey added: both pass
-/// [`AbemaMediaSource::Episode`], on the same host and path, the advertised
-/// query has no `t`, `enc` or `dtid`, and the selected query is exactly the
-/// advertised pairs plus `t` (the token once decoded) and `enc=clear`.
+/// with only the provider's manifest-query pairs, the media token and
+/// ClearKey added (#1373): both pass [`AbemaMediaSource::Episode`], on the
+/// same host and path, the advertised query has no `t`, `enc` or `dtid`,
+/// and the selected query is exactly the advertised pairs as written, each
+/// `manifest_query` pair (its value once decoded), `t` (the token once
+/// decoded) and `enc=clear`. The `manifest_query` names are unique and none
+/// is `t`, `enc`, `dtid` or advertised.
 #[export]
 pub fn abema_replay_source_bound(
     url: String,
     advertised: String,
     episode_id: String,
     media_token: String,
+    manifest_query: Vec<AbemaQueryPair>,
 ) -> bool {
     let source = AbemaMediaSource::Episode { episode_id };
     if source_verdict(&url, &source, Some(&media_token)).is_err() {
@@ -419,10 +462,20 @@ pub fn abema_replay_source_bound(
     let Some(chosen) = replay_query(selected.query.unwrap_or(""), Some(&media_token)) else {
         return false;
     };
+    let added = manifest_query.iter().enumerate().all(|(at, pair)| {
+        let name = pair.name.as_str();
+        !["t", "enc", "dtid"].contains(&name)
+            && !original.pairs.iter().any(|(seen, _)| *seen == name)
+            && !manifest_query[..at].iter().any(|seen| seen.name == name)
+            && chosen.iter().any(|(seen, raw)| {
+                *seen == name && form_decoded(raw).as_deref() == Some(pair.value.as_str())
+            })
+    });
     selected.host == original.host
         && selected.path == original.path
-        && chosen.len() == original.pairs.len() + 2
+        && chosen.len() == original.pairs.len() + manifest_query.len() + 2
         && original.pairs.iter().all(|pair| chosen.contains(pair))
+        && added
 }
 
 struct Advertised<'a> {

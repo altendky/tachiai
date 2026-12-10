@@ -1600,8 +1600,9 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA program and slot titles (#1300) | `abema_program_title`, `abema_slot_title` | `AbemaMetadataReads.kt` (`abemaEpisodeRead`, `abemaSlotRead`) | not used |
 | ABEMA guest sources (#1300) | `abema_live_channel`, `abema_region`, `abema_slot_plan`, `abema_replay_eligibility` | `AbemaBootstrapDriver.kt` through the bootstrap reads below (the same rules) | `abema-app-live.ts`, `abema-app-replay.ts` |
 | ABEMA bootstrap reads (#1300) | `reveal_abema_bootstrap_media_token`, `abema_bootstrap_region`, `abema_bootstrap_channel`, `abema_bootstrap_slot`, `abema_bootstrap_program`, `abema_bootstrap_episode_source`, `abema_bootstrap_channel_source`, `abema_bootstrap_slot_source` | `AbemaBootstrapDriver.kt` (drives `native-bootstrap.js`) | not used |
+| ABEMA replay streams (#1373) | `abema_replay_stream_allowed` | `AbemaBootstrapDriver.kt`, on the stream `native-bootstrap.js` chose (its `nativeFilter` keeps the provider-side choice) | `abema-app-replay.ts` (`validateAbemaAppSelection`), on the stream `abema-app-worker.ts` chose with the same filter; the provider frame checks again with its tested copy in `abema-protected-binding.ts` |
 | ABEMA replay lengths (#672) | `abema_replay_length_slot`, `abema_replay_length_manifest`, `abema_manifest_seconds`, `reveal_abema_media_token` | `AbemaMetadataRuntimeCoordinator.kt` (`replayLengths`, #1340); the provider's selector still runs in `metadata-runtime.js` | `abema-app-guest.ts`; desktop main's CORS rules (`policy.ts`) |
-| ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt` | `abema-app-live.ts`, `abema-app-replay.ts`, and the app page's check of the player packet (`abema-provider-frame.ts`, #1373); desktop main's CORS rules for the player frame's media and license (`policy.ts`, #1373); the provider frame, whose policy does not let it compile the core, checks again with its tested copy in `abema-protected-binding.ts` |
+| ABEMA media URLs | `abema_cdn_host`, `abema_media_source_verdict`, `abema_replay_source_bound`, `abema_declared_media_verdict`, `abema_license_allowed` | `AbemaCdnReview.kt`, `AbemaSlotNativePlayback.kt`, `AbemaReplayNativePlayback.kt`, `AbemaNativeBootstrapPolicy.kt`, `CachedPrototypeAbemaSession.kt`; `AbemaBootstrapDriver.kt` binds a configured replay's selection (#1373) | `abema-app-live.ts`, `abema-app-replay.ts`, and the app page's check of the player packet (`abema-provider-frame.ts`, #1373); desktop main's CORS rules for the player frame's media and license (`policy.ts`, #1373); the provider frame, whose policy does not let it compile the core, checks again with its tested copy in `abema-protected-binding.ts` |
 | ABEMA timeline thumbnails (#673) | `abema_timeline_prefix`, `abema_timeline_geometry`, `abema_timeline_sheet_url`, `abema_timeline_sprite_allowed` | `AbemaTimelineThumbnails.kt` | not read yet |
 | ABEMA guest chain (#1300) | `reveal_abema_guest_value`, `abema_guest_profile_user_id`, `abema_challenge_body_valid`, `abema_challenge_uri_valid`, `abema_device_challenge_expires_in`, `reveal_abema_device_challenge_value`, `abema_device_token_refusal` (the answers and request bodies `metadata-runtime.js` used to read itself; with `abema_token_body_valid` for the token request body) | `AbemaMetadataRuntimeCoordinator.kt` (guest sign-in and the account operations), `AbemaMetadataGuestReads.kt`; Android no longer calls `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value` or `reveal_abema_validation_context_value`, which read the page's former projections | not used |
 
@@ -1704,7 +1705,10 @@ with their tests turned into vectors under `conformance/provider`:
 - **ABEMA bootstrap reads.** Android's native bootstrap reads its guest
   sources with these rules and returns Android's closed refusals
   (`AbemaBootstrapReadError`): each names the page phase and category it
-  reported before (#1300). The media token answer is at most 64 KiB, the
+  reported before (#1300). The media token answer is at most 64 KiB and
+  its token 1 to 8,192 printable ASCII characters, the rule
+  `reveal_abema_media_token` and the web's player packet apply to the same
+  token (#1373). The
   region page, configured channel list and answers 512 KiB, the fixed
   diagnostic sample's channel list 1 MiB with its earlier, looser rules. A
   slot read also takes whether a continuous run's Premium has lapsed, which
@@ -1715,6 +1719,14 @@ with their tests turned into vectors under `conformance/provider`:
   token; a channel playlist keeps the core's canonical playlist, the closed
   legacy query and, for the modern context, the device type the page used;
   a slot manifest follows the replay-length manifest rule.
+- **ABEMA replay streams.** A replay plays the provider's first available
+  stream that is DASH with ABEMA's custom Clear Key system ID and not
+  raw-key, as Android's native host chose before (#1373); its advertised
+  manifest's ad mode is one the player opens directly: none, client-side
+  ads (CSAI) or ABEMA's default. A MediaTailor manifest needs a server-made
+  session manifest the player does not have. The provider's runtimes filter
+  the gateway's streams; the native host or app page checks the chosen one
+  with the core.
 - **ABEMA replay lengths.** As Android's metadata runtime reads a listed
   broadcast's length (#672): its slot answer must be the requested slot and
   channel, ended by now, with `flags.timeshift` true and a `playback` object,
@@ -1756,9 +1768,10 @@ with their tests turned into vectors under `conformance/provider`:
   slashes or dot segments. A selected manifest is the content's own `.mpd`
   with its closed query: a replay's `t` and `enc=clear` without `dtid`, a
   channel's legacy selector keys, a broadcast slot's with `ccf=0`. A replay
-  is also bound to the provider's advertised manifest with only `t` and
-  `enc=clear` added, where the host has it (the web; Android's embedded
-  runtime builds the selection from it). Declared files stay on the
+  is also bound to the provider's advertised manifest with only the
+  provider's manifest-query pairs (`getManifestQuery`), `t` and `enc=clear`
+  added, on every platform: Android's bootstrap driver, the web's app page
+  and its provider frame (#1373). Declared files stay on the
   manifest's host with no query. The ClearKey license is a `POST` or its
   preflight to the exact endpoint, bound to the content. Route host
   allowlists are tables of the purposes' hosts; matching lowercases a host

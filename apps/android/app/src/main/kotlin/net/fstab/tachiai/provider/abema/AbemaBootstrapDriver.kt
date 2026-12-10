@@ -5,6 +5,8 @@ import android.webkit.WebView
 import java.util.concurrent.Executor
 import net.fstab.tachiai.core.AbemaBootstrapReadException
 import net.fstab.tachiai.core.AbemaBootstrapSlot
+import net.fstab.tachiai.core.AbemaQueryPair
+import net.fstab.tachiai.core.AbemaReplayStream
 import net.fstab.tachiai.core.AbemaSlotAccess
 import net.fstab.tachiai.core.abemaBootstrapChannel
 import net.fstab.tachiai.core.abemaBootstrapChannelSource
@@ -13,7 +15,10 @@ import net.fstab.tachiai.core.abemaBootstrapProgram
 import net.fstab.tachiai.core.abemaBootstrapRegion
 import net.fstab.tachiai.core.abemaBootstrapSlot
 import net.fstab.tachiai.core.abemaBootstrapSlotSource
+import net.fstab.tachiai.core.abemaReplaySourceBound
+import net.fstab.tachiai.core.abemaReplayStreamAllowed
 import net.fstab.tachiai.core.revealAbemaBootstrapMediaToken
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -324,17 +329,41 @@ internal class AbemaBootstrapDriver(
         read(handle, ANSWER_UNITS, keep = true) { text ->
             parse(read = { abemaBootstrapProgram(text, replay.episodeId, replay.configured, now()) }) { program ->
                 start("programSource", listOf(handle, program.arin, program.expiresAtMs, program.timelinePrefix)) { chosen ->
-                    read(chosen, SOURCE_UNITS) { result ->
-                        val uri = json(result)?.opt("uri") as? String ?: return@read protocol()
+                    read(chosen, REPLAY_SOURCE_UNITS) { result ->
+                        val source = json(result)?.let(::replaySource) ?: return@read protocol()
+                        if (!abemaReplayStreamAllowed(source.stream)) return@read protocol()
                         if (!replay.configured) return@read license()
                         val token = checkNotNull(mediaToken)
-                        parse(read = { abemaBootstrapEpisodeSource(uri, replay.episodeId, token) }) {
+                        parse(read = {
+                            abemaBootstrapEpisodeSource(source.uri, replay.episodeId, token) &&
+                                abemaReplaySourceBound(source.uri, source.advertised, replay.episodeId, token, source.manifestQuery)
+                        }) {
                             if (it) license() else protocol()
                         }
                     }
                 }
             }
         }
+    }
+
+    private class ReplaySource(val uri: String, val advertised: String, val manifestQuery: List<AbemaQueryPair>,
+        val stream: AbemaReplayStream)
+
+    /** The page's replay selection: what the core checks before the license (#1373). */
+    private fun replaySource(value: JSONObject): ReplaySource? {
+        val uri = value.opt("uri") as? String ?: return null
+        val advertised = value.opt("advertised") as? String ?: return null
+        val query = value.opt("manifestQuery") as? JSONArray ?: return null
+        val stream = value.opt("stream") as? JSONObject ?: return null
+        if (value.length() != 4 || stream.length() != 4 || query.length() > MANIFEST_QUERY_PAIRS) return null
+        val pairs = (0 until query.length()).map { index ->
+            val pair = query.opt(index) as? JSONObject ?: return null
+            if (pair.length() != 2) return null
+            AbemaQueryPair(pair.opt("name") as? String ?: return null, pair.opt("value") as? String ?: return null)
+        }
+        return ReplaySource(uri, advertised, pairs, AbemaReplayStream(
+            stream.opt("technology") as? String ?: return null, stream.opt("systemId") as? String ?: return null,
+            stream.opt("rawKey") as? Boolean ?: return null, stream.opt("adMode") as? String ?: return null))
     }
 
     /** The license configuration; at READY the session's own poll takes over. */
@@ -362,6 +391,10 @@ internal class AbemaBootstrapDriver(
         private const val SAMPLE_CHANNEL_UNITS = 1024 * 1024
         /** A selected source's result: a URL of at most 2,048 units, then escaped. */
         private const val SOURCE_UNITS = 2048 + 256
+        private const val MANIFEST_QUERY_PAIRS = 64
+        // A replay's selection: the selected and advertised manifests (2,048
+        // each), the provider's manifest-query pairs and the stream's facts.
+        private const val REPLAY_SOURCE_UNITS = 2048 * 2 + 8192 + 512
         private const val SOURCE_RAW = (SOURCE_UNITS * 6 + 2) * 2
     }
 }

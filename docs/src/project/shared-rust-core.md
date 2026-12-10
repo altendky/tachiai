@@ -541,6 +541,18 @@ What changed:
 The lines still built by hand are listed in
 [implementation differences](implementation-differences.md#diagnostic-lines).
 
+The viewer's own lines are chosen by the core (#1380):
+`viewer_diagnostic_line` takes a `ViewerDiagnostic`, what happened and its
+facts, and returns the `TachiaiPrototype` line. The core picks the event,
+keys, constant values and conditional fields: the player state's name, a
+pending seek's clock error, each feed's alignment movement, a held skip's
+refusal and its feed, joined feed lists (`A_B`), the restored offset's
+source, and the route switch's fields (`to` only after a switch, `startup`
+only when it stopped). Its vectors are `conformance/viewer/diagnostic-line.json`.
+Android's viewer passes the facts through `logViewerDiagnostic`. Its playback
+health lines remain field lists until the health journal's record moves to
+the core.
+
 ## Operation counters
 
 `packages/core/src/operation_stats.rs` (#1380) holds the rules of Android's

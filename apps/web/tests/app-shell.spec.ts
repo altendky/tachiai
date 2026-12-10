@@ -147,6 +147,31 @@ test('provider names autosave, reorder is durable and Back returns to Sources', 
   await page.reload(); await expect(page.locator('.source-group-heading h3')).toHaveText(['Twitch', 'Sumo · ABEMA']);
 });
 
+test('an invalid provider name stays on its page to fix, as on Android', async ({ page }) => {
+  await openProvider(page);
+  const fix = page.getByText('Edit name to fix an invalid name.', { exact: true });
+  await page.getByRole('button', { name: 'Edit provider name', exact: true }).click();
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Su\tmo');
+  await expect(page.getByRole('dialog')).toContainText('Use a unique name, up to 64 printable characters.');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden(); await expect(fix).toBeVisible();
+  // Edit opens with the draft; a valid name saves and the line goes.
+  await page.getByRole('button', { name: 'Edit provider name', exact: true }).click();
+  await expect(name).toHaveValue('Su\tmo');
+  await name.fill('Sumo');
+  await expect(fix).toHaveCount(0);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sumo', exact: true, level: 1 })).toBeVisible();
+  // Leaving the page drops an invalid draft, as Android's page does.
+  await page.getByRole('button', { name: 'Edit provider name', exact: true }).click();
+  await name.fill('Su\tmo'); await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(fix).toBeVisible();
+  await page.getByRole('button', { name: 'Back to providers', exact: true }).click();
+  await page.getByRole('button', { name: 'Configure Sumo · ABEMA', exact: true }).click();
+  await expect(fix).toHaveCount(0);
+});
+
 test('explicit empty route pools persist without System fallback and can be explicitly repaired', async ({ page }) => {
   await openProvider(page);
   await page.getByRole('button', { name: 'Remove route: System network', exact: true }).click();

@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema.account
 import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.AbemaAccountCheck
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.network.ProviderStartupCleanupAdmission
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
@@ -210,37 +211,28 @@ internal class AbemaAccountRenewalOperation(
                 finally { transport.compareAndSet(owned, null) }
             }
         }
-        fun profileRefusal(value: AbemaAccountProfileResult) = when (value) {
-            AbemaAccountProfileResult.Rejected -> Reason.PROFILE_REJECTED
-            AbemaAccountProfileResult.Inconclusive -> Reason.PROFILE_INCONCLUSIVE
-            else -> Reason.IDENTITY_MISMATCH
-        }
-        fun emailRefusal(value: AbemaAccountEmailResult) = when (value) {
-            AbemaAccountEmailResult.UNREGISTERED -> Reason.EMAIL_UNREGISTERED
-            AbemaAccountEmailResult.REJECTED -> Reason.EMAIL_REJECTED
-            else -> Reason.EMAIL_INCONCLUSIVE
-        }
+        // The shared core's check (#1374) names a failed step as its refusal.
+        fun refusal(check: AbemaAccountCheck) = Reason.valueOf(check.name)
         // Observe returned refusals before request's finally can fail closing
         // the transport. The result/adoption decisions below remain unchanged.
         phase = Phase.PROFILE
-        val profile = request { transport -> transport.profile(grant.userId, grant.bearer).also { value ->
-            if (value !is AbemaAccountProfileResult.Identity || value.id != grant.userId)
-                diagnostics.refuse(Phase.PROFILE, profileRefusal(value))
+        val profile = request { transport -> transport.profile(grant.userId, grant.bearer).check(grant.userId).also { check ->
+            if (check != AbemaAccountCheck.VERIFIED) diagnostics.refuse(Phase.PROFILE, refusal(check))
         } }
-        if (profile !is AbemaAccountProfileResult.Identity || profile.id != grant.userId) {
-            requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, profileRefusal(profile)); return
+        if (profile != AbemaAccountCheck.VERIFIED) {
+            requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, refusal(profile)); return
         }
         diagnostics.progress(Progress.PROFILE_VERIFIED)
         phase = Phase.EMAIL
-        val email = request { transport -> transport.emailRegistration(grant.userId, grant.bearer).also { value ->
-            if (value != AbemaAccountEmailResult.REGISTERED) diagnostics.refuse(Phase.EMAIL, emailRefusal(value))
+        val email = request { transport -> transport.emailRegistration(grant.userId, grant.bearer).check().also { check ->
+            if (check != AbemaAccountCheck.VERIFIED) diagnostics.refuse(Phase.EMAIL, refusal(check))
         } }
-        if (email != AbemaAccountEmailResult.REGISTERED) {
-            requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, emailRefusal(email)); return
+        if (email != AbemaAccountCheck.VERIFIED) {
+            requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, refusal(email)); return
         }
         diagnostics.progress(Progress.EMAIL_VERIFIED)
         phase = Phase.ADOPTION
-        if (profile.id != expected.record?.grant?.userId) {
+        if (grant.userId != expected.record?.grant?.userId) {
             // Positive, natively verified DIFFERENT registered account. This
             // means choose the saved account, never "an email code is needed".
             requestEnd(if (eligible()) AbemaAutomaticRenewalResult.INTERACTION_REQUIRED
@@ -251,7 +243,7 @@ internal class AbemaAccountRenewalOperation(
         if (!abemaRenewalCandidateExtends(expected, grant, wallMs())) {
             requestEnd(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, Reason.CANDIDATE_NOT_EXTENDING); return
         }
-        val adopted = withAbemaAccountReplacement(binding.store, grant, profile.id, expected.revision,
+        val adopted = withAbemaAccountReplacement(binding.store, grant, grant.userId, expected.revision,
             checkNotNull(expected.record).acceptedWallMs, wallMs, canCommit = ::scalarCurrent) { receipt, _ ->
             val replacement = receipt.record
             val verified = replacement != null && scalarCurrent() && binding.sameOwner(owner) &&

@@ -8,9 +8,12 @@
 //!
 //! Each request has one URL, written exactly; the check admits only those
 //! URLs, so a route or CORS guard can call it. Methods, headers, credentials
-//! and origins stay with the host. A profile URL names the guest's private
-//! user ID and the media token's query the device's settings, so neither is
-//! here.
+//! and origins stay with the host. The guest's profile and the playback
+//! media token (#1373) follow Android's `AbemaMetadataRuntimePolicy.kt`
+//! (`isProfile` and its media-token query). The account's email
+//! registration and the device authorization and token requests (#1374)
+//! follow Android's `AbemaAccountTransport.kt` and
+//! `AbemaMetadataRuntimePolicy.kt`.
 
 use super::valid_id;
 use crate::export;
@@ -45,6 +48,18 @@ const SEARCH_QUERY_UNITS: usize = 160;
 const REGION_PAGE: &str = "https://abema.tv/now-on-air/abema-news";
 const REGION_GLOBAL: &str = "https://ds-glb-linear-abematv.akamaized.net/region";
 const REGION_JAPAN: &str = "https://ds-linear-abematv.akamaized.net/region";
+const PROFILE: &str = "https://api.p-c3-e.abema-tv.com/v1/users/";
+const EMAIL_SUFFIX: &str = "/email";
+const DEVICE_AUTHORIZATION: &str = "https://abema.tv/api/auth/oauth/device/authorization";
+const DEVICE_TOKEN: &str = "https://abema.tv/api/auth/oauth/device/token";
+const MEDIA_TOKEN: &str = "https://api.p-c3-e.abema-tv.com/v1/media/token";
+/// The provider web app version the media token names, kept equal to
+/// `providers/abema/bundles.json` by `scripts/abema-bundle-manifest.py`.
+const APP_VERSION: &str = "v26.1126.0";
+/// The longest profile user ID, language tag and encoded time zone.
+const PROFILE_ID: usize = 256;
+const LANGUAGE: usize = 35;
+const TIME_ZONE: usize = 128;
 /// Rows on one content-list page, and the last offset a page may start at.
 const SERIES_PAGE: i32 = 20;
 const SERIES_MAX_OFFSET: i32 = 9980;
@@ -100,6 +115,19 @@ pub enum AbemaRequest {
         module_id: Option<String>,
         offset: i32,
     },
+    /// The guest's own profile: a user ID of 1 to 256 of `[A-Za-z0-9_-]`.
+    Profile { user_id: String },
+    /// Playback's media token, naming the browser's language (1 to 35 of
+    /// `[A-Za-z0-9-]`) and time zone (1 to 128 characters once
+    /// form-encoded, of `[A-Za-z0-9_.%-]`) beside the fixed PC client fields.
+    MediaToken { language: String, time_zone: String },
+    /// An account's email registration (`GET`): a user ID as for
+    /// [`AbemaRequest::Profile`].
+    Email { user_id: String },
+    /// The device authorization challenge (`POST`).
+    DeviceAuthorization,
+    /// The device authorization's token (`POST`).
+    DeviceToken,
 }
 
 /// The endpoint a request reads.
@@ -118,6 +146,11 @@ pub enum AbemaRequestOperation {
     RegionCheck,
     Timetable,
     Search,
+    Profile,
+    MediaToken,
+    Email,
+    DeviceAuthorization,
+    DeviceToken,
 }
 
 fn valid_arin(value: &str) -> bool {
@@ -146,6 +179,33 @@ fn search_query(value: &str) -> bool {
         && !value
             .chars()
             .any(|character| character.is_control() || text::is_format(character))
+}
+
+/// Android's profile ID: 1 to 256 of `[A-Za-z0-9_-]`.
+fn valid_profile_id(value: &str) -> bool {
+    (1..=PROFILE_ID).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+}
+
+/// The media token's query as Android admits it: the language as written,
+/// the time zone form-encoded.
+fn media_token_query(language: &str, time_zone: &str) -> Option<String> {
+    let zone = form_encode(time_zone);
+    let valid = (1..=LANGUAGE).contains(&language.len())
+        && language
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        && (1..=TIME_ZONE).contains(&zone.len())
+        && zone
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'%' | b'-'));
+    valid.then(|| {
+        format!(
+            "osName=pc&osVersion=1.0.0&osLang={language}&osTimezone={zone}&appVersion={APP_VERSION}"
+        )
+    })
 }
 
 /// Java's `URLEncoder.encode(value, "UTF-8")`, as the browser's
@@ -246,6 +306,17 @@ fn url_of(request: &AbemaRequest) -> Option<String> {
             (if *global { REGION_GLOBAL } else { REGION_JAPAN }).to_owned()
         }
         AbemaRequest::Timetable => TIMETABLE.to_owned(),
+        AbemaRequest::Profile { user_id } => {
+            valid_profile_id(user_id).then(|| format!("{PROFILE}{user_id}"))?
+        }
+        AbemaRequest::MediaToken {
+            language,
+            time_zone,
+        } => format!("{MEDIA_TOKEN}?{}", media_token_query(language, time_zone)?),
+        AbemaRequest::Email { user_id } => valid_profile_id(user_id)
+            .then(|| format!("{PROFILE}{user_id}{EMAIL_SUFFIX}"))?,
+        AbemaRequest::DeviceAuthorization => DEVICE_AUTHORIZATION.to_owned(),
+        AbemaRequest::DeviceToken => DEVICE_TOKEN.to_owned(),
         AbemaRequest::Search {
             query,
             module_id,
@@ -292,6 +363,8 @@ fn parsed(url: &str) -> Option<AbemaRequest> {
         REGION_GLOBAL => return Some(AbemaRequest::RegionCheck { global: true }),
         REGION_JAPAN => return Some(AbemaRequest::RegionCheck { global: false }),
         TIMETABLE => return Some(AbemaRequest::Timetable),
+        DEVICE_AUTHORIZATION => return Some(AbemaRequest::DeviceAuthorization),
+        DEVICE_TOKEN => return Some(AbemaRequest::DeviceToken),
         _ => {}
     }
     if let Some(search) = url.strip_prefix(SEARCH) {
@@ -314,6 +387,30 @@ fn parsed(url: &str) -> Option<AbemaRequest> {
             query: form_decode(query)?,
             module_id,
             offset,
+        });
+    }
+    if let Some(user_id) = url.strip_prefix(PROFILE) {
+        if let Some(user_id) = user_id.strip_suffix(EMAIL_SUFFIX) {
+            return Some(AbemaRequest::Email {
+                user_id: user_id.to_owned(),
+            });
+        }
+        return Some(AbemaRequest::Profile {
+            user_id: user_id.to_owned(),
+        });
+    }
+    if let Some(query) = url
+        .strip_prefix(MEDIA_TOKEN)
+        .and_then(|rest| rest.strip_prefix('?'))
+    {
+        let language = query
+            .strip_prefix("osName=pc&osVersion=1.0.0&osLang=")?
+            .split('&')
+            .next()?;
+        let zone = query.split_once("&osTimezone=")?.1.split('&').next()?;
+        return Some(AbemaRequest::MediaToken {
+            language: language.to_owned(),
+            time_zone: form_decode(zone)?,
         });
     }
     if let Some(episode_id) = url.strip_prefix(PROGRAM) {
@@ -396,6 +493,11 @@ pub fn abema_request_operation(url: String) -> Option<AbemaRequestOperation> {
         AbemaRequest::RegionCheck { .. } => AbemaRequestOperation::RegionCheck,
         AbemaRequest::Timetable => AbemaRequestOperation::Timetable,
         AbemaRequest::Search { .. } => AbemaRequestOperation::Search,
+        AbemaRequest::Profile { .. } => AbemaRequestOperation::Profile,
+        AbemaRequest::MediaToken { .. } => AbemaRequestOperation::MediaToken,
+        AbemaRequest::Email { .. } => AbemaRequestOperation::Email,
+        AbemaRequest::DeviceAuthorization => AbemaRequestOperation::DeviceAuthorization,
+        AbemaRequest::DeviceToken => AbemaRequestOperation::DeviceToken,
     })
 }
 

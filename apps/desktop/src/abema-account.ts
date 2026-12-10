@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  AbemaAccountError, type AbemaAccountCore, abemaEmailResult, abemaEmailUrl, abemaProfileResult, abemaProfileUrl, decodedAbemaGrant, validAbemaInstanceId,
+  AbemaAccountError, type AbemaAccountCore, abemaEmailCheck, abemaEmailResult, abemaEmailUrl, abemaProfileCheck, abemaProfileResult, abemaProfileUrl,
+  decodedAbemaGrant, requireVerified, validAbemaInstanceId,
   type AbemaAccountFailure, type AbemaAccountGrant,
 } from './abema-account-policy.js';
 import type { StoredAbemaAccount } from './abema-account-store.js';
@@ -120,8 +121,6 @@ export interface AbemaAccountClock {
   setTimeout(run: () => void, ms: number): unknown;
   clearTimeout(handle: unknown): void;
 }
-
-const MAXIMUM_TIMER_MS = 2 ** 31 - 1;
 
 // Automatic renewal (#969), ported from Android: AbemaAutomaticRenewal.kt,
 // AbemaRenewalJobLedger.kt, AbemaRenewalJobRun.kt, AbemaRenewalTimer.kt,
@@ -358,9 +357,9 @@ export class AbemaAccounts {
     this.clock.clearTimeout(entry.expiry); entry.expiry = undefined;
     const record = entry.record;
     if (!record) return;
-    // A long wait is split, so the page is told at the actual expiry (the
-    // core's rule, which Android's section follows too).
-    const wait = this.core.abemaAccountExpiryWaitMs(record.expiresAtMs, this.clock.now(), MAXIMUM_TIMER_MS);
+    // A long wait is split, so the page is told at the actual expiry even
+    // after the computer slept (the core's rule and limit, as Android's).
+    const wait = this.core.abemaAccountExpiryWaitMs(record.expiresAtMs, this.clock.now(), this.limits.expiryRecheckMs);
     if (wait !== undefined && wait !== null) entry.expiry = this.clock.setTimeout(() => {
       entry.expiry = undefined; if (record.expiresAtMs > this.clock.now()) this.watchExpiry(entry); else this.publish();
     }, wait);
@@ -483,14 +482,12 @@ export class AbemaAccounts {
       if (!decoded || decoded.expiresAtMs !== record.expiresAtMs) throw new AbemaAccountError('EXPIRED');
       if (entry.progress !== 'CHECKING') { entry.progress = 'CHECKING'; this.publish(); }
       grantCurrent();
-      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(record.userId), record.bearer, deadline, 'PROFILE')));
+      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(this.core, record.userId), record.bearer, deadline, 'PROFILE')));
       grantCurrent();
-      if (profile.kind === 'inconclusive') throw new AbemaAccountError('TEMPORARY');
-      if (profile.kind === 'rejected' || profile.id !== record.userId) throw new AbemaAccountError('REFUSED');
-      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(record.userId), record.bearer, deadline, 'EMAIL')));
+      requireVerified(this.core, abemaProfileCheck(this.core, profile, record.userId));
+      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(this.core, record.userId), record.bearer, deadline, 'EMAIL')));
       grantCurrent();
-      if (email === 'INCONCLUSIVE') throw new AbemaAccountError('TEMPORARY');
-      if (email !== 'REGISTERED') throw new AbemaAccountError('REFUSED');
+      requireVerified(this.core, abemaEmailCheck(this.core, email));
       entry.validated = true; entry.status = 'CONNECTED'; this.watchExpiry(entry); this.proveMyList(instanceId, entry);
       return true;
     } catch (error) {
@@ -640,11 +637,11 @@ export class AbemaAccounts {
         if (!eligible()) throw new AbemaAccountError('CANCELLED');
         return this.reply(reply);
       };
-      const profile = abemaProfileResult(this.core, ...await ask(abemaProfileUrl(candidate.userId)));
-      if (profile.kind !== 'identity' || profile.id !== candidate.userId) return 'TEMPORARY_FAILURE';
-      const email = abemaEmailResult(this.core, ...await ask(abemaEmailUrl(candidate.userId)));
-      if (email !== 'REGISTERED') return 'TEMPORARY_FAILURE';
-      if (profile.id !== record.userId) return eligible() ? 'INTERACTION_REQUIRED' : 'CANCELLED';
+      const profile = abemaProfileResult(this.core, ...await ask(abemaProfileUrl(this.core, candidate.userId)));
+      if (abemaProfileCheck(this.core, profile, candidate.userId) !== 'verified') return 'TEMPORARY_FAILURE';
+      const email = abemaEmailResult(this.core, ...await ask(abemaEmailUrl(this.core, candidate.userId)));
+      if (abemaEmailCheck(this.core, email) !== 'verified') return 'TEMPORARY_FAILURE';
+      if (candidate.userId !== record.userId) return eligible() ? 'INTERACTION_REQUIRED' : 'CANCELLED';
       if (!eligible()) return 'TEMPORARY_FAILURE';
       if (candidate.expiresAtMs <= record.expiresAtMs) return 'TEMPORARY_FAILURE';
       const stored = await this.store.replace(instanceId, candidate, this.clock.now(), eligible);
@@ -937,12 +934,13 @@ export class AbemaAccounts {
         if (entry.run !== run || entry.pending !== pending || pending.ended || this.host.route() !== pending.route) throw new AbemaAccountError('CANCELLED');
       };
       grantCurrent();
-      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(grant.userId), grant.bearer, pending.deadline, 'PROFILE')));
+      // A new sign-in refuses an inconclusive answer too (Android's).
+      const profile = abemaProfileResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(this.core, grant.userId), grant.bearer, pending.deadline, 'PROFILE')));
       grantCurrent();
-      if (profile.kind !== 'identity' || profile.id !== grant.userId) throw new AbemaAccountError('REFUSED');
-      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(grant.userId), grant.bearer, pending.deadline, 'EMAIL')));
+      requireVerified(this.core, abemaProfileCheck(this.core, profile, grant.userId), false);
+      const email = abemaEmailResult(this.core, ...this.reply(await this.request(instanceId, entry, run, abemaEmailUrl(this.core, grant.userId), grant.bearer, pending.deadline, 'EMAIL')));
       grantCurrent();
-      if (email !== 'REGISTERED') throw new AbemaAccountError('REFUSED');
+      requireVerified(this.core, abemaEmailCheck(this.core, email), false);
       grantCurrent();
       // Cancel, Forget, expiry or a route change before the file is replaced saves nothing.
       const stored = await this.store.replace(instanceId, grant, this.clock.now(), () => {

@@ -66,11 +66,16 @@ pub struct AbemaAccountLimits {
     /// How often a caller waiting for a renewal in progress, or for the
     /// renewal retry loop's backoff, looks again.
     pub renewal_poll_ms: i64,
+    /// The longest a section showing a connected account waits before it
+    /// reads the status again ([`abema_account_expiry_wait_ms`]); a device
+    /// asleep may stop a longer wait's clock.
+    pub expiry_recheck_ms: i64,
 }
 
 /// The time limits on a saved ABEMA account's work: 10 min to sign in,
 /// 90 s to renew, 30 s to check, 15 s for one request and 30 s for one My
-/// List read; a waiting renewal looks again every 500 ms.
+/// List read; a waiting renewal looks again every 500 ms, and a connected
+/// account's section reads its status again at least every 5 min.
 #[export]
 pub fn abema_account_limits() -> AbemaAccountLimits {
     AbemaAccountLimits {
@@ -80,6 +85,7 @@ pub fn abema_account_limits() -> AbemaAccountLimits {
         request_ms: 15_000,
         my_list_ms: 30_000,
         renewal_poll_ms: 500,
+        expiry_recheck_ms: 5 * 60_000,
     }
 }
 

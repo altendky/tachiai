@@ -461,6 +461,7 @@ functions! {
     abema_renewal_defer(plan, disposition);
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
+    abema_renewal_failure_result(failure);
     abema_renewal_ledger_decode(#[bytes] document) -> Result;
     abema_renewal_ledger_encode(records) -> Result bytes;
     abema_renewal_ledger_limits();
@@ -558,6 +559,11 @@ functions! {
     abema_bearer_device_id(bearer, user_id, expires_at_ms, now_ms) -> Result;
     abema_bearer_expiry_ms(bearer, user_id, now_ms) -> Result;
     abema_email_registration(status, body) -> Result;
+    abema_account_value_valid(kind, value);
+    abema_account_bytes();
+    abema_account_profile_check(profile, user_id, guest_id);
+    abema_account_email_check(registration);
+    abema_account_check_failure(check, inconclusive_temporary);
     abema_profile_answer(status);
     abema_profile_user_id(body) -> Result;
     abema_dash_classification(status, body);

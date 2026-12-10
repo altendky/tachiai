@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BaseWindow, ipcMain, net, screen, session, WebContentsView, type Session, type WebContents } from 'electron';
 import {
-  ABEMA_ACCOUNT_START, ABEMA_EMAIL_FILTER, ACCOUNT_RESPONSE_LIMIT, AbemaAccountError,
+  ABEMA_ACCOUNT_START, ABEMA_EMAIL_FILTER, AbemaAccountError, accountResponseLimit,
   abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed, abemaApprovalResourceAllowed, abemaEmailRegistrationId,
   abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, approvalText, APPROVAL_WINDOW, approvalBarHeight, approvalWindowBounds,
   parseAbemaEmailCandidate, strictAccountUtf8,
@@ -462,7 +462,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   // credentials are answered only for the dispatcher; a server's challenge
   // is refused.
   async request(instanceId: string, url: string, bearer: string, signal: AbortSignal,
-    response: AbemaApprovalResponseRule = { limit: ACCOUNT_RESPONSE_LIMIT, contentType: value => accountJsonContentType(this.core, value) }): Promise<AbemaApprovalReply> {
+    response: AbemaApprovalResponseRule = { limit: accountResponseLimit(this.core), contentType: value => accountJsonContentType(this.core, value) }): Promise<AbemaApprovalReply> {
     const { limit, contentType } = response;
     const owned = await this.prepare(instanceId);
     if (!await this.routes.settled('abema') || signal.aborted) throw new AbemaAccountError(signal.aborted ? 'CANCELLED' : 'TEMPORARY');

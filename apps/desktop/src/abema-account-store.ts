@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { withHandle } from '#shared/app-model';
-import { AbemaAccountError, accountId, accountToken, validAbemaInstanceId, type AbemaAccountGrant } from './abema-account-policy.js';
-import { loadModel, type TachiaiModel } from './core.js';
+import {
+  AbemaAccountError, accountId, accountToken, validAbemaInstanceId, type AbemaAccountGrant, type AbemaAccountValueCore,
+} from './abema-account-policy.js';
+import { loadCore, loadModel, type TachiaiModel } from './core.js';
 import { syncDirectory, writeSynced } from './durable-file.js';
 import type { RouteEncryption } from './route-store.js';
 
@@ -50,7 +52,8 @@ export class AbemaAccountStore {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly directory: string;
   private readonly formerDirectory: string;
-  constructor(userData: string, private readonly encryption: RouteEncryption, private readonly model: () => TachiaiModel = loadModel) {
+  constructor(userData: string, private readonly encryption: RouteEncryption, private readonly model: () => TachiaiModel = loadModel,
+    private readonly core: () => AbemaAccountValueCore = loadCore) {
     this.directory = join(userData, DIRECTORY); this.formerDirectory = join(userData, FORMER);
   }
   private run<T>(work: () => Promise<T>): Promise<T> {
@@ -174,7 +177,8 @@ export class AbemaAccountStore {
   replace(instanceId: string, grant: AbemaAccountGrant, acceptedAtMs: number, canCommit: () => boolean = () => true): Promise<StoredAbemaAccount> {
     return this.run(async () => {
       const { file } = this.files(instanceId);
-      if (!accountId(grant.userId) || !accountToken(grant.bearer) || !time(grant.expiresAtMs) || !time(acceptedAtMs) ||
+      const core = this.core();
+      if (!accountId(core, grant.userId) || !accountToken(core, grant.bearer) || !time(grant.expiresAtMs) || !time(acceptedAtMs) ||
         grant.expiresAtMs <= acceptedAtMs) refused();
       const model = this.model(), saved = await this.readNow(model, instanceId);
       // The model refuses the other service's reserved ID (drift 12).

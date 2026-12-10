@@ -7,6 +7,7 @@
 //! monotonic milliseconds. Arithmetic wraps like Android's `Long`, except
 //! where a rule says otherwise.
 
+use crate::AbemaAccountFailure;
 use crate::export;
 
 /// The renewal lead: the first attempt is due this long before natural
@@ -487,6 +488,23 @@ pub enum AbemaRenewalResult {
     Cancelled,
     TemporaryFailure,
     StorageFailure,
+}
+
+/// The result a renewal joined to a failed sign-in ends with, by the
+/// sign-in's failure (Android's `AbemaAccountConnectionController`): storage
+/// and cancellation as they are; a refusal, an unverified or expired grant
+/// or the time limit needs the user; anything else is temporary.
+#[export]
+pub fn abema_renewal_failure_result(failure: AbemaAccountFailure) -> AbemaRenewalResult {
+    use AbemaAccountFailure as F;
+    match failure {
+        F::StorageFailed => AbemaRenewalResult::StorageFailure,
+        F::Cancelled => AbemaRenewalResult::Cancelled,
+        F::Refused | F::NotVerified | F::Expired | F::TimeLimitReached => {
+            AbemaRenewalResult::InteractionRequired
+        }
+        F::Temporary | F::CleanupFailed => AbemaRenewalResult::TemporaryFailure,
+    }
 }
 
 /// A renewal attempt's result and whether its cleanup was confirmed.

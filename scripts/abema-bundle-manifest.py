@@ -38,6 +38,7 @@ READERS = (
     "apps/web/scripts/abema-browser-episode-eme.mjs",
     "apps/web/scripts/abema-backend-bootstrap.py",
     "apps/web/tests/abema-provider-frame.spec.ts",
+    "apps/desktop/tests/policy.test.mjs",
     "scripts/tests/web-abema-backend-bootstrap.test.py",
     "scripts/tests/web-abema-episode-eme.test.py",
 )
@@ -137,6 +138,7 @@ def refused(manifest):
 
 APP_VERSION = re.compile(r"\bappVersion: '([^']*)'")
 CLIENT_VERSION = re.compile(r"\bversion: '([^']*)', environment: 'production'")
+MEDIA_TOKEN_VERSION = re.compile(r"&appVersion=(v\d+\.\d+\.\d+)(?=[\"&#])")
 # (pattern with one value group, expected match count, value)
 PATTERNS = {
     ASSETS + "native-bootstrap.js": ((APP_VERSION, 1, version), (CLIENT_VERSION, 1, version)),
@@ -146,11 +148,14 @@ PATTERNS = {
     "apps/web/scripts/abema-episode-source-helper.cjs": ((CLIENT_VERSION, 1, version),),
     "apps/web/scripts/abema-guest-helper.cjs": ((re.compile(r"\[([\d, ]*)\]\.includes\(Number\(id\)\)"), 1, refused),),
     ANDROID + "/test" + KOTLIN + "AbemaReplayLengthTest.kt": ((re.compile(r"&appVersion=([^\"&]*)\""), 1, version),),
-    ANDROID + "/main" + KOTLIN + "AbemaMetadataRuntimePolicy.kt":
-        ((re.compile(r"&appVersion=(v[0-9\\.]+)\"\)"), 1, version_kotlin_regex),),
     "scripts/tests/abema-metadata-runtime.test.cjs": ((re.compile(r"&appVersion=(v[0-9\\.]+)\$/"), 1, version_regex),),
     ANDROID + "/androidTest" + KOTLIN + "AbemaModernChannelContextDeviceTest.kt":
         ((re.compile(r"get\('appVersion'\) !== '([^']*)'"), 1, version),),
+    # The core's media-token request (#1373) and its vectors.
+    "packages/core/src/provider/abema/request.rs": ((re.compile(r'const APP_VERSION: &str = "([^"]*)";'), 1, version),),
+    "conformance/provider/abema/request-url.json": ((MEDIA_TOKEN_VERSION, 5, version),),
+    "conformance/provider/abema/request-operation.json": ((MEDIA_TOKEN_VERSION, 8, version),),
+    "conformance/provider/abema/request-url-valid.json": ((MEDIA_TOKEN_VERSION, 8, version),),
 }
 
 

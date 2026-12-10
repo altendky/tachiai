@@ -10,6 +10,7 @@
 //! itself never leaves. Hosts make the requests and own storage, encryption
 //! and logging, which never includes these values.
 
+use crate::AbemaAccountFailure;
 use crate::export;
 use crate::provider::strict::{self, Bounds, Strict};
 use crate::provider::text::{self, kotlin_space};
@@ -294,6 +295,137 @@ pub fn abema_email_registration(
         }
         _ => Inconclusive,
     })
+}
+
+/// A value an ABEMA account flow holds, by kind.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaAccountValue {
+    /// A user ID (the account's or the guest's): 1 to 256 of
+    /// `[A-Za-z0-9_-]`.
+    UserId,
+    /// A saved account's bearer: 1 to 6144 printable ASCII characters.
+    Bearer,
+    /// A guest's bearer: 1 to 8192 printable ASCII characters.
+    GuestBearer,
+    /// A device authorization's device code: 1 to 2048 printable ASCII
+    /// characters.
+    DeviceCode,
+}
+
+/// Whether `value` is well formed as `kind` (Android's `accountId`,
+/// `accountToken` and the guest-bearer and device-code checks in
+/// `AbemaAccountAuthorization.kt` and `AbemaAccountTransport.kt`).
+#[export]
+pub fn abema_account_value_valid(kind: AbemaAccountValue, value: String) -> bool {
+    match kind {
+        AbemaAccountValue::UserId => account_id(&value),
+        AbemaAccountValue::Bearer => printable(&value, 1, 6144),
+        AbemaAccountValue::GuestBearer => printable(&value, 1, 8192),
+        AbemaAccountValue::DeviceCode => printable(&value, 1, 2048),
+    }
+}
+
+/// The byte limits on an ABEMA account request and its answer.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaAccountBytes {
+    /// The longest answer body read.
+    pub response_bytes: i32,
+    /// The longest request body sent (the device token's).
+    pub request_bytes: i32,
+}
+
+/// The byte limits on an ABEMA account request and its answer: 64 KiB read,
+/// 8 KiB sent (Android's `AbemaAccountTransport.kt`).
+#[export]
+pub fn abema_account_bytes() -> AbemaAccountBytes {
+    AbemaAccountBytes {
+        response_bytes: RESPONSE_BYTES as i32,
+        request_bytes: 8192,
+    }
+}
+
+/// A profile answer as the host read it: the profile's user ID for a 200
+/// ([`abema_profile_user_id`]), or what its status means
+/// ([`abema_profile_answer`]).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AbemaAccountProfile {
+    Identity { user_id: String },
+    Rejected,
+    Inconclusive,
+}
+
+/// How one step of an account check ended: the profile, then the email
+/// registration.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaAccountCheck {
+    /// The step passed.
+    Verified,
+    /// The profile answered 401 or 403.
+    ProfileRejected,
+    /// The profile answered another status.
+    ProfileInconclusive,
+    /// The profile names another account, or the guest's own.
+    IdentityMismatch,
+    EmailUnregistered,
+    /// The email registration answered 401 or 403.
+    EmailRejected,
+    EmailInconclusive,
+}
+
+/// The profile step: it must name `user_id`, and not `guest_id` when the
+/// check also holds a guest (Android's `AbemaAccountConnectionController`,
+/// `AbemaAccountAccessOwner`, `AbemaAccountRenewalOperation` and
+/// `AbemaCollectionAccountBinding`).
+#[export]
+pub fn abema_account_profile_check(
+    profile: AbemaAccountProfile,
+    user_id: String,
+    guest_id: Option<String>,
+) -> AbemaAccountCheck {
+    match profile {
+        AbemaAccountProfile::Rejected => AbemaAccountCheck::ProfileRejected,
+        AbemaAccountProfile::Inconclusive => AbemaAccountCheck::ProfileInconclusive,
+        AbemaAccountProfile::Identity { user_id: named }
+            if named == user_id && guest_id.as_deref() != Some(named.as_str()) =>
+        {
+            AbemaAccountCheck::Verified
+        }
+        AbemaAccountProfile::Identity { .. } => AbemaAccountCheck::IdentityMismatch,
+    }
+}
+
+/// The email step: the account must have an email registered.
+#[export]
+pub fn abema_account_email_check(registration: AbemaEmailRegistration) -> AbemaAccountCheck {
+    match registration {
+        AbemaEmailRegistration::Registered => AbemaAccountCheck::Verified,
+        AbemaEmailRegistration::Unregistered => AbemaAccountCheck::EmailUnregistered,
+        AbemaEmailRegistration::Rejected => AbemaAccountCheck::EmailRejected,
+        AbemaEmailRegistration::Inconclusive => AbemaAccountCheck::EmailInconclusive,
+    }
+}
+
+/// How a failed check step fails the account action, or `None` when it
+/// passed: an inconclusive answer is temporary when `inconclusive_temporary`
+/// (checking a saved account, or a sign-in that renews it), otherwise
+/// refused, as every other failed step is (a sign-in of a new grant).
+#[export]
+pub fn abema_account_check_failure(
+    check: AbemaAccountCheck,
+    inconclusive_temporary: bool,
+) -> Option<AbemaAccountFailure> {
+    use AbemaAccountCheck::*;
+    match check {
+        Verified => None,
+        ProfileInconclusive | EmailInconclusive if inconclusive_temporary => {
+            Some(AbemaAccountFailure::Temporary)
+        }
+        _ => Some(AbemaAccountFailure::Refused),
+    }
 }
 
 #[cfg(test)]

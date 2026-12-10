@@ -2,6 +2,8 @@ package net.fstab.tachiai.provider.abema
 
 import java.net.URI
 import net.fstab.tachiai.core.AbemaRequest
+import net.fstab.tachiai.core.AbemaRequestOperation
+import net.fstab.tachiai.core.abemaRequestOperation
 
 internal enum class AbemaMetadataRuntimeOperation { GUEST_ONLY, VERIFY_PROFILE, VERIFY_EPISODE, FETCH_EPISODE, VERIFY_DEVICE_AUTHORIZATION, OBSERVE_DEVICE_TOKEN, PREPARE_ACCOUNT_LINK, PREPARE_ACCOUNT_VALIDATION, FETCH_SERIES, FETCH_SLOT, FETCH_SCHEDULE, FETCH_SEARCH, FETCH_REPLAY_LENGTHS }
 
@@ -30,10 +32,11 @@ internal object AbemaMetadataRuntimePolicy {
         AbemaMetadataRuntimeOperation.FETCH_SLOT to "SLOT_", AbemaMetadataRuntimeOperation.FETCH_SCHEDULE to "SCHEDULE_",
         AbemaMetadataRuntimeOperation.FETCH_SEARCH to "SEARCH_", AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS to "REPLAY_")
     const val PAGE = "https://abema.tv/_tachiai/guest/index.html"
-    // The guest login, timetable and program URLs are the shared core's (#1300).
+    // The guest login, timetable and program URLs are the shared core's (#1300),
+    // as are the device authorization and token (#1374).
     val GUEST = abemaUrl(AbemaRequest.Guest)
-    const val CHALLENGE = "https://abema.tv/api/auth/oauth/device/authorization"
-    const val DEVICE_TOKEN = "https://abema.tv/api/auth/oauth/device/token"
+    val CHALLENGE = abemaUrl(AbemaRequest.DeviceAuthorization)
+    val DEVICE_TOKEN = abemaUrl(AbemaRequest.DeviceToken)
     const val PROFILE_ORIGIN = "https://api.p-c3-e.abema-tv.com"
     val SCHEDULE = abemaUrl(AbemaRequest.Timetable)
     const val EPISODE_ID = "394-72_s10_p8529"
@@ -48,10 +51,6 @@ internal object AbemaMetadataRuntimePolicy {
     private val SERIES_CHILD = Regex("https://api\\.p-c3-e\\.abema-tv\\.com/v1/contentlist/episodeGroups/" +
         "([A-Za-z0-9][A-Za-z0-9_-]{0,127})/(sections|contents)\\?seasonId=([A-Za-z0-9][A-Za-z0-9_-]{0,127})&.*")
     private val VIEWING_TYPES = Regex(".*&viewingTypes=([1-9][0-9]?(?:%2C[1-9][0-9]?){0,3})")
-    // Playback's media-token query: fixed client fields plus the WebView's own
-    // language and time zone, as URLSearchParams encodes them.
-    private val MEDIA_TOKEN_QUERY = Regex("osName=pc&osVersion=1\\.0\\.0&osLang=[A-Za-z0-9-]{1,35}" +
-        "&osTimezone=[A-Za-z0-9_.%-]{1,128}&appVersion=v26\\.1126\\.0")
 
     // A replay-length run reads one media token, then each requested slot's
     // exact media-slot URI and that slot's catch-up manifest. The manifest
@@ -62,8 +61,9 @@ internal object AbemaMetadataRuntimePolicy {
             if (uri.scheme != "https" || uri.port != -1 || uri.rawUserInfo != null || uri.rawFragment != null ||
                 uri.rawPath != uri.path || uri.normalize() != uri) return null
             val text = uri.toString()
-            if (uri.rawPath == "/v1/media/token" && uri.rawQuery?.let(MEDIA_TOKEN_QUERY::matches) == true &&
-                text == "$MEDIA_TOKEN?${uri.rawQuery}") return AbemaReplayUri(AbemaReplayStep.TOKEN, null)
+            // Playback's media token: fixed client fields plus the WebView's own
+            // language and time zone, in the shared core's grammar (#1373).
+            if (abemaRequestOperation(text) == AbemaRequestOperation.MEDIA_TOKEN) return AbemaReplayUri(AbemaReplayStep.TOKEN, null)
             return request.slots.singleOrNull { it.url() == text }?.let { AbemaReplayUri(AbemaReplayStep.SLOT, it) }
         }
         return request.slots.singleOrNull { allowsAbemaSlotSource(uri, it.channelId, it.slotId) }
@@ -134,16 +134,11 @@ internal object AbemaMetadataRuntimePolicy {
     }
 
     // The guest's own profile (#1300), which only an account ID names.
-    fun profileUrl(userId: String): String {
-        require(userId.matches(Regex("[A-Za-z0-9_-]{1,256}")))
-        return "$PROFILE_ORIGIN/v1/users/$userId"
-    }
+    fun profileUrl(userId: String): String = abemaUrl(AbemaRequest.Profile(userId))
 
     fun isEpisode(uri: URI, episodeId: String = EPISODE_ID) = validEpisodeId(episodeId) && uri.toString() == episodeUrl(episodeId)
 
-    fun isProfile(uri: URI): Boolean = uri.scheme == "https" && uri.host == "api.p-c3-e.abema-tv.com" &&
-        uri.port == -1 && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
-        uri.rawPath == uri.path && uri.normalize() == uri && uri.path.matches(Regex("/v1/users/[A-Za-z0-9_-]{1,256}"))
+    fun isProfile(uri: URI): Boolean = abemaRequestOperation(uri.toString()) == AbemaRequestOperation.PROFILE
 
     // GET headers can contain the bearer in Android's request object. Never
     // inspect/copy them; admission needs only these fixed preflight fields.

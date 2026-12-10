@@ -334,13 +334,14 @@ run against real providers yet.
   - `TachiaiRouteEngine`: each walk step (`provider`, `phase`, the route's
     1-based ordinal as `route`, `count`, `failure`, `exhausted`), each
     attempt on desktop (`attempt`, `outcome`, `reason`, transport `failure`
-    and `phase`), route switches (`routeSwitch`, `from`, `to`, `count` of
-    feeds, `reason`, `failure`) and the route processes (`process`:
+    and `phase`) and the route processes (`process`:
     `SIDECAR` with its route `kind`, or `DISPATCHER`; `event`: `STARTED`,
     `START_FAILED`, `TABLE_FAILED`, `PROXY_FAILED`, `STOPPED` or `EXITED`).
   - `TachiaiPrototype`: each feed's state (`slot`, `provider`, `event`:
-    `READY` or `SUSTAINED`, or `failure` with `http`; `attempt`) and a viewer
-    stop (`reason`).
+    `READY` or `SUSTAINED`, or `failure` with `http`; `attempt`), a viewer
+    stop (`reason`) and route switches as Android writes them (`routeSwitch`,
+    `from`, `to` after a switch, the feeds' `slots`, `reason`, and `startup`
+    when a switch stopped; the core's `viewer_route_switch_fields`).
 
   The shared core formats every line (`diagnostic_line`) from a closed tag,
   closed keys and values: enum-like names, bounded numbers and flags. Any

@@ -1,0 +1,265 @@
+{
+  "function": "viewer_route_switch_fields",
+  "description": "A route switch's fields in the viewer's routeSwitch line, as every platform writes it (#1380): the end, the 1-based ordinals (the new route only after a switch), the feeds' slots joined in order, the reason, and the startup failure only when the switch stopped. Never route names.",
+  "cases": [
+    {
+      "name": "a switch for a feed failure",
+      "input": {
+        "diagnostic": {
+          "end": "switched",
+          "fromOrdinal": 1,
+          "toOrdinal": 2,
+          "feeds": [
+            1
+          ],
+          "reason": {
+            "kind": "feed",
+            "reason": "networkFailed"
+          },
+          "startup": "authentication"
+        },
+        "slots": [
+          "a"
+        ]
+      },
+      "expected": [
+        {
+          "key": "routeSwitch",
+          "value": {
+            "kind": "name",
+            "value": "switched"
+          }
+        },
+        {
+          "key": "from",
+          "value": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "key": "to",
+          "value": {
+            "kind": "number",
+            "value": 2
+          }
+        },
+        {
+          "key": "slots",
+          "value": {
+            "kind": "name",
+            "value": "A"
+          }
+        },
+        {
+          "key": "reason",
+          "value": {
+            "kind": "name",
+            "value": "networkFailed"
+          }
+        }
+      ]
+    },
+    {
+      "name": "both feeds, in order, once",
+      "input": {
+        "diagnostic": {
+          "end": "switched",
+          "fromOrdinal": 2,
+          "toOrdinal": 3,
+          "feeds": [
+            0,
+            1
+          ],
+          "reason": {
+            "kind": "retry"
+          },
+          "startup": null
+        },
+        "slots": [
+          "b",
+          "a",
+          "b"
+        ]
+      },
+      "expected": [
+        {
+          "key": "routeSwitch",
+          "value": {
+            "kind": "name",
+            "value": "switched"
+          }
+        },
+        {
+          "key": "from",
+          "value": {
+            "kind": "number",
+            "value": 2
+          }
+        },
+        {
+          "key": "to",
+          "value": {
+            "kind": "number",
+            "value": 3
+          }
+        },
+        {
+          "key": "slots",
+          "value": {
+            "kind": "name",
+            "value": "A_B"
+          }
+        },
+        {
+          "key": "reason",
+          "value": {
+            "kind": "name",
+            "value": "retry"
+          }
+        }
+      ]
+    },
+    {
+      "name": "exhausted routes name no new route",
+      "input": {
+        "diagnostic": {
+          "end": "exhausted",
+          "fromOrdinal": null,
+          "toOrdinal": 2,
+          "feeds": [
+            1
+          ],
+          "reason": {
+            "kind": "retry"
+          },
+          "startup": null
+        },
+        "slots": [
+          "b"
+        ]
+      },
+      "expected": [
+        {
+          "key": "routeSwitch",
+          "value": {
+            "kind": "name",
+            "value": "exhausted"
+          }
+        },
+        {
+          "key": "slots",
+          "value": {
+            "kind": "name",
+            "value": "B"
+          }
+        },
+        {
+          "key": "reason",
+          "value": {
+            "kind": "name",
+            "value": "retry"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a stopped switch names its startup failure",
+      "input": {
+        "diagnostic": {
+          "end": "stopped",
+          "fromOrdinal": 2,
+          "toOrdinal": null,
+          "feeds": [
+            1
+          ],
+          "reason": {
+            "kind": "routeEdited"
+          },
+          "startup": "authentication"
+        },
+        "slots": []
+      },
+      "expected": [
+        {
+          "key": "routeSwitch",
+          "value": {
+            "kind": "name",
+            "value": "stopped"
+          }
+        },
+        {
+          "key": "from",
+          "value": {
+            "kind": "number",
+            "value": 2
+          }
+        },
+        {
+          "key": "reason",
+          "value": {
+            "kind": "name",
+            "value": "routeEdited"
+          }
+        },
+        {
+          "key": "startup",
+          "value": {
+            "kind": "name",
+            "value": "authentication"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a stopped switch with no startup failure",
+      "input": {
+        "diagnostic": {
+          "end": "stopped",
+          "fromOrdinal": 1,
+          "toOrdinal": 2,
+          "feeds": [
+            1
+          ],
+          "reason": {
+            "kind": "routeRemoved"
+          },
+          "startup": null
+        },
+        "slots": [
+          "a"
+        ]
+      },
+      "expected": [
+        {
+          "key": "routeSwitch",
+          "value": {
+            "kind": "name",
+            "value": "stopped"
+          }
+        },
+        {
+          "key": "from",
+          "value": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "key": "slots",
+          "value": {
+            "kind": "name",
+            "value": "A"
+          }
+        },
+        {
+          "key": "reason",
+          "value": {
+            "kind": "name",
+            "value": "routeRemoved"
+          }
+        }
+      ]
+    }
+  ]
+}

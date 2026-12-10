@@ -141,3 +141,28 @@ test('renderer binds a live channel or slot packet to its scope, content, token 
   expect(result).toEqual({ channel: [{ type: 'channel', id: 'abema-news' }, Infinity, 'abema-news', true], linear: { type: 'channel', id: 'abema-news' },
     catchUp: [{ type: 'slot', id: 'SLOT_1' }, 110000], refused: Array(10).fill(true), slotAsChannelScope: true, expiredSlot: true, replayScope: true });
 });
+
+test('the app page checks a packet with the shared core rules it passes (#1373)', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { protectedAppBinding } = await import('/harness/src/abema-protected-binding.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const original = 'https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?quality=auto';
+    const packet = () => ({ request: { episodeId: '394-72_s10_p8529', nonce: 'a'.repeat(32),
+      uri: original + '&t=PUBLIC_SYNTHETIC_TOKEN&enc=clear', advertisement: { uri: original,
+        systemId: '81376844-f976-481e-a84e-cc25d39b0b33', adMode: 4 },
+      mediaToken: 'PUBLIC_SYNTHETIC_TOKEN', protection: 'CUSTOM', adMode: 'CSAI',
+      clockSampleNs: '1000000000', deadlineNs: '121000000000', expiresAtMs: 110000 },
+      userId: 'PUBLIC_SYNTHETIC_USER', licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_SYNTHETIC_TOKEN&ct=program&cid=394-72_s10_p8529', deadlineMs: 10100 });
+    const calls: string[] = [];
+    const counting = {
+      abemaMediaSourceVerdict: (...args: Parameters<typeof core.abemaMediaSourceVerdict>) => { calls.push('source'); return core.abemaMediaSourceVerdict(...args); },
+      abemaReplaySourceBound: (...args: Parameters<typeof core.abemaReplaySourceBound>) => { calls.push('replay'); return core.abemaReplaySourceBound(...args); },
+      abemaLicenseAllowed: (...args: Parameters<typeof core.abemaLicenseAllowed>) => { calls.push('license'); return core.abemaLicenseAllowed(...args); },
+    };
+    const bound = protectedAppBinding(packet(), 100, 100000, undefined, counting).episodeId;
+    let refused = false;
+    try { protectedAppBinding(packet(), 100, 100000, undefined, { ...counting, abemaLicenseAllowed: () => false }); } catch { refused = true; }
+    return { bound, calls, refused };
+  });
+  expect(result).toEqual({ bound: '394-72_s10_p8529', calls: ['replay', 'license', 'replay'], refused: true });
+});

@@ -225,7 +225,10 @@ export class AbemaProviderFrame implements PlayerSession {
         const viewingDeadline = !this.scope ? this.deadline : live && value.request.expiresAtMs === null ? Infinity :
           beforeFresh + ((value.request.expiresAtMs as number) - beforeFreshWall);
         const packet = { request: value.request, userId: value.userId, licenseUri: value.licenseUri, deadlineMs: viewingDeadline };
-        const binding = protectedAppBinding(packet, performance.now(), Date.now(), this.scope);
+        // This page has the shared core, so the packet's source and license
+        // pass the core's own rules (#1373); the frame checks them again with
+        // its tested copy.
+        const binding = protectedAppBinding(packet, performance.now(), Date.now(), this.scope, this.core);
         // No caller-held object may change the fully validated advertisement,
         // token or URI while the separate child document loads asynchronously.
         packet.request = structuredClone(value.request);

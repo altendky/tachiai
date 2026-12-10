@@ -1041,7 +1041,8 @@ test('a Retry is not held by a Timing adjustment or a quality save, and replacin
   await playing(page);
   // The adjustment's seeks settle only when feed A's player is replaced.
   const started = await page.evaluate(() => {
-    const a = window.pair.slots.A.current as any, b = window.pair.slots.B.current as any, dispose = a.dispose.bind(a);
+    const pair = window.pair as any;
+    const a = pair.slots.A.current, b = pair.slots.B.current, dispose = a.dispose.bind(a);
     const waiters: Array<() => void> = [];
     a.seekRelative = (_delta: bigint, _full: boolean, dispatched?: () => void) => {
       dispatched?.(); return new Promise(resolve => waiters.push(() => resolve('cancelled')));
@@ -1050,8 +1051,36 @@ test('a Retry is not held by a Timing adjustment or a quality save, and replacin
       dispatched?.(); return new Promise(resolve => waiters.push(() => resolve('completed')));
     };
     a.dispose = () => { for (const wake of waiters) wake(); return dispose(); };
-    (window as any).advance = window.pair.advance('A', 1000);
-    return window.pair.observe().busy;
+    // Pause the adjustment's first settlement poll until Retry starts
+    // restoring the replacement's position.
+    const nativeTimeout = window.setTimeout;
+    let releaseTimingPoll: (() => void) | undefined;
+    window.setTimeout = (callback, delay, ...args) => {
+      if (!releaseTimingPoll && delay === 100 && typeof callback === 'function') {
+        releaseTimingPoll = () => callback(...args);
+        return 0;
+      }
+      return nativeTimeout(callback, delay, ...args);
+    };
+    try {
+      (window as any).advance = pair.advance('A', 1000);
+    } finally {
+      window.setTimeout = nativeTimeout;
+    }
+    const resume = pair.resume.bind(pair);
+    pair.resume = async (side: string, player: any, ...args: unknown[]) => {
+      if (side !== 'A' || player === a || !releaseTimingPoll) return resume(side, player, ...args);
+      // Reproduce a ready replacement with a seek in progress when the
+      // adjustment notices the old feed is gone and releases its hold.
+      const observe = player.observe.bind(player);
+      player.observe = () => ({ ...observe(), seeking: true });
+      releaseTimingPoll();
+      releaseTimingPoll = undefined;
+      try { await (window as any).advance; }
+      finally { player.observe = observe; }
+      return resume(side, player, ...args);
+    };
+    return pair.observe().busy && !!releaseTimingPoll;
   });
   expect(started).toBe(true);
   // Feed A fails while both feeds are held; its Retry runs at once.

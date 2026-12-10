@@ -105,6 +105,14 @@ internal class AbemaRenewalScope private constructor(private val routePool: Stri
     override fun toString() = "AbemaRenewalScope(redacted)"
 }
 
+// The renewal's route as readiness compares it (#1483): its conflict identity,
+// for which the main process holds one route engine, else its configuration.
+// The system route has none. Both are non-secret digests kept in RAM only.
+internal fun abemaRenewalRoute(owner: AbemaCatalogRouteOwner): String? = owner.profile?.let { profile ->
+    net.fstab.tachiai.platform.network.routeConflictKey(profile)?.let { "conflict:$it" }
+        ?: "configuration:${net.fstab.tachiai.platform.network.routeConfigurationKey(profile)}"
+}
+
 internal object AndroidAbemaRenewalReadiness {
     class Work(val binding: AbemaAccountConnectionBinding, val owner: AbemaCatalogRouteOwner,
         val expected: AbemaAccountSnapshot, val beganWall: Long, val deadline: Long,
@@ -115,7 +123,8 @@ internal object AndroidAbemaRenewalReadiness {
         override fun toString() = "AbemaRenewalWork(redacted)"
     }
     private val coordinator = AbemaRenewalReadinessCoordinator<Work>(SystemClock::elapsedRealtime,
-        { UUID.randomUUID().toString().replace("-", "") }, keyOf = { AbemaApprovalSlots.key(it.profile.slot.toInt()) })
+        { UUID.randomUUID().toString().replace("-", "") }, keyOf = { AbemaApprovalSlots.key(it.profile.slot.toInt()) },
+        routeOf = { abemaRenewalRoute(it.owner) })
     private val main = Handler(Looper.getMainLooper())
     // Application-owned operations survive individual readiness Service/Activity
     // observers. Unconfirmed cleanup keeps the actual operation and reservation.

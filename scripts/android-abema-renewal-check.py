@@ -45,8 +45,7 @@ CERTIFICATE = _device.CERTIFICATE
 APPLICATION = _device.APPLICATION
 
 # Each approval slot's browser process (#1483); the triggered renewal runs in one.
-BROWSERS = tuple(APPLICATION + suffix for suffix in (":abema_approval_browser", ":abema_approval_browser_1",
-                                                     ":abema_approval_browser_2"))
+BROWSERS = tuple(APPLICATION + suffix for suffix in (":abema_approval_browser", ":abema_approval_browser_1"))
 # The processes whose freezing stalls a renewal (#682): the default process runs
 # the operation, route engine and deadlines; the approval browser runs the page.
 FREEZE_TARGETS = (APPLICATION, *BROWSERS)

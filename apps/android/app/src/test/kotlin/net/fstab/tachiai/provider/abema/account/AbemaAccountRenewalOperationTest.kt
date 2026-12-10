@@ -241,8 +241,8 @@ class AbemaAccountRenewalOperationTest {
 
     // A renewal asks for its instance's profile as a renewal, never moves it (#1467).
     @Test fun renewalUsesTheProfileTheBindingChoseAndNeverMovesIt() {
-        val f = Fixture(); f.profileChoice = AbemaApprovalProfileChoice(own = true, moves = false, slot = 2u); f.start()
-        assertTrue(f.request!!.ownProfile); assertEquals(2, f.request!!.slot); assertEquals(listOf(false), f.profileAsks)
+        val f = Fixture(); f.profileChoice = AbemaApprovalProfileChoice(own = true, moves = false, slot = 1u); f.start()
+        assertTrue(f.request!!.ownProfile); assertEquals(1, f.request!!.slot); assertEquals(listOf(false), f.profileAsks)
         assertTrue(f.deliver()); f.browserDone()
         assertEquals(AbemaAutomaticRenewalResult.SUCCESS, f.onlyResult())
         assertEquals(0, f.profileMoves)

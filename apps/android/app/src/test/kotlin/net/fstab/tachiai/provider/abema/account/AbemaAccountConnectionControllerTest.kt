@@ -50,8 +50,9 @@ class AbemaAccountConnectionControllerTest {
         // Per-instance profiles (#1467): null keeps the binding's shared default.
         var profilesSupported: Boolean? = null
         var moved = false
-        // The moved instance's home; another instance is at home in slot 0 (#1483).
-        var homeSlot = 2
+        // The moved instance's home, shared with another instance at home in
+        // slot 0, so not the emptiest slot (#1483).
+        var homeSlot = 0
         val profileAsks = mutableListOf<Boolean>()
         var profileMoves = 0
         val movedSlots = mutableListOf<Int>()
@@ -64,7 +65,7 @@ class AbemaAccountConnectionControllerTest {
                 profileAsks += interactive
                 val homes = listOf(AbemaApprovalHome(PROFILE_OTHER, 0u)) +
                     listOfNotNull(AbemaApprovalHome(PROFILE_INSTANCE, homeSlot.toUInt()).takeIf { moved })
-                return profilesSupported?.let { abemaApprovalProfile(it, interactive, PROFILE_INSTANCE, homes, 3u) }
+                return profilesSupported?.let { abemaApprovalProfile(it, interactive, PROFILE_INSTANCE, homes, AbemaApprovalSlots.COUNT.toUInt()) }
                     ?: ABEMA_SHARED_APPROVAL_PROFILE
             }
             override fun approvalProfileMoved(slot: Int) { profileMoves++; movedSlots += slot; moved = true; homeSlot = slot }
@@ -597,7 +598,7 @@ class AbemaAccountConnectionControllerTest {
     @Test fun aMovedInstanceSignsInAgainInItsHomeSlot() {
         val f = Fixture(); f.profilesSupported = true; f.moved = true
         val request = f.emailOpened()
-        assertTrue(request.ownProfile); assertEquals(2, request.slot)
+        assertTrue(request.ownProfile); assertEquals(0, request.slot)
         f.emailReturned(request)
         f.controller.finishEmailConnection(); f.pump()
         assertEquals(AbemaAccountStatus.CONNECTED, f.controller.state.value.status)
@@ -625,7 +626,7 @@ class AbemaAccountConnectionControllerTest {
             val completed = mutableListOf<AbemaAutomaticRenewalResult>()
             val request = checkNotNull(f.renewalOpened(f.expiredSnapshot(), completed))
             assertEquals(moved, request.ownProfile); assertEquals(listOf(false), f.profileAsks)
-            assertEquals(if (moved) 2 else 0, request.slot)
+            assertEquals(0, request.slot)
             f.renewalReturned(request, f.renewedGrant())
             assertEquals(listOf(AbemaAutomaticRenewalResult.SUCCESS), completed)
             assertEquals(0, f.profileMoves)

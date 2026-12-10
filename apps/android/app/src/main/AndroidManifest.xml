@@ -50,8 +50,6 @@
             android:exported="false" android:process=":abema_approval_browser" />
         <service android:name=".provider.abema.account.AbemaRenewalBrowserService1"
             android:exported="false" android:process=":abema_approval_browser_1" />
-        <service android:name=".provider.abema.account.AbemaRenewalBrowserService2"
-            android:exported="false" android:process=":abema_approval_browser_2" />
         <activity
             android:name=".feature.connections.AbemaShareActivity"
             android:theme="@style/Theme.Tachiai.Prototype"
@@ -86,13 +84,6 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:process=":abema_approval_browser_1" />
-        <activity
-            android:name=".feature.connections.AbemaApprovalBrowserActivity2"
-            android:theme="@style/Theme.Tachiai.Prototype"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation|density|fontScale"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:process=":abema_approval_browser_2" />
         <activity
             android:name=".feature.connections.ManageStreamsActivity"
             android:theme="@style/Theme.Tachiai.Prototype"

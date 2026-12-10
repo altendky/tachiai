@@ -121,6 +121,5 @@ open class AbemaRenewalBrowserService : Service() {
     }
 }
 
-// Approval slots 1 and 2 (#1483): the same service in their own processes.
+// Approval slot 1 (#1483): the same service in its own process.
 class AbemaRenewalBrowserService1 : AbemaRenewalBrowserService()
-class AbemaRenewalBrowserService2 : AbemaRenewalBrowserService()

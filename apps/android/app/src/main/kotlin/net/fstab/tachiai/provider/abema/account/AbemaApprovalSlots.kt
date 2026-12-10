@@ -5,9 +5,9 @@ import android.app.Service
 import net.fstab.tachiai.core.abemaApprovalSlotKey
 import net.fstab.tachiai.feature.connections.AbemaApprovalBrowserActivity
 import net.fstab.tachiai.feature.connections.AbemaApprovalBrowserActivity1
-import net.fstab.tachiai.feature.connections.AbemaApprovalBrowserActivity2
 
-// The approval slots (#1483): the approval processes the manifest declares.
+// The approval slots (#1483): the approval processes the manifest declares,
+// two so that the extra browser's memory stays bounded on 2 GiB TVs.
 // A WebView's route (its proxy override) is process-wide, so each process
 // holds one approval browser; renewals of instances in different slots run
 // at the same time. Each slot has its own WebView data directory, holding
@@ -16,11 +16,11 @@ import net.fstab.tachiai.feature.connections.AbemaApprovalBrowserActivity2
 // core assigns slots (abemaApprovalProfile) and keys their turns.
 internal object AbemaApprovalSlots {
     // Matches the manifest: one browser Activity and one renewal Service per slot.
-    const val COUNT = 3
+    const val COUNT = 2
     private val services: List<Class<out Service>> = listOf(AbemaRenewalBrowserService::class.java,
-        AbemaRenewalBrowserService1::class.java, AbemaRenewalBrowserService2::class.java)
+        AbemaRenewalBrowserService1::class.java)
     private val activities: List<Class<out Activity>> = listOf(AbemaApprovalBrowserActivity::class.java,
-        AbemaApprovalBrowserActivity1::class.java, AbemaApprovalBrowserActivity2::class.java)
+        AbemaApprovalBrowserActivity1::class.java)
 
     fun valid(slot: Int) = slot in 0 until COUNT
     // The manifest's process names; slot 0 keeps the original one.

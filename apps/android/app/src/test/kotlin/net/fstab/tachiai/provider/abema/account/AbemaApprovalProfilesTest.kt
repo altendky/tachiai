@@ -52,8 +52,8 @@ class AbemaApprovalProfilesTest {
         val record = AbemaApprovalProfileRecord(storage)
         assertEquals(listOf(at(a, 0), at(b, 0)), record.homes())
         // A later move rewrites it at the current version and keeps the earlier homes.
-        record.move(c, 2)
-        assertEquals(listOf(at(a, 0), at(b, 0), at(c, 2)), record.homes())
+        record.move(c, 1)
+        assertEquals(listOf(at(a, 0), at(b, 0), at(c, 1)), record.homes())
         assertEquals(2, storage.bytes!![3].toInt())
     }
 
@@ -71,8 +71,8 @@ class AbemaApprovalProfilesTest {
 
     @Test fun aNewHomeReplacesTheInstancesEarlierOne() {
         val record = AbemaApprovalProfileRecord(MemoryStorage())
-        record.move(a, 0); record.move(b, 1); record.move(a, 2)
-        assertEquals(listOf(at(b, 1), at(a, 2)), record.homes())
+        record.move(a, 0); record.move(b, 0); record.move(a, 1)
+        assertEquals(listOf(at(b, 0), at(a, 1)), record.homes())
     }
 
     @Test fun anUnreadableDocumentRecordsNoMoveAndAMoveReplacesIt() {

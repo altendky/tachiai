@@ -24,7 +24,6 @@ REQUIRED_COMPONENTS = {
         ".feature.connections.AbemaAccountConnectionActivity",
         ".feature.connections.AbemaApprovalBrowserActivity",
         ".feature.connections.AbemaApprovalBrowserActivity1",
-        ".feature.connections.AbemaApprovalBrowserActivity2",
         ".feature.connections.AbemaShareActivity",
         ".feature.connections.TwitchCatalogConnectionActivity",
         ".feature.licenses.OpenSourceLicensesActivity",
@@ -36,7 +35,6 @@ REQUIRED_COMPONENTS = {
         ".provider.abema.account.AbemaRenewalJobService",
         ".provider.abema.account.AbemaRenewalBrowserService",
         ".provider.abema.account.AbemaRenewalBrowserService1",
-        ".provider.abema.account.AbemaRenewalBrowserService2",
         ".provider.abema.account.AbemaAccountBootstrapService",
         ".provider.abema.account.AbemaEmailGrantHandoffService",
         ".provider.abema.account.AbemaAccountAccessService",
@@ -46,7 +44,6 @@ REQUIRED_COMPONENTS = {
 RENEWAL_BROWSER_SERVICES = {
     ".provider.abema.account.AbemaRenewalBrowserService": ":abema_approval_browser",
     ".provider.abema.account.AbemaRenewalBrowserService1": ":abema_approval_browser_1",
-    ".provider.abema.account.AbemaRenewalBrowserService2": ":abema_approval_browser_2",
 }
 # ML Kit initializes only on first use, and its FIREBASE_ML_SDK diagnostics have
 # no datatransport backend to be stored for or uploaded to (#643, #751).

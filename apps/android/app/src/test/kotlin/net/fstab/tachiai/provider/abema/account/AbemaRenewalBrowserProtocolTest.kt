@@ -192,11 +192,11 @@ class AbemaRenewalBrowserProtocolTest {
     // The slot (#1483) crosses too: the bound slot's process runs only its own
     // slot's requests, and the shared profile only in slot 0.
     @Test fun theSlotCrossesWithTheRequest() {
-        val own = fields + ("profile" to true) + ("slot" to 2L)
+        val own = fields + ("profile" to true) + ("slot" to 1L)
         val parsed = checkNotNull(AbemaRenewalBrowserProtocol.decodeRequest(own, 10, 10, 1_000))
-        assertEquals(2, parsed.slot)
+        assertEquals(1, parsed.slot)
         assertEquals(own, AbemaRenewalBrowserProtocol.requestFields(parsed))
-        assertFalse(AbemaRenewalBrowserProtocol.matches(own + ("slot" to 1L), 10, 10, parsed))
+        assertFalse(AbemaRenewalBrowserProtocol.matches(own + ("slot" to 0L), 10, 10, parsed))
         assertTrue(AbemaRenewalBrowserProtocol.accepts(parsed, 1_000))
         assertEquals(0, request().slot)
         assertThrows(IllegalArgumentException::class.java) { AbemaApprovalBrowserRequest(parsed.instanceId,

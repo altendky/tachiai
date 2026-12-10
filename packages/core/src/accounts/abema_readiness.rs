@@ -6,8 +6,12 @@
 //! the renewal's browser runs in: a slot's process holds one browser, since
 //! its WebView route (the proxy override) is process-wide, so renewals in
 //! different slots run at once and renewals in one slot take turns.
+//! Renewals over one route take turns too (#1483): Android passes the
+//! route's conflict identity, since its main process holds one route engine
+//! per identity, which a foreground lease would take from a renewal job and
+//! another configuration of the identity is refused while it is leased.
 //! Desktop's profiles and routes are per instance, and it passes the
-//! instance.
+//! instance and no route.
 //!
 //! Hosts keep the memo between calls. Each renewal is known here only by a
 //! number the host assigns (`work`); the host keeps what the work carries
@@ -89,6 +93,8 @@ pub struct AbemaReadinessEntry {
     pub instance: String,
     /// The sign-in profile whose browser the renewal uses.
     pub profile: String,
+    /// The conflict identity of the route the renewal uses, if it has one.
+    pub route: Option<String>,
     pub work: i64,
     pub began_ms: i64,
     pub deadline_ms: i64,
@@ -121,10 +127,11 @@ pub enum AbemaReadinessEvent {
     /// scope; `work` is a new number, remembered if this launches (the host
     /// then issues its ticket, and cancels the work unclaimed if it cannot).
     /// Other unfinished work of the instance is superseded; other work that
-    /// holds the profile makes the caller wait.
+    /// holds the profile or the `route` makes the caller wait.
     Check {
         instance: String,
         profile: String,
+        route: Option<String>,
         same_scope: Vec<i64>,
         now_ms: i64,
         original_deadline_ms: i64,
@@ -135,10 +142,11 @@ pub enum AbemaReadinessEvent {
     /// the answer is `proceed`, after which the host checks again with a new
     /// clock reading; any other remembered or running work answers as a
     /// check would. It waits for, and never supersedes, other work of the
-    /// profile.
+    /// profile or the route.
     Relaunch {
         instance: String,
         profile: String,
+        route: Option<String>,
         same_scope: Vec<i64>,
         now_ms: i64,
     },
@@ -209,12 +217,21 @@ fn decision(status: AbemaReadinessStatus) -> AbemaReadinessAnswer {
     AbemaReadinessAnswer::Decision { status }
 }
 
-/// Who asks: an instance, the sign-in profile its renewals use and its work
-/// with the caller's scope.
+/// Who asks: an instance, the sign-in profile and route its renewals use and
+/// its work with the caller's scope.
 struct Asking<'a> {
     instance: &'a str,
     profile: &'a str,
+    route: Option<&'a str>,
     same_scope: &'a [i64],
+}
+
+impl Asking<'_> {
+    /// Whether the entry's renewal uses the asker's profile or route.
+    fn shares(&self, entry: &AbemaReadinessEntry) -> bool {
+        entry.profile == self.profile
+            || self.route.is_some() && entry.route.as_deref() == self.route
+    }
 }
 
 impl AbemaReadinessMemo {
@@ -267,6 +284,7 @@ impl AbemaReadinessMemo {
         let Asking {
             instance,
             profile,
+            route,
             same_scope,
         } = asking;
         let Some(now) = self.now(now) else {
@@ -295,7 +313,7 @@ impl AbemaReadinessMemo {
         if self
             .entries
             .iter()
-            .any(|entry| entry.profile == profile && Self::holding(entry))
+            .any(|entry| asking.shares(entry) && Self::holding(entry))
         {
             return decision(AbemaReadinessStatus::Wait);
         }
@@ -313,6 +331,7 @@ impl AbemaReadinessMemo {
         self.entries.push(AbemaReadinessEntry {
             instance: instance.to_owned(),
             profile: profile.to_owned(),
+            route: route.map(str::to_owned),
             work,
             began_ms: now,
             deadline_ms: (now + config.lifetime_ms).min(original_deadline),
@@ -333,8 +352,8 @@ impl AbemaReadinessMemo {
     ) -> AbemaReadinessAnswer {
         let Asking {
             instance,
-            profile,
             same_scope,
+            ..
         } = asking;
         let Some(now) = self.now(now) else {
             return decision(AbemaReadinessStatus::Failure);
@@ -357,7 +376,7 @@ impl AbemaReadinessMemo {
             }
         }
         if self.entries.iter().enumerate().any(|(index, entry)| {
-            Some(index) != previous && entry.profile == profile && Self::holding(entry)
+            Some(index) != previous && asking.shares(entry) && Self::holding(entry)
         }) {
             return decision(AbemaReadinessStatus::Wait);
         }
@@ -414,6 +433,7 @@ impl AbemaReadinessMemo {
             E::Check {
                 instance,
                 profile,
+                route,
                 same_scope,
                 now_ms,
                 original_deadline_ms,
@@ -423,6 +443,7 @@ impl AbemaReadinessMemo {
                 Asking {
                     instance: &instance,
                     profile: &profile,
+                    route: route.as_deref(),
                     same_scope: &same_scope,
                 },
                 now_ms,
@@ -432,6 +453,7 @@ impl AbemaReadinessMemo {
             E::Relaunch {
                 instance,
                 profile,
+                route,
                 same_scope,
                 now_ms,
             } => self.relaunch(
@@ -439,6 +461,7 @@ impl AbemaReadinessMemo {
                 Asking {
                     instance: &instance,
                     profile: &profile,
+                    route: route.as_deref(),
                     same_scope: &same_scope,
                 },
                 now_ms,

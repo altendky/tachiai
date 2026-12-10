@@ -12,6 +12,8 @@ import net.fstab.tachiai.core.abemaReadinessEvidence
 // process holds one browser at a time, since its WebView proxy override (the
 // instance's route) is process-wide, so the key is the approval slot (#1483)
 // the renewal's browser runs in: renewals in different slots run at once.
+// Renewals over one route take turns too (#1483), so a renewal never takes or
+// is refused the route engine another renewal holds.
 
 // Ordinary-process RAM only. The one-shot ticket is the only value crossing
 // Activity boundaries; the exact account projection remains private here.
@@ -23,7 +25,9 @@ internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Lo
     // renewal instead of replaying the failure for a whole minute.
     private val temporaryCooldownMs: Long = abemaReadinessConfig().temporaryCooldownMs,
     // The readiness key of the work's approval slot; slot 0 by default.
-    private val keyOf: (T) -> String = { AbemaApprovalSlots.key(0) }) {
+    private val keyOf: (T) -> String = { AbemaApprovalSlots.key(0) },
+    // The identity of the work's route, if it has one; none by default.
+    private val routeOf: (T) -> String? = { null }) {
     // CLEANUP_UNCONFIRMED: this process quarantined the instance after an
     // unconfirmed account cleanup (#783); only a restart clears it.
     enum class Status { READY, LAUNCH, WAIT, FAILURE, TEMPORARY_FAILURE, INTERACTION_REQUIRED, STORAGE_FAILURE, CLEANUP_UNCONFIRMED }
@@ -61,7 +65,7 @@ internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Lo
     private fun workOf(ticket: String) = works.entries.singleOrNull { it.value.ticket == ticket }?.key
     @Synchronized fun check(instance: String, scope: Any, value: T, originalDeadline: Long = Long.MAX_VALUE): Decision {
         val number = ++nextWork
-        val answer = apply(AbemaReadinessEvent.Check(instance, keyOf(value), sameScope(instance, scope), elapsed(), originalDeadline, number))
+        val answer = apply(AbemaReadinessEvent.Check(instance, keyOf(value), routeOf(value), sameScope(instance, scope), elapsed(), originalDeadline, number))
         val decision = decision(answer)
         if (decision.status != Status.LAUNCH) return decision
         val nonce = ticket()
@@ -77,9 +81,10 @@ internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Lo
     // replay ends, so the loop's backoff rather than that replay paces it.
     // Only a remembered TEMPORARY_FAILURE whose cleanup receipt was confirmed
     // qualifies; any other remembered or in-flight result answers as check()
-    // would. A retry waits for, and never supersedes, other work in its slot.
+    // would. A retry waits for, and never supersedes, other work in its slot
+    // or over its route.
     @Synchronized fun relaunch(instance: String, scope: Any, value: T, originalDeadline: Long = Long.MAX_VALUE): Decision {
-        val answer = apply(AbemaReadinessEvent.Relaunch(instance, keyOf(value), sameScope(instance, scope), elapsed()))
+        val answer = apply(AbemaReadinessEvent.Relaunch(instance, keyOf(value), routeOf(value), sameScope(instance, scope), elapsed()))
         if (answer != AbemaReadinessAnswer.Proceed) return decision(answer)
         return check(instance, scope, value, originalDeadline)
     }

@@ -2175,7 +2175,9 @@ with their tests turned into vectors under `conformance/provider`:
   Android passes the approval slot its browser runs in
   (`abema_approval_slot_key`, #1483), each slot's process holding one
   browser at a time because WebView's proxy override is process-wide, and
-  desktop the instance. Each renewal is known to the core only by a number
+  desktop the instance. Android also passes the renewal's route identity
+  (#1483): renewals over one route take turns whatever their profile, since
+  the main process holds one route engine per conflict identity. Each renewal is known to the core only by a number
   the host assigns; its one-shot ticket, scope and account projection stay
   in the host. Which Android WebView profile an approval browser uses, and
   in which slot, is the core's too (#1467, #1483): an instance's own

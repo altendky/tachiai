@@ -44,15 +44,32 @@ class AbemaRenewalReadinessCoordinatorTest {
         val coordinator = AbemaRenewalReadinessCoordinator<Pair<String, Int>>({ now },
             { (++nonce).toString(16).padStart(32, '0') }, lifetimeMs = 1000, cooldownMs = 500,
             keyOf = { AbemaApprovalSlots.key(it.second) })
-        val inTwo = checkNotNull(coordinator.check("a", "record", "a" to 2).ticket)
+        val inOne = checkNotNull(coordinator.check("a", "record", "a" to 1).ticket)
         assertTrue(coordinator.busy())
         assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, coordinator.check("b", "record", "b" to 0).status)
-        assertEquals(AbemaRenewalReadinessCoordinator.Status.WAIT, coordinator.check("c", "record", "c" to 2).status)
-        assertEquals("a" to 2, coordinator.claim(inTwo))
-        coordinator.finish(inTwo, true)
-        assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, coordinator.check("c", "record", "c" to 2).status)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.WAIT, coordinator.check("c", "record", "c" to 1).status)
+        assertEquals("a" to 1, coordinator.claim(inOne))
+        coordinator.finish(inOne, true)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, coordinator.check("c", "record", "c" to 1).status)
         now += 2000
         assertFalse(coordinator.busy())
+    }
+    // Renewals over one route take turns across slots (#1483); work without
+    // a route waits only for its slot.
+    @Test fun workOverOneRouteTakesTurnsAcrossSlots() {
+        var now = 100L
+        var nonce = 0
+        val coordinator = AbemaRenewalReadinessCoordinator<Triple<String, Int, String?>>({ now },
+            { (++nonce).toString(16).padStart(32, '0') }, lifetimeMs = 1000, cooldownMs = 500,
+            keyOf = { AbemaApprovalSlots.key(it.second) }, routeOf = { it.third })
+        val first = checkNotNull(coordinator.check("a", "record", Triple("a", 0, "r")).ticket)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.WAIT, coordinator.check("b", "record", Triple("b", 1, "r")).status)
+        assertEquals(Triple("a", 0, "r"), coordinator.claim(first))
+        coordinator.finish(first, true)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, coordinator.check("b", "record", Triple("b", 1, "r")).status)
+        now += 2000
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, coordinator.check("c", "record", Triple("c", 0, null)).status)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.WAIT, coordinator.check("d", "record", Triple("d", 0, null)).status)
     }
     @Test fun sharedBrowserSerializesDifferentInstancesWithoutDiscardingOriginalFlight() {
         val f = Fixture()

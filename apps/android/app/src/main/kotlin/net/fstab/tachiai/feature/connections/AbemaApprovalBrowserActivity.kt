@@ -76,6 +76,5 @@ open class AbemaApprovalBrowserActivity : ComponentActivity() {
     override fun onDestroy() { runtime?.close(false); super.onDestroy() }
 }
 
-// Approval slots 1 and 2 (#1483): the same browser in their own processes.
+// Approval slot 1 (#1483): the same browser in its own process.
 class AbemaApprovalBrowserActivity1 : AbemaApprovalBrowserActivity()
-class AbemaApprovalBrowserActivity2 : AbemaApprovalBrowserActivity()

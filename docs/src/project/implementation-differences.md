@@ -1522,11 +1522,13 @@ choose its account. Desktop already keeps one sign-in profile per instance.
 Android ABEMA approval slots
 ([#1483](https://github.com/altendky/tachiai/issues/1483)): a WebView's proxy
 override (the instance's route) is process-wide, so an approval process holds
-one browser. The manifest declares three approval processes, the slots, each
-with its own WebView data directory, browser Activity and renewal Service:
-slot 0 is the original `:abema_approval_browser` process and
-`app_webview_abema-provider-approval` directory, and slots 1 and 2 add
-`:abema_approval_browser_1` and `_2` with directories suffixed `-1` and `-2`.
+one browser. The manifest declares two approval processes, the slots (the
+user's decision on #1483: each extra browser costs about 75–100 MB plus its
+renderer on a 2 GiB TV, and a real ABEMA page about 250–370 MB), each with its
+own WebView data directory, browser Activity and renewal Service: slot 0 is the
+original `:abema_approval_browser` process and
+`app_webview_abema-provider-approval` directory, and slot 1 adds
+`:abema_approval_browser_1` with the directory suffixed `-1`.
 A profile cannot move between data directories, and browser data is never
 copied, so each instance's own profile stays in the slot where its first
 interactive sign-in created it, its home; that sign-in picks the slot home to
@@ -1545,11 +1547,13 @@ between slots except the app's normal storage. The shared core's
 the home and these steps. A sign-in whose record cannot be read uses the
 shared profile in slot 0 without moving the instance, so it never creates a
 second own profile outside an unread home. Slots still lease routes from the
-main process's route engines: concurrent renewals over the same route join one
-engine, but a foreground renewal's lease retires a renewal job's job-bound
-engine for that route, and two configurations sharing one WireGuard key pair
-refuse each other, so those overlaps end in a temporary failure that the
-renewal's retries repeat. A pending reset of the shared profile (#893) runs at
+main process's route engines, which hold one engine per conflict identity: a
+foreground renewal's lease would retire a renewal job's job-bound engine for
+that route, and two configurations sharing one WireGuard key pair refuse each
+other. So renewals over one route also take turns, whatever their slots: the
+readiness memo keys each renewal by its route's conflict identity, or its
+configuration for a route without one (the system route has none), as well as
+its slot. A pending reset of the shared profile (#893) runs at
 the next interactive sign-in in slot 0.
 
 Desktop ABEMA account renewal

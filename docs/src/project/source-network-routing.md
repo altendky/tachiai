@@ -670,7 +670,7 @@ deadline (#682). The cause is Android's cached-app freezer. Renewal runs in the
 main process (route engine, deadlines, grant handoff) and in the
 `:abema_approval_browser` process that the main process binds (since #1483,
 the process of the renewal's approval slot, `:abema_approval_browser` or
-`_1`/`_2`). A launcher
+`_1`). A launcher
 start hands off from `MainActivity` to the stream picker and viewer
 (`CachedPrototypeActivity`), which run in the `:prototype_cached_player`
 process. So the main process is visible only while a screen such as Providers

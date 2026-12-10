@@ -31,11 +31,13 @@ internal class AbemaAccountInstanceRemoval(
     override fun toString() = "AbemaAccountInstanceRemoval(redacted)"
 }
 
-// The approval browser's one WebView profile is shared by every ABEMA
-// instance, and their automatic renewal reuses its remembered login, so
-// deleting an instance clears it only when no ABEMA instance remains (#893).
-// The approval process owns that profile: it clears it with Sign in again's
-// reset before its next page loads, and only then drops this marker.
+// The approval browser's shared WebView profile keeps the remembered login of
+// every ABEMA instance that has not moved to its own profile (#1467), and their
+// automatic renewal reuses it, so deleting an instance clears it only when no
+// remaining instance uses it (#893; the shared core's
+// abema_approval_profile_removal). The approval process owns that profile: it
+// clears it with Sign in again's reset before its next sign-in page loads, and
+// only then drops this marker.
 internal class AbemaApprovalProfileResetMarker(private val file: File) {
     fun mark() { FileOutputStream(file).use { it.write(1); it.fd.sync() } }
     // An unreadable directory cannot prove the profile was cleared.

@@ -60,15 +60,15 @@ later failure preserves the observed decoding history while remaining a boundary
 outcome. Retired callbacks cannot change these observations; active format state
 still clears on retirement.
 
-An auxiliary refusal can also report one fixed `auxiliaryReason`: `UTC_TIMING`,
-`SEGMENT_BASE`, `CONTENT_STEERING`, `PATCH_LOCATION`, `XLINK`, `XINCLUDE`,
-`CHANGED_LOCATION`, `TEMPLATE_INDEX`, `REQUEST_TYPE` or `DISPATCH_TYPE`.
-`UTC_TIMING` additionally reports only `utcScheme` values `DIRECT`, `HTTP_HEAD`,
-`HTTP_XSDATE` or `OTHER`; recognized classes match the exact 2012/2014 DASH scheme
-identifiers. No UTC value, timestamp, URL or unknown scheme string is retained.
+An auxiliary refusal can also report one fixed `auxiliaryReason`:
+`CHANGED_LOCATION`, `REQUEST_TYPE` or `DISPATCH_TYPE`. No URL is retained.
 These fields describe the first refusal and survive retirement. They
 grant no auxiliary request admission. Node and Python independently
 check the fixed values and their boundary/reason association before output.
+Earlier revisions also reported `UTC_TIMING` (with a `utcScheme` class),
+`SEGMENT_BASE`, `CONTENT_STEERING`, `PATCH_LOCATION`, `XLINK`, `XINCLUDE` and
+`TEMPLATE_INDEX`; since #1375 the page follows Android's rules for those
+features, described under the transport boundary below.
 
 This remains a bounded Linux development-browser observation. Linux is not an
 ABEMA-listed desktop environment; this command does not establish support on
@@ -154,36 +154,26 @@ The full provider device flow and entitlement remain unestablished.
 
 ## Transport and lifecycle boundary
 
-The XML audit permits only root-level DASH `UTCTiming` elements with the exact
-`urn:mpeg:dash:utc:direct:2014` or legacy `:2012` scheme. The original MPD bytes
-reach the pinned parser unchanged. The value must use this deliberately narrow
-ISO subset: four-digit years 0001–9999, a valid Gregorian calendar date,
-`T` followed by 00–23 hours and 00–59 minutes/seconds, optional one to three
-fractional second digits, and explicit `Z` or an offset from `-14:00` to
-`+14:00` (14-hour offsets require zero minutes). It must parse to a finite date.
-Whitespace, missing zones, invalid calendar normalization, leap seconds, 24:00,
-extended years and greater fractional precision are refused. The maximum spelling
-is 29 characters. This subset is a diagnostic constraint, not complete XML Schema
-date-time support. Invalid direct declarations retain `UTC_TIMING / DIRECT`.
+The XML audit applies the shared core's document limits and the DASH model
+rules Android applies while its Media3 parser builds the manifest model (#1375):
+at most 16 periods and 64 representations, at least one period, each segment
+timeline expanded as Media3 expands it within the declared file limit, base
+URLs within their per-element and resolved limits, and an MPD `Location` that
+resolves to the manifest itself. The page's copy of those rules is
+`abema-dash-model.ts`, tested against the core's conformance vectors.
 
-Shaka 5.3.2 computes the direct value's clock offset locally with `Date.parse`
-and `Date.now`; it issues no timing request. Its direct branch otherwise silently
-uses zero for an invalid value, which is why the audit validates first.
+Android's parser ignores `UTCTiming` wherever it appears, XLink attributes,
+`ContentSteering`, `PatchLocation`, XInclude elements and a
+`SegmentTemplate@index`; it uses the device clock for every manifest. The pinned
+Shaka parser would act on each, so after the audit the page removes them from
+the manifest before Shaka parses it, and Shaka also uses the device clock.
 `dash.clockSyncUri` is explicitly empty; every TIMING networking request remains
-denied. HTTP-head/xsdate/iso, NTP and unknown schemes are still refused even when
-listed after a usable direct declaration. The audit continues all same-element
-protection/XLink and descendant checks after accepting direct timing.
-
-The pinned parser applies clock synchronization during initial live manifest
-construction when presentation-start timing is used; it does not resynchronize
-on ordinary refresh. Every refreshed MPD still passes the audit before parsing
-and publication. Direct timing affects media availability decisions, never source
-or grant expiry, which retain their monotonic lifetime. The embedded time can be
-inaccurate if a provider or intermediary serves an old MPD; client `no-store`
-does not prove upstream freshness. This is not evidence of alignment between
-feeds. See the [DASH-IF direct-time guidance][dash-direct] and
-[pinned parser implementation][shaka-utc]. No timing server, new origin, license
-operation or UX change is added.
+denied. A single-file (`SegmentBase`) representation plays: Shaka reads its
+index while the page builds the stream's declared files, and the page admits
+at most that index and, for WebM, its initialization, each an explicit byte
+range of a file the provider's media rule admits. Every refreshed MPD still
+passes the audit before parsing and publication. No timing server, new origin,
+license operation or UX change is added.
 
 The separate ABEMA diagnostic uses pinned Shaka 5.3.2's compiled debug distribution
 because its init/media reference methods retain their public names. The ordinary
@@ -257,6 +247,3 @@ actual CORS/redirect/credential behavior, frame advancement and shared/failed
 retirement. The browser suite uses port 4186 and retains no capture artifacts.
 Browser-free protocol tests run in repository hooks; CI adds local Chrome tests.
 No actual provider acceptance is inferred from these tests.
-
-[dash-direct]: https://dash-industry-forum.github.io/docs/DASH-IF-IOP-v4.3.pdf#page=125
-[shaka-utc]: https://github.com/shaka-project/shaka-player/blob/v5.3.2/lib/dash/dash_parser.js

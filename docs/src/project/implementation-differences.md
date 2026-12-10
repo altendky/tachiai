@@ -968,6 +968,39 @@ the gateway's template. Android's native host selects and plays in one
 process and has no such hand-off; these checks do not change which replays
 play.
 
+### ABEMA DASH manifest model on web
+
+The web player applies the DASH model rules Android applies while Media3
+builds its model ([#1375](https://github.com/altendky/tachiai/issues/1375)):
+the core's `dash_timeline_element`, `dash_segment_timeline`,
+`dash_base_url_element`, `dash_manifest_shape_allowed`,
+`dash_representation_base_urls_allowed` and `dash_location_allowed`. The
+provider frame cannot compile the core, so `abema-dash-model.ts` copies them,
+tested against the core's vectors. The mechanisms differ where the players do
+(user decision, 2026-12-10, recorded on #1375):
+
+- **Ignored features are removed.** Media3 never reads `UTCTiming` (it uses
+  the device clock), XLink attributes, `ContentSteering`, `PatchLocation`,
+  XInclude elements or `SegmentTemplate@index`. Shaka would act on each and
+  fetch more, so after the audit `abema-dash-policy.ts` removes them from the
+  manifest before Shaka parses it. Both players then play the same manifests
+  without those requests.
+- **A single-file index is read during publication.** Android declares a
+  `SegmentBase` representation's index with its files. Shaka reads the index
+  while the page builds the stream's declared files, so the page admits at most
+  that index and, for WebM, its initialization, each an explicit byte range of a
+  file the provider's media rule admits.
+- **Each player declares its own window.** Android declares the segments its
+  retention keeps; the web declares those in Shaka's availability window. The
+  file and segment limits are the same.
+- **Elements are matched by their written names.** Media3's parser is not
+  namespace-aware, so the web walks the model by qualified tag name too: a
+  prefixed DASH element is not read by either player.
+- **Numbers are read by the core's grammar.** Android reads segment timeline
+  numbers and period durations with Java's parsers; the core (and so the web)
+  accepts only ASCII digits and refuses hexadecimal floating-point durations,
+  so a manifest using either is refused on the web where Android may play it.
+
 ### Route engine on web and desktop
 
 The web and desktop apps run the shared core's route ownership engine

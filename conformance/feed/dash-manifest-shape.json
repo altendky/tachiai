@@ -1,0 +1,70 @@
+{
+  "function": "dash_manifest_shape_allowed",
+  "description": "Whether a manifest may hold this many periods and representations: 1 to periods, and at most representations (#1375).",
+  "cases": [
+    {
+      "name": "one of each",
+      "input": {
+        "periods": 1,
+        "representations": 1
+      },
+      "expected": true
+    },
+    {
+      "name": "no period",
+      "input": {
+        "periods": 0,
+        "representations": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "the most periods",
+      "input": {
+        "periods": 16,
+        "representations": 3
+      },
+      "expected": true
+    },
+    {
+      "name": "one period too many",
+      "input": {
+        "periods": 17,
+        "representations": 3
+      },
+      "expected": false
+    },
+    {
+      "name": "no representations",
+      "input": {
+        "periods": 1,
+        "representations": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "the most representations",
+      "input": {
+        "periods": 2,
+        "representations": 64
+      },
+      "expected": true
+    },
+    {
+      "name": "one representation too many",
+      "input": {
+        "periods": 2,
+        "representations": 65
+      },
+      "expected": false
+    },
+    {
+      "name": "negative representations",
+      "input": {
+        "periods": 1,
+        "representations": -1
+      },
+      "expected": false
+    }
+  ]
+}

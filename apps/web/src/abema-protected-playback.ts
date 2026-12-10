@@ -347,7 +347,7 @@ export class AbemaProtectedPlayback {
   evidence() {
     const advance = this.lastDecoded && this.firstMs !== undefined ? this.lastDecoded.positionMs - this.firstMs : 0;
     return { stage: this.stage, boundary: this.policy?.boundary ?? this.refusedBoundary ?? 'NONE' as AbemaBoundary, http: this.policy?.http,
-      publicationStage: this.policy?.publicationStage ?? 'IDLE', auxiliaryReason: this.policy?.auxiliaryReason, utcScheme: this.policy?.utcScheme,
+      publicationStage: this.policy?.publicationStage ?? 'IDLE', auxiliaryReason: this.policy?.auxiliaryReason,
       sdkCode: this.sdkCode, frames: this.frames, advancedMs: Number.isSafeInteger(advance) && advance >= 0 ? this.options.scope ? advance : advance <= 120000 ? advance : 0 : 0,
       width: this.lastDecoded?.width ?? 0, height: this.lastDecoded?.height ?? 0, counts: { ...this.policy?.counts },
       ...this.policy?.licenseEvidence(), cdm: this.cdm?.evidence() ?? { accesses: 0, mediaKeys: 0, sessions: 0, messages: 0,

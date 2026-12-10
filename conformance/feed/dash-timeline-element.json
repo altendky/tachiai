@@ -1,0 +1,70 @@
+{
+  "function": "dash_timeline_element",
+  "description": "One more segment timeline element: its duration positive and the manifest's elements at most the admission limits' files (Android's buildSegmentTimelineElement, #1375).",
+  "cases": [
+    {
+      "name": "the first element",
+      "input": {
+        "prior": 0,
+        "duration": 1
+      },
+      "expected": 1
+    },
+    {
+      "name": "a later element",
+      "input": {
+        "prior": 41,
+        "duration": 180000
+      },
+      "expected": 42
+    },
+    {
+      "name": "a zero duration",
+      "input": {
+        "prior": 0,
+        "duration": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative duration",
+      "input": {
+        "prior": 3,
+        "duration": -1
+      },
+      "expected": null
+    },
+    {
+      "name": "the last element the files allow",
+      "input": {
+        "prior": 172811,
+        "duration": 1
+      },
+      "expected": 172812
+    },
+    {
+      "name": "one element past the files",
+      "input": {
+        "prior": 172812,
+        "duration": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative prior count",
+      "input": {
+        "prior": -1,
+        "duration": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "the largest safe prior count",
+      "input": {
+        "prior": 9007199254740991,
+        "duration": 1
+      },
+      "expected": null
+    }
+  ]
+}

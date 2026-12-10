@@ -1,0 +1,96 @@
+{
+  "function": "dash_base_url_element",
+  "description": "One more BaseURL element: the manifest's at most base_url_elements, and the base URLs it resolves against and to at most base_urls (Android's parseBaseUrl, #1375).",
+  "cases": [
+    {
+      "name": "the first, absolute",
+      "input": {
+        "prior": 0,
+        "inherited": 1,
+        "resolved": 1
+      },
+      "expected": 1
+    },
+    {
+      "name": "relative to two",
+      "input": {
+        "prior": 3,
+        "inherited": 2,
+        "resolved": 2
+      },
+      "expected": 4
+    },
+    {
+      "name": "the most elements",
+      "input": {
+        "prior": 63,
+        "inherited": 1,
+        "resolved": 1
+      },
+      "expected": 64
+    },
+    {
+      "name": "one element too many",
+      "input": {
+        "prior": 64,
+        "inherited": 1,
+        "resolved": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "the most inherited",
+      "input": {
+        "prior": 0,
+        "inherited": 16,
+        "resolved": 16
+      },
+      "expected": 1
+    },
+    {
+      "name": "too many inherited",
+      "input": {
+        "prior": 0,
+        "inherited": 17,
+        "resolved": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "too many resolved",
+      "input": {
+        "prior": 0,
+        "inherited": 1,
+        "resolved": 17
+      },
+      "expected": null
+    },
+    {
+      "name": "none inherited",
+      "input": {
+        "prior": 0,
+        "inherited": 0,
+        "resolved": 1
+      },
+      "expected": 1
+    },
+    {
+      "name": "a negative prior count",
+      "input": {
+        "prior": -1,
+        "inherited": 1,
+        "resolved": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative inherited count",
+      "input": {
+        "prior": 0,
+        "inherited": -1,
+        "resolved": 1
+      },
+      "expected": null
+    }
+  ]
+}

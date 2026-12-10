@@ -28,11 +28,16 @@ import net.fstab.tachiai.core.DashSegmentWindow
 import net.fstab.tachiai.core.DashSegmentWindowInput
 import net.fstab.tachiai.core.DashTimelineEntry
 import net.fstab.tachiai.core.DashTimelineInput
+import net.fstab.tachiai.core.dashBaseUrlElement
+import net.fstab.tachiai.core.dashLocationAllowed
+import net.fstab.tachiai.core.dashManifestShapeAllowed
 import net.fstab.tachiai.core.dashPeriodsOutOfSync
+import net.fstab.tachiai.core.dashRepresentationBaseUrlsAllowed
 import net.fstab.tachiai.core.dashRetainedPeriods
 import net.fstab.tachiai.core.dashRetentionLimits
 import net.fstab.tachiai.core.dashSegmentRange
 import net.fstab.tachiai.core.dashSegmentWindow
+import net.fstab.tachiai.core.dashTimelineElement
 import net.fstab.tachiai.core.dashTimelineRetention
 
 internal enum class DashManifestPolicyEvent { DECLARED_PATHS, REFUSED }
@@ -102,13 +107,15 @@ internal class BoundedDashManifestParser(
             require(preflight(bytes.toString(Charsets.UTF_8)))
             stage = DashManifestPolicyStage.SDK_PARSE
             val delegate = object : NullableTemplateDashManifestParser() {
-                private var timelineElements = 0
-                private var baseCalls = 0
+                private var timelineElements = 0L
+                private var baseCalls = 0L
                 private val elementTimes = java.util.IdentityHashMap<SegmentBase.SegmentTimelineElement, LongArray>()
                 private var periodKey: String? = null
                 private var adaptationIndex = -1
                 override fun buildSegmentTimelineElement(startTime: Long, duration: Long): SegmentBase.SegmentTimelineElement {
-                    require(++timelineElements <= DASH_ADMISSION.files && duration > 0 && canRun())
+                    // The core's rule for each element (#1375).
+                    timelineElements = requireNotNull(dashTimelineElement(timelineElements, duration))
+                    require(canRun())
                     return super.buildSegmentTimelineElement(startTime, duration)
                         .also { elementTimes[it] = longArrayOf(startTime, duration) }
                 }
@@ -157,13 +164,19 @@ internal class BoundedDashManifestParser(
                         widened(timeShiftBufferDepthMs), periodStartUnixTimeMs)
                 }
                 override fun parseBaseUrl(parser: XmlPullParser, parents: List<BaseUrl>, dvb: Boolean): List<BaseUrl> {
-                    require(++baseCalls <= DASH_MANIFEST.baseUrlElements && parents.size <= DASH_MANIFEST.baseUrls && canRun())
-                    return super.parseBaseUrl(parser, parents, dvb).also { require(it.size <= DASH_MANIFEST.baseUrls) }
+                    require(canRun())
+                    // The core's rule for each base URL element (#1375).
+                    return super.parseBaseUrl(parser, parents, dvb).also {
+                        baseCalls = requireNotNull(dashBaseUrlElement(baseCalls, parents.size.toLong(), it.size.toLong()))
+                    }
                 }
             }
             val parsed = delegate.parse(uri, ByteArrayInputStream(bytes))
             stage = DashManifestPolicyStage.MODEL_COUNTS
-            require(parsed.periodCount in 1..DASH_MANIFEST.periods && parsed.locations.all { URI(it.url.toString()) == manifestUri })
+            // The core's model rules (#1375): its periods, and a Location
+            // naming the manifest itself.
+            require(dashManifestShapeAllowed(parsed.periodCount.toLong(), 0) &&
+                parsed.locations.all { dashLocationAllowed(manifestUri.toString(), it.url.toString()) })
             val serverPeriods = (0 until parsed.periodCount).map(parsed::getPeriod)
             // Periods the provider dropped stay while everything needed from them is cached.
             val keptPeriods = if (liveCache != null && parsed.dynamic)
@@ -204,8 +217,9 @@ internal class BoundedDashManifestParser(
                 val durationUs = normalized.getPeriodDurationUs(periodIndex)
                 for ((adaptationIndex, adaptation) in period.adaptationSets.withIndex()) for (representation in adaptation.representations) {
                     stage = DashManifestPolicyStage.REPRESENTATIONS
-                    if (periodIndex >= firstServerPeriod) require(++representations <= DASH_MANIFEST.representations)
-                    require(representation.baseUrls.size in 1..DASH_MANIFEST.baseUrls)
+                    if (periodIndex >= firstServerPeriod)
+                        require(dashManifestShapeAllowed(parsed.periodCount.toLong(), (++representations).toLong()))
+                    require(dashRepresentationBaseUrlsAllowed(representation.baseUrls.size.toLong()))
                     stage = DashManifestPolicyStage.SEGMENT_INDEX
                     val index = representation.index
                     val numbers = if (index == null) {

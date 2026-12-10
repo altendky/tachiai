@@ -1,15 +1,15 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { abemaDeclaredMediaVerdict } from './abema-protected-binding';
 import { dashManifestLoad, type DashManifestLoadHistory } from './abema-dash-loads';
+import { dashBaseUrlElement, dashLocationAllowed, dashManifestShapeAllowed, dashRepresentationBaseUrlsAllowed,
+  dashSegmentTimeline } from './abema-dash-model';
 import { createClosedBrowserFetch } from './twitch-transport';
 import { MediaRequestTimer, mediaRequestTiming, type MediaRequestTiming } from './media-request-timer';
 import { mediaRetryDelay, retryWait, type MediaAttemptOutcome, type MediaRetryTable } from './media-retry';
 
 export type AbemaBoundary = 'NONE' | 'EXPIRED' | 'CANCELLED' | 'MANIFEST' | 'PROTECTION' |
   'AUXILIARY' | 'EARLY_INDEX' | 'UNDECLARED' | 'RESOURCE' | 'LIMIT' | 'HTTP' | 'NETWORK';
-export type AbemaAuxiliaryReason = 'UTC_TIMING' | 'SEGMENT_BASE' | 'CONTENT_STEERING' | 'PATCH_LOCATION' |
-  'XLINK' | 'XINCLUDE' | 'CHANGED_LOCATION' | 'TEMPLATE_INDEX' | 'REQUEST_TYPE' | 'DISPATCH_TYPE';
-export type AbemaUtcScheme = 'DIRECT' | 'HTTP_HEAD' | 'HTTP_XSDATE' | 'OTHER';
+export type AbemaAuxiliaryReason = 'CHANGED_LOCATION' | 'REQUEST_TYPE' | 'DISPATCH_TYPE';
 // How a media request that ended playback ended (#1263); http is its refused
 // status (100 to 599, not 200 or 206) for REFUSED, else 0.
 export type AbemaMediaFailure = 'NONE' | 'NO_ANSWER' | 'REFUSED';
@@ -21,7 +21,7 @@ export type AbemaMediaOutcome = { failure: AbemaMediaFailure; http: number };
 type Uses = string | Set<string>;
 type Snapshot = { files: Map<string, Uses>; streams: Map<shaka.extern.Stream, number> };
 type Owner = { snapshot: Snapshot; uri: string; use: string };
-type Receipt = { kind: 'manifest' | 'init' | 'media'; uris: string; headers: string;
+type Receipt = { kind: 'manifest' | 'index' | 'init' | 'media'; uris: string; headers: string;
   wireHeaders: Readonly<Record<string, string>>; range?: { start: number; end: number | null };
   owners: Owner[] };
 // These documented public reference properties are omitted by the pinned .d.ts.
@@ -76,27 +76,9 @@ export function abemaMediaUri(raw: string): boolean {
   } catch { return false; }
 }
 
-function directUtcValue(value: string | null): boolean {
-  // Deliberately bounded ISO subset; Date.parse alone normalizes invalid dates
-  // and accepts local-time spellings. Never retain or publish this value.
-  if (!value || value.length > 29) return false;
-  const parts = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,3})?(Z|[+-]([0-9]{2}):([0-9]{2}))$/.exec(value);
-  if (!parts || parts[0] !== value) return false;
-  const [, yearText, monthText, dayText, hourText, minuteText, secondText, zone, zoneHourText, zoneMinuteText] = parts;
-  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  if (year < 1 || month < 1 || month > 12 || day < 1 || day > days[month - 1] ||
-      Number(hourText) > 23 || Number(minuteText) > 59 || Number(secondText) > 59) return false;
-  const zoneHour = Number(zoneHourText), zoneMinute = Number(zoneMinuteText);
-  if (zone !== 'Z' && (zoneHour > 14 || zoneMinute > 59 || zoneHour === 14 && zoneMinute !== 0)) return false;
-  return Number.isFinite(Date.parse(value));
-}
-
 export class AbemaDashPolicy {
   boundary: AbemaBoundary = 'NONE';
   auxiliaryReason?: AbemaAuxiliaryReason;
-  utcScheme?: AbemaUtcScheme;
   http?: number;
   publicationStage: 'IDLE' | 'STREAMS' | 'INDEX' | 'REFERENCES' | 'FILTER' | 'PUBLISH' = 'IDLE';
   readonly lifetime = new AbortController();
@@ -105,6 +87,8 @@ export class AbemaDashPolicy {
   private previous = emptySnapshot();
   private publication: Promise<void> = Promise.resolve();
   private indexing = false;
+  // The requests admitted while the stream being indexed reads its index.
+  private indexRequests = 0;
   private bytes = 0;
   private requests = 0;
   // The source's manifest loads so far, by the core's rule (#1373).
@@ -113,7 +97,7 @@ export class AbemaDashPolicy {
   private readonly receipts = new WeakMap<shaka.extern.Request, Receipt>();
   private readonly admitted = new WeakSet<shaka.extern.Request>();
   private readonly inflight = new Set<Receipt>();
-  readonly counts = { manifest: 0, initialization: 0, segment: 0, deniedDrm: 0 };
+  readonly counts = { manifest: 0, index: 0, initialization: 0, segment: 0, deniedDrm: 0 };
   // How the first failure's media request (manifest or segment) ended, if it
   // was one: without a usable answer or out of time (Android's
   // REQUEST_FAILED), or refused with an HTTP status other than 200 or 206
@@ -147,11 +131,8 @@ export class AbemaDashPolicy {
     throw new Error('Playback policy refused');
   }
 
-  private auxiliary(reason: AbemaAuxiliaryReason, utcScheme?: AbemaUtcScheme): never {
-    if (this.boundary === 'NONE') {
-      this.auxiliaryReason = reason;
-      this.utcScheme = utcScheme;
-    }
+  private auxiliary(reason: AbemaAuxiliaryReason): never {
+    if (this.boundary === 'NONE') this.auxiliaryReason = reason;
     return this.fail('AUXILIARY');
   }
 
@@ -186,67 +167,106 @@ export class AbemaDashPolicy {
     const document = new DOMParser().parseFromString(text, 'application/xml');
     if (document.documentElement.localName !== 'MPD' || document.documentElement.namespaceURI !== 'urn:mpeg:dash:schema:mpd:2011' ||
         document.getElementsByTagName('parsererror').length) this.fail('MANIFEST');
-    // The core's document limits (#1276), counted as Android's preflight and
-    // parser count them: elements, depth with the root at 1, attributes
-    // without namespace declarations, and the MPD namespace's periods,
-    // representations and base URLs.
-    const nodes: [Element, number][] = [[document.documentElement, 1]], dash = document.documentElement.namespaceURI;
-    let count = 0, timeline = 0, periods = 0, representations = 0, baseUrls = 0;
+    // The core's document limits (#1276), counted as Android's preflight
+    // counts them: elements, depth with the root at 1, and attributes
+    // without namespace declarations.
+    const nodes: [Element, number][] = [[document.documentElement, 1]];
+    let count = 0;
     while (nodes.length) {
       const [element, depth] = nodes.pop()!;
       if (++count > limits.elements || depth > limits.depth ||
           [...element.attributes].filter(a => a.namespaceURI !== 'http://www.w3.org/2000/xmlns/').length > limits.attributes) this.fail('LIMIT');
-      if (element.namespaceURI === dash && (element.localName === 'Period' && ++periods > limits.periods ||
-          element.localName === 'Representation' && ++representations > limits.representations ||
-          element.localName === 'BaseURL' && ++baseUrls > limits.baseUrlElements)) this.fail('LIMIT');
-      const name = element.localName.toLowerCase();
-      if (name === 's') {
-        // One entry covers at most one representation's segments, and all
-        // of them at most the manifest's files (the core's limits, #1276).
-        const repeat = element.getAttribute('r') ?? '0', duration = element.getAttribute('d');
-        if (!/^[0-9]+$/.test(repeat) || Number(repeat) + 1 > limits.segments || !duration || !/^[0-9]+$/.test(duration) ||
-            !Number.isSafeInteger(Number(duration)) || Number(duration) <= 0 || (timeline += Number(repeat) + 1) > limits.files) this.fail('LIMIT');
-      }
       this.checkProtectionElement(element);
-      if (name === 'utctiming') {
-        const scheme = element.getAttribute('schemeIdUri');
-        const matches = (method: string) => ['2012', '2014'].some((year) => scheme === 'urn:mpeg:dash:utc:' + method + ':' + year);
-        if (!matches('direct') || element.localName !== 'UTCTiming' || element.namespaceURI !== document.documentElement.namespaceURI ||
-            element.parentElement !== document.documentElement || !directUtcValue(element.getAttribute('value'))) {
-          this.auxiliary('UTC_TIMING', matches('direct') ? 'DIRECT' : matches('http-head') ? 'HTTP_HEAD' : matches('http-xsdate') ? 'HTTP_XSDATE' : 'OTHER');
-        }
-      }
-      if (name === 'segmentbase') this.auxiliary('SEGMENT_BASE');
-      if (name === 'contentsteering') this.auxiliary('CONTENT_STEERING');
-      if (name === 'patchlocation') this.auxiliary('PATCH_LOCATION');
-      if ([...element.attributes].some((a) => a.namespaceURI === 'http://www.w3.org/1999/xlink')) this.auxiliary('XLINK');
-      if (element.namespaceURI === 'http://www.w3.org/2001/XInclude') this.auxiliary('XINCLUDE');
-      if (name === 'location' && element.textContent?.trim() !== this.manifest) this.auxiliary('CHANGED_LOCATION');
-      if (name === 'segmenttemplate' && element.hasAttribute('index')) this.auxiliary('TEMPLATE_INDEX');
       for (const child of element.children) nodes.push([child, depth + 1]);
     }
+    this.auditModel(document.documentElement, limits);
   }
 
-  // Android's live parser replaces a dynamic manifest's UTCTiming with the
-  // device clock (BoundedDashManifestParser.kt). Here a live manifest's
-  // top-level standard UTCTiming elements are removed before the audit, so
-  // the SDK uses this device's clock and makes no timing request. A static
-  // manifest is unchanged and keeps the direct-only audit.
-  private withoutClockSources(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-    if (!this.dynamicSource || !this.admission || !bytes.length || bytes.length > this.admission.bytes) return bytes;
-    let text: string;
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return bytes; }
-    if (!/UTCTiming/.test(text) || /<!\s*(DOCTYPE|ENTITY)\b/i.test(text) || text.includes('\0')) return bytes;
-    const document = new DOMParser().parseFromString(text, 'application/xml'), root = document.documentElement;
-    if (root.localName !== 'MPD' || root.namespaceURI !== 'urn:mpeg:dash:schema:mpd:2011' || document.getElementsByTagName('parsererror').length) return bytes;
-    const schemes = ['direct', 'http-head', 'http-xsdate', 'http-iso'].flatMap(method => ['2012', '2014'].map(year => `urn:mpeg:dash:utc:${method}:${year}`));
-    const timings = [...root.children].filter(element => element.localName === 'UTCTiming' && element.namespaceURI === root.namespaceURI &&
-      schemes.includes(element.getAttribute('schemeIdUri') ?? ''));
-    if (!timings.length) return bytes;
-    for (const element of timings) element.remove();
-    return new TextEncoder().encode(new XMLSerializer().serializeToString(document));
+  // The core's model rules (#1375), on the elements Android's Media3 parser
+  // reads, by their written names: its periods and representations, each
+  // base URL, each segment timeline's elements, and a Location naming the
+  // manifest itself.
+  private auditModel(root: Element, limits: DashAdmission): void {
+    const children = (element: Element, name: string) => [...element.children].filter(child => child.tagName === name);
+    const segmentKinds = ['SegmentBase', 'SegmentList', 'SegmentTemplate'];
+    type Base = { kind: string; timescale?: string };
+    let timeline = 0, baseUrls = 0, periods = 0, representations = 0;
+    // Each level's base URLs: one for each absolute BaseURL and one for each
+    // inherited per relative one; the inherited ones without any.
+    const level = (element: Element, inherited: number) => {
+      let resolved = 0;
+      for (const base of children(element, 'BaseURL')) {
+        // Media3's UriUtil.isAbsolute: a colon before any '/', '?' or '#'.
+        const url = base.textContent ?? '', colon = url.indexOf(':');
+        const limit = Math.min(...['/', '?', '#'].map(mark => url.indexOf(mark)).filter(at => at >= 0), url.length);
+        const count = colon >= 0 && colon <= limit ? 1 : inherited;
+        baseUrls = dashBaseUrlElement(baseUrls, inherited, count, limits) ?? this.fail('LIMIT');
+        resolved += count;
+      }
+      return resolved || inherited;
+    };
+    // A segment template or list, inheriting its timescale from the
+    // enclosing level's of the same kind, and its timeline.
+    const segment = (element: Element, parent: Base | undefined, periodDuration: string | null): Base => {
+      const base = { kind: element.tagName,
+        timescale: element.getAttribute('timescale') ?? (parent?.kind === element.tagName ? parent.timescale : undefined) };
+      if (base.kind === 'SegmentBase') return base;
+      for (const list of children(element, 'SegmentTimeline')) {
+        timeline = dashSegmentTimeline({ prior: timeline, periodDuration, timescale: base.timescale,
+          entries: children(list, 'S').map(entry => ({ t: entry.getAttribute('t'), d: entry.getAttribute('d'), r: entry.getAttribute('r') })) },
+        limits) ?? this.fail('LIMIT');
+      }
+      return base;
+    };
+    const top = level(root, 1);
+    for (const location of children(root, 'Location')) {
+      if (location.children.length || !dashLocationAllowed(this.manifest, location.textContent ?? '')) this.auxiliary('CHANGED_LOCATION');
+    }
+    for (const period of children(root, 'Period')) {
+      periods++;
+      const duration = period.getAttribute('duration'), periodUrls = level(period, top);
+      let periodBase: Base | undefined;
+      for (const child of period.children) {
+        if (segmentKinds.includes(child.tagName)) periodBase = segment(child, undefined, duration);
+        if (child.tagName !== 'AdaptationSet') continue;
+        const adaptationUrls = level(child, periodUrls);
+        let adaptationBase = periodBase;
+        for (const item of child.children) {
+          if (segmentKinds.includes(item.tagName)) adaptationBase = segment(item, adaptationBase, duration);
+          if (item.tagName !== 'Representation') continue;
+          representations++;
+          level(item, adaptationUrls);
+          for (const part of item.children) if (segmentKinds.includes(part.tagName)) segment(part, adaptationBase, duration);
+        }
+      }
+    }
+    if (!dashManifestShapeAllowed(periods, representations, limits)) this.fail('LIMIT');
   }
 
+  // Android's Media3 parser reads none of these: it uses the device's clock
+  // for every manifest, and does not follow XLink, content steering, MPD
+  // patches, XInclude or a template's index. Shaka would act on each, so
+  // they are removed before it parses the manifest (#1375).
+  private withoutIgnoredFeatures(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    // Each is spelled out in the text: the audit refused entities.
+    if (!/UTCTiming|ContentSteering|PatchLocation|XInclude|xlink|index\s*=/.test(text)) return bytes;
+    const document = new DOMParser().parseFromString(text, 'application/xml');
+    let changed = false;
+    for (const element of [...document.getElementsByTagName('*')]) {
+      if (!element.isConnected) continue;
+      if (['UTCTiming', 'ContentSteering', 'PatchLocation'].includes(element.localName) ||
+          element.namespaceURI === 'http://www.w3.org/2001/XInclude') { element.remove(); changed = true; continue; }
+      for (const attribute of [...element.attributes]) {
+        // Shaka finds XLink attributes by their conventional prefix.
+        if (attribute.namespaceURI === 'http://www.w3.org/1999/xlink' || attribute.prefix === 'xlink' ||
+            element.localName === 'SegmentTemplate' && !attribute.namespaceURI && attribute.localName === 'index') {
+          element.removeAttributeNode(attribute); changed = true;
+        }
+      }
+    }
+    return changed ? new TextEncoder().encode(new XMLSerializer().serializeToString(document)) : bytes;
+  }
   // `known` holds files an earlier snapshot already admitted: admitMedia
   // depends on the URL alone, so each file is checked once.
   private async snapshot(model: shaka.extern.Manifest, known?: Snapshot): Promise<Snapshot> {
@@ -267,7 +287,7 @@ export class AbemaDashPolicy {
       const start = ref.getStartByte(), end = ref.getEndByte();
       if (!Number.isSafeInteger(start) || start < 0 || end !== null && (!Number.isSafeInteger(end) || end < start)) this.fail('RESOURCE');
       const uris = (ref as InitReference).getUris();
-      if (!uris.length || uris.length > limits.baseUrls) this.fail('RESOURCE');
+      if (!dashRepresentationBaseUrlsAllowed(uris.length, limits)) this.fail('RESOURCE');
       const text = `${index} ${kind} ${start} ${end ?? ''}`;
       let use = interned.get(text);
       if (use === undefined) interned.set(text, use = text);
@@ -285,7 +305,7 @@ export class AbemaDashPolicy {
     for (const [stream, index] of streams) {
       this.checkProtectionStream(stream);
       this.publicationStage = 'INDEX';
-      this.indexing = true;
+      this.indexing = true; this.indexRequests = 0;
       try { await stream.createSegmentIndex(); }
       finally { this.indexing = false; }
       this.active();
@@ -365,7 +385,7 @@ export class AbemaDashPolicy {
   }
 
   async admit(type: shaka.net.NetworkingEngine.RequestType, request: shaka.extern.Request,
-    context?: shaka.extern.RequestContext): Promise<'manifest' | 'init' | 'media'> {
+    context?: shaka.extern.RequestContext): Promise<'manifest' | 'index' | 'init' | 'media'> {
     this.active();
     const types = shaka.net.NetworkingEngine.RequestType;
     if (type !== types.MANIFEST && type !== types.SEGMENT) {
@@ -379,13 +399,27 @@ export class AbemaDashPolicy {
       this.issue(request, { kind: 'manifest', uris: JSON.stringify(request.uris), headers: JSON.stringify(Object.entries(request.headers)), owners: [] });
       return 'manifest';
     }
-    if (!context?.stream) this.fail('EARLY_INDEX');
-    // Index construction must be network-free. Waiting on our own publication
-    // here would deadlock a SegmentBase/index fetch rather than refusing it.
+    const advanced = shaka.net.NetworkingEngine.AdvancedRequestType;
+    if (!context?.stream) {
+      // A single-file (SegmentBase) representation's index, which Shaka
+      // reads while this policy builds the stream's declared files (#1375).
+      // Android declares that index with the stream's files; here it is
+      // admitted as it is read: at most an index and, for WebM, its
+      // initialization, each an explicit byte range of files the provider's
+      // rule admits. Waiting on our own publication would deadlock it.
+      if (!this.indexing || ++this.indexRequests > 2 || context?.type !== advanced.MEDIA_SEGMENT && context?.type !== advanced.INIT_SEGMENT ||
+          Object.keys(request.headers).length !== 1) this.fail('EARLY_INDEX');
+      const [[name, value]] = Object.entries(request.headers);
+      const range = typeof value === 'string' ? /^bytes=([0-9]+)-([0-9]+)$/.exec(value) : null;
+      if (name.toLowerCase() !== 'range' || !range || !Number.isSafeInteger(Number(range[1])) || !Number.isSafeInteger(Number(range[2])) ||
+          Number(range[2]) < Number(range[1]) || request.uris.some(uri => !this.admitMedia(uri))) this.fail('EARLY_INDEX');
+      this.issue(request, { kind: 'index', uris: JSON.stringify(request.uris), headers: JSON.stringify(Object.entries(request.headers)),
+        owners: [], range: { start: Number(range[1]), end: Number(range[2]) } });
+      return 'index';
+    }
     if (this.indexing) this.fail('EARLY_INDEX');
     await this.settled();
     this.active();
-    const advanced = shaka.net.NetworkingEngine.AdvancedRequestType;
     const kind = context.type === advanced.INIT_SEGMENT ? 'init' : context.type === advanced.MEDIA_SEGMENT ? 'media' : this.fail('RESOURCE');
     let start = 0, end: number | null = null;
     if (Object.keys(request.headers).length > 1) this.fail('RESOURCE');
@@ -487,7 +521,9 @@ export class AbemaDashPolicy {
         let data = new Uint8Array(size); let offset = 0;
         for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
         if (rangedLength !== undefined && (!Number.isSafeInteger(rangedLength) || size !== rangedLength)) this.fail('RESOURCE');
-        if (receipt.kind === 'manifest') { data = this.withoutClockSources(data); this.audit(data); this.counts.manifest++; }
+        if (receipt.kind === 'manifest') { this.audit(data); data = this.withoutIgnoredFeatures(data); this.counts.manifest++; }
+        // An index is read during publication, which waits for it.
+        else if (receipt.kind === 'index') this.counts.index++;
         else {
           await this.settled();
           this.unchanged(request, receipt, uri);
@@ -505,7 +541,7 @@ export class AbemaDashPolicy {
           receipt = this.receipts.get(request);
           this.receipts.delete(request); // One dispatch per successful admission.
           if (!receipt) this.fail('UNDECLARED');
-          if (receipt.kind !== 'manifest') await this.settled();
+          if (receipt.kind !== 'manifest' && receipt.kind !== 'index') await this.settled();
           this.unchanged(request, receipt, uri);
           if (_type !== (receipt.kind === 'manifest' ? shaka.net.NetworkingEngine.RequestType.MANIFEST : shaka.net.NetworkingEngine.RequestType.SEGMENT)) this.auxiliary('DISPATCH_TYPE');
           if (!this.providerLifetime && ++this.requests > 64) this.fail('LIMIT');

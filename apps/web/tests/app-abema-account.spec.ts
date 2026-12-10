@@ -19,20 +19,25 @@ async function open(page: Page, desktop = true, initial: State = idle, hold = fa
     const lists: Record<string, unknown> = {}, histories: Record<string, unknown> = {};
     // While held, main has not answered the actions asked of it yet.
     let held: (() => void)[] | undefined = hold ? [] : undefined;
+    // History pages main has not answered yet, by cursor, until let through.
+    const pending: Record<string, Promise<void>> = {}, answer: Record<string, () => void> = {};
     const call = (name: string) => async (id: unknown) => {
       calls.push(`${name} ${id}`);
       if (held) await new Promise<void>(resolve => held!.push(resolve));
       return { ok: true };
     };
     (globalThis as { abema?: unknown }).abema = { calls, lists, histories, set: (next: Record<string, unknown>) => { state = next; listener?.(); },
-      hold: () => { held ??= []; }, release: () => { const waiting = held ?? []; held = undefined; for (const resolve of waiting) resolve(); } };
+      hold: () => { held ??= []; }, release: () => { const waiting = held ?? []; held = undefined; for (const resolve of waiting) resolve(); },
+      holdHistory: (cursor: string) => { pending[cursor] = new Promise(resolve => { answer[cursor] = resolve; }); },
+      releaseHistory: (cursor: string) => { delete pending[cursor]; answer[cursor]?.(); } };
     if (desktop) (globalThis as { tachiaiDesktop?: unknown }).tachiaiDesktop = { abemaAccount: {
       status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'), finish: call('finish'),
       check: call('check'), forget: call('forget'), remove: call('remove'), foreground: call('foreground'),
       subscribe: (next: () => void) => { listener = next; return () => {}; },
       myList: async (id: unknown, cursor: unknown) => { calls.push(`myList ${id} ${cursor}`); return lists[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null }; },
       history: async (id: unknown, cursor: unknown) => {
-        calls.push(`history ${id} ${cursor}`); return histories[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null };
+        calls.push(`history ${id} ${cursor}`); await pending[String(cursor)];
+        return histories[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null };
       },
     } };
   }, { desktop, initial, hold });
@@ -44,6 +49,10 @@ const calls = (page: Page) => page.evaluate(() => (globalThis as unknown as { ab
 const set = (page: Page, state: State) => page.evaluate(state => (globalThis as unknown as { abema: { set(value: unknown): void } }).abema.set(state), state);
 const hold = (page: Page) => page.evaluate(() => (globalThis as unknown as { abema: { hold(): void } }).abema.hold());
 const release = (page: Page) => page.evaluate(() => (globalThis as unknown as { abema: { release(): void } }).abema.release());
+const holdHistory = (page: Page, cursor: string) =>
+  page.evaluate(cursor => (globalThis as unknown as { abema: { holdHistory(cursor: string): void } }).abema.holdHistory(cursor), cursor);
+const releaseHistory = (page: Page, cursor: string) =>
+  page.evaluate(cursor => (globalThis as unknown as { abema: { releaseHistory(cursor: string): void } }).abema.releaseHistory(cursor), cursor);
 
 test('desktop shows Android\'s ABEMA account section, checks the saved account on opening and offers its actions', async ({ page }) => {
   await open(page);
@@ -349,8 +358,12 @@ test('desktop adds the account\'s History after My List; it pages, has its own a
   await tab.click();
   await expect(find.getByText('Provider catalog access has not been verified.', { exact: true })).toBeVisible();
   expect((await calls(page)).filter(call => call.startsWith('history'))).toEqual([]);
+  // Both entries may already be near the end on screen, so the next page is
+  // held until the first page is checked.
+  await holdHistory(page, NEXT);
   await set(page, connected);
   await expect(find.locator('.settings-row strong')).toHaveText(['Watched episode', 'Watched event']);
+  await releaseHistory(page, NEXT);
   // The list re-renders as access arrives; near its end the next page loads.
   await expect(async () => {
     await find.locator('.settings-row strong').last().scrollIntoViewIfNeeded({ timeout: 1000 });

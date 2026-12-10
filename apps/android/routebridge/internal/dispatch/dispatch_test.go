@@ -120,6 +120,15 @@ func rule(t *testing.T, hosts, state string, port int) Rule {
 	return value
 }
 
+// A tunnel whose reads first return what reading its CONNECT response
+// buffered: tunnelled bytes can arrive with the response.
+type bufferedTunnel struct {
+	net.Conn
+	reader *bufio.Reader
+}
+
+func (c bufferedTunnel) Read(p []byte) (int, error) { return c.reader.Read(p) }
+
 func connect(t *testing.T, d *Dispatcher, target, early string) (net.Conn, int) {
 	t.Helper()
 	conn, err := net.Dial("tcp4", "127.0.0.1:"+strconv.Itoa(d.Port()))
@@ -127,12 +136,13 @@ func connect(t *testing.T, d *Dispatcher, target, early string) (net.Conn, int) 
 		t.Fatal("Not listening")
 	}
 	io.WriteString(conn, "CONNECT "+target+" HTTP/1.1\r\nHost: "+target+"\r\nProxy-Authorization: "+auth+"\r\n\r\n"+early)
-	response, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: http.MethodConnect})
+	reader := bufio.NewReader(conn)
+	response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodConnect})
 	if err != nil {
 		conn.Close()
 		return nil, 0
 	}
-	return conn, response.StatusCode
+	return bufferedTunnel{conn, reader}, response.StatusCode
 }
 
 func roundTrip(conn net.Conn, text string) bool {

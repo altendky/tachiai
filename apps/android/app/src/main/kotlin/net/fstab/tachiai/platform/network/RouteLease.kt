@@ -8,6 +8,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_LIMITS
 
 // Closed RAM-only lease protocol between the playback process and the route
 // owner in the ordinary process (#275). Configuration never crosses Binder:
@@ -18,8 +19,8 @@ import net.fstab.tachiai.core.DiagnosticKey
 internal object RouteLeaseIpc {
     const val OPEN = 1; const val CLOSE = 2; const val READY = 3; const val REVOKED = 4; const val CLOSED = 5
     const val IPC_MS = 5000L
-    // A renewal job's whole operation limit.
-    const val JOB_MS = 90_000L
+    // A renewal job's whole operation limit: the shared core's renewal limit.
+    val JOB_MS = ABEMA_ACCOUNT_LIMITS.renewalMs
     class Open(val nonce: String, val digest: String, val purpose: RoutePurpose, val username: String,
         val password: String, val realm: String, val deadline: Long, val job: RouteJobNetwork? = null) {
         override fun toString() = "RouteLeaseOpen(redacted)"

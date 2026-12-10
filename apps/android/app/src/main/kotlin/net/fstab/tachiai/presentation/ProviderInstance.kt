@@ -1,6 +1,6 @@
 package net.fstab.tachiai.presentation
 
-import java.util.UUID
+import net.fstab.tachiai.model.isCanonicalUuid
 import net.fstab.tachiai.model.modelLimits
 import net.fstab.tachiai.model.providerNamesMatch
 import net.fstab.tachiai.model.providerReservedInstanceId
@@ -18,9 +18,8 @@ private val reservedProviderInstanceIds = PrototypeService.entries.associateWith
 }
 internal fun defaultProviderInstanceId(service: PrototypeService): String = checkNotNull(reservedProviderInstanceIds[service])
 
-internal fun validProviderInstanceId(id: String): Boolean = runCatching {
-    UUID.fromString(id).toString() == id
-}.getOrDefault(false)
+// The model's canonical lowercase UUID (is_canonical_uuid).
+internal fun validProviderInstanceId(id: String): Boolean = isCanonicalUuid(id)
 
 internal data class ProviderInstance(
     val id: String,

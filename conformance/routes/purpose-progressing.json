@@ -1,0 +1,125 @@
+{
+  "function": "route_purpose_progressing",
+  "description": "Whether a route lease of a purpose may read a progressing media body (RouteSession's allowProgressingMediaBody): playback only.",
+  "cases": [
+    {
+      "name": "playback",
+      "input": {
+        "purpose": "playback"
+      },
+      "expected": true
+    },
+    {
+      "name": "twitchCatalog",
+      "input": {
+        "purpose": "twitchCatalog"
+      },
+      "expected": false
+    },
+    {
+      "name": "twitchContinueWatching",
+      "input": {
+        "purpose": "twitchContinueWatching"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaCatalog",
+      "input": {
+        "purpose": "abemaCatalog"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuest",
+      "input": {
+        "purpose": "abemaGuest"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestProfile",
+      "input": {
+        "purpose": "abemaGuestProfile"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaEpisodeMetadata",
+      "input": {
+        "purpose": "abemaEpisodeMetadata"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestEpisode",
+      "input": {
+        "purpose": "abemaGuestEpisode"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceAuthorization",
+      "input": {
+        "purpose": "abemaGuestDeviceAuthorization"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestDeviceTokenObservation",
+      "input": {
+        "purpose": "abemaGuestDeviceTokenObservation"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountCollection",
+      "input": {
+        "purpose": "abemaAccountCollection"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountBootstrap",
+      "input": {
+        "purpose": "abemaAccountBootstrap"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountSession",
+      "input": {
+        "purpose": "abemaAccountSession"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSeries",
+      "input": {
+        "purpose": "abemaGuestSeries"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestSlot",
+      "input": {
+        "purpose": "abemaGuestSlot"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaGuestReplayLength",
+      "input": {
+        "purpose": "abemaGuestReplayLength"
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaApprovalBrowser",
+      "input": {
+        "purpose": "abemaApprovalBrowser"
+      },
+      "expected": false
+    }
+  ]
+}

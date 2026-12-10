@@ -2,14 +2,15 @@ package net.fstab.tachiai.platform.network
 
 import java.util.Collections
 import net.fstab.tachiai.core.InstanceRoutes
+import net.fstab.tachiai.core.RoutePoolFailure
 import net.fstab.tachiai.core.RoutePool
 import net.fstab.tachiai.core.RouteResolution
 import net.fstab.tachiai.core.routePool
 import net.fstab.tachiai.core.routePoolResolve
 import net.fstab.tachiai.presentation.*
 
-// The shared core's RoutePoolFailure, by name.
-internal enum class ProviderRoutePoolFailure { CHOICE_REQUIRED, PROFILE_MISSING, SNAPSHOT_CHANGED, OWNER_MISMATCH }
+// The shared core's RoutePoolFailure.
+internal typealias ProviderRoutePoolFailure = RoutePoolFailure
 
 internal class ProviderRoutePoolException(val reason: ProviderRoutePoolFailure) :
     IllegalStateException("Provider route is unavailable")
@@ -76,7 +77,7 @@ internal class ProviderRoutePoolSnapshot internal constructor(
         val candidate = when (val resolution = routePoolResolve(core, expectedProof)) {
             is RouteResolution.Resolved -> candidates[resolution.candidate.ordinal - 1]
             is RouteResolution.Failed ->
-                throw ProviderRoutePoolException(ProviderRoutePoolFailure.valueOf(resolution.failure.name))
+                throw ProviderRoutePoolException(resolution.failure)
         }
         return ProviderEffectiveRoute(configuredInstance, candidate, proof, candidates.map { it.proof }, instanceRoutes())
     }

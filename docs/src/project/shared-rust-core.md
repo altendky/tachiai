@@ -1481,6 +1481,7 @@ turned into vectors under `conformance/accounts`:
 | Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
 | Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
+| Twitch account checks and request limits (#1372) | `twitch_grant_user_valid`, `twitch_request_limits` | `validCatalogUserId`, `TwitchHelixTransport`, `TwitchContinueWatchingTransport`; the web's account (`twitch-app-account.ts`) |
 | Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and the catalog device flow (the legacy diagnostic flow was removed in #1372) |
 | Twitch sign-in steps (#1372) | `twitch_sign_in_apply` (`TwitchSignInState`, `TwitchSignInEvent`, `TwitchSignInAction`): when to request, poll, pause and validate, and how each answer continues or ends the sign-in | `requestTwitchCatalogAuthorization`; the web's Connect and poll (`twitch-app-account.ts`), paused by `app-accounts.ts` |
 | Twitch sign-in failure (#1240) | `TwitchSignInFailure`, `twitch_device_code_failure`, `twitch_device_poll_failure`, `twitch_sign_in_outcome_text`, `twitch_sign_in_failure_text`, `twitch_auth_failure_text` | `requestTwitchCatalogAuthorization`, `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`; the web's Connect and poll (`twitch-app-account.ts`) and their two lines (`app-accounts.ts`) |
@@ -1530,13 +1531,17 @@ Web and desktop use the same exports:
   the page, loads the browser module and takes the device challenge's
   timing, poll pacing and answers, the acceptance budget, token and
   validation answers, the validation plan and status, which failures need
-  reconnecting and the authorization endpoints' request limits from it. It
-  passes the same metadata as Android: lifetimes, status and error codes,
-  scope names and whether identifiers, logins and tokens are well formed and
-  match. A fetch cannot tell connecting from waiting, so Twitch's answer may
-  take the connect and read timeouts together (25 seconds), each later read
-  the read timeout, and the whole request the 30-second budget; Helix and
-  GraphQL requests keep their own 10-second limit. The web validates on each
+  reconnecting (also for the saved account's state), the token, user ID and
+  login checks (`twitch_access_token_valid`, `twitch_refresh_token_valid`,
+  `twitch_grant_user_valid`, `twitch_public_login_valid`, #1372) and the
+  authorization, Helix and GraphQL requests' limits (`twitch_request_limits`,
+  #1372) from it. It passes the same metadata as Android: lifetimes, status
+  and error codes, scope names and whether identifiers, logins and tokens are
+  well formed and match. A fetch cannot tell connecting from waiting, so
+  Twitch's answer may take the connect and read timeouts together, and each
+  later read the read timeout: 25 and 15 seconds for authorization and Helix
+  requests, within their 30-second budget, and 20 and 10 seconds for GraphQL
+  requests, which have no budget of their own, as on Android. The web validates on each
   restoration, check and request rather than on the hourly maintenance
   schedule, so `twitch_maintenance_*`, `twitch_validation_proof` and
   `twitch_validation_deadline_ms` stay Android's.

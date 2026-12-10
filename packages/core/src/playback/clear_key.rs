@@ -1,0 +1,376 @@
+//! The Clear Key licence exchange's request and response shapes (#1373), one
+//! definition for every platform. Ported from Android: the request grammar of
+//! `ClearKeyRequestProbe.kt` and the response normalization of
+//! `native-bootstrap.js` and `isolate-exchange.js`.
+//!
+//! The exchange itself stays with the host: one opaque initial exchange with
+//! a fresh native CDM. These rules read the challenge and the helper's answer
+//! in memory only. Nothing here keeps, logs or returns anything but closed
+//! metadata, except [`reveal_clear_key_license`], whose answer is the key
+//! material the same CDM receives.
+
+use crate::export;
+
+/// The longest challenge, and the longest licence answer, in bytes.
+const MAX_REQUEST: usize = 16 * 1024;
+const MAX_RESPONSE: usize = 64 * 1024;
+/// The most key IDs a challenge may name.
+const MAX_KIDS: usize = 16;
+/// An unpadded base64url key ID or key: 16 bytes.
+const KEY_TEXT: usize = 22;
+
+/// The challenge's form.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClearKeyRequestShape {
+    /// The standard `{"kids":[…]}` request, optionally naming
+    /// `"type":"temporary"`.
+    StandardKidsJson,
+    Empty,
+    /// Anything else, including text that is not UTF-8.
+    Other,
+    /// Longer than 16 KiB.
+    Oversized,
+}
+
+/// The session type a standard challenge names.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClearKeySessionType {
+    Temporary,
+    /// No `type` field.
+    Absent,
+    /// Not a standard challenge.
+    Unavailable,
+}
+
+/// Whether a standard challenge names exactly the manifest's key IDs.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClearKeyKidMatch {
+    SameSet,
+    DifferentSet,
+    /// Not a standard challenge.
+    Unavailable,
+}
+
+/// Closed metadata about a Clear Key challenge: no key IDs, body or URL.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ClearKeyRequest {
+    pub shape: ClearKeyRequestShape,
+    /// The challenge's size in bytes; -1 when oversized, 0 when its encoding
+    /// is not standard base64.
+    pub bytes: i32,
+    /// How many key IDs a standard challenge names; otherwise 0.
+    pub kid_count: i32,
+    pub session_type: ClearKeySessionType,
+    pub kid_match: ClearKeyKidMatch,
+}
+
+const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn base64_digit(byte: u8, alphabet: &[u8; 64]) -> Option<u32> {
+    alphabet
+        .iter()
+        .position(|digit| *digit == byte)
+        .and_then(|at| u32::try_from(at).ok())
+}
+
+fn base64_encode(bytes: &[u8], alphabet: &[u8; 64], padded: bool) -> String {
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let word = chunk.iter().enumerate().fold(0u32, |word, (at, byte)| {
+            word | u32::from(*byte) << (16 - 8 * at)
+        });
+        for position in 0..=chunk.len() {
+            out.push(char::from(
+                alphabet[(word >> (18 - 6 * position) & 63) as usize],
+            ));
+        }
+        if padded {
+            for _ in chunk.len()..3 {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// Standard padded base64, in its one canonical encoding (the form Android's
+/// `Base64.NO_WRAP` and the browser's `btoa` write).
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let bytes = text.as_bytes();
+    if !bytes.len().is_multiple_of(4) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for chunk in bytes.chunks(4) {
+        let padding = chunk.iter().rev().take_while(|byte| **byte == b'=').count();
+        if padding > 2 {
+            return None;
+        }
+        let mut word = 0u32;
+        for (at, byte) in chunk[..4 - padding].iter().enumerate() {
+            word |= base64_digit(*byte, BASE64)? << (18 - 6 * at);
+        }
+        out.extend_from_slice(&word.to_be_bytes()[1..4 - padding]);
+    }
+    (base64_encode(&out, BASE64, true) == text).then_some(out)
+}
+
+/// A JSON whitespace run (not the broader Unicode white space).
+fn gap(text: &[u8], at: &mut usize) {
+    while text
+        .get(*at)
+        .is_some_and(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+    {
+        *at += 1;
+    }
+}
+
+fn literal(text: &[u8], at: &mut usize, expected: &[u8]) -> Option<()> {
+    text.get(*at..)?
+        .starts_with(expected)
+        .then(|| *at += expected.len())
+}
+
+/// A canonical unpadded base64url key ID of 16 bytes: 21 digits, then a last
+/// one whose low four bits are zero.
+fn canonical_kid(kid: &[u8]) -> bool {
+    kid.len() == KEY_TEXT
+        && kid
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        && matches!(kid[KEY_TEXT - 1], b'A' | b'Q' | b'g' | b'w')
+}
+
+/// `"kids" : [ "kid" , … ]`, 1 to 16 canonical key IDs without escapes.
+fn kids_field(text: &[u8], at: &mut usize) -> Option<Vec<String>> {
+    literal(text, at, b"\"kids\"")?;
+    gap(text, at);
+    literal(text, at, b":")?;
+    gap(text, at);
+    literal(text, at, b"[")?;
+    let mut kids = Vec::new();
+    loop {
+        gap(text, at);
+        literal(text, at, b"\"")?;
+        let kid = text.get(*at..*at + KEY_TEXT)?;
+        if !canonical_kid(kid) || kids.len() == MAX_KIDS {
+            return None;
+        }
+        kids.push(String::from_utf8(kid.to_vec()).ok()?);
+        *at += KEY_TEXT;
+        literal(text, at, b"\"")?;
+        gap(text, at);
+        if literal(text, at, b",").is_none() {
+            break;
+        }
+    }
+    literal(text, at, b"]")?;
+    Some(kids)
+}
+
+fn type_field(text: &[u8], at: &mut usize) -> Option<()> {
+    literal(text, at, b"\"type\"")?;
+    gap(text, at);
+    literal(text, at, b":")?;
+    gap(text, at);
+    literal(text, at, b"\"temporary\"")
+}
+
+/// The standard challenge's key IDs and whether it names its type:
+/// `{kids}`, `{kids, type}` or `{type, kids}`, with JSON white space only.
+fn standard_request(text: &[u8]) -> Option<(Vec<String>, bool)> {
+    let mut at = 0;
+    gap(text, &mut at);
+    literal(text, &mut at, b"{")?;
+    gap(text, &mut at);
+    let (kids, temporary) = if type_field(text, &mut at).is_some() {
+        gap(text, &mut at);
+        literal(text, &mut at, b",")?;
+        gap(text, &mut at);
+        (kids_field(text, &mut at)?, true)
+    } else {
+        let kids = kids_field(text, &mut at)?;
+        gap(text, &mut at);
+        let temporary = literal(text, &mut at, b",").is_some();
+        if temporary {
+            gap(text, &mut at);
+            type_field(text, &mut at)?;
+        }
+        (kids, temporary)
+    };
+    gap(text, &mut at);
+    literal(text, &mut at, b"}")?;
+    gap(text, &mut at);
+    (at == text.len()).then_some((kids, temporary))
+}
+
+/// A key ID's UUID (`8-4-4-4-12` hex digits, either case) as the unpadded
+/// base64url text a challenge names it by.
+fn uuid_kid(uuid: &str) -> Option<String> {
+    let groups: Vec<&str> = uuid.split('-').collect();
+    let lengths: Vec<usize> = groups.iter().map(|group| group.len()).collect();
+    if lengths != [8, 4, 4, 4, 12] {
+        return None;
+    }
+    let hex: String = groups.concat();
+    let bytes = (0..16)
+        .map(|at| u8::from_str_radix(hex.get(2 * at..2 * at + 2)?, 16).ok())
+        .collect::<Option<Vec<u8>>>()?;
+    hex.bytes()
+        .all(|byte| byte.is_ascii_hexdigit())
+        .then(|| base64_encode(&bytes, BASE64_URL, false))
+}
+
+const BASE64_URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+fn request_of(body: &[u8], expected_kids: &[String]) -> ClearKeyRequest {
+    let closed = |shape, bytes| ClearKeyRequest {
+        shape,
+        bytes,
+        kid_count: 0,
+        session_type: ClearKeySessionType::Unavailable,
+        kid_match: ClearKeyKidMatch::Unavailable,
+    };
+    if body.is_empty() {
+        return closed(ClearKeyRequestShape::Empty, 0);
+    }
+    if body.len() > MAX_REQUEST {
+        return closed(ClearKeyRequestShape::Oversized, -1);
+    }
+    let size = i32::try_from(body.len()).unwrap_or(i32::MAX);
+    let Some((kids, temporary)) = std::str::from_utf8(body)
+        .ok()
+        .and_then(|text| standard_request(text.as_bytes()))
+    else {
+        return closed(ClearKeyRequestShape::Other, size);
+    };
+    let mut unique = kids.clone();
+    unique.sort();
+    unique.dedup();
+    if unique.len() != kids.len() {
+        return closed(ClearKeyRequestShape::Other, size);
+    }
+    let mut expected: Vec<Option<String>> =
+        expected_kids.iter().map(|uuid| uuid_kid(uuid)).collect();
+    expected.sort();
+    expected.dedup();
+    let same = expected.iter().all(Option::is_some)
+        && expected.len() == unique.len()
+        && expected.iter().flatten().eq(unique.iter());
+    ClearKeyRequest {
+        shape: ClearKeyRequestShape::StandardKidsJson,
+        bytes: size,
+        kid_count: i32::try_from(kids.len()).unwrap_or(0),
+        session_type: if temporary {
+            ClearKeySessionType::Temporary
+        } else {
+            ClearKeySessionType::Absent
+        },
+        kid_match: if same {
+            ClearKeyKidMatch::SameSet
+        } else {
+            ClearKeyKidMatch::DifferentSet
+        },
+    }
+}
+
+/// What a Clear Key challenge is (Android's `clearKeyRequestMetadata`): its
+/// bytes, as standard base64, against the manifest's key IDs as UUIDs. A
+/// standard challenge is 1 to 16 KiB of UTF-8 holding exactly
+/// `{"kids":[…]}`, `{"kids":[…],"type":"temporary"}` or
+/// `{"type":"temporary","kids":[…]}`, with JSON white space only and 1 to 16
+/// distinct canonical unpadded base64url key IDs without escapes.
+#[export]
+pub fn clear_key_request(body: String, expected_kids: Vec<String>) -> ClearKeyRequest {
+    match base64_decode(&body) {
+        Some(bytes) => request_of(&bytes, &expected_kids),
+        None => ClearKeyRequest {
+            shape: ClearKeyRequestShape::Other,
+            bytes: 0,
+            kid_count: 0,
+            session_type: ClearKeySessionType::Unavailable,
+            kid_match: ClearKeyKidMatch::Unavailable,
+        },
+    }
+}
+
+/// One key of a helper's answer: its key ID and key with trailing `=`
+/// removed, each 22 base64url digits.
+fn answer_key(key: &serde_json::Value) -> Option<(String, String)> {
+    let text = |name: &str| {
+        let value = key.as_object()?.get(name)?.as_str()?.trim_end_matches('=');
+        (value.len() == KEY_TEXT
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')))
+        .then(|| value.to_owned())
+    };
+    Some((text("kid")?, text("k")?))
+}
+
+/// The standard Clear Key licence (`{"keys":[{"kty":"oct","k":…,"kid":…},
+/// …],"type":"temporary"}`) of a licence helper's answer, for the CDM that
+/// sent `request`; both are standard base64. The answer is 1 to 64 KiB of
+/// UTF-8 JSON (a leading byte order mark is dropped, as a browser's decoder
+/// drops it) whose `keys` holds 1 to 16 objects, each with a string `kid`
+/// and `k` that are 22 base64url digits once trailing `=` is removed. Their
+/// key IDs must be distinct and exactly the challenge's; other fields are
+/// dropped. `None` when anything is refused, or when `request` is not a
+/// standard challenge. Ported from `native-bootstrap.js` and
+/// `isolate-exchange.js`; the licence goes only to the same fresh CDM.
+#[export]
+pub fn reveal_clear_key_license(answer: String, request: String) -> Option<String> {
+    let challenge = base64_decode(&request)?;
+    if challenge.is_empty() || challenge.len() > MAX_REQUEST {
+        return None;
+    }
+    let (kids, _) = standard_request(std::str::from_utf8(&challenge).ok()?.as_bytes())?;
+    let bytes = base64_decode(&answer)?;
+    if bytes.is_empty() || bytes.len() > MAX_RESPONSE {
+        return None;
+    }
+    let text = std::str::from_utf8(&bytes).ok()?;
+    let value: serde_json::Value =
+        serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(text)).ok()?;
+    let answers = value.as_object()?.get("keys")?.as_array()?;
+    if answers.is_empty() || answers.len() > MAX_KIDS {
+        return None;
+    }
+    let keys = answers.iter().map(answer_key).collect::<Option<Vec<_>>>()?;
+    let mut seen: Vec<&String> = keys.iter().map(|(kid, _)| kid).collect();
+    seen.sort();
+    seen.dedup();
+    if seen.len() != keys.len()
+        || keys.len() != kids.len()
+        || keys.iter().any(|(kid, _)| !kids.contains(kid))
+    {
+        return None;
+    }
+    let listed = keys
+        .iter()
+        .map(|(kid, k)| format!(r#"{{"kty":"oct","k":"{k}","kid":"{kid}"}}"#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let licence = format!(r#"{{"keys":[{listed}],"type":"temporary"}}"#);
+    (licence.len() <= MAX_RESPONSE).then_some(licence)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BASE64, base64_decode, base64_encode};
+
+    #[test]
+    fn base64_round_trips_only_canonical_text() {
+        for bytes in [&b""[..], b"a", b"ab", b"abc", b"abcd", &[0xff, 0x00, 0x7f]] {
+            let text = base64_encode(bytes, BASE64, true);
+            assert_eq!(base64_decode(&text).as_deref(), Some(bytes));
+        }
+        for text in ["YQ", "YR==", "YQ=", "Y===", "YWJj\n", "YW Jj", "YQ==YQ=="] {
+            assert_eq!(base64_decode(text), None, "{text}");
+        }
+    }
+}

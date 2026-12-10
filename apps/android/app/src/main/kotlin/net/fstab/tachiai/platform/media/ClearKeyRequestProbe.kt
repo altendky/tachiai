@@ -1,9 +1,12 @@
 package net.fstab.tachiai.platform.media
 
-import java.nio.ByteBuffer
-import java.nio.charset.CodingErrorAction
 import java.util.Base64
 import java.util.UUID
+import net.fstab.tachiai.core.ClearKeyKidMatch
+import net.fstab.tachiai.core.ClearKeyRequestShape
+import net.fstab.tachiai.core.ClearKeySessionType
+import net.fstab.tachiai.core.clearKeyRequest
+import net.fstab.tachiai.core.revealClearKeyLicense
 
 internal enum class RequestProbeOutcome {
     REQUEST_PREPARED, CANCELLED, CDM_UNSUPPORTED, NOT_PROVISIONED,
@@ -28,32 +31,41 @@ internal data class RequestMetadata(
 )
 internal data class RequestProbeResult(val outcome: RequestProbeOutcome, val metadata: RequestMetadata? = null)
 
-// Deliberately recognizes only the small, standard Clear Key request grammar.
-// Nonstandard payloads remain OTHER; no generic JSON dump or error text fallback.
+// The shared core's Clear Key challenge rule (#1373): only the small,
+// standard request grammar is recognized. Nonstandard payloads remain OTHER;
+// no generic JSON dump or error text fallback.
 internal fun clearKeyRequestMetadata(data: ByteArray, expectedKids: List<UUID>): RequestMetadata {
-    if (data.isEmpty()) return RequestMetadata(RequestShape.EMPTY, 0)
-    if (data.size > 16 * 1024) return RequestMetadata(RequestShape.OVERSIZED, -1)
-    val text = try {
-        Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data)).toString()
-    } catch (_: Exception) { return RequestMetadata(RequestShape.OTHER, data.size) }
-    val kid = "[A-Za-z0-9_-]{21}[AQgw]"
-    val gap = "[ \\t\\r\\n]*" // JSON whitespace, not Android/JVM's broader Unicode \\s.
-    val array = "\\[$gap\"$kid\"(?:$gap,$gap\"$kid\"){0,15}$gap\\]"
-    val kidsField = "\"kids\"$gap:$gap($array)"
-    val typeField = "\"type\"$gap:$gap\"temporary\""
-    val normal = Regex("$gap\\{$gap$kidsField(?:$gap,$gap$typeField)?$gap\\}$gap").matchEntire(text)
-    val reversed = Regex("$gap\\{$gap$typeField$gap,$gap$kidsField$gap\\}$gap").matchEntire(text)
-    val matched = normal ?: reversed ?: return RequestMetadata(RequestShape.OTHER, data.size)
-    val values = Regex("\"($kid)\"").findAll(matched.groupValues[1]).map { it.groupValues[1] }.toList()
-    if (values.toSet().size != values.size) return RequestMetadata(RequestShape.OTHER, data.size)
-    val expected = expectedKids.map { uuid ->
-        val bytes = ByteBuffer.allocate(16).putLong(uuid.mostSignificantBits).putLong(uuid.leastSignificantBits).array()
-        Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-    }.toSet()
-    return RequestMetadata(RequestShape.STANDARD_KIDS_JSON, data.size, values.size,
-        if (Regex(typeField).containsMatchIn(text)) RequestSessionType.TEMPORARY else RequestSessionType.ABSENT,
-        if (expected == values.toSet()) RequestKidMatch.SAME_SET else RequestKidMatch.DIFFERENT_SET)
+    val request = clearKeyRequest(Base64.getEncoder().encodeToString(data), expectedKids.map(UUID::toString))
+    return RequestMetadata(
+        when (request.shape) {
+            ClearKeyRequestShape.STANDARD_KIDS_JSON -> RequestShape.STANDARD_KIDS_JSON
+            ClearKeyRequestShape.EMPTY -> RequestShape.EMPTY
+            ClearKeyRequestShape.OTHER -> RequestShape.OTHER
+            ClearKeyRequestShape.OVERSIZED -> RequestShape.OVERSIZED
+        },
+        request.bytes,
+        request.kidCount,
+        when (request.sessionType) {
+            ClearKeySessionType.TEMPORARY -> RequestSessionType.TEMPORARY
+            ClearKeySessionType.ABSENT -> RequestSessionType.ABSENT
+            ClearKeySessionType.UNAVAILABLE -> RequestSessionType.UNAVAILABLE
+        },
+        when (request.kidMatch) {
+            ClearKeyKidMatch.SAME_SET -> RequestKidMatch.SAME_SET
+            ClearKeyKidMatch.DIFFERENT_SET -> RequestKidMatch.DIFFERENT_SET
+            ClearKeyKidMatch.UNAVAILABLE -> RequestKidMatch.UNAVAILABLE
+        },
+    )
+}
+
+// The page or isolate normalized the licence helper's answer; it must be
+// exactly the shared core's standard Clear Key licence for this challenge
+// (#1373). Kept in memory only, for the same fresh CDM.
+internal fun standardClearKeyLicense(response: ByteArray, challenge: ByteArray): Boolean {
+    val encoder = Base64.getEncoder()
+    val licence = revealClearKeyLicense(encoder.encodeToString(response), encoder.encodeToString(challenge)) ?: return false
+    val bytes = licence.toByteArray(Charsets.UTF_8)
+    return try { bytes.contentEquals(response) } finally { bytes.fill(0) }
 }
 
 internal class RequestProbeUnavailable(val outcome: RequestProbeOutcome) : Exception()

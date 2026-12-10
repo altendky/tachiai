@@ -302,6 +302,7 @@ functions! {
     playback_notice_text(notice);
     playback_stopped_text(notice, cleanup_failed);
     viewer_stop_notice(stop, playback_retiring);
+    viewer_diagnostic_line(diagnostic);
     configured_stream_removed(instance_id, stream_id, instances);
     watch_background(phase);
     watch_navigation(destination, phase);

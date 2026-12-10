@@ -446,7 +446,11 @@ remain unverified; the broader #100/#101 issues remain open.
 The debug Providers screen offers an instance-owned **ABEMA account** screen.
 **Connect ABEMA by email** opens ABEMA's account page in the isolated routed
 browser. A remembered login can be reused by staying on Account management and
-returning to Tachiai. If sign-in is needed, the user chooses **Switch account →
+returning to Tachiai. Where the WebView supports profiles, that browser keeps
+each instance's login in the instance's own profile
+([#1467](https://github.com/altendky/tachiai/issues/1467)), so an instance
+signed in before then does not find the formerly shared login at its next
+sign-in. If sign-in is needed, the user chooses **Switch account →
 Email address**, enters the email address and emailed six-character code on
 provider-controlled pages, then opens Account management and returns. A confirmed
 private browser handoff automatically starts native identity/email validation

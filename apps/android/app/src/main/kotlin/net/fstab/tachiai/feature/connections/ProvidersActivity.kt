@@ -78,7 +78,8 @@ class ProvidersActivity : ComponentActivity() {
         val twitch = existing.any { it.id == id && it.service == PrototypeService.TWITCH }
         store.remove(id) { legacyProviderSettings(this) }.also { remaining ->
             // A removed ABEMA instance's saved account and sign-ins do not outlive it (#893).
-            if (abema) androidAbemaAccountInstanceRemoved(this, id, remaining.any { it.service == PrototypeService.ABEMA })
+            if (abema) androidAbemaAccountInstanceRemoved(this, id,
+                remaining.filter { it.service == PrototypeService.ABEMA }.map { it.id })
             // Nor does a removed Twitch instance's saved authorization (#924).
             if (twitch) androidTwitchCatalogInstanceRemoved(this, id)
             // A removed instance's Source language and text-in-video choices are not kept (#643, #664).

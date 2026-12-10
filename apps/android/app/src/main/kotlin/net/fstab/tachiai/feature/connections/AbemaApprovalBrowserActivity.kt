@@ -23,6 +23,7 @@ class AbemaApprovalBrowserActivity : ComponentActivity() {
         internal const val EMAIL_NONCE = "EMAIL_CONNECTION_NONCE"
         internal const val RESET_BROWSER_SESSION = "RESET_BROWSER_SESSION"
         internal const val AUTOMATIC_RETURN = "AUTOMATIC_RETURN"
+        internal const val OWN_PROFILE = "OWN_PROFILE"
     }
     private var runtime: AbemaApprovalBrowserRuntime? = null
     private var finished = false
@@ -38,7 +39,7 @@ class AbemaApprovalBrowserActivity : ComponentActivity() {
             if (intent.hasExtra(AUTOMATIC_RETURN)) {
                 @Suppress("DEPRECATION") val value = intent.extras?.get(AUTOMATIC_RETURN)
                 require(value is Boolean); value
-            } else false) }.getOrNull()
+            } else false, intent.getBooleanExtra(OWN_PROFILE, false)) }.getOrNull()
         intent.removeExtra(VERIFICATION_URI)
         if (request == null || !request.current(SystemClock.elapsedRealtime())) { finishDirect(); return }
         net.fstab.tachiai.platform.web.DeveloperAccess.allowScreenCapture(window)

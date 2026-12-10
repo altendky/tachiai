@@ -1,0 +1,66 @@
+{
+  "function": "viewer_back_step",
+  "description": "What Back closes in the viewer (#617, #1376): the menu, a pending scrub, the panel, then the controls.",
+  "cases": [
+    {
+      "name": "the menu closes first",
+      "input": {
+        "input": {
+          "menu": true,
+          "scrubbing": true,
+          "panel": true,
+          "controls": true
+        }
+      },
+      "expected": "closeMenu"
+    },
+    {
+      "name": "then a pending scrub is abandoned",
+      "input": {
+        "input": {
+          "menu": false,
+          "scrubbing": true,
+          "panel": true,
+          "controls": true
+        }
+      },
+      "expected": "cancelScrub"
+    },
+    {
+      "name": "then the panel closes",
+      "input": {
+        "input": {
+          "menu": false,
+          "scrubbing": false,
+          "panel": true,
+          "controls": true
+        }
+      },
+      "expected": "closePanel"
+    },
+    {
+      "name": "then the controls hide",
+      "input": {
+        "input": {
+          "menu": false,
+          "scrubbing": false,
+          "panel": false,
+          "controls": true
+        }
+      },
+      "expected": "hideControls"
+    },
+    {
+      "name": "with nothing open Back leaves the viewer",
+      "input": {
+        "input": {
+          "menu": false,
+          "scrubbing": false,
+          "panel": false,
+          "controls": false
+        }
+      },
+      "expected": "leave"
+    }
+  ]
+}

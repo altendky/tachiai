@@ -4,7 +4,7 @@ import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
 import type { FeedRetryBurstAction, FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, PairOffsetMessage, SkipHoldRefusal,
-  ViewerStatus, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
+  ViewerNavigation, ViewerStatus, ViewerTransportBar, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { renderText } from './core-text';
@@ -1350,54 +1350,23 @@ export class PairFixture {
     return kinds;
   }
 
-  // Android's transportTarget: while a selected live feed can't skip (not
-  // seekable, or no live point or content clock) there is no transport. A
-  // browser replay that can't seek (provider feeds, which the web cannot
-  // seek yet) has none either.
-  private transportTarget(): TransportTarget | undefined {
-    const targets: Partial<Record<Side, TransportTarget>> = {};
-    let anyLive = false;
-    for (const side of this.listed()) {
-      if (!this.playable(side)) continue;
-      const sample = this.sample(side);
-      if (!sample) continue;
-      if (sample.live || sample.dynamic) {
-        anyLive = true;
-        const range = sample.seekable ? this.core.liveSkipRange(sample) : null;
-        if (!range) return undefined;
-        targets[side] = { side, positionMs: Math.min(Math.max(range.positionMs, 0), range.liveMs), durationMs: range.liveMs, live: true, anyLive: false };
-        continue;
-      }
-      const position = sample.positionMs, duration = sample.durationMs;
-      if (sample.seekable && position !== null && duration !== null && duration > 0)
-        targets[side] = { side, positionMs: Math.min(Math.max(position, 0), duration), durationMs: duration, live: false, anyLive: false };
-    }
-    const primary = this.paired ? this.primary : this.listed()[0];
-    if (!primary) return undefined;
-    const side = [primary, ...SIDES].find(candidate => targets[candidate]);
-    return side ? { ...targets[side]!, anyLive } : undefined;
-  }
-  // Start over's replay: in a replay view the transport target while no
-  // feed is live; with a live feed the replay itself, which alone moves.
-  private startOverTarget(target: TransportTarget | undefined): TransportTarget | undefined {
-    if (!this.core.startOverMovesOnlyReplays(this.playbackKinds())) return target && !target.anyLive ? target : undefined;
-    for (const side of this.listed()) {
-      const sample = this.playable(side) ? this.sample(side) : null;
-      if (!sample || sample.live || sample.dynamic || !sample.seekable || sample.positionMs === null || sample.durationMs === null ||
-          sample.durationMs <= 0) continue;
-      return { side, positionMs: Math.min(Math.max(sample.positionMs, 0), sample.durationMs), durationMs: sample.durationMs, live: false, anyLive: true };
-    }
-    return undefined;
+  // The transport bar, Start over and Live, from the shared core (#660,
+  // #1376), as Android's: the bar follows a pair's primary feed, otherwise
+  // the other one; Start over moves the replay alone in a replay-and-live
+  // view; a single live feed without a bar keeps Live, which uses Back to live.
+  private navigationState(): ViewerNavigation {
+    const samples = this.samples();
+    return this.core.viewerNavigation({
+      feeds: this.listed().map(side => ({ side: coreSide(side), available: this.playable(side) && samples[side] !== null, sample: samples[side] })),
+      primary: this.paired ? coreSide(this.primary) : null,
+      replayMovesAlone: this.core.startOverMovesOnlyReplays(this.playbackKinds()),
+    });
   }
   private navigation(): Pick<PairObservation, 'transport' | 'startOver' | 'liveView' | 'atLive' | 'backToLive'> {
     if (this.mode !== 'viewer') return { liveView: false, atLive: false, backToLive: { A: undefined, B: undefined } };
-    const transport = this.transportTarget(), startOver = this.startOverTarget(transport);
-    const liveView = transport?.anyLive === true;
-    let atLive = false;
-    if (liveView) {
-      const plan = this.core.livePlan(feedSamples(this.samples()));
-      atLive = plan.limitedAtLive && plan.keepsOffset && plan.movementMs <= this.core.timingConstants().liveEdgeMs;
-    }
+    const navigation = this.navigationState(), { liveView, atLive } = navigation;
+    const target = (bar: ViewerTransportBar | null): TransportTarget | undefined => bar ? { side: webSide(bar.side), ...bar.target } : undefined;
+    const transport = target(navigation.transport), startOver = target(navigation.startOver);
     const backToLive: Record<Side, boolean | undefined> = { A: undefined, B: undefined };
     // As Android: offered for each live feed, enabled while the shared
     // core's catch-up plan for it is requested.

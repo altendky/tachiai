@@ -1,0 +1,17 @@
+{
+  "function": "viewer_interaction",
+  "description": "The viewer's interaction timings and distances, Android's (#1376).",
+  "cases": [
+    {
+      "name": "android's values",
+      "input": {},
+      "expected": {
+        "controlsHideMs": 4000,
+        "nudgeHoldMs": 500,
+        "nudgeRepeatMs": 150,
+        "doubleTapMs": 300,
+        "dragSlopDp": 8
+      }
+    }
+  ]
+}

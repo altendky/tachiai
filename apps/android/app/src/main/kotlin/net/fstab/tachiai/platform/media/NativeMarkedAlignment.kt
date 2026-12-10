@@ -21,12 +21,12 @@ internal data class NativePendingSeekDiagnostic(val side: NativeMixedSide, val t
 // Mark-only exact alignment (#991: the rule is the shared core's). Each
 // target belongs to its own source clock. Ordinary relative nudges continue
 // to require a single complete movement.
-internal fun nativeMarkedAlignmentPlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, delta: Long): NativeAlignmentPlan {
-    val plan = markedAlignmentPlan(a?.core(), b?.core(), delta)
-    return NativeAlignmentPlan(plan.outcome.native(), plan.targets.map {
-        NativeAlignmentTarget(it.side.native(), it.movementMs, it.targetMs, it.targetClockMs, it.liveClock)
-    }, plan.availableMagnitudeMs, plan.delayLimited)
-}
+internal fun nativeMarkedAlignmentPlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, delta: Long): NativeAlignmentPlan =
+    markedAlignmentPlan(a?.core(), b?.core(), delta).native()
+
+internal fun MarkedAlignmentPlan.native() = NativeAlignmentPlan(outcome.native(), targets.map {
+    NativeAlignmentTarget(it.side.native(), it.movementMs, it.targetMs, it.targetClockMs, it.liveClock)
+}, availableMagnitudeMs, delayLimited)
 
 internal fun NativeAlignmentPlan.core() = MarkedAlignmentPlan(outcome.core(), targets.map {
     AlignmentTarget(it.side.core(), it.movementMs, it.targetMs, it.targetClockMs, it.liveClock)

@@ -346,6 +346,7 @@ functions! {
     oldest_resume_plan(feeds);
     outside_live_window(sample);
     pair_move_next(state, event);
+    timing_step_next(state, event);
     pair_offset_clock_point(sample, now_ms);
     pair_offset_deviation_apply(state, events);
     pair_offset_deviation_defaults();

@@ -1,5 +1,6 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.DelayBuildPlan
 import net.fstab.tachiai.core.delayBuildCountdown
 import net.fstab.tachiai.core.delayBuildNeedMs
 import net.fstab.tachiai.core.delayBuildPlan
@@ -42,11 +43,11 @@ internal data class NativeDelayBuildPlan(val outcome: NativeDelayBuildOutcome, v
 // the feed that moves back. Positive delta = A later relative to B, so B is
 // held; negative, A is held. Only a live feed can be held to build a delay:
 // a replay has its whole history already.
-internal fun nativeDelayBuildPlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, deltaMs: Long): NativeDelayBuildPlan {
-    val plan = delayBuildPlan(a?.core(), b?.core(), deltaMs)
-    return NativeDelayBuildPlan(NativeDelayBuildOutcome.valueOf(plan.outcome.name), plan.side?.native(), plan.movementMs,
-        plan.deltaMs)
-}
+internal fun nativeDelayBuildPlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, deltaMs: Long): NativeDelayBuildPlan =
+    delayBuildPlan(a?.core(), b?.core(), deltaMs).native()
+
+internal fun DelayBuildPlan.native() =
+    NativeDelayBuildPlan(NativeDelayBuildOutcome.valueOf(outcome.name), side?.native(), movementMs, deltaMs)
 
 // A held frame stays this far inside the oldest point of its window. The
 // oldest part of a window can still be the provider's own segments, which

@@ -1069,6 +1069,7 @@ those tests assert:
 | Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice`, `mark_receipt`, `mark_dispatch`, `mark_receipt_check` (#1377) | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` |
 | Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown` | `NativeDelayBuild.kt` |
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
+| Timing steps and marked alignments (#1377) | `timing_step_next` | `NativeMixedPair.shift`, `NativeMixedPair.shiftRelative`, `NativeMixedPair.alignRelative`, `NativeMixedPair.pollTiming` |
 | Moving the feeds together (#1299) | `pair_move_next` | `NativeMixedPair.moveTogether`, `NativeMixedPair.pollSkip`, `PrototypePlaybackController.seekSingle` |
 | Resuming after a held transaction (#1299) | `transaction_resume_next` | `NativeMixedPair.resumeTransaction` |
 | Back to live (#1299) | `live_catch_up_plan`, `live_catch_up_next` | `NativeLiveRecovery.kt`, `NativeMixedPair.catchUp`, `PrototypePlaybackController.catchUp` |
@@ -1085,10 +1086,32 @@ message the host wrote itself (for example "Returned to live; …") is
 `HostReason { id }`, its text kept by the host. Replay and pair offset keys are
 SHA-256 of the same length-prefixed public identity Android hashed, so stored
 records keep their keys; the core carries its own SHA-256 rather than a
-cryptography dependency. `NativeMixedPair` keeps its Timing, Mark,
-catch-up and building-delay transactions: dispatch, admission, session
-identity, holds and resumes, while the rules it judges each poll by are the
-core's.
+cryptography dependency. `NativeMixedPair` keeps its building-delay
+transaction: dispatch, admission, holds and resumes, while the rules it
+judges each poll by are the core's. Its Timing, Mark, move, catch-up and
+resume transactions are the core's step machines; it holds, seeks, plays and
+reports what its players did.
+
+A Timing step, a direct shift or a marked alignment (Mark, the Offset
+control, a saved offset's restore or recovery) is the core's step machine,
+`timing_step_next` (#1377), with Android's behaviour on Android and the web.
+A Timing step moves the one feed `relative_nudge_plan` selects by the whole
+step, checked again on fresh samples before it holds (`full_step_available`,
+the live delay limit, the feed's own clock); a direct shift moves the named
+feed; a marked alignment makes `marked_alignment_plan`'s correction, which
+can split it across both windows. A plan that needs more recorded history
+builds a delay instead on a host that can (Android, #618); the web has no
+live rewind buffer and refuses it. Otherwise the host holds both. A marked
+alignment plans again on the held feeds and reads each moved feed just before
+seeking it, so each target is confirmed on its own clock. Only the exact
+target sought is accepted; anything else pauses both with the step's status.
+Once every seek is accepted the requested total takes the movement, and the
+host polls until each target settles within its tolerance or the settle
+limit passes. Both then resume through `transaction_resume_next` if both were
+playing, and the host records a timing settlement with the movement.
+Android's `NativeMixedPair` and the web's `pair.ts` hold, seek and report
+each step; the web seeks each target as a window position, as it does for a
+move.
 
 Moving the feeds together for a skip, scrub, Live or Start over is the
 core's step machine, `pair_move_next` (#1299), with Android's behaviour. A

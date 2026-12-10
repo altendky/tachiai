@@ -29,6 +29,7 @@ mod resume;
 mod settle;
 pub(crate) mod sha256;
 mod skip;
+mod timing_step;
 mod transport;
 
 pub use delay_build::*;
@@ -43,6 +44,7 @@ pub use replay::*;
 pub use resume::*;
 pub use settle::*;
 pub use skip::*;
+pub use timing_step::*;
 pub use transport::*;
 
 /// One of the two feeds of a view. A single feed is `A`.

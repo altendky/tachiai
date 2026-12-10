@@ -384,7 +384,9 @@ test('planner and hold faults release timing ownership and preferred plans do no
   });
   expect(result.hold).toBe('failed'); expect(result.holdBusy).toBe(false);
   expect(result.plan).toBe('failed'); expect(result.planBusy).toBe(false);
-  expect(result.partnerHolds).toBe(3); expect(result.fallbackPlans).toBe(0);
+  // The core holds both before the planned feed's seek is planned, as
+  // Android dispatches after its hold, so the planner fault holds B as well.
+  expect(result.partnerHolds).toBe(4); expect(result.fallbackPlans).toBe(0);
   expect(result.preferred).toBe('completed'); expect(result.state.busy).toBe(false);
   expect(result.state.feeds.A?.paused && result.state.feeds.B?.paused).toBe(true);
 });
@@ -1041,8 +1043,12 @@ test('a Retry is not held by a Timing adjustment or a quality save, and replacin
   const started = await page.evaluate(() => {
     const a = window.pair.slots.A.current as any, b = window.pair.slots.B.current as any, dispose = a.dispose.bind(a);
     const waiters: Array<() => void> = [];
-    a.seekRelative = () => new Promise(resolve => waiters.push(() => resolve('cancelled')));
-    b.seekRelative = () => new Promise(resolve => waiters.push(() => resolve('completed')));
+    a.seekRelative = (_delta: bigint, _full: boolean, dispatched?: () => void) => {
+      dispatched?.(); return new Promise(resolve => waiters.push(() => resolve('cancelled')));
+    };
+    b.seekRelative = (_delta: bigint, _full: boolean, dispatched?: () => void) => {
+      dispatched?.(); return new Promise(resolve => waiters.push(() => resolve('completed')));
+    };
     a.dispose = () => { for (const wake of waiters) wake(); return dispose(); };
     (window as any).advance = window.pair.advance('A', 1000);
     return window.pair.observe().busy;

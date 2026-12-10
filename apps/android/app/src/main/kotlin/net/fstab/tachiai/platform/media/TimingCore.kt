@@ -9,6 +9,7 @@ import net.fstab.tachiai.core.SeekOutcome
 import net.fstab.tachiai.core.SkipTarget
 import net.fstab.tachiai.core.TimelineEvidence
 import net.fstab.tachiai.core.TimingSample
+import net.fstab.tachiai.core.TimingStepResult
 
 // Conversions between Android's timing types and the shared core's timing
 // engine (#991 phase 3). Media3 states and float speeds become neutral
@@ -52,6 +53,7 @@ internal fun Map<NativeMixedSide, NativeTimingSnapshot?>.core(): List<FeedSample
 
 internal fun SeekOutcome.native(): NativeSeekOutcome = NativeSeekOutcome.valueOf(name)
 internal fun NativeSeekOutcome.core(): SeekOutcome = SeekOutcome.valueOf(name)
+internal fun TimingStepResult.native() = NativeSeekPlan(outcome.native(), targetMs)
 
 internal fun NativeSkipTarget.core() = SkipTarget(side.core(), fromMs, targetMs, liveClock, targetClockMs)
 internal fun SkipTarget.native() = NativeSkipTarget(side.native(), fromMs, targetMs, liveClock, targetClockMs)

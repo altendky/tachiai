@@ -213,6 +213,7 @@ functions! {
     media_retry_gave_up_reason(outcome);
     media_retry_table();
     media_response_admission(check);
+    media_attempt_outcome(failure, http_status, bytes_loaded);
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     playback_failure_reason(stage, reason);

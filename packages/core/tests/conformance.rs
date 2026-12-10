@@ -268,6 +268,7 @@ functions! {
     dash_manifest_shape_allowed(periods, representations);
     dash_representation_base_urls_allowed(count);
     dash_location_allowed(manifest, location);
+    dash_attribute_allowed(name, value);
     media_retry_limits();
     text_may_be_in_language(text, language);
     // Readings of Japanese names in the video (#1383).

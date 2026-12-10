@@ -1,7 +1,7 @@
 // The shared core's rules for what a DASH manifest's model may hold (#1375,
 // from Android's BoundedDashManifestParser), for the provider frame, which
 // cannot compile the core: its segment timelines, base URLs, periods,
-// representations and Location. tests/abema-protected-media-rules.spec.ts runs
+// representations, Location and attribute values. tests/abema-protected-media-rules.spec.ts runs
 // every one of the core's vectors (conformance/feed/dash-*.json) against it.
 // Numbers are read as Java reads them, so the timeline's arithmetic is in
 // 64-bit integers, wrapping where Java's does.
@@ -190,6 +190,16 @@ export function dashManifestShapeAllowed(periods: number, representations: numbe
 // Whether a representation, or a segment it serves, may have this many base URLs.
 export function dashRepresentationBaseUrlsAllowed(count: number, limits: DashModelLimits): boolean {
   return count >= 1 && count <= limits.baseUrls;
+}
+
+// Whether a manifest may hold one attribute (#1487), its name as written and
+// its value as XML decodes it: not both `"` and `'`, and no character
+// reference Shaka's htmlUnescape decodes left in a media, initialization or
+// sourceURL value.
+const URL_ATTRIBUTES = new Set(['media', 'initialization', 'sourceURL']);
+const CHARACTER_REFERENCE = /&(?:amp|lt|gt|quot|apos|nbsp|lrm|rlm|#[xX]?[0-9a-fA-F]+);/;
+export function dashAttributeAllowed(name: string, value: string): boolean {
+  return !(value.includes('"') && value.includes("'") || URL_ATTRIBUTES.has(name) && CHARACTER_REFERENCE.test(value));
 }
 
 type UriParts = { scheme?: string; authority?: string; path: string; query?: string; fragment?: string };

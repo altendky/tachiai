@@ -225,6 +225,183 @@ test('open-ended timeline entries reach the SDK written out as Android expands t
   });
 });
 
+// Shaka's XML reader is not an XML parser (#1487): it skips characters
+// before an attribute's name, finds namespaced attributes through one global
+// prefix table and leaves entities in attribute values. The manifest it parses
+// is written out from the audited document, so it reads only what the audit
+// read: every element, attribute and text it sees is the audit's, unchanged.
+test('the SDK reads the written manifest as the audit read it', async ({ page }) => {
+  await page.goto('./');
+  // The pinned SDK's own XML reader, which its compiled build does not export.
+  const reader = await readFile(new URL('../node_modules/shaka-player/lib/util/tXml.js', import.meta.url), 'utf8');
+  const results = await page.evaluate(async reader => {
+    const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
+    const shaka = (await import('/harness/tests/abema-sdk.ts')).default as any;
+    const namespace: any = { util: { StringUtils: shaka.util.StringUtils, ObjectUtils: shaka.util.ObjectUtils }, log: { error() {}, warning() {} } };
+    new Function('goog', 'shaka', reader)({ provide() {}, require() {} }, namespace);
+    const TXml = namespace.util.TXml, xlink = 'http://www.w3.org/1999/xlink', scte214 = 'urn:scte:dash:scte214-extensions';
+    const uri = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
+    const privateValue = 'PRIVATE_AUXILIARY_VALUE';
+    // Every element Shaka reads is the audited one at that place, with the
+    // same attributes and text (its root's declarations aside).
+    const asAudited = (node: any, element: Element, root = true): boolean => {
+      if (node.tagName !== element.tagName) return false;
+      for (const [name, value] of Object.entries(node.attributes))
+        if (!(root && name.startsWith('xmlns')) && element.getAttribute(name) !== value) return false;
+      const children = TXml.getChildNodes(node), audited = [...element.children];
+      if (!audited.length) {
+        const text = element.textContent ?? '';
+        if ((TXml.getTextContents(node) ?? '') !== (text.trim() ? text : '')) return false;
+      }
+      let at = 0;
+      for (const child of children) {
+        while (at < audited.length && !asAudited(child, audited[at], false)) at++;
+        if (at++ >= audited.length) return false;
+      }
+      return true;
+    };
+    const write = (body: string, root = '') => {
+      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
+      const original = '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"' + root + '>' + body + '</MPD>', bytes = new TextEncoder().encode(original);
+      try {
+        policy.audit(bytes);
+        const audited: Document = (policy as any).audited.document;
+        const text = new TextDecoder().decode((policy as any).withoutIgnoredFeatures(bytes));
+        // As in the page, the written manifest is the last Shaka parses, so
+        // the global prefix table holds its declarations.
+        let before = null;
+        try { before = TXml.parseXmlString(original, 'MPD'); } catch {}
+        const read = TXml.parseXmlString(text, 'MPD');
+        return { boundary: policy.boundary, text, read, before, same: asAudited(read, audited.documentElement) };
+      } catch { return { boundary: policy.boundary } as any; }
+    };
+    const find = (node: any, name: string): any => node.tagName === name ? node :
+      TXml.getChildNodes(node).map((child: any) => find(child, name)).find(Boolean);
+    const timeline = (entries: string, template = '') => '<Period duration="PT100S"><AdaptationSet><SegmentTemplate media="$Time$.m4s"' + template + '>' +
+      '<SegmentTimeline>' + entries + '</SegmentTimeline></SegmentTemplate><Representation id="v"/></AdaptationSet></Period>';
+    // An attribute name with a leading non-letter is another attribute to Shaka.
+    const alias = write(timeline('<S t="0" d="1" _r="99"/>', ' _timescale="1000" _index="' + privateValue + '"'));
+    // A timeline pattern, chunks and an index elsewhere: Media3 reads none.
+    const pattern = write(timeline('<Pattern id="p"><P d="1" r="99"/></Pattern><S t="0" d="2" p="p" k="100"/>', ' k="100"'));
+    const representationIndex = write('<Period><AdaptationSet><Representation id="v"><BaseURL>https://linear-abematv.akamaized.net/a.mp4</BaseURL>' +
+      '<SegmentBase indexRange="0-99"><RepresentationIndex sourceURL="' + privateValue + '" range="0-9"/></SegmentBase></Representation></AdaptationSet></Period>');
+    // An XLink attribute through the global prefix table: the root binds `a`
+    // to XLink, the period rebinds it, and Shaka still finds `a:href`.
+    const prefixTable = write('<Period xmlns:a="urn:other" a:href="' + privateValue + '" a:actuate="onLoad"/>', ' xmlns:a="' + xlink + '"');
+    const prefixRead = { before: TXml.getAttributeNS(find(prefixTable.before, 'Period'), xlink, 'href'),
+      after: TXml.getAttributeNS(find(prefixTable.read, 'Period'), xlink, 'href') };
+    // Text and attribute values as the audit read them: CDATA, comments and
+    // entities.
+    const text = write('<BaseURL><![CDATA[https://linear-abematv.akamaized.net/&amp;/]]></BaseURL>' +
+      '<Period><BaseURL>a<!-- comment -->b/&lt;</BaseURL><AdaptationSet><SegmentTemplate media="$Number$.m4s"><SegmentTimeline><S t="0" d="1"/>' +
+      '</SegmentTimeline></SegmentTemplate><Representation id="a&amp;b" label=\'say "x"\'/></AdaptationSet></Period>');
+    // A processing instruction holding an element: Shaka cannot read the
+    // source at all, and reads the written manifest's one entry.
+    const instruction = write('<Period><AdaptationSet><SegmentTemplate media="$Number$.m4s"><SegmentTimeline><S t="0" d="1"/>' +
+      '<?hidden <S d="1" r="99"/>?></SegmentTimeline></SegmentTemplate><Representation id="v"/></AdaptationSet></Period>');
+    // Names Media3 reads by their written prefixes, which Shaka finds by namespace.
+    const prefixed = write('<Period><AdaptationSet><Representation id="v" scte214:supplementalCodecs="dvh1.05.01" x:supplementalProfiles="db1p" ' +
+      'xmlns:scte214="' + scte214 + '" xmlns:x="' + scte214 + '" xsi:type="t" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"/>' +
+      '</AdaptationSet></Period>');
+    const representation = find(prefixed.read, 'Representation');
+    // Callback events, whose URLs Shaka would request and Media3 ignores.
+    const events = write('<Period><EventStream schemeIdUri="urn:mpeg:dash:event:callback:2015" value="1"><Event id="1">' + privateValue +
+      '</Event></EventStream><EventStream schemeIdUri="urn:example:other"><Event id="2"/></EventStream></Period>');
+    const refusal = (body: string) => {
+      const policy = new AbemaDashPolicy(uri, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
+      const bytes = new TextEncoder().encode(body);
+      try { policy.audit(bytes); (policy as any).withoutIgnoredFeatures(bytes); } catch {}
+      return policy.boundary;
+    };
+    const root = (body: string) => '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">' + body + '</MPD>';
+    return {
+      cases: [alias, pattern, representationIndex, prefixTable, text, instruction, prefixed, events].map(item => ({ boundary: item.boundary, same: item.same })),
+      alias: { before: find(alias.before, 'S').attributes.r, after: find(alias.read, 'S').attributes.r ?? null,
+        template: Object.keys(find(alias.read, 'SegmentTemplate').attributes) },
+      pattern: { patterns: !!find(pattern.read, 'Pattern'), s: find(pattern.read, 'S').attributes,
+        template: find(pattern.read, 'SegmentTemplate').attributes.k ?? null },
+      representationIndex: !!find(representationIndex.read, 'RepresentationIndex'),
+      events: TXml.findChildren(find(events.read, 'Period'), 'EventStream').map((node: any) => node.attributes.schemeIdUri),
+      prefixRead, privateWritten: [alias, representationIndex, prefixTable, events].some(item => item.text.includes(privateValue)),
+      text: { before: TXml.getContents(find(text.before, 'BaseURL')), after: TXml.getContents(find(text.read, 'BaseURL')),
+        nested: TXml.getContents(find(find(text.read, 'Period'), 'BaseURL')),
+        id: find(text.read, 'Representation').attributes.id, idBefore: find(text.before, 'Representation').attributes.id,
+        label: find(text.read, 'Representation').attributes.label },
+      instruction: { before: instruction.before, entries: TXml.findChildren(find(instruction.read, 'SegmentTimeline'), 'S').length },
+      prefixed: { codecs: TXml.getAttributeNS(representation, scte214, 'supplementalCodecs'),
+        profiles: TXml.getAttributeNS(representation, scte214, 'supplementalProfiles'), attributes: Object.keys(representation.attributes) },
+      // The core's attribute rule (#1487): an entity left in a URL attribute
+      // and a value holding both quotes, a namespace declaration's too; and
+      // a prefixed root, which neither player finds.
+      refused: [refusal(root(timeline('<S t="0" d="1"/>', ' initialization="init&amp;amp;.mp4"'))),
+        refusal(root('<Period><AdaptationSet><Representation id="v" label="&quot;\'"/></AdaptationSet></Period>')),
+        refusal(root('<Period xmlns:x="urn:&quot;\'"/>')),
+        refusal('<m:MPD xmlns:m="urn:mpeg:dash:schema:mpd:2011" xmlns="urn:mpeg:dash:schema:mpd:2011"><Period/></m:MPD>')],
+    };
+  }, reader);
+  for (const item of results.cases) expect(item).toEqual({ boundary: 'NONE', same: true });
+  expect(results.alias).toEqual({ before: '99', after: null, template: ['media'] });
+  expect(results.pattern).toEqual({ patterns: false, s: { t: '0', d: '2', p: 'p' }, template: null });
+  expect(results.representationIndex).toBe(false);
+  expect(results.prefixRead).toEqual({ before: 'PRIVATE_AUXILIARY_VALUE', after: null });
+  expect(results.privateWritten).toBe(false);
+  expect(results.text).toEqual({ before: 'https://linear-abematv.akamaized.net/&/', after: 'https://linear-abematv.akamaized.net/&amp;/',
+    nested: 'ab/<', id: 'a&b', idBefore: 'a&amp;b', label: 'say "x"' });
+  expect(results.instruction).toEqual({ before: null, entries: 1 });
+  expect(results.prefixed).toEqual({ codecs: 'dvh1.05.01', profiles: null, attributes: ['id', 'scte214:supplementalCodecs'] });
+  expect(results.events).toEqual(['urn:example:other']);
+  expect(results.refused).toEqual(['MANIFEST', 'MANIFEST', 'MANIFEST', 'MANIFEST']);
+});
+
+// Shaka's own parser builds from the written manifest the timeline the audit
+// bounded, finds no XLink to follow and no callback event to request (#1487).
+test('the pinned SDK parser builds only the audited timeline and follows no XLink', async ({ page }) => {
+  await page.goto('./');
+  const result = await page.evaluate(async () => {
+    const { AbemaDashPolicy, guardedDashFactory } = await import('/harness/src/abema-dash-policy.ts');
+    const admissionLimits = await (await import('/harness/tests/abema-sdk.ts')).declaredLimits();
+    const shaka = (await import('/harness/tests/abema-sdk.ts')).default;
+    const source = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
+    const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
+    const parser = guardedDashFactory(policy)();
+    const configuration = shaka.util.PlayerConfiguration.createDefault().manifest;
+    configuration.dash.clockSyncUri = ''; parser.configure(configuration, () => false);
+    const requested: string[] = [], regions: string[] = [];
+    let errors = 0;
+    const host = { networkingEngine: { request: (_type: number, request: any) => {
+      requested.push(request.uris[0] === source ? 'manifest' : 'other');
+      if (request.uris[0] !== source) return shaka.util.AbortableOperation.failed(new Error('Unexpected controlled request'));
+      const xml = '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:a="http://www.w3.org/1999/xlink" type="static" mediaPresentationDuration="PT100S" minBufferTime="PT1S">' +
+        '<BaseURL>https://linear-abematv.akamaized.net/exact/</BaseURL>' +
+        '<Period xmlns:a="urn:other" a:href="https://linear-abematv.akamaized.net/exact/remote.mpd" a:actuate="onLoad" duration="PT100S">' +
+        '<EventStream schemeIdUri="urn:mpeg:dash:event:callback:2015"><Event presentationTime="1">https://linear-abematv.akamaized.net/exact/callback</Event></EventStream>' +
+        '<EventStream schemeIdUri="urn:example:other"><Event presentationTime="1"/></EventStream>' +
+        '<AdaptationSet mimeType="video/mp4" codecs="avc1.42c01e"><SegmentTemplate timescale="1" initialization="init.mp4" media="segment-$Time$-$SubNumber$.m4s">' +
+        '<SegmentTimeline><Pattern id="p"><P d="1" r="99"/></Pattern><S t="0" d="2" p="p" _r="49" k="1000"/></SegmentTimeline></SegmentTemplate>' +
+        '<Representation id="v" bandwidth="100000" width="640" height="360"/></AdaptationSet></Period></MPD>';
+      let data = new TextEncoder().encode(xml);
+      try { policy.audit(data); data = (policy as any).withoutIgnoredFeatures(data); } catch { return shaka.util.AbortableOperation.failed(new Error('Controlled audit refusal')); }
+      return shaka.util.AbortableOperation.completed({ uri: source, originalUri: source, data, headers: { 'content-type': 'application/dash+xml' } });
+    } }, filter: async () => {}, makeTextStreamsForClosedCaptions: () => {},
+      onTimelineRegionAdded: (region: any) => { regions.push(region.schemeIdUri); }, onEvent: () => {},
+      onError: () => { errors++; }, isLowLatencyMode: () => false, isAutoLowLatencyMode: () => false, enableLowLatencyMode: () => {},
+      updateDuration: () => {}, newDrmInfo: () => {}, onManifestUpdated: () => {}, getBandwidthEstimate: () => 1000000,
+      onMetadata: () => {}, onInitialVariantChosen: () => {}, getStreamingRetryParameters: () => shaka.util.PlayerConfiguration.createDefault().streaming.retryParameters };
+    try {
+      const model = await parser.start(source, host as any), stream = model.variants[0].video!;
+      const references: shaka.media.SegmentReference[] = [];
+      const iterator = stream.segmentIndex!.getIteratorForTime(0)!;
+      for (let next = iterator.next(); !next.done; next = iterator.next()) if (next.value) references.push(next.value);
+      return { references: references.map(ref => [ref.getStartTime(), ref.getEndTime(), ref.partialReferences.length]), requested, errors,
+        regions, boundary: policy.boundary };
+    } finally { await parser.stop(); }
+  });
+  // The audit's reading: one entry, unrepeated and whole (Shaka stretches a
+  // static period's last segment to the period's end).
+  expect(result).toEqual({ references: [[0, 100, 0]], requested: ['manifest'], errors: 0, regions: ['urn:example:other'], boundary: 'NONE' });
+});
+
 // Android uses the device's clock for every manifest (#1375): its UTCTiming,
 // valid or not, is removed before the SDK reads the manifest.
 test('pinned SDK uses the device clock without timing requests whatever the manifest UTCTiming says', async ({ page }) => {
@@ -453,8 +630,9 @@ test('exact SDK reference/range/stream ownership, two snapshots and early index 
 });
 
 // Android declares a single-file representation's index with its files; the
-// page admits Shaka's read of it while the stream is indexed (#1375).
-test('a single-file index is admitted only while its stream is indexed, as explicit ranges of admitted files', async ({ page }) => {
+// page admits Shaka's read of it while the stream is indexed (#1375), and
+// each read must be that stream's own (#1487).
+test('a single-file index is admitted only while its stream is indexed, as explicit ranges of its own files', async ({ page }) => {
   await page.goto('./');
   const observed = await page.evaluate(async () => {
     const { AbemaDashPolicy } = await import('/harness/src/abema-dash-policy.ts');
@@ -463,23 +641,31 @@ test('a single-file index is admitted only while its stream is indexed, as expli
     const source = 'https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=synthetic';
     const media = (name: string) => 'https://linear-abematv.akamaized.net/media/' + name;
     const advanced = shaka.net.NetworkingEngine.AdvancedRequestType;
-    const run = async (reads: { uri?: string; range?: string | null; type?: number; method?: string }[]) => {
+    type Read = { uri?: string; range?: string | null; type?: number; method?: string };
+    // Each stream is one file, with an initialization reference when given
+    // one (WebM's, read with the index).
+    const run = async (reads: Read[], options: { init?: [number, number]; other?: Read[] } = {}) => {
       const policy = new AbemaDashPolicy(source, 'a'.repeat(32), 10000, undefined, undefined, false, false, undefined, admissionLimits);
       const kinds: string[] = [];
-      const stream: any = { encrypted: false, drmInfos: [], keyIds: new Set(), createSegmentIndex: async () => {
-        if (stream.segmentIndex) return; // The SDK reads an index once.
-        for (const read of reads) {
-          const request = { method: read.method ?? 'GET', body: null, uris: [read.uri ?? media('single.mp4')],
-            headers: read.range === null ? {} : { Range: read.range ?? 'bytes=0-999' } };
-          kinds.push(await policy.admit(1, request as any, { type: read.type ?? advanced.MEDIA_SEGMENT } as any));
-        }
-        stream.segmentIndex = { getIteratorForTime: () => { let sent = false; return { next: () => {
-          if (sent) return { done: true }; sent = true;
-          return { done: false, value: { getUris: () => [media('single.mp4')], getStartByte: () => 1000, getEndByte: () => 1999,
-            getStartTime: () => 0, getEndTime: () => 10, initSegmentReference: null } };
-        } }; } };
-      } };
-      const model = { variants: [{ audio: stream }], presentationTimeline: { getSegmentAvailabilityStart: () => 0, getSegmentAvailabilityEnd: () => 10 } };
+      const single = (file: string, reads: Read[]) => {
+        const stream: any = { encrypted: false, drmInfos: [], keyIds: new Set(), createSegmentIndex: async () => {
+          if (stream.segmentIndex) return; // The SDK reads an index once.
+          for (const read of reads) {
+            const request = { method: read.method ?? 'GET', body: null, uris: [read.uri ?? media(file)],
+              headers: read.range === null ? {} : { Range: read.range ?? 'bytes=0-999' } };
+            kinds.push(await policy.admit(1, request as any, { type: read.type ?? advanced.MEDIA_SEGMENT } as any));
+          }
+          const init = options.init && { getUris: () => [media(file)], getStartByte: () => options.init![0], getEndByte: () => options.init![1] };
+          stream.segmentIndex = { getIteratorForTime: () => { let sent = false; return { next: () => {
+            if (sent) return { done: true }; sent = true;
+            return { done: false, value: { getUris: () => [media(file)], getStartByte: () => 1000, getEndByte: () => 1999,
+              getStartTime: () => 0, getEndTime: () => 10, initSegmentReference: init ?? null } };
+          } }; } };
+        } };
+        return stream;
+      };
+      const model = { variants: [{ audio: single('single.mp4', reads), video: options.other && single('other.mp4', options.other) }],
+        presentationTimeline: { getSegmentAvailabilityStart: () => 0, getSegmentAvailabilityEnd: () => 10 } };
       try { await policy.publish(model as any); } catch {}
       return { kinds, boundary: policy.boundary, published: policy.publicationStage };
     };
@@ -488,8 +674,14 @@ test('a single-file index is admitted only while its stream is indexed, as expli
       { type: advanced.MEDIA_SEGMENT } as any); } catch {}
     return {
       index: await run([{}]),
-      webm: await run([{ type: advanced.INIT_SEGMENT }, {}]),
+      webm: await run([{ type: advanced.INIT_SEGMENT }, {}], { init: [0, 999] }),
+      both: await run([{}], { other: [{}] }),
       third: await run([{}, {}, {}]),
+      // Another stream's file, read in this stream's window.
+      otherStream: await run([{ uri: media('other.mp4') }], { other: [] }),
+      otherFile: await run([{ uri: media('elsewhere.mp4') }]),
+      noInitialization: await run([{ type: advanced.INIT_SEGMENT }, {}]),
+      otherInitialization: await run([{ type: advanced.INIT_SEGMENT, range: 'bytes=0-99' }, {}], { init: [0, 999] }),
       openRange: await run([{ range: 'bytes=0-' }]),
       noRange: await run([{ range: null }]),
       foreign: await run([{ uri: 'https://foreign.invalid/single.mp4' }]),
@@ -500,7 +692,10 @@ test('a single-file index is admitted only while its stream is indexed, as expli
   });
   expect(observed.index).toEqual({ kinds: ['index'], boundary: 'NONE', published: 'PUBLISH' });
   expect(observed.webm).toEqual({ kinds: ['index', 'index'], boundary: 'NONE', published: 'PUBLISH' });
+  expect(observed.both).toEqual({ kinds: ['index', 'index'], boundary: 'NONE', published: 'PUBLISH' });
   expect(observed.third.boundary).toBe('EARLY_INDEX');
+  for (const refused of [observed.otherStream, observed.otherFile, observed.noInitialization, observed.otherInitialization])
+    expect(refused).toMatchObject({ boundary: 'EARLY_INDEX', published: 'REFERENCES' });
   for (const refused of [observed.openRange, observed.noRange, observed.foreign, observed.query])
     expect(refused).toMatchObject({ kinds: [], boundary: 'EARLY_INDEX' });
   expect(observed.head).toMatchObject({ kinds: [], boundary: 'RESOURCE' });

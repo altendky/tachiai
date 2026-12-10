@@ -29,7 +29,7 @@ const packet = () => {
   userId: 'fresh_synthetic_user', licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=' + privateValue + '&ct=program&cid=' + episode };
 };
 const evidence = (closed = false, changes = {}) => ({ stage: closed ? 'cleanup' : 'play', boundary: closed ? 'CANCELLED' : 'NONE', http: null,
-  publicationStage: 'PUBLISH', auxiliaryReason: null, utcScheme: null, sdkCode: null, frames: 130, advancedMs: 5400, width: 640, height: 360,
+  publicationStage: 'PUBLISH', auxiliaryReason: null, sdkCode: null, frames: 130, advancedMs: 5400, width: 640, height: 360,
   counts: { manifest: 1, initialization: 2, segment: 8, deniedDrm: 0 }, licenseRequests: 1, licenseResponses: 1, licenseStatus: 200, licenseTransformed: true,
   cdm: { accesses: 1, mediaKeys: 1, sessions: 1, messages: 1, initialRequests: 1, responses: 1, updates: 1,
     updateAccepted: true, sessionClosed: closed, violation: false }, ...changes });

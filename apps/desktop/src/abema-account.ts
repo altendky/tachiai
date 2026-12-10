@@ -13,7 +13,7 @@ import type {
   AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult, AbemaAccountStatus as CoreAccountStatus,
   AbemaAccountFailure as CoreAccountFailure, AbemaReadinessConfig, AbemaAccountGrantTimes, AbemaAccountSessionEvent, AbemaAccountSessionState,
   AbemaReadinessStatus, AbemaReadinessAnswer, AbemaReadinessEvent, AbemaReadinessMemo, AbemaAccountAction, AbemaAccountActivity,
-  AbemaAccountProgress as CoreAccountProgress,
+  AbemaAccountProgress as CoreAccountProgress, AbemaCollectionState, AbemaRenewalCandidateStep, CatalogAccess,
 } from '../../../build/core/node/tachiai_core_web.js';
 import { abemaCollectionUrl, abemaMyListResponse, abemaMyListRetryAt, parseAbemaCollection, type AbemaCollectionKind, type AbemaMyListCore, type AbemaMyListEntry,
   type AbemaMyListPage } from './abema-my-list.js';
@@ -147,7 +147,11 @@ export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | '
 type AbemaSessionCoreFunction = 'abemaAccountSessionStart' | 'abemaAccountSessionStep' | 'abemaAccountLimits' | 'abemaAccountExpiryWaitMs' |
   'abemaAccountWallUsable' | 'abemaReadinessConfig' | 'abemaReadinessApply' | 'abemaReadinessEvidence' | 'abemaAccountForegroundAction' | 'abemaAccountInForeground' |
   'abemaAccountActionStart' | 'abemaAccountActionEnd' |
-  'abemaSignInReturn' | 'abemaSignInOffersFinish';
+  'abemaSignInReturn' | 'abemaSignInOffersFinish' | AbemaCollectionCoreFunction;
+// My List's and History's access and answers, and the renewal candidate's
+// outcome table: the core's (#1494), as Android applies them.
+type AbemaCollectionCoreFunction = 'abemaCatalogAccess' | 'abemaCollectionResponse' | 'abemaCollectionProofAccess' |
+  'abemaRenewalCandidateVerdict';
 // The core (renewal's rules and My List's page), and where renewal plans are
 // kept between runs of the app.
 // `diagnostic` writes the account's steps to the diagnostics file
@@ -163,10 +167,15 @@ const coreFailure = (failure: AbemaAccountFailure) =>
 const coreProgress = (progress: AbemaAccountProgress) =>
   progress.toLowerCase().replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()) as CoreAccountProgress;
 const progressOf = (progress: CoreAccountProgress) => progress.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AbemaAccountProgress;
+// A list's access as the core's ('authorizationRequired') and back ('AUTHORIZATION_REQUIRED').
+type ListAccess = Exclude<AbemaMyListAccess, 'CHECKING'>;
+const coreAccess = (access: ListAccess) => access.toLowerCase().replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()) as CatalogAccess;
+const accessOf = (access: CatalogAccess) => access.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as ListAccess;
 
 const coreResults: Record<AbemaRenewalResult, CoreRenewalResult> = {
   SUCCESS: 'success', INTERACTION_REQUIRED: 'interactionRequired', CANCELLED: 'cancelled', TEMPORARY_FAILURE: 'temporaryFailure', STORAGE_FAILURE: 'storageFailure',
 };
+const renewalResults = Object.fromEntries(Object.entries(coreResults).map(([page, core]) => [core, page])) as Record<CoreRenewalResult, AbemaRenewalResult>;
 // A saved grant's public scheduling metadata.
 const generationOf = (record: StoredAbemaAccount): AbemaGrantGeneration =>
   ({ generation: record.generation, acceptedWallMs: record.acceptedAtMs, expiresWallMs: record.expiresAtMs });
@@ -201,7 +210,10 @@ function completionOf(core: AbemaRenewalCore, result: AbemaReadiness, ownerCance
 }
 // A saved grant's public times, for the core's session.
 const timesOf = (record: StoredAbemaAccount): AbemaAccountGrantTimes => ({ acceptedWallMs: record.acceptedAtMs, expiresWallMs: record.expiresAtMs });
-// The app keeps at most 16 provider instances; this bounds what the page can ask for.
+// This bounds what the page can ask for. It is a cache bound, not the data
+// model's limit on provider instances (modelLimits().maxProviderInstances,
+// 16): entries busy or keeping a saved account are never evicted, and those of
+// removed instances stay until evicted, so it leaves room for twice as many.
 const MAXIMUM_INSTANCES = 32;
 
 interface Pending {
@@ -227,7 +239,7 @@ interface MyList {
   kind: AbemaCollectionKind;
   record: StoredAbemaAccount;
   route: string;
-  access: 'PENDING' | 'AVAILABLE' | 'AUTHORIZATION_REQUIRED' | 'NOT_VERIFIED';
+  access: 'PENDING' | ListAccess;
   seed?: AbemaMyListPage;
   // The page's single-use continuation token and ABEMA's own value behind it.
   continuation?: { token: string; next: string };
@@ -728,6 +740,11 @@ export class AbemaAccounts {
       !entry.pending && sameRecord(entry.record, record) && this.host.route() === route && this.clock.now() < deadline;
     const timer = this.clock.setTimeout(() => { renewal.expired = true; abort.abort(); }, Math.max(0, deadline - this.clock.now()));
     const stopped = (): AbemaRenewalResult => renewal.expired || this.clock.now() >= deadline ? 'TEMPORARY_FAILURE' : 'CANCELLED';
+    // The core's outcome for each candidate step (Android's renewal operation).
+    const verdict = (step: AbemaRenewalCandidateStep): AbemaRenewalResult | undefined => {
+      const result = this.core.abemaRenewalCandidateVerdict(step);
+      return result === null || result === undefined ? undefined : renewalResults[result];
+    };
     try {
       // The host may answer at once; the operation's state is set before it runs.
       await Promise.resolve();
@@ -735,8 +752,10 @@ export class AbemaAccounts {
       let grant: AbemaAccountGrant | undefined;
       try { grant = await this.host.renew({ instanceId, current }, abort.signal); } catch { grant = undefined; }
       if (!current()) return stopped();
-      if (!grant) return 'TEMPORARY_FAILURE';
-      if (decodedAbemaGrant(this.core, grant.bearer, grant.userId, this.clock.now()).expiresAtMs !== grant.expiresAtMs) return 'CANCELLED';
+      if (!grant) return verdict({ kind: 'delivered', present: false }) ?? 'TEMPORARY_FAILURE';
+      const decoded = verdict({ kind: 'decoded', consistent:
+        decodedAbemaGrant(this.core, grant.bearer, grant.userId, this.clock.now()).expiresAtMs === grant.expiresAtMs });
+      if (decoded) return decoded;
       const candidate = grant;
       const eligible = () => current() && this.clock.now() < candidate.expiresAtMs;
       const ask = async (url: string) => {
@@ -746,19 +765,22 @@ export class AbemaAccounts {
         return this.reply(reply);
       };
       const profile = abemaProfileResult(this.core, ...await ask(abemaProfileUrl(this.core, candidate.userId)));
-      if (abemaProfileCheck(this.core, profile, candidate.userId) !== 'verified') return 'TEMPORARY_FAILURE';
+      const refusedProfile = verdict({ kind: 'profile', check: abemaProfileCheck(this.core, profile, candidate.userId) });
+      if (refusedProfile) return refusedProfile;
       const email = abemaEmailResult(this.core, ...await ask(abemaEmailUrl(this.core, candidate.userId)));
-      if (abemaEmailCheck(this.core, email) !== 'verified') return 'TEMPORARY_FAILURE';
-      if (candidate.userId !== record.userId) return eligible() ? 'INTERACTION_REQUIRED' : 'CANCELLED';
-      if (!eligible()) return 'TEMPORARY_FAILURE';
-      if (candidate.expiresAtMs <= record.expiresAtMs) return 'TEMPORARY_FAILURE';
+      const refusedEmail = verdict({ kind: 'email', check: abemaEmailCheck(this.core, email) });
+      if (refusedEmail) return refusedEmail;
+      const sameUser = candidate.userId === record.userId, stillEligible = eligible();
+      const adoption = verdict({ kind: 'adoption', sameUser, eligible: stillEligible,
+        extends: sameUser && stillEligible && candidate.expiresAtMs > record.expiresAtMs });
+      if (adoption) return adoption;
       const stored = await this.store.replace(instanceId, candidate, this.clock.now(), eligible);
       if (entry.epoch === epoch && sameRecord(entry.record, record)) this.adoptRenewed(entry, stored);
       return 'SUCCESS';
     } catch (error) {
-      if (error instanceof AbemaAccountError && error.category === 'STORAGE_FAILED') return 'STORAGE_FAILURE';
-      if (error instanceof AbemaAccountError && error.category === 'CANCELLED') return current() ? 'CANCELLED' : stopped();
-      return current() ? 'TEMPORARY_FAILURE' : stopped();
+      // A storage failure stands; otherwise one no longer current stopped.
+      const result = verdict({ kind: 'failed', failure: coreFailure(error instanceof AbemaAccountError ? error.category : 'TEMPORARY') }) ?? 'TEMPORARY_FAILURE';
+      return result === 'STORAGE_FAILURE' || current() ? result : stopped();
     } finally { this.clock.clearTimeout(timer); }
   }
   // One account request for a renewal: its own 15-second limit within the
@@ -1116,17 +1138,17 @@ export class AbemaAccounts {
     return this.collectionOf(entry, list.kind) === list && entry.session.validated && this.connected(entry) && entry.record === list.record &&
       this.wallUsable(entry, list.record) && this.host.route() === list.route;
   }
-  // Android's access(): no saved account needs one (AUTHORIZATION_REQUIRED),
-  // an expired one reconnection; a validated account's list is AVAILABLE only
-  // once its first page has been read, and a refused page needs the account again.
+  // Android's access(), the core's rule (#1494): no saved account needs one
+  // (AUTHORIZATION_REQUIRED), an expired one reconnection; a validated
+  // account's list is AVAILABLE only once its first page has been read, and a
+  // refused page needs the account again.
   private collectionAccess(entry: Entry, kind: AbemaCollectionKind): AbemaMyListAccess {
     const checking = !entry.loaded || entry.busy && (entry.progress === 'READING' || entry.progress === 'CHECKING');
-    const status = entry.session.status;
-    if (entry.record && this.clock.now() >= entry.record.expiresAtMs || status === 'reconnectRequired') return 'RECONNECT_REQUIRED';
-    if (!entry.record) return checking ? 'CHECKING' : status === 'missing' || status === 'paused' ? 'AUTHORIZATION_REQUIRED' : 'NOT_VERIFIED';
-    const list = this.collectionOf(entry, kind);
-    if (!list || !this.listCurrent(entry, list)) return checking ? 'CHECKING' : 'NOT_VERIFIED';
-    return list.access === 'PENDING' ? 'CHECKING' : list.access;
+    const record = entry.record, list = record ? this.collectionOf(entry, kind) : undefined;
+    const state: AbemaCollectionState = !list || !this.listCurrent(entry, list) ? { kind: 'absent' } :
+      list.access === 'PENDING' ? { kind: 'pending' } : { kind: 'proven', access: coreAccess(list.access) };
+    const access = this.core.abemaCatalogAccess(checking, !!record, !!record && this.clock.now() >= record.expiresAtMs, entry.session.status, state);
+    return access === null || access === undefined ? 'CHECKING' : accessOf(access);
   }
   private queueList<T>(entry: Entry, run: () => Promise<T>): Promise<T> {
     const result = entry.lists.then(run, run);
@@ -1160,8 +1182,12 @@ export class AbemaAccounts {
         if (!this.listCurrent(entry, list)) return;
         const response = await this.fetchMyList(instanceId, list);
         if (!this.listCurrent(entry, list)) return;
-        if (response.status === 200 && response.page) { list.access = 'AVAILABLE'; list.seed = response.page; }
-        else list.access = response.status === 401 || response.status === 403 ? 'AUTHORIZATION_REQUIRED' : 'NOT_VERIFIED';
+        // The core's proof rule: a page proves the list, a refusal needs the
+        // account again, anything else is not verified.
+        const access = response.status === 200 && !response.page ? 'NOT_VERIFIED' :
+          accessOf(this.core.abemaCollectionProofAccess(this.core.abemaCollectionResponse(response.status)));
+        list.access = access;
+        if (access === 'AVAILABLE') list.seed = response.page;
       } catch { if (list.access === 'PENDING') list.access = 'NOT_VERIFIED'; }
       finally { this.publish(); }
     });
@@ -1199,13 +1225,14 @@ export class AbemaAccounts {
       try {
         const response = await this.fetchMyList(instanceId, list, next);
         if (!this.listCurrent(entry, list)) return failure('ACCESS_REQUIRED');
-        if (response.status === 200 && response.page) return this.page(list, response.page);
-        if (response.status === 401 || response.status === 403) {
+        const answer = this.core.abemaCollectionResponse(response.status);
+        if (answer === 'page' && response.page) return this.page(list, response.page);
+        if (answer === 'accessRequired') {
           // Android's collectionRefused: the saved grant is kept, but the list needs the account again.
           list.access = 'AUTHORIZATION_REQUIRED'; list.seed = undefined; list.continuation = undefined; this.publish();
           return failure('ACCESS_REQUIRED');
         }
-        return response.status === 429 ? failure('RATE_LIMITED', response.retryAtMs ?? null) : failure('TEMPORARY');
+        return answer === 'rateLimited' ? failure('RATE_LIMITED', response.retryAtMs ?? null) : failure('TEMPORARY');
       } catch { return failure(this.listCurrent(entry, list) ? 'TEMPORARY' : 'ACCESS_REQUIRED'); }
     });
   }

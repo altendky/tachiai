@@ -19,7 +19,7 @@ import type { AppShellLine, DesktopUpdateLine, LicenseFile, LicensesLine, Picker
   WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
-import { abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
+import { abemaAccountControls, abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
   desktopAbemaAccounts, type AbemaAccountView, type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
 // One status line of Watch's startup walk (the route engine's
@@ -730,13 +730,14 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       const [pending] = abemaOpeningLines(core);
       container.replaceChildren(node('p', pending)); return true;
     }
-    // A sign-in in progress shows Cancel after half a second, as on Android.
+    // A sign-in in progress shows Cancel after half a second, as on Android:
+    // the core's controls (#1494).
+    let pendingStarted = false;
     if (!state.canCancel) abemaPendingSince.delete(provider.id);
-    else if (!abemaPendingSince.has(provider.id)) { abemaPendingSince.set(provider.id, Date.now()); setTimeout(render, 500); }
-    const showPending = state.canCancel && Date.now() - (abemaPendingSince.get(provider.id) ?? Date.now()) >= 500;
-    const reading = state.progress === 'READING';
-    const idleActions = enabled && ready && !reading && !state.busy && !state.canCancel;
-    const canForget = enabled && ready && state.progress !== 'FORGETTING';
+    else if (!abemaPendingSince.has(provider.id)) { abemaPendingSince.set(provider.id, Date.now()); pendingStarted = true; }
+    const controls = abemaAccountControls(core, state, ready, enabled, Date.now() - (abemaPendingSince.get(provider.id) ?? Date.now()));
+    if (pendingStarted && controls.pendingRevealMs !== null && controls.pendingRevealMs !== undefined) setTimeout(render, controls.pendingRevealMs);
+    const showPending = controls.showCancel, idleActions = controls.actionsEnabled, canForget = controls.forgetEnabled;
     const help = abemaAccountHelp(core, state);
     const heading = node('div', undefined, 'section-heading');
     const helpAction = button('ⓘ', () => {
@@ -754,15 +755,15 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         actions.append(button(say({ kind: 'cancel' }), () => dialog.close()), confirm); content.append(actions);
       } },
     ]);
-    menu.querySelector('button')!.disabled = !(enabled && ready);
+    menu.querySelector('button')!.disabled = !controls.menuEnabled;
     heading.append(node('h2', say({ kind: 'abemaAccount' })), menu, helpAction);
     const row = node('div', undefined, 'settings-row'), status = node('span', abemaCompactStatus(core, state, ready), 'row-copy');
     status.setAttribute('role', 'status'); row.append(status);
     if (showPending) { const progress = node('span', undefined, 'account-progress'); progress.setAttribute('aria-hidden', 'true'); row.append(progress); }
-    const main = button(say({ kind: showPending ? 'cancel' : state.status === 'CONNECTED' ? 'openAccount' : 'connectByEmail' }), () => {
+    const main = button(say(controls.mainLine), () => {
       if (showPending) void bridge.cancel(provider.id); else void bridge.connect(provider.id);
     });
-    main.disabled = showPending ? !(enabled && ready && state.progress !== 'FORGETTING') : !idleActions;
+    main.disabled = !controls.mainEnabled;
     row.append(main); container.replaceChildren(heading, row);
     return false;
   };

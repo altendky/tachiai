@@ -549,6 +549,7 @@ functions! {
     abema_account_checking_text();
     account_actions_pending_text(checking);
     abema_account_compact(status, progress, busy, ready);
+    abema_account_controls(status, progress, busy, ready, enabled, pending, pending_elapsed_ms);
     abema_account_detail_text(status, progress);
     abema_account_failure_status(failure);
     abema_account_help_text(status, progress);
@@ -602,6 +603,7 @@ functions! {
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
     abema_renewal_failure_result(failure);
+    abema_renewal_candidate_verdict(step);
     abema_renewal_ledger_decode(#[bytes] document) -> Result;
     abema_renewal_ledger_encode(records) -> Result bytes;
     abema_renewal_ledger_limits();
@@ -688,6 +690,7 @@ functions! {
     abema_timeline_sprite_allowed(prefix, url);
     abema_declared_media_verdict(url, manifest);
     abema_license_allowed(url, method, binding, media_token);
+    abema_license_request_admissible(url, method);
     abema_media_source_verdict(url, source, media_token);
     abema_replay_source_bound(url, advertised, episode_id, media_token, manifest_query);
     abema_replay_stream_allowed(stream);
@@ -724,6 +727,10 @@ functions! {
     abema_news_playback_urls(body_text, format) -> Result;
     abema_collection_continuation_valid(value);
     abema_collection_url(collection, next);
+    abema_collection_response(status);
+    abema_collection_proof_access(response);
+    abema_catalog_access(checking, saved, expired, status, list);
+    abema_collection_entries_valid(collection, entries);
     abema_collection_title_valid(value);
     abema_history(body_text) -> Result;
     abema_json_check(body_text);
@@ -776,6 +783,7 @@ functions! {
     abema_retry_at_ms(retry_after, now_wall_ms);
     abema_public_bundles();
     abema_public_bundle_limits();
+    abema_public_bundle_response(expected_bytes, status, content_type, content_length, content_encoding);
     abema_metadata_runtime();
     abema_metadata_operation_rules(operation);
     abema_metadata_refusal(operation, failure);

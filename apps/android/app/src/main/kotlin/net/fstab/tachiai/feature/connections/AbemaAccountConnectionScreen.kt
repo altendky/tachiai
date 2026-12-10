@@ -25,6 +25,7 @@ import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.delay
 import net.fstab.tachiai.provider.abema.account.*
 import net.fstab.tachiai.core.abemaAccountCompact
+import net.fstab.tachiai.core.abemaAccountControls
 import net.fstab.tachiai.core.abemaAccountCompactText
 import net.fstab.tachiai.core.abemaAccountDetailText
 import net.fstab.tachiai.core.abemaAccountHelpText
@@ -38,25 +39,29 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
     onValidate: () -> Unit, onForget: () -> Unit, ready: Boolean = true,
     onSignInAgain: (() -> Unit)? = null, enabled: Boolean = true, onBack: (() -> Unit)? = null,
     onCancelConnection: (() -> Unit)? = null) {
-    val reading = state.progress == AbemaAccountProgress.READING
     val connectionPending = onCancelConnection != null
-    var showPending by remember(connectionPending) { mutableStateOf(false) }
-    LaunchedEffect(connectionPending) {
-        if (connectionPending) { delay(500); showPending = true }
+    // The shared core decides the controls (#1494): Cancel after half a
+    // second pending, and which actions are enabled.
+    var pendingElapsedMs by remember(connectionPending) { mutableLongStateOf(0L) }
+    val controls = abemaAccountControls(state.status.core(), state.progress.core(), state.busy, ready, enabled,
+        connectionPending, pendingElapsedMs)
+    LaunchedEffect(connectionPending, controls.pendingRevealMs) {
+        controls.pendingRevealMs?.let { delay(it); pendingElapsedMs += it }
     }
-    val idleActions = enabled && ready && !reading && !state.busy && !connectionPending
-    val canForget = enabled && ready && state.progress != AbemaAccountProgress.FORGETTING
+    val showPending = controls.showCancel
+    val idleActions = controls.actionsEnabled
+    val canForget = controls.forgetEnabled
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingForget by remember { mutableStateOf(false) }
     LaunchedEffect(enabled, ready) { if (!enabled || !ready) { menuOpen = false; confirmingForget = false } }
     val help = abemaAccountHelpText(state.status.core(), state.progress.core()).render()
     val actions: @Composable RowScope.() -> Unit = {
         Box {
-            IconButton(onClick = { menuOpen = true }, enabled = enabled && ready,
+            IconButton(onClick = { menuOpen = true }, enabled = controls.menuEnabled,
                 modifier = Modifier.semantics { contentDescription = SettingsLine.AbemaAccountActions.render() }) {
                 Text("⋮", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
             }
-            DropdownMenu(expanded = menuOpen && enabled && ready, onDismissRequest = { menuOpen = false }) {
+            DropdownMenu(expanded = menuOpen && controls.menuEnabled, onDismissRequest = { menuOpen = false }) {
                 onSignInAgain?.let { action -> DropdownMenuItem(text = { Text(SettingsLine.SignInAgain.render()) }, enabled = idleActions,
                     onClick = { menuOpen = false; action() }) }
                 DropdownMenuItem(text = { Text(SettingsLine.CheckConnection.render()) }, enabled = idleActions,
@@ -85,16 +90,16 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
             }
             Box(Modifier.weight(1.6f), contentAlignment = Alignment.CenterEnd) {
                 Button({ if (showPending) onCancelConnection?.invoke() else onConnect() },
-                    enabled = if (showPending) enabled && ready && state.progress != AbemaAccountProgress.FORGETTING else idleActions,
+                    enabled = controls.mainEnabled,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text((if (showPending) SettingsLine.Cancel else if (state.status == AbemaAccountStatus.CONNECTED) SettingsLine.OpenAccount else SettingsLine.ConnectByEmail).render(),
+                    Text(controls.mainLine.render(),
                         style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center)
                 }
             }
         }
     }
-    if (confirmingForget && enabled && ready) AlertDialog(onDismissRequest = { confirmingForget = false },
+    if (confirmingForget && controls.menuEnabled) AlertDialog(onDismissRequest = { confirmingForget = false },
         title = { Text(SettingsLine.ForgetAbemaAccount.render()) },
         text = { Text(SettingsLine.ForgetAbemaAccountDetail.render()) },
         confirmButton = { TextButton(onClick = { confirmingForget = false; onForget() }, enabled = canForget) { Text(SettingsLine.ForgetAccount.render()) } },

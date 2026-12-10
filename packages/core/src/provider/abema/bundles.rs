@@ -115,6 +115,71 @@ pub fn abema_public_bundle_limits() -> AbemaPublicBundleLimits {
     }
 }
 
+/// The JavaScript content types a public bundle may be answered with.
+const JAVASCRIPT_TYPES: [&str; 3] = [
+    "application/javascript",
+    "text/javascript",
+    "application/x-javascript",
+];
+
+/// Whether a public bundle's response headers admit reading its body.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaPublicBundleResponse {
+    Accepted,
+    /// Not a 200.
+    StatusRefused,
+    /// Not a JavaScript content type.
+    TypeRefused,
+    /// A declared length over the limit, or (counting the bytes themselves)
+    /// other than the pinned size.
+    SizeRefused,
+}
+
+/// Whether a public bundle's response headers admit reading its body
+/// (Android's `AbemaPublicBundleHttp`): a 200 with a JavaScript
+/// `content_type` (parameters ignored, any case) whose declared
+/// `content_length`, if any, is within the limit and, unless
+/// `content_encoding` names an encoding other than `identity` (so the
+/// length counts encoded bytes), exactly `expected_bytes`. The body is still
+/// checked against its pin.
+#[export]
+pub fn abema_public_bundle_response(
+    expected_bytes: i32,
+    status: i32,
+    content_type: Option<String>,
+    content_length: Option<i64>,
+    content_encoding: Option<String>,
+) -> AbemaPublicBundleResponse {
+    if status != 200 {
+        return AbemaPublicBundleResponse::StatusRefused;
+    }
+    let media_type = content_type.map(|value| {
+        value
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase()
+    });
+    if !media_type.is_some_and(|value| JAVASCRIPT_TYPES.contains(&value.as_str())) {
+        return AbemaPublicBundleResponse::TypeRefused;
+    }
+    let encoded = content_encoding.is_some_and(|value| {
+        let value = value.trim().to_ascii_lowercase();
+        !value.is_empty() && value != "identity"
+    });
+    match content_length {
+        Some(length)
+            if length > i64::from(MAXIMUM_BYTES)
+                || !encoded && length != i64::from(expected_bytes) =>
+        {
+            AbemaPublicBundleResponse::SizeRefused
+        }
+        _ => AbemaPublicBundleResponse::Accepted,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

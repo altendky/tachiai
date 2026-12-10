@@ -1,0 +1,442 @@
+{
+  "function": "abema_catalog_access",
+  "description": "My List's or History's access as the catalog shows it, null while it is still being found (the desktop's collectionAccess; Android's AbemaCollectionAccountBinding.access). A missing or paused account with nothing saved needs authorization, as Android's shared account owner answers a guest.",
+  "cases": [
+    {
+      "name": "nothing saved, missing",
+      "input": {
+        "checking": false,
+        "saved": false,
+        "expired": false,
+        "status": "missing",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "nothing saved, missing, checking",
+      "input": {
+        "checking": true,
+        "saved": false,
+        "expired": false,
+        "status": "missing",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing saved, unverified",
+      "input": {
+        "checking": false,
+        "saved": false,
+        "expired": false,
+        "status": "unverified",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "nothing saved, unverified, checking",
+      "input": {
+        "checking": true,
+        "saved": false,
+        "expired": false,
+        "status": "unverified",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing saved, paused",
+      "input": {
+        "checking": false,
+        "saved": false,
+        "expired": false,
+        "status": "paused",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "nothing saved, paused, checking",
+      "input": {
+        "checking": true,
+        "saved": false,
+        "expired": false,
+        "status": "paused",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing saved, connected",
+      "input": {
+        "checking": false,
+        "saved": false,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "nothing saved, connected, checking",
+      "input": {
+        "checking": true,
+        "saved": false,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing saved, reconnectRequired",
+      "input": {
+        "checking": false,
+        "saved": false,
+        "expired": false,
+        "status": "reconnectRequired",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "reconnectRequired"
+    },
+    {
+      "name": "nothing saved, reconnectRequired, checking",
+      "input": {
+        "checking": true,
+        "saved": false,
+        "expired": false,
+        "status": "reconnectRequired",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "reconnectRequired"
+    },
+    {
+      "name": "nothing saved, notVerified",
+      "input": {
+        "checking": false,
+        "saved": false,
+        "expired": false,
+        "status": "notVerified",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "nothing saved, notVerified, checking",
+      "input": {
+        "checking": true,
+        "saved": false,
+        "expired": false,
+        "status": "notVerified",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing saved, temporary",
+      "input": {
+        "checking": false,
+        "saved": false,
+        "expired": false,
+        "status": "temporary",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "nothing saved, temporary, checking",
+      "input": {
+        "checking": true,
+        "saved": false,
+        "expired": false,
+        "status": "temporary",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing saved, storageFailed",
+      "input": {
+        "checking": false,
+        "saved": false,
+        "expired": false,
+        "status": "storageFailed",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "nothing saved, storageFailed, checking",
+      "input": {
+        "checking": true,
+        "saved": false,
+        "expired": false,
+        "status": "storageFailed",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "saved, connected, absent",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "saved, connected, absent, checking",
+      "input": {
+        "checking": true,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "saved, connected, pending",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "pending"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "saved, connected, pending, checking",
+      "input": {
+        "checking": true,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "pending"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "saved, connected, proven available",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "proven",
+          "access": "available"
+        }
+      },
+      "expected": "available"
+    },
+    {
+      "name": "saved, connected, proven available, checking",
+      "input": {
+        "checking": true,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "proven",
+          "access": "available"
+        }
+      },
+      "expected": "available"
+    },
+    {
+      "name": "saved, connected, proven authorizationRequired",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "proven",
+          "access": "authorizationRequired"
+        }
+      },
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "saved, connected, proven authorizationRequired, checking",
+      "input": {
+        "checking": true,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "proven",
+          "access": "authorizationRequired"
+        }
+      },
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "saved, connected, proven notVerified",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "proven",
+          "access": "notVerified"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "saved, connected, proven notVerified, checking",
+      "input": {
+        "checking": true,
+        "saved": true,
+        "expired": false,
+        "status": "connected",
+        "list": {
+          "kind": "proven",
+          "access": "notVerified"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "saved, unverified, no list",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "unverified",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "saved, paused, no list",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "paused",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "saved, notVerified, no list",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "notVerified",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "saved, temporary, no list",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "temporary",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "saved, storageFailed, no list",
+      "input": {
+        "checking": false,
+        "saved": true,
+        "expired": false,
+        "status": "storageFailed",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "saved and expired, even while checking",
+      "input": {
+        "checking": true,
+        "saved": true,
+        "expired": true,
+        "status": "connected",
+        "list": {
+          "kind": "proven",
+          "access": "available"
+        }
+      },
+      "expected": "reconnectRequired"
+    },
+    {
+      "name": "expired without a saved grant is not read",
+      "input": {
+        "checking": false,
+        "saved": false,
+        "expired": true,
+        "status": "missing",
+        "list": {
+          "kind": "absent"
+        }
+      },
+      "expected": "authorizationRequired"
+    }
+  ]
+}

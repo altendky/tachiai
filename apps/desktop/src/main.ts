@@ -285,7 +285,7 @@ if (!app.requestSingleInstanceLock()) {
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
       fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), runtimePins,
         appSession) : undefined,
-      admitted: url => !routes.blocks(url), pins: runtimePins, limits: abemaRuntimeLimits(core),
+      admitted: url => !routes.blocks(url), core, pins: runtimePins, limits: abemaRuntimeLimits(core),
       routeWaitMs: core.routeStartupLimits().startupDeadlineMs });
     installUpdateIpc(ipcMain, appWindows, new Updates());
     // Quitting stops the routes first (will-quit); the new instance starts

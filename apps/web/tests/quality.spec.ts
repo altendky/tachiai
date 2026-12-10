@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import type { TimingCore } from '../src/player';
+import { coreTrack, validRequest, webTrack, type QualityKind } from '../src/quality';
 
 async function open(page: Page, duplicate = true) {
   await page.goto('pair.html');
@@ -476,4 +480,22 @@ test('Quality panel renders only observed numeric formats and leaves unknown pro
   // Status shows the same observed formats as Android's plain quality lines.
   expect(readbacks.status).toContain('A quality:\nVideo: 320×? AVC ? kb/s; audio: AAC ? kb/s 2 ch ? Hz\n');
   expect(readbacks.status).not.toMatch(/SDK|observedAtPositionMs|declaredBitrateBps|[{}]/);
+});
+
+// The stores and IPC parse a request themselves (#1376): the check keeps its
+// shape and agrees with the core's quality_request_valid on every vector the
+// web's request can carry.
+test('the web request check agrees with the shared core', () => {
+  const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
+  const suite = JSON.parse(readFileSync(new URL('../../../conformance/viewer/quality/request-valid.json', import.meta.url), 'utf8')) as
+    { cases: { name: string; input: { kind: QualityKind; request: Parameters<TimingCore['qualityRequestValid']>[1] } }[] };
+  const fields = ['kind', 'codec', 'bitrateBps', 'width', 'height', 'channelCount', 'sampleRateHz'] as const;
+  let compared = 0;
+  for (const { name, input } of suite.cases) {
+    const track = input.request.track, request = track === null ? null : webTrack(track);
+    if (track && request && fields.some(field => coreTrack(request)[field] !== track[field])) continue;
+    expect(validRequest(request, input.kind), name).toBe(core.qualityRequestValid(input.kind, input.request));
+    compared++;
+  }
+  expect(compared).toBeGreaterThan(15);
 });

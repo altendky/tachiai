@@ -680,6 +680,8 @@ functions! {
     viewer_overlay_plan(input);
     viewer_pane_insets(pane, clear_top, clear_right, clear_bottom);
     viewer_notice_timing();
+    scrub_preview_size(width, density, horizontal_padding, vertical_padding);
+    scrub_preview_place(size, bar, row_top, thumb_x, density);
     viewer_notices_next(state, event);
     quality_request_valid(kind, request);
     quality_resolve(input);
@@ -687,6 +689,8 @@ functions! {
     quality_choices(readback, control);
     quality_field(input);
     quality_details(input);
+    quality_sdk_default_text(requested, message);
+    quality_sdk_default_details_text(kind, requested);
     skip_hold_refusal(plan);
     marked_alignment_refusal(plan, delta_ms);
     relative_nudge_refusal(outcome, delay_limited);
@@ -694,17 +698,23 @@ functions! {
     viewer_status_text(status);
     viewer_transport_next(state, event);
     viewer_transport_shown_ms(state, holding, scrubbing_ms, position_ms);
+    viewer_navigation(input);
+    viewer_scrub_next(state, bar, event);
     viewer_transport_mode(paired, ready_a, ready_b);
     viewer_transport_offer(mode);
     viewer_transport_mode_status(mode, playing);
     viewer_transport_playing(mode);
     viewer_controls(input);
+    viewer_back_step(input);
+    viewer_back_action(viewer_handled, viewer_open, viewer_shown, starting);
     viewer_timing_steps_ms();
     viewer_text(line);
     viewer_status_line_text(status, volume_failed);
     viewer_status_details_text(details);
     scrub_target_text(position);
     skip_flash_text(amount, position);
+    viewer_interaction();
+    viewer_controls_auto_hide(input);
 }
 
 fn camel_case(snake: &str) -> String {

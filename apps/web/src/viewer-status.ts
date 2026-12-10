@@ -1,7 +1,7 @@
 import type { CommandResult, Observation, TimingCore } from './player';
 import type { TimingAttempt } from './pair';
 import type { ViewerNoticeTiming, ViewerNoticesEvent, ViewerNoticesState, ViewerStatus, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
-import { coreControl, coreTrack, sdkDefaultLine, type QualityKind } from './quality';
+import { coreControl, coreRequest, coreTrack, type QualityKind } from './quality';
 import { renderText } from './core-text';
 
 // The viewer's status (#732): the pair's play and timing status, the Status
@@ -74,7 +74,7 @@ export function markStatus(core: ViewerStatusCore, result: CommandResult, attemp
 // core's English (#991): the formats buffered at the playhead, the bandwidth
 // estimate, the alternatives offered and each kind's requested quality. A
 // player that keeps its default selection words its own request lines.
-export type QualityDetailsCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'qualityDetails' | 'qualityDetailsText' | 'qualityRequestText'>;
+export type QualityDetailsCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'qualityDetails' | 'qualityDetailsText' | 'qualitySdkDefaultDetailsText'>;
 export function qualityDetails(core: QualityDetailsCore, feed: Observation): string {
   const formats = feed.playheadFormats, quality = feed.quality, kinds = ['video', 'audio'] as const;
   const estimate = quality.bandwidthEstimateBps;
@@ -89,7 +89,8 @@ export function qualityDetails(core: QualityDetailsCore, feed: Observation): str
     availableCount: offered.length + quality.video.omitted + quality.audio.omitted,
     controls: kinds.filter(manual).map(kind => coreControl(kind, quality[kind])),
   })));
-  return text + kinds.filter(kind => !manual(kind)).map(kind => `\n${sdkDefaultLine(core, kind, quality[kind])}`).join('');
+  return text + kinds.filter(kind => !manual(kind))
+    .map(kind => `\n${renderText(core.qualitySdkDefaultDetailsText(kind, coreRequest(quality[kind].requested)))}`).join('');
 }
 
 // Full status lives in the Status panel. A change shows as a brief notice

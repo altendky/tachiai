@@ -1,0 +1,84 @@
+{
+  "function": "viewer_controls_auto_hide",
+  "description": "Whether the shown controls hide by themselves (#1376), as Android's hideControls.",
+  "cases": [
+    {
+      "name": "playing with nothing over the controls hides them",
+      "input": {
+        "input": {
+          "shown": true,
+          "covered": false,
+          "playing": true,
+          "focusHeld": false,
+          "scrubbing": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "hidden controls stay hidden",
+      "input": {
+        "input": {
+          "shown": false,
+          "covered": false,
+          "playing": true,
+          "focusHeld": false,
+          "scrubbing": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "paused keeps them",
+      "input": {
+        "input": {
+          "shown": true,
+          "covered": false,
+          "playing": false,
+          "focusHeld": false,
+          "scrubbing": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an open panel, menu or Stop playback? keeps them",
+      "input": {
+        "input": {
+          "shown": true,
+          "covered": true,
+          "playing": true,
+          "focusHeld": false,
+          "scrubbing": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a focused control keeps them",
+      "input": {
+        "input": {
+          "shown": true,
+          "covered": false,
+          "playing": true,
+          "focusHeld": true,
+          "scrubbing": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a pending scrub keeps them",
+      "input": {
+        "input": {
+          "shown": true,
+          "covered": false,
+          "playing": true,
+          "focusHeld": false,
+          "scrubbing": true
+        }
+      },
+      "expected": false
+    }
+  ]
+}

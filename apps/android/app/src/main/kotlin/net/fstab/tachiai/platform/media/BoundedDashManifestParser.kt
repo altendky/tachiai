@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.ParserException
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.dash.manifest.AdaptationSet
 import androidx.media3.exoplayer.dash.manifest.Period
 import androidx.media3.exoplayer.dash.manifest.UrlTemplate
@@ -23,12 +22,25 @@ import java.io.InputStream
 import java.net.URI
 import java.time.Instant
 import org.xmlpull.v1.XmlPullParser
+import net.fstab.tachiai.core.DashPeriodRef
+import net.fstab.tachiai.core.DashSegmentRangeInput
+import net.fstab.tachiai.core.DashSegmentWindow
+import net.fstab.tachiai.core.DashSegmentWindowInput
+import net.fstab.tachiai.core.DashTimelineEntry
+import net.fstab.tachiai.core.DashTimelineInput
+import net.fstab.tachiai.core.dashPeriodsOutOfSync
+import net.fstab.tachiai.core.dashRetainedPeriods
+import net.fstab.tachiai.core.dashRetentionLimits
+import net.fstab.tachiai.core.dashSegmentRange
+import net.fstab.tachiai.core.dashSegmentWindow
+import net.fstab.tachiai.core.dashTimelineRetention
 
 internal enum class DashManifestPolicyEvent { DECLARED_PATHS, REFUSED }
 
 // #568/#618: the manifest window reaches this far beyond the rewind buffer's
 // span, so a retained segment straddling the eviction horizon stays inside it.
-internal const val RETAINED_WINDOW_SLACK_MS = 30_000L
+// The retention rules here are the shared core's (#1375, dash_*).
+internal val RETAINED_WINDOW_SLACK_MS: Long = dashRetentionLimits().retainedWindowSlackMs
 internal enum class DashManifestPolicyStage {
     INPUT, PREFLIGHT, SDK_PARSE, MODEL_COUNTS, REPRESENTATIONS, SEGMENT_INDEX, SEGMENT_RANGE, RANGED_URI, MODEL_POLICY, PUBLISH,
 }
@@ -73,7 +85,7 @@ internal class BoundedDashManifestParser(
     private val onOutOfSync: () -> Unit = {},
 ) : ParsingLoadable.Parser<DashManifest> {
     // Timeline entries seen in earlier refreshes, per period/adaptation/timescale.
-    private val retainedTimelines = HashMap<String, java.util.TreeMap<Long, Long>>()
+    private val retainedTimelines = HashMap<String, List<DashTimelineEntry>>()
     private var lastPeriods: List<Period> = emptyList()
 
     override fun parse(uri: Uri, input: InputStream): DashManifest {
@@ -85,8 +97,7 @@ internal class BoundedDashManifestParser(
             // cache's eviction horizon, read once per refresh.
             var extensionMs: Long? = null
             fun widened(depthMs: Long): Long = if (liveCache == null || depthMs <= 0) depthMs else
-                depthMs + (extensionMs ?: (liveCache.retentionBeyondWindowMs(depthMs) + RETAINED_WINDOW_SLACK_MS)
-                    .also { extensionMs = it })
+                depthMs + (extensionMs ?: liveCache.windowExtensionMs(depthMs).also { extensionMs = it })
             stage = DashManifestPolicyStage.PREFLIGHT
             require(preflight(bytes.toString(Charsets.UTF_8)))
             stage = DashManifestPolicyStage.SDK_PARSE
@@ -128,28 +139,17 @@ internal class BoundedDashManifestParser(
                     var start = startNumber
                     if (cache != null && key != null && !timeline.isNullOrEmpty() && timescale > 0 && mediaTemplate != null) {
                         val times = timeline.map { checkNotNull(elementTimes[it]) }
-                        val retained = retainedTimelines.getOrPut("$key|$adaptationIndex|$timescale|$presentationTimeOffset") {
-                            java.util.TreeMap() }
-                        times.forEach { retained[it[0]] = it[1] }
-                        val cached = cache.cachedStartsUs(key, adaptationIndex)
-                        val prepend = ArrayDeque<LongArray>()
-                        var expect = times.first()[0]
-                        for (entry in retained.headMap(times.first()[0], false).descendingMap().entries) {
-                            val time = entry.key; val length = entry.value
-                            if (Math.addExact(time, length) != expect) break
-                            val us = Util.scaleLargeTimestamp(time - presentationTimeOffset, C.MICROS_PER_SECOND, timescale)
-                            if (cached.none { kotlin.math.abs(it - us) <= 1_000 }) break
-                            prepend.addFirst(longArrayOf(time, length)); expect = time
-                        }
-                        // Keep the history bounded to what can still be retained.
-                        while (retained.size > 1024 || (retained.isNotEmpty() && retained.firstKey() < expect &&
-                            retained.size > times.size + prepend.size + 64)) retained.pollFirstEntry()
+                        val historyKey = "$key|$adaptationIndex|$timescale|$presentationTimeOffset"
                         // Renumber only when segment URLs do not depend on $Number$.
                         val numbered = mediaTemplate.buildUri("r", 1, 0, 0) != mediaTemplate.buildUri("r", 2, 0, 0)
-                        val count = if (numbered) minOf(prepend.size.toLong(), maxOf(0L, startNumber)).toInt() else prepend.size
-                        if (count > 0) {
-                            merged = prepend.toList().takeLast(count).map { buildSegmentTimelineElement(it[0], it[1]) } + timeline
-                            if (numbered) start = startNumber - count
+                        val retention = checkNotNull(dashTimelineRetention(DashTimelineInput(
+                            retainedTimelines[historyKey].orEmpty(), times.map { DashTimelineEntry(it[0], it[1]) },
+                            cache.cachedStartsUs(key, adaptationIndex).toList(), timescale, presentationTimeOffset,
+                            numbered, startNumber)))
+                        retainedTimelines[historyKey] = retention.history
+                        if (retention.prepend.isNotEmpty()) {
+                            merged = retention.prepend.map { buildSegmentTimelineElement(it.time, it.duration) } + timeline
+                            start = retention.startNumber
                         }
                     }
                     return defaultTemplate(initialization, timescale, presentationTimeOffset, start, endNumber,
@@ -268,26 +268,26 @@ internal class BoundedDashManifestParser(
         val count = index.getSegmentCount(durationUs)
         // Finite indexes return their whole history. A closed long live period
         // must not turn a short live-window admission into thousands of URLs.
-        if (manifest.dynamic && count >= 0 && manifest.availabilityStartTimeMs >= 0 &&
-            manifest.timeShiftBufferDepthMs > 0) {
-            val origin = Math.multiplyExact(Math.addExact(manifest.availabilityStartTimeMs, periodStartMs), 1000)
-            val lower = maxOf(0L, Math.subtractExact(Math.subtractExact(nowUs, origin),
-                Math.multiplyExact(manifest.timeShiftBufferDepthMs, 1000)))
-            val upper = Math.subtractExact(endUs, origin)
-            if (count == 0L || upper <= lower || (durationUs != C.TIME_UNSET && lower >= durationUs))
-                return LongRange.EMPTY
-            var first = maxOf(index.firstSegmentNum, index.getSegmentNum(lower, durationUs))
-            var endExclusive = minOf(Math.addExact(index.firstSegmentNum, count),
-                Math.addExact(index.getSegmentNum(Math.subtractExact(upper, 1), durationUs), 1))
-            // getSegmentNum clamps at explicit timeline ends, even when that
-            // entire timeline is outside the requested temporal interval.
-            if (first < endExclusive) {
-                val segmentDuration = index.getDurationUs(first, durationUs)
-                require(segmentDuration > 0)
-                if (Math.addExact(index.getTimeUs(first), segmentDuration) <= lower) first = Math.addExact(first, 1)
-                if (first < endExclusive && index.getTimeUs(endExclusive - 1) >= upper) endExclusive--
+        val window = checkNotNull(dashSegmentWindow(DashSegmentWindowInput(manifest.dynamic, count,
+            manifest.availabilityStartTimeMs.takeIf { it >= 0 }, periodStartMs, manifest.timeShiftBufferDepthMs,
+            durationUs.takeIf { it != C.TIME_UNSET }, nowUs / 1000)))
+        when (window) {
+            is DashSegmentWindow.Empty -> return LongRange.EMPTY
+            is DashSegmentWindow.Live -> {
+                val lower = window.lowerUs
+                val upper = window.upperUs
+                val first = maxOf(index.firstSegmentNum, index.getSegmentNum(lower, durationUs))
+                val endExclusive = minOf(Math.addExact(index.firstSegmentNum, count),
+                    Math.addExact(index.getSegmentNum(Math.subtractExact(upper, 1), durationUs), 1))
+                // getSegmentNum clamps at explicit timeline ends, even when that
+                // entire timeline is outside the requested temporal interval.
+                val within = first < endExclusive
+                val range = checkNotNull(dashSegmentRange(DashSegmentRangeInput(lower, upper, first, endExclusive,
+                    if (within) index.getTimeUs(first) else 0, if (within) index.getDurationUs(first, durationUs) else 0,
+                    if (within) index.getTimeUs(endExclusive - 1) else 0)))
+                return declaredDashSegmentNumbers(range.first, range.count)
             }
-            return declaredDashSegmentNumbers(first, maxOf(0L, Math.subtractExact(endExclusive, first)))
+            is DashSegmentWindow.Available -> Unit
         }
         val first = index.getFirstAvailableSegmentNum(durationUs, nowUs)
         val futureFirst = index.getFirstAvailableSegmentNum(durationUs, endUs)
@@ -306,22 +306,18 @@ internal class BoundedDashManifestParser(
 internal fun <P> nativeRetainedDashPeriods(previous: List<P>, server: List<P>, id: (P) -> String?,
     startMs: (P) -> Long, retainable: (String) -> Boolean): List<P> {
     val first = server.firstOrNull() ?: return emptyList()
-    val kept = ArrayDeque<P>()
-    for (period in previous.filter { startMs(it) < startMs(first) }.asReversed()) {
-        val key = id(period) ?: break
-        if (server.any { id(it) == key } || !retainable(key)) break
-        kept.addFirst(period)
-    }
-    return kept.toList()
+    val candidates = previous.filter { startMs(it) < startMs(first) }
+    val kept = dashRetainedPeriods(previous.map { DashPeriodRef(id(it), startMs(it)) },
+        server.map { DashPeriodRef(id(it), startMs(it)) },
+        candidates.mapNotNull(id).distinct().filter(retainable))
+    return candidates.takeLast(kept)
 }
 
 // #722: a live refresh is out of sync when, after the periods that ended
 // before its first one, the previous refresh had more periods than it has:
 // Media3's own rule, which with no reloads left fails the feed (2000).
-internal fun nativeDashPeriodsOutOfSync(previousStartsMs: List<Long>, firstStartMs: Long, count: Int): Boolean {
-    val removed = previousStartsMs.takeWhile { it < firstStartMs }.size
-    return previousStartsMs.size - removed > count
-}
+internal fun nativeDashPeriodsOutOfSync(previousStartsMs: List<Long>, firstStartMs: Long, count: Int): Boolean =
+    dashPeriodsOutOfSync(previousStartsMs, firstStartMs, count)
 
 // Retryable, unlike a policy refusal: the provider's next refresh may agree
 // with the one the player is still playing.

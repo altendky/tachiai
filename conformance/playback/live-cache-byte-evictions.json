@@ -1,0 +1,108 @@
+{
+  "function": "live_cache_byte_evictions",
+  "description": "Which bodies go first over the byte cap (#618, Android's NativeLiveSegmentCache.evictLocked).",
+  "cases": [
+    {
+      "name": "within the cap",
+      "input": {
+        "bodies": [
+          {
+            "bytes": 10,
+            "mediaStartMs": 0
+          },
+          {
+            "bytes": 10,
+            "mediaStartMs": 2000
+          }
+        ],
+        "storedBytes": 20,
+        "maxBytes": 20
+      },
+      "expected": []
+    },
+    {
+      "name": "the oldest by content time, not arrival",
+      "input": {
+        "bodies": [
+          {
+            "bytes": 10,
+            "mediaStartMs": 4000
+          },
+          {
+            "bytes": 10,
+            "mediaStartMs": 0
+          },
+          {
+            "bytes": 10,
+            "mediaStartMs": 2000
+          }
+        ],
+        "storedBytes": 30,
+        "maxBytes": 15
+      },
+      "expected": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "initialization segments stay",
+      "input": {
+        "bodies": [
+          {
+            "bytes": 5,
+            "mediaStartMs": null
+          },
+          {
+            "bytes": 10,
+            "mediaStartMs": 2000
+          },
+          {
+            "bytes": 10,
+            "mediaStartMs": 0
+          }
+        ],
+        "storedBytes": 25,
+        "maxBytes": 10
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "equal starts keep the host's order",
+      "input": {
+        "bodies": [
+          {
+            "bytes": 10,
+            "mediaStartMs": 0
+          },
+          {
+            "bytes": 10,
+            "mediaStartMs": 0
+          }
+        ],
+        "storedBytes": 20,
+        "maxBytes": 10
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "only initialization over the cap",
+      "input": {
+        "bodies": [
+          {
+            "bytes": 30,
+            "mediaStartMs": null
+          }
+        ],
+        "storedBytes": 30,
+        "maxBytes": 10
+      },
+      "expected": []
+    }
+  ]
+}

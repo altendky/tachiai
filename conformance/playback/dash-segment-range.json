@@ -1,0 +1,129 @@
+{
+  "function": "dash_segment_range",
+  "description": "A live window's segment range trimmed to the segments overlapping it (#568, Android's BoundedDashManifestParser.segmentNumbers).",
+  "cases": [
+    {
+      "name": "segments within the window",
+      "input": {
+        "input": {
+          "lowerUs": 10000000,
+          "upperUs": 30000000,
+          "first": 5,
+          "endExclusive": 15,
+          "firstTimeUs": 10000000,
+          "firstDurationUs": 2000000,
+          "lastTimeUs": 28000000
+        }
+      },
+      "expected": {
+        "first": 5,
+        "count": 10
+      }
+    },
+    {
+      "name": "a first segment that ends at the window's start is dropped",
+      "input": {
+        "input": {
+          "lowerUs": 10000000,
+          "upperUs": 30000000,
+          "first": 4,
+          "endExclusive": 15,
+          "firstTimeUs": 8000000,
+          "firstDurationUs": 2000000,
+          "lastTimeUs": 28000000
+        }
+      },
+      "expected": {
+        "first": 5,
+        "count": 10
+      }
+    },
+    {
+      "name": "a last segment that starts at the window's end is dropped",
+      "input": {
+        "input": {
+          "lowerUs": 10000000,
+          "upperUs": 30000000,
+          "first": 5,
+          "endExclusive": 16,
+          "firstTimeUs": 10000000,
+          "firstDurationUs": 2000000,
+          "lastTimeUs": 30000000
+        }
+      },
+      "expected": {
+        "first": 5,
+        "count": 10
+      }
+    },
+    {
+      "name": "an index clamped to a timeline before the window",
+      "input": {
+        "input": {
+          "lowerUs": 10000000,
+          "upperUs": 30000000,
+          "first": 3,
+          "endExclusive": 4,
+          "firstTimeUs": 6000000,
+          "firstDurationUs": 2000000,
+          "lastTimeUs": 6000000
+        }
+      },
+      "expected": {
+        "first": 4,
+        "count": 0
+      }
+    },
+    {
+      "name": "an empty range",
+      "input": {
+        "input": {
+          "lowerUs": 10000000,
+          "upperUs": 30000000,
+          "first": 5,
+          "endExclusive": 5,
+          "firstTimeUs": 0,
+          "firstDurationUs": 0,
+          "lastTimeUs": 0
+        }
+      },
+      "expected": {
+        "first": 5,
+        "count": 0
+      }
+    },
+    {
+      "name": "a reversed range is empty",
+      "input": {
+        "input": {
+          "lowerUs": 10000000,
+          "upperUs": 30000000,
+          "first": 6,
+          "endExclusive": 5,
+          "firstTimeUs": 0,
+          "firstDurationUs": 0,
+          "lastTimeUs": 0
+        }
+      },
+      "expected": {
+        "first": 6,
+        "count": 0
+      }
+    },
+    {
+      "name": "a segment without a duration is refused",
+      "input": {
+        "input": {
+          "lowerUs": 10000000,
+          "upperUs": 30000000,
+          "first": 5,
+          "endExclusive": 15,
+          "firstTimeUs": 10000000,
+          "firstDurationUs": 0,
+          "lastTimeUs": 28000000
+        }
+      },
+      "expected": null
+    }
+  ]
+}

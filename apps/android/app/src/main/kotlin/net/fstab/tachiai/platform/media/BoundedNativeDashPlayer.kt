@@ -19,7 +19,6 @@ import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.dash.DashMediaSource
@@ -166,7 +165,7 @@ internal class BoundedNativeDashPlayer(
             // Opt-in comparison retains the same initialized session through
             // clear periods. Player release still ends it on Stop/background/
             // deadline; the one-exchange gate is unchanged.
-            .setSessionKeepaliveMs(if (keepDrmSessionForClearTransitions) 300_000L else C.TIME_UNSET)
+            .setSessionKeepaliveMs(if (keepDrmSessionForClearTransitions) TUNING.drmSessionKeepaliveMs else C.TIME_UNSET)
             .setLoadErrorHandlingPolicy(policy)
             .build(callback)
         val prewarm = initialDrmFormat?.let { format ->
@@ -198,7 +197,7 @@ internal class BoundedNativeDashPlayer(
             // Equal minimum and maximum keep loading continuously. With a 5 s
             // minimum, a live feed held behind its window start stopped loading
             // until 5 s remained, then asked for a segment already removed (1002).
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 30_000, 1_000, 2_000).build())
+            .setLoadControl(nativeLoadControl())
             .build().also { owned ->
                 cleanup.own(-10, ownerThread = true) {
                     observeNativeFailure(NativeFailureStage.BEFORE_PLAYER_RELEASE, observedFailure) {

@@ -573,6 +573,24 @@ and follow `NativePlaybackDiagnosticsTest`'s sequences step by step.
 | Ages | `native_diagnostic_age` | `nativeDiagnosticAge` |
 | Decoder counters | `NativeVideoCounterState`, `NativeVideoDiagnosticCounters`, `native_video_counter_state`, `native_video_counters_observe` | `NativeVideoCounterTracker` compares decoder identities and passes whether it is the same decoder |
 
+### Live rewind and player tuning
+
+The same module holds the rules of a live feed's in-memory rewind buffer
+(#568, #618, #711, #722) and a native player's fixed tuning (#1375). The host
+keeps the bodies, its player's parser and segment index, the recording queue
+and the logs. The HLS recorder's state crosses into the core on each refresh
+and comes back with the rewritten playlist. The host resolves segment
+references the way its own player does, because the cache is keyed by the
+URLs that player requests. Only Android has a native player and a rewind
+buffer; the web and desktop players use neither.
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| HLS recorder | `hls_recorder_references`, `hls_recorder_rewrite`, `hls_recorder_report_due` and their records | `NativeHlsLiveRecorder.kt` keeps the state, resolves references with `java.net.URI`, publishes to the cache and logs |
+| Rewind buffer | `live_cache_limits`, `live_cache_rendition`, `live_recorded_format`, `live_recorded_rendition_pinned`, `live_cache_record_due_ms`, `live_cache_horizon_ms`, `live_cache_byte_evictions` | `NativeLiveSegmentCache.kt`, `NativeRecordedRenditionSelection.kt` |
+| Live DASH retention | `dash_retention_limits`, `dash_live_window_extension_ms`, `dash_timeline_retention`, `dash_retained_periods`, `dash_periods_out_of_sync`, `dash_segment_window`, `dash_segment_range` | `BoundedDashManifestParser.kt` (Media3's parser, segment index and URL templates stay) |
+| Player tuning | `native_player_tuning` (buffer durations, the live target range and catch-up speeds, the rewritten playlist cap, the DRM keepalive, playback budgets and the media setup limit), `quality_track_of_format` | `BoundedNativePlayer.kt`, `BoundedNativeDashPlayer.kt`, `NativePlaybackBudget.kt`, `BoundedMediaDataSource.kt`, `NativePlayerQuality.kt` |
+
 ## Failure journal
 
 `packages/core/src/journal` holds the failure journal (#757, #1380): the

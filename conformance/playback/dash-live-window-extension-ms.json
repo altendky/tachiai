@@ -1,0 +1,46 @@
+{
+  "function": "dash_live_window_extension_ms",
+  "description": "How far a live DASH manifest's window is widened (#618, Android's BoundedDashManifestParser.widened, from BoundedDashManifestRetentionTest and NativeLiveSegmentCacheTest).",
+  "cases": [
+    {
+      "name": "near live",
+      "input": {
+        "windowMs": 60000,
+        "behindLiveMs": 0
+      },
+      "expected": 150000
+    },
+    {
+      "name": "held 5 minutes behind",
+      "input": {
+        "windowMs": 60000,
+        "behindLiveMs": 300000
+      },
+      "expected": 300000
+    },
+    {
+      "name": "past the delay limit",
+      "input": {
+        "windowMs": 60000,
+        "behindLiveMs": 900000
+      },
+      "expected": 360000
+    },
+    {
+      "name": "a window longer than the cap",
+      "input": {
+        "windowMs": 3600000,
+        "behindLiveMs": 0
+      },
+      "expected": 30000
+    },
+    {
+      "name": "no window",
+      "input": {
+        "windowMs": 0,
+        "behindLiveMs": 0
+      },
+      "expected": 150000
+    }
+  ]
+}

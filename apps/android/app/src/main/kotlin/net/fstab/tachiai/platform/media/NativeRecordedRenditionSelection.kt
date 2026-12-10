@@ -7,6 +7,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.upstream.BandwidthMeter
 import com.google.common.collect.ImmutableList
+import net.fstab.tachiai.core.LiveRendition
+import net.fstab.tachiai.core.LiveTrackFormat
+import net.fstab.tachiai.core.liveRecordedFormat
 
 // #711: the rendition whose history a live feed's rewind buffer recorded, as
 // its representation id and bandwidth.
@@ -14,11 +17,11 @@ internal data class NativeRecordedRendition(val id: String, val bandwidth: Int)
 
 // The one format of a group the player may use while pinned: the recorded
 // representation itself, or in another period (an ad break) the closest
-// bandwidth, the same rule the cache records by.
+// bandwidth, the same rule the cache records by (the core's live_recorded_format).
 @UnstableApi
 internal fun nativeRecordedFormat(formats: List<Format>, recorded: NativeRecordedRendition): Format? =
-    formats.firstOrNull { it.id == recorded.id }
-        ?: formats.minByOrNull { kotlin.math.abs(it.bitrate.toLong() - recorded.bandwidth) }
+    liveRecordedFormat(formats.map { LiveTrackFormat(it.id, it.bitrate) }, LiveRendition(recorded.id, recorded.bandwidth))
+        ?.let(formats::get)
 
 // Adaptive selection as usual, except that while a live feed plays older than
 // its provider's window it stays on the rendition the rewind buffer recorded.

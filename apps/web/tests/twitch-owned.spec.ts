@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from '../src/twitch-proof';
+import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-policy';
 
 for (const refusal of ['fetch-rejected', 'http-status', 'sdk'] as const) test(`owned failure status belongs to its request after a successful manifest (${refusal})`, async ({page, baseURL}) => {
   let revocations = 0, masters = 0, children = 0, unexpected = 0;
@@ -11,7 +11,7 @@ for (const refusal of ['fetch-rejected', 'http-status', 'sdk'] as const) test(`o
     const json = (body: unknown) => route.fulfill({json: body});
     if (uri.href === 'https://id.twitch.tv/oauth2/device') await json({device_code: 'synthetic-device', user_code: 'TEST1234',
       verification_uri: 'https://www.twitch.tv/activate', expires_in: 600, interval: 1});
-    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await json({access_token: 'synthetic-browser-grant', token_type: 'bearer', expires_in: 3600});
+    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await json({access_token: 'synthetic-browser-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: 3600});
     else if (uri.href === 'https://id.twitch.tv/oauth2/validate') await json({client_id: TWITCH_PROOF_CLIENT, scopes: [TWITCH_PROOF_SCOPE], user_id: '12345', expires_in: 3600});
     else if (uri.href === 'https://id.twitch.tv/oauth2/revoke') { revocations++; await route.fulfill({status: 200, body: ''}); }
     else if (uri.href === 'https://gql.twitch.tv/gql') await json({data: {videoPlaybackAccessToken: {signature: 'synthetic', value: '{}'}}});
@@ -54,7 +54,7 @@ for (const lifetime of ['finite', 'bounded-unknown'] as const) test(`owned provi
       await json({ device_code: 'synthetic-device', user_code: 'TEST1234',
         verification_uri: 'https://www.twitch.tv/activate', expires_in: 600, interval: 1 });
     } else if (uri.href === 'https://id.twitch.tv/oauth2/token') {
-      await json({ access_token: 'synthetic-browser-grant', token_type: 'bearer',
+      await json({ access_token: 'synthetic-browser-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE],
         ...(lifetime === 'finite' ? { expires_in: 3600 } : {}) });
     } else if (uri.href === 'https://id.twitch.tv/oauth2/validate') {
       await json({ client_id: TWITCH_PROOF_CLIENT, scopes: [TWITCH_PROOF_SCOPE], user_id: '12345',
@@ -102,9 +102,10 @@ for (const lifetime of ['finite', 'bounded-unknown'] as const) test(`owned provi
   expect(revocations).toBe(1); expect(unexpected).toBe(0);
 });
 
+// The core's usable answer is explicitly not forbidden without its reason.
 for (const fixture of [
-  { authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' }, status: 'not-forbidden', reason: 'NONE', manifestEndpoint: 'unversioned-live' },
-  { authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' }, status: 'not-forbidden', reason: 'NONE' },
+  { authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' }, status: 'not-forbidden', reason: 'absent', manifestEndpoint: 'unversioned-live' },
+  { authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' }, status: 'not-forbidden', reason: 'absent' },
   { authorization: { isForbidden: true, forbiddenReasonCode: 'GEOBLOCKED' }, status: 'forbidden', reason: 'GEOBLOCKED' },
   { authorization: { isForbidden: false, forbiddenReasonCode: 'UNAUTHORIZED' }, status: 'unavailable', reason: 'UNAUTHORIZED' },
   { authorization: undefined, status: 'unavailable', reason: 'absent' },
@@ -117,7 +118,7 @@ for (const fixture of [
     const json = (body: unknown) => route.fulfill({ json: body });
     if (uri.href === 'https://id.twitch.tv/oauth2/device') await json({ device_code: 'synthetic-device', user_code: 'TEST1234',
       verification_uri: 'https://www.twitch.tv/activate', expires_in: 600, interval: 1 });
-    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await json({ access_token: 'synthetic-browser-grant', token_type: 'bearer', expires_in: 3600 });
+    else if (uri.href === 'https://id.twitch.tv/oauth2/token') await json({ access_token: 'synthetic-browser-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: 3600 });
     else if (uri.href === 'https://id.twitch.tv/oauth2/validate') await json({ client_id: TWITCH_PROOF_CLIENT,
       scopes: [TWITCH_PROOF_SCOPE], user_id: '12345', expires_in: 3600 });
     else if (uri.href === 'https://id.twitch.tv/oauth2/revoke') { revoked++; await route.fulfill({ status: 200, body: '' }); }

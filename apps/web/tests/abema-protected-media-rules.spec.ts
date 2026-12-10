@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 // The provider frame's copy of the shared core's ABEMA media, CDN and license
 // rules must give every one of the core's own answers (#991).
 const vectors = (name: string) => JSON.parse(readFileSync(new URL(`../../../conformance/provider/abema/${name}.json`, import.meta.url), 'utf8'));
-const suites = ['cdn-host', 'media-source', 'replay-source-bound', 'declared-media', 'license'].map(name => vectors(name));
+const suites = ['cdn-host', 'media-source', 'replay-source-bound', 'replay-stream', 'declared-media', 'license'].map(name => vectors(name));
 
 test.beforeEach(async ({ page }) => { await page.goto('./'); });
 
@@ -14,7 +14,9 @@ test('the provider frame applies the shared core ABEMA media rules', async ({ pa
     const run: Record<string, (input: any) => unknown> = {
       abema_cdn_host: input => rules.abemaCdnHost(input.host),
       abema_media_source_verdict: input => rules.abemaMediaSourceVerdict(input.url, input.source, input.mediaToken),
-      abema_replay_source_bound: input => rules.abemaReplaySourceBound(input.url, input.advertised, input.episodeId, input.mediaToken),
+      abema_replay_source_bound: input => rules.abemaReplaySourceBound(input.url, input.advertised, input.episodeId, input.mediaToken,
+        input.manifestQuery),
+      abema_replay_stream_allowed: input => rules.abemaReplayStreamAllowed(input.stream),
       abema_declared_media_verdict: input => rules.abemaDeclaredMediaVerdict(input.url, input.manifest),
       abema_license_allowed: input => rules.abemaLicenseAllowed(input.url, input.method, input.binding, input.mediaToken),
     };

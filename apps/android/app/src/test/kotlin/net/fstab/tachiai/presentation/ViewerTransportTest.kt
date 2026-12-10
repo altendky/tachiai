@@ -57,7 +57,6 @@ class ViewerTransportTest {
         assertEquals(10_000L, viewerScrubStepMs(0, 600_000))
         assertEquals(30_000L, viewerScrubStepMs(800, 600_000))
         assertEquals(10_000L, viewerScrubStepMs(800, 60_000))
-        assertEquals("→ 1:42:10 / 3:24:00", formatScrubTarget(6_130_000, replay))
     }
 
     @Test fun singleTapWaitsForADoubleTapThatSkipsByHalf() {
@@ -119,9 +118,6 @@ class ViewerTransportTest {
         assertEquals("−1:35", formatTransportPosition(85_000, 180_000, live = true))
         assertEquals("LIVE", formatTransportPosition(179_000, 180_000, live = true))
         assertEquals("1:25 / 3:00", formatTransportPosition(85_000, 180_000, live = false))
-        assertEquals("→ −1:35", formatScrubTarget(85_000, 180_000, live = true))
-        assertEquals("→ LIVE", formatScrubTarget(180_000, 180_000, live = true))
-        assertEquals("→ 1:25 / 3:00", formatScrubTarget(85_000, 180_000))
         assertEquals("1:35 behind live", describeTransportPosition(85_000, 180_000, live = true))
         assertEquals("Live", describeTransportPosition(180_000, 180_000, live = true))
         assertEquals("1:25 of 3:00", describeTransportPosition(85_000, 180_000, live = false))

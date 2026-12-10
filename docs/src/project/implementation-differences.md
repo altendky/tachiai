@@ -602,7 +602,8 @@ differ:
   a Shaka error passes only a neutral category to the core (network errors as
   I/O categories, a live playhead behind the seek range as behind the live
   window, which offers Go live), the pane shows no player number, and a Shaka
-  DRM error is the license failure.
+  DRM error is the license failure. The core makes this mapping too
+  (`shaka_player_failure`, #1372).
 - As on Android, a Twitch feed records each refused media request before its
   player's own failure, and the core's latch decides which one the pane and
   Status panel report. A feed stops recording when it fails; other sessions

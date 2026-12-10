@@ -26,6 +26,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import androidx.core.view.ViewCompat
+import net.fstab.tachiai.core.ViewerLine
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.viewerText
 import net.fstab.tachiai.platform.media.NativeMixedPair
 import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.PrototypePlaybackController
@@ -228,7 +231,7 @@ class NativePairViewerTransportTest {
             fixture.settle()
             assertTrue(text(fixture.viewer, "LIVE").isShown)
             assertTrue(live.isEnabled)
-            assertEquals(LIVE_AT_EDGE, ViewCompat.getStateDescription(live)?.toString())
+            assertEquals(viewerText(ViewerLine.AtLive).render(), ViewCompat.getStateDescription(live)?.toString())
             live.performClick()
             assertEquals(1, fixture.a.seeks.size)
             assertEquals("Already live.", fixture.notice.text.toString())

@@ -1,0 +1,1388 @@
+{
+  "function": "viewer_text",
+  "description": "The viewer's own labels, accessibility names and lines, in Android's NativePairViewer wording (#1376).",
+  "cases": [
+    {
+      "name": "audio",
+      "input": {
+        "line": {
+          "kind": "audio"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Audio"
+          }
+        ]
+      }
+    },
+    {
+      "name": "timing",
+      "input": {
+        "line": {
+          "kind": "timing"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing"
+          }
+        ]
+      }
+    },
+    {
+      "name": "more",
+      "input": {
+        "line": {
+          "kind": "more"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "More"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop",
+      "input": {
+        "line": {
+          "kind": "stop"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop description",
+      "input": {
+        "line": {
+          "kind": "stopDescription"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stop playback"
+          }
+        ]
+      }
+    },
+    {
+      "name": "live",
+      "input": {
+        "line": {
+          "kind": "live"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "at live",
+      "input": {
+        "line": {
+          "kind": "atLive"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "At live"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skip back long",
+      "input": {
+        "line": {
+          "kind": "skipButton",
+          "deltaMs": -60000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "1 min"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skip back short",
+      "input": {
+        "line": {
+          "kind": "skipButton",
+          "deltaMs": -10000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "10 s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skip forward short",
+      "input": {
+        "line": {
+          "kind": "skipButton",
+          "deltaMs": 10000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "10 s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skip forward long",
+      "input": {
+        "line": {
+          "kind": "skipButton",
+          "deltaMs": 60000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "1 min"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skip back long description",
+      "input": {
+        "line": {
+          "kind": "skipDescription",
+          "deltaMs": -60000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back 1 minute"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skip back short description",
+      "input": {
+        "line": {
+          "kind": "skipDescription",
+          "deltaMs": -10000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back 10 seconds"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skip forward short description",
+      "input": {
+        "line": {
+          "kind": "skipDescription",
+          "deltaMs": 10000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Forward 10 seconds"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skip forward long description",
+      "input": {
+        "line": {
+          "kind": "skipDescription",
+          "deltaMs": 60000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Forward 1 minute"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playback position",
+      "input": {
+        "line": {
+          "kind": "playbackPosition"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback position"
+          }
+        ]
+      }
+    },
+    {
+      "name": "position in",
+      "input": {
+        "line": {
+          "kind": "positionIn",
+          "title": "A · Alpha"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Position in A · Alpha"
+          }
+        ]
+      }
+    },
+    {
+      "name": "audio panel",
+      "input": {
+        "line": {
+          "kind": "panelTitle",
+          "panel": "audio"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Audio controls"
+          }
+        ]
+      }
+    },
+    {
+      "name": "timing panel",
+      "input": {
+        "line": {
+          "kind": "panelTitle",
+          "panel": "timing"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing controls"
+          }
+        ]
+      }
+    },
+    {
+      "name": "status panel",
+      "input": {
+        "line": {
+          "kind": "panelTitle",
+          "panel": "status"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Status controls"
+          }
+        ]
+      }
+    },
+    {
+      "name": "quality panel",
+      "input": {
+        "line": {
+          "kind": "panelTitle",
+          "panel": "quality"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Quality controls"
+          }
+        ]
+      }
+    },
+    {
+      "name": "back to controls",
+      "input": {
+        "line": {
+          "kind": "backToControls"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to playback controls"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fit on",
+      "input": {
+        "line": {
+          "kind": "fitVideo",
+          "on": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Fit video: on"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fit off",
+      "input": {
+        "line": {
+          "kind": "fitVideo",
+          "on": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Fit video: off"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fit description",
+      "input": {
+        "line": {
+          "kind": "fitVideoDescription"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Fit video beside visible controls; toggle without restarting playback"
+          }
+        ]
+      }
+    },
+    {
+      "name": "overall",
+      "input": {
+        "line": {
+          "kind": "overall",
+          "percent": 50
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Overall · 50%"
+          }
+        ]
+      }
+    },
+    {
+      "name": "overall description",
+      "input": {
+        "line": {
+          "kind": "overallDescription"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Overall mix volume"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mix",
+      "input": {
+        "line": {
+          "kind": "mix",
+          "balance": 73
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Mix A ↔ B · 73% toward B (50% = equal)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mix description",
+      "input": {
+        "line": {
+          "kind": "mixDescription",
+          "a": "A · Alpha",
+          "b": "B · Beta"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Mix: A · Alpha to B · Beta; centre is equal"
+          }
+        ]
+      }
+    },
+    {
+      "name": "nudge",
+      "input": {
+        "line": {
+          "kind": "nudge",
+          "label": "B · Beta"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Mix one percent toward B · Beta; hold to repeat"
+          }
+        ]
+      }
+    },
+    {
+      "name": "centre mix",
+      "input": {
+        "line": {
+          "kind": "centreMix"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Centre mix"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mute A",
+      "input": {
+        "line": {
+          "kind": "mute",
+          "side": "a",
+          "muted": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Mute A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unmute B",
+      "input": {
+        "line": {
+          "kind": "mute",
+          "side": "b",
+          "muted": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Unmute B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mute description",
+      "input": {
+        "line": {
+          "kind": "muteDescription",
+          "label": "A · Alpha",
+          "muted": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Mute A · Alpha"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unmute description",
+      "input": {
+        "line": {
+          "kind": "muteDescription",
+          "label": "B · Beta",
+          "muted": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Unmute B · Beta"
+          }
+        ]
+      }
+    },
+    {
+      "name": "volume failed",
+      "input": {
+        "line": {
+          "kind": "volumeFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Volume request failed; shown mix is requested, not confirmed."
+          }
+        ]
+      }
+    },
+    {
+      "name": "advance",
+      "input": {
+        "line": {
+          "kind": "advance",
+          "label": "A · Alpha"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Advance A · Alpha"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tenth step",
+      "input": {
+        "line": {
+          "kind": "timingStep",
+          "stepMs": 100
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "0.1 s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "quarter step",
+      "input": {
+        "line": {
+          "kind": "timingStep",
+          "stepMs": 250
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "0.25 s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "half step",
+      "input": {
+        "line": {
+          "kind": "timingStep",
+          "stepMs": 500
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "0.5 s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "one second step",
+      "input": {
+        "line": {
+          "kind": "timingStep",
+          "stepMs": 1000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "1 s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "five second step",
+      "input": {
+        "line": {
+          "kind": "timingStep",
+          "stepMs": 5000
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "5 s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "negative step",
+      "input": {
+        "line": {
+          "kind": "timingStep",
+          "stepMs": -1500
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "−1.5 s"
+          }
+        ]
+      }
+    },
+    {
+      "name": "advance step description",
+      "input": {
+        "line": {
+          "kind": "advanceStepDescription",
+          "label": "A · Alpha",
+          "stepMs": 250,
+          "other": "B · Beta"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Advance A · Alpha by 0.25 s relative to B · Beta"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mark description",
+      "input": {
+        "line": {
+          "kind": "markDescription",
+          "label": "B · Beta"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Mark matching event in feed B · Beta"
+          }
+        ]
+      }
+    },
+    {
+      "name": "event marks description",
+      "input": {
+        "line": {
+          "kind": "eventMarksDescription",
+          "a": "A · Alpha",
+          "b": "B · Beta",
+          "marks": "Mark A and B."
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Event marks for A · Alpha and B · Beta: Mark A and B."
+          }
+        ]
+      }
+    },
+    {
+      "name": "adjustment description",
+      "input": {
+        "line": {
+          "kind": "adjustmentDescription",
+          "a": "A · Alpha",
+          "b": "B · Beta",
+          "adjustment": "Requested"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A · Alpha relative to B · Beta: Requested"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pair offset description",
+      "input": {
+        "line": {
+          "kind": "pairOffsetDescription",
+          "a": "A · Alpha",
+          "b": "B · Beta",
+          "toggle": "Offset: On"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Pair offset for A · Alpha and B · Beta: Offset: On"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pair offset readback description",
+      "input": {
+        "line": {
+          "kind": "pairOffsetReadbackDescription",
+          "a": "A · Alpha",
+          "b": "B · Beta",
+          "readback": "No offset applied."
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Offset for A · Alpha and B · Beta: No offset applied."
+          }
+        ]
+      }
+    },
+    {
+      "name": "copy",
+      "input": {
+        "line": {
+          "kind": "copy"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Copy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "copy status",
+      "input": {
+        "line": {
+          "kind": "copyStatus"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Copy playback status"
+          }
+        ]
+      }
+    },
+    {
+      "name": "status note",
+      "input": {
+        "line": {
+          "kind": "statusNote"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Requested offsets are not measured synchronization. Live movement is limited to the available window."
+          }
+        ]
+      }
+    },
+    {
+      "name": "status description",
+      "input": {
+        "line": {
+          "kind": "statusDescription",
+          "details": "Paused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback status: Paused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "quality note",
+      "input": {
+        "line": {
+          "kind": "qualityNote"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Feed overrides last for this session. Save stream defaults explicitly. Auto retains audio-first selection and device constraints."
+          }
+        ]
+      }
+    },
+    {
+      "name": "save stream default",
+      "input": {
+        "line": {
+          "kind": "saveStreamDefault"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Save stream default"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reset stream default",
+      "input": {
+        "line": {
+          "kind": "resetStreamDefault"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reset stream default"
+          }
+        ]
+      }
+    },
+    {
+      "name": "save description",
+      "input": {
+        "line": {
+          "kind": "saveStreamDefaultDescription",
+          "label": "A · Alpha",
+          "media": "video"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Save A · Alpha video preference as stream default"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reset description",
+      "input": {
+        "line": {
+          "kind": "resetStreamDefaultDescription",
+          "label": "B · Beta",
+          "media": "audio"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reset B · Beta stream audio default to Auto; retain feed override"
+          }
+        ]
+      }
+    },
+    {
+      "name": "choose description",
+      "input": {
+        "line": {
+          "kind": "qualityChooseDescription",
+          "label": "A · Alpha",
+          "media": "video",
+          "scope": "feedOverride",
+          "requested": {
+            "track": {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A · Alpha Video quality; Feed override (this session); requested 1280×720 AVC 3000 kb/s; choose"
+          }
+        ]
+      }
+    },
+    {
+      "name": "choose description auto",
+      "input": {
+        "line": {
+          "kind": "qualityChooseDescription",
+          "label": "B · Beta",
+          "media": "audio",
+          "scope": "streamDefault",
+          "requested": {
+            "track": null
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "B · Beta Audio quality; Stream default; requested Auto; choose"
+          }
+        ]
+      }
+    },
+    {
+      "name": "choose description unavailable",
+      "input": {
+        "line": {
+          "kind": "qualityChooseDescription",
+          "label": "B · Beta",
+          "media": "audio",
+          "scope": null,
+          "requested": null
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "B · Beta Audio quality; unavailable; requested unavailable; choose"
+          }
+        ]
+      }
+    },
+    {
+      "name": "paired feed description",
+      "input": {
+        "line": {
+          "kind": "feedDescription",
+          "label": "A · Alpha",
+          "paired": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A · Alpha feed; tap floating feed to swap, drag to move"
+          }
+        ]
+      }
+    },
+    {
+      "name": "single feed description",
+      "input": {
+        "line": {
+          "kind": "feedDescription",
+          "label": "A · Alpha",
+          "paired": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A · Alpha feed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feed line",
+      "input": {
+        "line": {
+          "kind": "feedLine",
+          "label": "A · Alpha",
+          "text": "Preparing this feed…"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A · Alpha: Preparing this feed…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feed action",
+      "input": {
+        "line": {
+          "kind": "feedAction",
+          "label": "B · Beta",
+          "action": "Retry"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "B · Beta · Retry"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no source selected",
+      "input": {
+        "line": {
+          "kind": "noSourceSelected",
+          "side": "b"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "B · No source selected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "floating position",
+      "input": {
+        "line": {
+          "kind": "floatingPosition"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Floating feed position"
+          }
+        ]
+      }
+    },
+    {
+      "name": "top left",
+      "input": {
+        "line": {
+          "kind": "floatingCorner",
+          "right": false,
+          "bottom": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Top left"
+          }
+        ]
+      }
+    },
+    {
+      "name": "top right",
+      "input": {
+        "line": {
+          "kind": "floatingCorner",
+          "right": true,
+          "bottom": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Top right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bottom left",
+      "input": {
+        "line": {
+          "kind": "floatingCorner",
+          "right": false,
+          "bottom": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Bottom left"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bottom right",
+      "input": {
+        "line": {
+          "kind": "floatingCorner",
+          "right": true,
+          "bottom": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Bottom right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "floating size",
+      "input": {
+        "line": {
+          "kind": "floatingSize"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Floating feed size"
+          }
+        ]
+      }
+    },
+    {
+      "name": "small",
+      "input": {
+        "line": {
+          "kind": "floatingSizeChoice",
+          "size": "small"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Small"
+          }
+        ]
+      }
+    },
+    {
+      "name": "medium",
+      "input": {
+        "line": {
+          "kind": "floatingSizeChoice",
+          "size": "medium"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "large",
+      "input": {
+        "line": {
+          "kind": "floatingSizeChoice",
+          "size": "large"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Large"
+          }
+        ]
+      }
+    },
+    {
+      "name": "quality defaults reading",
+      "input": {
+        "line": {
+          "kind": "qualityDefaultsReading"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reading saved quality defaults…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "quality defaults unreadable",
+      "input": {
+        "line": {
+          "kind": "qualityDefaultsUnreadable",
+          "reopen": true
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved quality defaults could not be read. Nothing was replaced. Close and reopen to retry."
+          }
+        ]
+      }
+    },
+    {
+      "name": "quality defaults unread",
+      "input": {
+        "line": {
+          "kind": "qualityDefaultsUnreadable",
+          "reopen": false
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Saved quality defaults could not be read. Nothing was replaced."
+          }
+        ]
+      }
+    },
+    {
+      "name": "timing core ready",
+      "input": {
+        "line": {
+          "kind": "timingCoreReady"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Timing core ready"
+          }
+        ]
+      }
+    },
+    {
+      "name": "navigation unavailable",
+      "input": {
+        "line": {
+          "kind": "navigationUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Navigation could not be prepared. Reload this page to retry."
+          }
+        ]
+      }
+    }
+  ]
+}

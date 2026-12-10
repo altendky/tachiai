@@ -1,5 +1,17 @@
 # Preliminary native viewer
 
+## Twitch half removed — 2026-12-09
+
+The user decided to delete the legacy Twitch device authorization and the debug
+experiments that need it (#1372). The debug viewer's Twitch side used that saved
+grant, so it is gone. The `NativePairViewerActivity` entry and the
+`ABEMA_NATIVE_PAIR` cases now prepare the ABEMA side alone, with each case's
+ABEMA options (replay, transitions, aligned helper, prewarm, late start) and the
+five-minute cap. They show the ABEMA native player and its controls instead of
+the two-feed viewer. The mixed `LIVE_REPLAY_RELATIVE` and `REPLAY_LIVE_RELATIVE`
+cases differed only on the Twitch side and are removed. The sections below are
+the earlier two-feed record. The product's two-feed viewer is unaffected.
+
 ## Direction agreed October 7
 
 This is an additive debug presentation over the existing bounded native pair,
@@ -91,9 +103,9 @@ algorithm, source route, token transfer, renewal or budget extension is added.
 
 In the existing debug native access menu, choose a Viewer case. The standalone
 debug entry is `net.fstab.tachiai.feature.diagnostic.NativePairViewerActivity`,
-with `net.fstab.tachiai.extra.ABEMA_NATIVE_PAIR` set to one of
-`LIVE_RELATIVE`, `REPLAY_RELATIVE`, `LIVE_REPLAY_RELATIVE` or
-`REPLAY_LIVE_RELATIVE`. Other modes refuse. Use the established ABEMA playback
+with `net.fstab.tachiai.extra.ABEMA_NATIVE_PAIR` set to `LIVE_RELATIVE` or
+`REPLAY_RELATIVE` (the mixed cases were removed on 2026-12-09). Other modes
+refuse. Use the established ABEMA playback
 connection, let the original page/helper become ready, then Start. The viewer
 appears prepared/paused; joint Play retains the original pause/mute gate.
 

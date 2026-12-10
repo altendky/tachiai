@@ -188,6 +188,128 @@ pub fn abema_sign_in_offers_finish(
     grant_captured && !busy && foreground && before_deadline
 }
 
+/// What an account section is doing when an action is asked for (Android's
+/// `AbemaAccountConnectionController`).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaAccountActivity {
+    /// The section has closed.
+    pub closed: bool,
+    pub foreground: bool,
+    /// An action is running.
+    pub busy: bool,
+    /// Forget is running.
+    pub forgetting: bool,
+    /// A device-link approval is prepared or waiting.
+    pub device_link: bool,
+    /// An email sign-in is waiting for ABEMA's page.
+    pub sign_in: bool,
+    /// The waiting sign-in renews the saved account automatically.
+    pub sign_in_renewal: bool,
+    /// An automatic renewal holds the section.
+    pub renewal: bool,
+}
+
+/// An action the account section is asked to start.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaAccountAction {
+    /// Read and check the saved account as the section opens (Reading…).
+    Load,
+    /// Check connection (Checking…).
+    Check,
+    /// Connect by email, or Sign in again.
+    SignIn,
+    /// Verify the grant a waiting sign-in captured (Finish connection); the
+    /// host has found the grant.
+    FinishSignIn,
+    /// An automatic renewal through the sign-in page.
+    AutomaticRenewal,
+    /// A step of the device-link approval.
+    DeviceLink,
+}
+
+/// What a new sign-in does to the one already waiting: it ends (the host
+/// unregisters its nonce and drops any grant it captured), and an automatic
+/// renewal joined to it is cancelled.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaSignInReplacement {
+    pub end_waiting: bool,
+    pub cancel_renewal: bool,
+}
+
+/// Whether an action starts, and what it replaces.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaAccountStart {
+    /// Nothing starts; nothing changes.
+    Refused,
+    /// The action starts and the section is busy.
+    Start { replacement: AbemaSignInReplacement },
+}
+
+/// Whether the saved account may be read or checked, or renewed through the
+/// sign-in page (Android's `maintenanceAllowed`): no device link, sign-in or
+/// automatic renewal is in progress and Forget is not running.
+#[export]
+pub fn abema_account_maintenance_allowed(activity: AbemaAccountActivity) -> bool {
+    !activity.device_link && !activity.sign_in && !activity.renewal && !activity.forgetting
+}
+
+/// A new sign-in replaces the waiting one (Android's `beginEmail`).
+#[export]
+pub fn abema_sign_in_replacement(waiting: bool, waiting_renewal: bool) -> AbemaSignInReplacement {
+    AbemaSignInReplacement {
+        end_waiting: waiting,
+        cancel_renewal: waiting && waiting_renewal,
+    }
+}
+
+/// Whether an account action starts (Android's `runAction` and its
+/// callers). Nothing starts once the section has closed, in the
+/// background, while another action runs or while Forget runs. Reading,
+/// checking and an automatic renewal also wait for any sign-in or renewal
+/// in progress. A new sign-in starts while another waits, and replaces it;
+/// Finish connection verifies the waiting sign-in's grant.
+#[export]
+pub fn abema_account_action_start(
+    activity: AbemaAccountActivity,
+    action: AbemaAccountAction,
+) -> AbemaAccountStart {
+    use AbemaAccountAction as A;
+    let refused = match action {
+        A::Load | A::Check | A::AutomaticRenewal => !abema_account_maintenance_allowed(activity),
+        A::SignIn | A::FinishSignIn | A::DeviceLink => false,
+    };
+    if refused || activity.closed || !activity.foreground || activity.busy || activity.forgetting {
+        return AbemaAccountStart::Refused;
+    }
+    AbemaAccountStart::Start {
+        replacement: if action == A::SignIn {
+            abema_sign_in_replacement(activity.sign_in, activity.sign_in_renewal)
+        } else {
+            abema_sign_in_replacement(false, false)
+        },
+    }
+}
+
+/// What the section shows when an action ends (Android's `runAction`): one
+/// still busy stops and shows Idle; one that already stopped being busy
+/// (a sign-in handed to ABEMA's page shows Waiting for approval) keeps the
+/// progress it last showed.
+#[export]
+pub fn abema_account_action_end(
+    still_busy: bool,
+    shown: AbemaAccountProgress,
+) -> AbemaAccountProgress {
+    if still_busy {
+        AbemaAccountProgress::Idle
+    } else {
+        shown
+    }
+}
+
 /// How long a section showing a connected account waits before reading its
 /// status again, so it shows "Reconnect needed" when the grant expires
 /// (#1245): until the expiry, at most `maximum_wait_ms` (but at least a

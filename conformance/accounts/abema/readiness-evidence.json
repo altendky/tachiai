@@ -23,6 +23,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -51,6 +52,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -81,6 +83,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -111,6 +114,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -141,6 +145,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -171,6 +176,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -201,6 +207,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -231,6 +238,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -261,6 +269,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -291,6 +300,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -321,6 +331,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -351,6 +362,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -381,6 +393,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -392,6 +405,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 2,
               "deadlineMs": 90002,
@@ -423,6 +437,7 @@
           "entries": [
             {
               "instance": "a",
+              "profile": "device",
               "work": 1,
               "beganMs": 0,
               "deadlineMs": 90000,
@@ -434,6 +449,7 @@
             },
             {
               "instance": "a",
+              "profile": "device",
               "work": 2,
               "beganMs": 2,
               "deadlineMs": 90002,

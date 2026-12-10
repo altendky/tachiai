@@ -7,13 +7,20 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import net.fstab.tachiai.core.AbemaAccountAction
+import net.fstab.tachiai.core.AbemaAccountActivity
 import net.fstab.tachiai.core.AbemaAccountCheck
+import net.fstab.tachiai.core.AbemaAccountStart
 import net.fstab.tachiai.core.AbemaAccountForegroundAction
 import net.fstab.tachiai.core.AbemaSignInReturn
+import net.fstab.tachiai.core.abemaAccountActionEnd
+import net.fstab.tachiai.core.abemaAccountActionStart
 import net.fstab.tachiai.core.abemaAccountExpiryWaitMs
+import net.fstab.tachiai.core.abemaAccountMaintenanceAllowed
 import net.fstab.tachiai.core.abemaAccountForegroundAction
 import net.fstab.tachiai.core.abemaRenewalFailureResult
 import net.fstab.tachiai.core.abemaSignInOffersFinish
+import net.fstab.tachiai.core.abemaSignInReplacement
 import net.fstab.tachiai.core.abemaSignInReturn
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.diagnostics.*
@@ -129,10 +136,13 @@ internal class AbemaAccountConnectionController(
     }
     private fun current(run: Long) = synchronized(lock) { !closed && foreground && revision == run }
     private fun same(run: Long, owner: AbemaCatalogRouteOwner) = current(run) && binding.sameOwner(owner) && current(run)
-    private fun run(progress: AbemaAccountProgress, action: (Long) -> Unit) { runAction(progress, action) }
-    private fun runAction(progress: AbemaAccountProgress, action: (Long) -> Unit): Boolean {
+    // What the section is doing, for the shared core's start rule (#1374).
+    private fun activity() = AbemaAccountActivity(closed, foreground, busy, forgetting.get(), link != null, emailLink != null,
+        emailLink?.renewal != null, automaticRenewal != null)
+    private fun run(progress: AbemaAccountProgress, kind: AbemaAccountAction, action: (Long) -> Unit) { runAction(progress, kind, action) }
+    private fun runAction(progress: AbemaAccountProgress, kind: AbemaAccountAction, action: (Long) -> Unit): Boolean {
         val run = synchronized(lock) {
-            if (closed || !foreground || busy || forgetting.get()) return false
+            if (abemaAccountActionStart(activity(), kind) is AbemaAccountStart.Refused) return false
             busy = true; ++revision
         }
         publish(progress)
@@ -156,15 +166,21 @@ internal class AbemaAccountConnectionController(
                 session.failed(AbemaAccountFailure.TEMPORARY)
             } }
             finally { post { synchronized(lock) {
-                if (revision == run && busy) { busy = false; if (!closed) publish() }
+                // Still busy, it shows Idle; a sign-in already handed to
+                // ABEMA's page keeps what it published (the core's rule).
+                if (revision == run && busy) {
+                    val shown = AbemaAccountProgress.valueOf(abemaAccountActionEnd(true,
+                        net.fstab.tachiai.core.AbemaAccountProgress.valueOf(mutable.value.progress.name)).name)
+                    busy = false; if (!closed) publish(shown)
+                }
             } } }
         }
         return true
     }
-    private fun maintenanceAllowed() = link == null && emailLink == null && automaticRenewal == null && !forgetting.get()
+    private fun maintenanceAllowed() = abemaAccountMaintenanceAllowed(activity())
     fun load() {
         if (!maintenanceAllowed()) return
-        run(AbemaAccountProgress.READING, ::validateSaved)
+        run(AbemaAccountProgress.READING, AbemaAccountAction.LOAD, ::validateSaved)
     }
     fun connectEmail(launch: (AbemaApprovalBrowserRequest) -> Boolean) = beginEmail(false, launch)
     fun signInAgain(launch: (AbemaApprovalBrowserRequest) -> Boolean) = beginEmail(true, launch)
@@ -183,7 +199,7 @@ internal class AbemaAccountConnectionController(
         }
         catch (_: Exception) { post { runCatching { onComplete(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE) } }; return }
         val admitted = synchronized(lock) {
-            if (closed || !foreground || busy || forgetting.get() || link != null || emailLink != null || automaticRenewal != null) false
+            if (abemaAccountActionStart(activity(), AbemaAccountAction.AUTOMATIC_RENEWAL) is AbemaAccountStart.Refused) false
             else { automaticRenewal = renewal; true }
         }
         if (!admitted) { completeRenewal(renewal, AbemaAutomaticRenewalResult.CANCELLED); return }
@@ -196,7 +212,7 @@ internal class AbemaAccountConnectionController(
     }
     private fun beginEmail(resetBrowserSession: Boolean, launch: (AbemaApprovalBrowserRequest) -> Boolean,
         renewal: Renewal? = null) {
-        val admitted = runAction(AbemaAccountProgress.PREPARING) { run ->
+        val admitted = runAction(AbemaAccountProgress.PREPARING, AbemaAccountAction.SIGN_IN) { run ->
         if (renewal != null) {
             if (!current(run) || !renewal.clock(elapsedMs(), wallMs())) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
             if (elapsedMs() >= renewal.deadline) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
@@ -219,7 +235,10 @@ internal class AbemaAccountConnectionController(
             if (!current(run)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
             emailLink.also { emailLink = prepared }
         }
-        prior?.let { inbox.unregister(it.nonce); it.candidate = null; it.renewal?.let { value -> completeRenewal(value, AbemaAutomaticRenewalResult.CANCELLED) } }
+        // A new sign-in replaces the waiting one (the core's rule).
+        val replacement = abemaSignInReplacement(prior != null, prior?.renewal != null)
+        if (replacement.endWaiting) prior?.let { inbox.unregister(it.nonce); it.candidate = null }
+        if (replacement.cancelRenewal) prior?.renewal?.let { value -> completeRenewal(value, AbemaAutomaticRenewalResult.CANCELLED) }
         val register = if (renewal == null) inbox::registerManual else inbox::register
         register(prepared.nonce, owner.instance.id, owner.proof(), prepared.deadline) { candidate ->
             synchronized(lock) {
@@ -287,7 +306,7 @@ internal class AbemaAccountConnectionController(
     }
     fun finishEmailConnection() {
         val prepared = synchronized(lock) { emailLink?.takeIf { it.handedOff && it.candidate != null } } ?: return
-        run(AbemaAccountProgress.CHECKING) { run ->
+        run(AbemaAccountProgress.CHECKING, AbemaAccountAction.FINISH_SIGN_IN) { run ->
             synchronized(lock) { prepared.browserReturned = false; prepared.validating = true }
             val grant = checkNotNull(prepared.candidate)
             val beganWall = wallMs()
@@ -419,13 +438,13 @@ internal class AbemaAccountConnectionController(
         return negative === AbemaAccountProfileResult.Rejected && same(run, owner) && elapsedMs() < deadline
     }
     // Explicit opt-in instrumentation only; never a prerequisite for setup or reuse.
-    fun checkEnforcement() = run(AbemaAccountProgress.CHECKING) { run ->
+    fun checkEnforcement() = run(AbemaAccountProgress.CHECKING, AbemaAccountAction.DEVICE_LINK) { run ->
         val owner = binding.owner(); val challenge = prepare(run, owner)
         val proven = enforcement(run, owner, challenge)
         post { if (current(run)) { busy = false; publish(if (proven) AbemaAccountProgress.ENFORCEMENT_PROVEN else AbemaAccountProgress.ENFORCEMENT_NOT_PROVEN) } }
     }
     fun connect() {
-        run(AbemaAccountProgress.PREPARING) { run ->
+        run(AbemaAccountProgress.PREPARING, AbemaAccountAction.DEVICE_LINK) { run ->
             detachAccess(run)
             val owner = binding.owner(); val storeRevision = binding.store.revision()
             val challenge = prepare(run, owner)
@@ -442,7 +461,7 @@ internal class AbemaAccountConnectionController(
     fun handoff(launch: (String) -> Boolean) = handoffBrowser { launch(it.verificationUri) }
     fun handoffBrowser(launch: (AbemaApprovalBrowserRequest) -> Boolean) {
         val prepared = synchronized(lock) { link?.takeIf { !busy && foreground && !closed && !it.handedOff && elapsedMs() < it.challenge.deadlineElapsedMs } } ?: return
-        run(AbemaAccountProgress.CHECKING) { run ->
+        run(AbemaAccountProgress.CHECKING, AbemaAccountAction.DEVICE_LINK) { run ->
             if (elapsedMs() >= prepared.challenge.deadlineElapsedMs) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
             if (!same(run, prepared.owner)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
             if (elapsedMs() >= prepared.challenge.deadlineElapsedMs) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
@@ -467,7 +486,7 @@ internal class AbemaAccountConnectionController(
     }
     fun continueApproval() {
         val prepared = synchronized(lock) { link?.takeIf { it.handedOff } } ?: return
-        run(AbemaAccountProgress.POLLING) { run ->
+        run(AbemaAccountProgress.POLLING, AbemaAccountAction.DEVICE_LINK) { run ->
             val now = elapsedMs()
             if (now < prepared.nextPollAt) return@run
             val began = prepared.pollingBegan ?: now.also { prepared.pollingBegan = it }
@@ -514,7 +533,7 @@ internal class AbemaAccountConnectionController(
     }
     fun revalidate() {
         if (!maintenanceAllowed()) return
-        run(AbemaAccountProgress.CHECKING, ::validateSaved)
+        run(AbemaAccountProgress.CHECKING, AbemaAccountAction.CHECK, ::validateSaved)
     }
     private fun validateSaved(run: Long) {
         if (!maintenanceAllowed() || !current(run)) return

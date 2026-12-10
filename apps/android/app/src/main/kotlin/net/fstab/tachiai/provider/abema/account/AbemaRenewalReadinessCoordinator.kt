@@ -8,6 +8,11 @@ import net.fstab.tachiai.core.abemaReadinessApply
 import net.fstab.tachiai.core.abemaReadinessConfig
 import net.fstab.tachiai.core.abemaReadinessEvidence
 
+// The shared core allows one renewal at a time per sign-in profile. Every
+// ABEMA instance on Android shares one approval-browser profile, so all of
+// them pass this one key (per-instance profiles are #1467).
+internal const val ABEMA_SHARED_RENEWAL_PROFILE = "device"
+
 // Ordinary-process RAM only. The one-shot ticket is the only value crossing
 // Activity boundaries; the exact account projection remains private here.
 internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Long,
@@ -54,7 +59,7 @@ internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Lo
     private fun workOf(ticket: String) = works.entries.singleOrNull { it.value.ticket == ticket }?.key
     @Synchronized fun check(instance: String, scope: Any, value: T, originalDeadline: Long = Long.MAX_VALUE): Decision {
         val number = ++nextWork
-        val answer = apply(AbemaReadinessEvent.Check(instance, sameScope(instance, scope), elapsed(), originalDeadline, number))
+        val answer = apply(AbemaReadinessEvent.Check(instance, ABEMA_SHARED_RENEWAL_PROFILE, sameScope(instance, scope), elapsed(), originalDeadline, number))
         val decision = decision(answer)
         if (decision.status != Status.LAUNCH) return decision
         val nonce = ticket()
@@ -72,14 +77,14 @@ internal class AbemaRenewalReadinessCoordinator<T>(private val elapsed: () -> Lo
     // qualifies; any other remembered or in-flight result answers as check()
     // would. A retry waits for, and never supersedes, other work on the device.
     @Synchronized fun relaunch(instance: String, scope: Any, value: T, originalDeadline: Long = Long.MAX_VALUE): Decision {
-        val answer = apply(AbemaReadinessEvent.Relaunch(instance, sameScope(instance, scope), elapsed()))
+        val answer = apply(AbemaReadinessEvent.Relaunch(instance, ABEMA_SHARED_RENEWAL_PROFILE, sameScope(instance, scope), elapsed()))
         if (answer != AbemaReadinessAnswer.Proceed) return decision(answer)
         return check(instance, scope, value, originalDeadline)
     }
     fun invalidate(instance: String) = invalidate(instance) { true }
     // The debug-only renew-now trigger (#689): work in flight or still holding
     // the device's single renewal slot, as check() would answer WAIT.
-    @Synchronized fun busy(): Boolean = holds(apply(AbemaReadinessEvent.Busy(elapsed())))
+    @Synchronized fun busy(): Boolean = holds(apply(AbemaReadinessEvent.Busy(ABEMA_SHARED_RENEWAL_PROFILE, elapsed())))
     @Synchronized fun invalidate(instance: String, matches: (T) -> Boolean) {
         apply(AbemaReadinessEvent.Invalidate(instance, matching(instance, matches), elapsed()))
     }

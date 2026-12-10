@@ -1508,7 +1508,10 @@ Web and desktop use the same exports:
   `abema_joined_renewal_outcome`). A timer attempt's result and a joined
   renewal's completion come from the same mappings as Android's
   (`abema_renewal_readiness_status`, `abema_renewal_retired`,
-  `abema_renewal_completion`, `abema_renewal_timer_result`, #1374). The
+  `abema_renewal_completion`, `abema_renewal_timer_result`, #1374), and its
+  renewals are admitted, joined and replayed by the readiness memo
+  (`abema_readiness_apply`, `abema_readiness_evidence`, #1374) with the
+  instance as the sign-in profile's key. The
   ledger is kept in an encrypted
   `safeStorage` file (`abema-renewal-ledger.ts`) as the core's ledger
   document (`abema_renewal_ledger_encode`, `_decode`, `_limits`), checked as
@@ -1564,7 +1567,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account checks (#1374) | `abema_account_profile_check`, `abema_account_email_check`, `abema_account_check_failure` (the profile must name the account and not the guest, then an email must be registered; what a failed step fails the action with), `abema_account_value_valid` (user IDs, bearers and device codes), `abema_account_bytes` (the answer and request body limits) | `AbemaAccountAuthorization.kt` (`check`, `requireVerified`), `AbemaAccountConnectionController.kt`, `AbemaAccountAccessOwner.kt`, `AbemaAccountRenewalOperation.kt`, `AbemaViewerStartup.kt`, `AbemaCollectionAccountBinding.kt`, `AbemaAccountTransport.kt`, `AbemaMyListHttpTransport.kt` | `abema-account-policy.ts`, `abema-account.ts`, `abema-account-store.ts`, `abema-approval.ts` (desktop) |
 | ABEMA account approval browser | `abema_approval_policy`, `abema_approval_navigation_allowed`, `abema_approval_resource_allowed`, `abema_approval_request_allowed`, `abema_approval_trusted_email_page`, `abema_email_registration_id`, `reveal_abema_email_candidate_bearer`, `abema_email_request_origins_allowed`, `abema_approval_region_request_allowed`, `abema_approval_region_reply`, `abema_automatic_return_fatal_resource`, `abema_automatic_commit_delay_ms` | `AbemaApprovalBrowserPolicy.kt`, `AbemaApprovalRegionCheck.kt`, `AbemaApprovalAutomaticReturn.kt`, `AbemaAccountAuthorization.kt`, `AbemaApprovalBrowserRuntime.kt` | `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
-| ABEMA account status and readiness | `abema_account_session_start`, `abema_account_session_step` (`AbemaAccountSessionState`, `AbemaAccountSessionEvent`: the session's status, validation and latest usable wall time, #1374), `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_unopened_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply`, `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: the session, rollback and replay cooldown), `app-abema-account-desktop.ts` |
+| ABEMA account status and readiness | `abema_account_session_start`, `abema_account_session_step` (`AbemaAccountSessionState`, `AbemaAccountSessionEvent`: the session's status, validation and latest usable wall time, #1374), `abema_account_action_start`, `abema_account_maintenance_allowed`, `abema_sign_in_replacement`, `abema_account_action_end` (`AbemaAccountActivity`, `AbemaAccountAction`: which account actions start, what a new sign-in replaces and what an action shows when it ends, #1374), `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_unopened_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply` (one renewal at a time per sign-in profile, #1374), `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaAccountConnectionController.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: the session, its actions, and renewal admission through the readiness memo), `app-abema-account-desktop.ts` |
 | ABEMA account time limits | `abema_account_limits` (a sign-in, a renewal, a check, one account request and one My List read, and a waiting renewal's polling, #1357; a connected account's expiry recheck, #1374) | `AbemaAccountConnectionController.kt`, `AbemaAccountTransport.kt`, `AbemaMyListHttpTransport.kt`, the renewal browser, readiness, job and timer (`AbemaRenewalCore.kt`) | `abema-account.ts` (desktop) |
 | ABEMA account texts | `abema_account_compact_text`, `abema_account_status_text`, `abema_account_progress_text`, `abema_account_help_text`, `abema_account_detail_text`, `abema_account_readiness_text`, `abema_account_checking_text`, `abema_approval_text` | `AbemaAccountConnectionScreen.kt`, `AbemaAccountReadinessMessages.kt`, `AbemaApprovalBrowserActivity.kt`, `AbemaApprovalBrowserRuntime.kt` | `app-abema-account-desktop.ts`, `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
 | ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
@@ -1958,18 +1961,23 @@ with their tests turned into vectors under `conformance/provider`:
   validation, a replacement or restored grant, a lost store revision, Forget
   and a failure, which keeps a validated grant still usable. The hosts keep
   the grant, its store revision and which work is stale. Desktop's account
-  flow keeps the steps where it still differs from Android's (a check that
-  begins keeps a status other than connected until the saved account is
-  read; a sign-in saved after its verification was interrupted is adopted
-  unverified) and sends them as the same events. The readiness memo is
-  Android's coordinator: one renewal at a time on the device, each with a
-  deadline of at most 90 seconds, at most 32 remembered, each result
-  remembered for a minute (a temporary failure with confirmed cleanup for 10
-  seconds), and a monotonic clock that goes backwards refuses everything
-  after. Each renewal is known to the core only by a number the host
-  assigns; its one-shot ticket and the account projection stay in the host.
-  Desktop uses the cooldown for its own replay of a result and keeps its
-  own renewal bookkeeping rather than the memo.
+  flow sends the same events at Android's steps. Which action starts is
+  also the core's (#1374): nothing starts once the section has closed, in
+  the background, while another action runs or while Forget runs; reading,
+  checking and an automatic renewal through the sign-in page also wait for
+  any sign-in or renewal in progress; a new sign-in starts while another
+  waits and replaces it (the host ends the waiting one, and cancels a
+  renewal joined to it); an action still busy when it ends shows idle,
+  while a sign-in already handed to ABEMA's page keeps what it showed. The
+  readiness memo is Android's coordinator: one renewal at a time per
+  sign-in profile, each with a deadline of at most 90 seconds, at most 32
+  remembered, each result remembered for a minute (a temporary failure with
+  confirmed cleanup for 10 seconds), and a monotonic clock that goes
+  backwards refuses everything after. The host passes the profile's key:
+  Android passes one shared key, its approval profile being shared by every
+  ABEMA instance, and desktop the instance. Each renewal is known to the
+  core only by a number the host assigns; its one-shot ticket, scope and
+  account projection stay in the host.
 - **ABEMA account texts.** The account section's one-line status, help and
   sign-in line, the readiness notices every Android screen shows and the
   approval browser's lines are Android's English, written once.

@@ -247,6 +247,39 @@ test('the store keeps one encrypted account per instance, with generations, atom
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test('the store rolls back only its latest replacement, putting the earlier file back as it was (#1374)', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-rollback-'));
+  try {
+    const store = new AbemaAccountStore(directory, encryptor());
+    const grant = decodedAbemaGrant(core, token(), USER, NOW);
+    // With no earlier account, the rollback leaves none.
+    const first = await store.replace(INSTANCE, grant, NOW);
+    assert.equal(await store.rollback(INSTANCE, first), null);
+    assert.equal(await store.read(INSTANCE), null);
+    assert.deepEqual(await readdir(join(directory, GRANTS)), []);
+    const earlier = await store.replace(INSTANCE, grant, NOW);
+    const raw = await readFile(join(directory, GRANTS, `${INSTANCE}.bin`));
+    const next = await store.replace(INSTANCE, decodedAbemaGrant(core, later(), USER, NOW), NOW + 1);
+    // Only the latest replacement, once.
+    await assert.rejects(store.rollback(INSTANCE, earlier), refusedWith('STORAGE_FAILED'));
+    const again = await store.replace(INSTANCE, decodedAbemaGrant(core, later(), USER, NOW), NOW + 2);
+    await assert.rejects(store.rollback(INSTANCE, next), refusedWith('STORAGE_FAILED'));
+    assert.deepEqual(await store.rollback(INSTANCE, again), next);
+    await assert.rejects(store.rollback(INSTANCE, again), refusedWith('STORAGE_FAILED'));
+    assert.deepEqual(await store.read(INSTANCE), next);
+    // The earlier file comes back byte for byte; Forget ends any rollback.
+    const last = await store.replace(INSTANCE, decodedAbemaGrant(core, later(5), USER, NOW), NOW + 3);
+    await store.forget(INSTANCE);
+    await assert.rejects(store.rollback(INSTANCE, last), refusedWith('STORAGE_FAILED'));
+    assert.equal(await store.read(INSTANCE), null);
+    await writeFile(join(directory, GRANTS, `${INSTANCE}.bin`), raw);
+    assert.deepEqual(await store.read(INSTANCE), earlier);
+    const latest = await store.replace(INSTANCE, decodedAbemaGrant(core, later(), USER, NOW), NOW + 4);
+    assert.deepEqual(await store.rollback(INSTANCE, latest), earlier);
+    assert.deepEqual(await readFile(join(directory, GRANTS, `${INSTANCE}.bin`)), raw);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 // former-abema-account.json is the plaintext the store of 0d74367 wrote for
 // an account replaced twice. It migrates once into the model's record, its
 // generation and acceptance kept, with no way back (Q5).
@@ -387,7 +420,7 @@ function clock(start = NOW) {
   };
 }
 function memoryStore() {
-  const records = new Map(), calls = [];
+  const records = new Map(), calls = [], priors = new Map();
   return {
     records, calls, fail: undefined,
     async read(id) { calls.push('read'); if (this.fail === 'read') throw new AbemaAccountError('STORAGE_FAILED'); return records.get(id) ?? null; },
@@ -395,7 +428,16 @@ function memoryStore() {
       calls.push('replace'); if (this.fail === 'replace') throw new AbemaAccountError('STORAGE_FAILED');
       await this.beforeCommit?.();
       if (!canCommit()) throw new AbemaAccountError('CANCELLED');
-      const stored = { ...grant, acceptedAtMs: at, generation: (records.get(id)?.generation ?? 0) + 1 }; records.set(id, stored); return stored;
+      const prior = records.get(id) ?? null;
+      const stored = { ...grant, acceptedAtMs: at, generation: (prior?.generation ?? 0) + 1 }; records.set(id, stored); priors.set(id, { stored, prior });
+      await this.afterCommit?.();
+      return stored;
+    },
+    async rollback(id, replaced) {
+      calls.push('rollback'); const kept = priors.get(id); priors.delete(id);
+      if (!kept || kept.stored !== replaced || records.get(id) !== replaced) throw new AbemaAccountError('STORAGE_FAILED');
+      if (kept.prior) records.set(id, kept.prior); else records.delete(id);
+      return kept.prior;
     },
     async forget(id) { calls.push('forget'); records.delete(id); },
   };
@@ -730,6 +772,103 @@ test('a hidden page pauses the account as Android\'s background does: a check en
   assert.equal(value.cancel(INSTANCE), true);
   assert.deepEqual([view().canContinue, view().canCancel, value.finish(INSTANCE)], [false, false, false]);
   delete replies.email;
+});
+
+// Desktop's account handling follows Android's through the core (#1374).
+test('a check shows the saved account\'s base status as it begins, whatever the status was', async () => {
+  const replies = { profile: 'fail' };
+  const { value, view } = await accounts(replies, saved());
+  assert.equal(await value.check(INSTANCE, true), false);
+  assert.equal(view().status, 'TEMPORARY');
+  replies.profile = 'hang';
+  const checking = value.check(INSTANCE);
+  assert.deepEqual([view().status, view().progress], ['UNVERIFIED', 'CHECKING']);
+  value.setForeground(false);
+  assert.equal(await checking, false);
+});
+
+test('a clock set back during a check ends it as temporary; the account is kept and checked again later', async () => {
+  const store = saved();
+  const { value, window, time, view } = await accounts({}, store);
+  const request = window.request.bind(window);
+  // The profile answers 10 seconds later; the clock is then set back 5 seconds,
+  // still after the check began.
+  window.request = async (...args) => {
+    const reply = await request(...args);
+    time.advance(new URL(args[1]).pathname.endsWith('/email') ? -5_000 : 10_000);
+    return reply;
+  };
+  assert.equal(await value.check(INSTANCE, true), false);
+  assert.deepEqual([view().status, view().saved, store.records.get(INSTANCE).generation], ['TEMPORARY', true, 1]);
+  window.request = request;
+  time.advance(10_000);
+  assert.equal(await value.check(INSTANCE), true);
+  assert.equal(view().status, 'CONNECTED');
+});
+
+// A connected account, then a sign-in whose grant is captured.
+async function signingIn(replies = {}) {
+  const run = await accounts(replies, saved());
+  assert.equal(await run.value.check(INSTANCE, true), true); await settle();
+  assert.equal(await run.value.connect(INSTANCE, true), true);
+  run.window.attempt.candidate(decodedAbemaGrant(core, later(), USER, run.time.now()));
+  return run;
+}
+
+test('a sign-in interrupted after its save is rolled back to the earlier account', async () => {
+  for (const how of ['cancel', 'hide']) {
+    const { value, window, store, view } = await signingIn();
+    const prior = store.records.get(INSTANCE);
+    store.afterCommit = () => { if (how === 'cancel') value.cancel(INSTANCE); else value.setForeground(false); };
+    window.attempt.closed();
+    for (let i = 0; i < 8; i++) await settle();
+    assert.equal(store.records.get(INSTANCE), prior, how);
+    assert.ok(store.calls.includes('rollback'), how);
+    // Back from the sign-in window, the earlier account waits for the page's check.
+    if (how === 'cancel') assert.deepEqual([view().status, view().canCancel, view().canContinue], ['UNVERIFIED', false, false]);
+    // Hidden, its grant waits for Finish connection, which saves it.
+    else {
+      store.afterCommit = undefined;
+      value.setForeground(true);
+      await settle();
+      assert.deepEqual([view().status, view().canContinue], ['UNVERIFIED', true]);
+      assert.equal(value.finish(INSTANCE), true);
+      for (let i = 0; i < 8; i++) await settle();
+      assert.deepEqual([view().status, store.records.get(INSTANCE).generation], ['CONNECTED', 2]);
+    }
+  }
+});
+
+test('a clock set back during a sign-in\'s verification fails it as storage did, as on Android; nothing is saved', async () => {
+  const { window, time, store, view } = await signingIn();
+  // Before the latest time the earlier account was found usable.
+  time.advance(-60_000);
+  window.attempt.closed();
+  for (let i = 0; i < 8; i++) await settle();
+  assert.deepEqual([view().status, view().saved, store.records.get(INSTANCE).generation, store.calls.includes('replace')],
+    ['STORAGE_FAILED', true, 1, false]);
+});
+
+test('a new sign-in replaces one waiting to be finished; a check waits for it', async () => {
+  const replies = {};
+  const { value, window, store, view } = await signingIn(replies);
+  replies.email = 'hang';
+  window.attempt.closed();
+  await settle(); await settle();
+  value.setForeground(false); value.setForeground(true);
+  delete replies.email;
+  assert.deepEqual([view().canCancel, view().canContinue], [true, true]);
+  // Reading or checking waits for the sign-in, as Android's maintenance does.
+  assert.equal(await value.check(INSTANCE), false);
+  assert.equal(await value.check(INSTANCE, true), false);
+  // Sign in again starts afresh: the waiting grant is dropped, never verified.
+  const windows = window.windows;
+  window.requests.length = 0;
+  assert.equal(await value.connect(INSTANCE, true), true);
+  assert.deepEqual([window.windows, view().canContinue, view().canCancel, window.requests.length], [windows + 1, false, true, 0]);
+  window.attempt.closed();
+  await settle(); await settle();
+  assert.deepEqual([view().canCancel, store.records.get(INSTANCE).generation, window.requests.length], [false, 1, 0]);
 });
 
 test('an action publishes its progress before it returns to the page; Connect while a check runs is refused without a window', async () => {
@@ -1513,6 +1652,49 @@ test('callers join one renewal; an unexpired grant never waits for it', async ()
   resolveRenewal(decodedAbemaGrant(core, later(), USER, expiredTime.now()));
   assert.equal(await checking, true);
   assert.deepEqual([expiredView().status, expiredStore.records.get(INSTANCE).generation, expiredWindow.renewals.length], ['CONNECTED', 2, 1]);
+});
+
+test('each instance renews on its own: one renewal at a time per instance, its result replayed only to it (#1374)', async () => {
+  const OTHER = '00000000-0000-0000-0000-000000000002';
+  const store = saved();
+  store.records.set(OTHER, { ...store.records.get(INSTANCE) });
+  const { value, window, time } = await accounts({}, store);
+  value.status(OTHER);
+  await settle();
+  const releases = [];
+  window.renewWith = () => new Promise(resolve => { releases.push(resolve); });
+  await time.flow(EXPIRY - 900_000 - NOW);
+  // Both instances' timers renew at once, each in its own hidden browser.
+  assert.deepEqual(window.renewals.map(renewal => renewal.attempt.instanceId).sort(), [INSTANCE, OTHER].sort());
+  for (const release of releases) release(undefined);
+  await settle();
+  // Past expiry, one instance's failure is replayed to it within its
+  // cooldown, while the other instance renews.
+  const two = saved();
+  two.records.set(OTHER, { ...two.records.get(INSTANCE) });
+  const run = await accounts({}, two);
+  run.value.status(OTHER);
+  await settle();
+  run.window.assigned = false;
+  run.time.advance(3_600_001);
+  await settle();
+  run.window.assigned = true;
+  const of = instance => run.window.renewals.filter(renewal => renewal.attempt.instanceId === instance).length;
+  const first = run.value.check(INSTANCE, true);
+  await run.time.flow(30_000);
+  assert.equal(await first, false);
+  const spent = of(INSTANCE);
+  assert.deepEqual([spent, of(OTHER)], [4, 1]);
+  // Within 10 seconds of its failure, the instance's own check is answered
+  // with it at once; the other instance's renewals are its own.
+  assert.equal(await run.value.check(INSTANCE, true), false);
+  assert.equal(of(INSTANCE), spent);
+  const other = run.value.check(OTHER, true);
+  await run.time.flow(5_000);
+  assert.equal(of(INSTANCE), spent);
+  assert.ok(of(OTHER) > 1);
+  await run.time.flow(30_000);
+  assert.equal(await other, false);
 });
 
 test('a sign-in, Forget, a changed route or the app closing ends a renewal without saving it', async () => {

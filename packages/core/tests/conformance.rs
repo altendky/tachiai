@@ -191,6 +191,7 @@ functions! {
     abema_catalog_labels();
     twitch_catalog_labels();
     twitch_catalog_access(state, failure);
+    twitch_catalog_account_failure(state);
     abema_startup_read_failure(failure);
     twitch_startup_read_failure(state, failure);
     catalog_listing_kind(children, lookup, search);
@@ -361,6 +362,7 @@ functions! {
     twitch_preparation_failure_reason(step, http_status, access_reached);
     twitch_source_phase(previous, path);
     twitch_live_identity_confirmation(prepared_id, confirmed_id);
+    twitch_not_live_reason(availability);
     twitch_live_permission_codes(permission);
     provider_startup_feed_failure(provider, startup, route);
     viewer_retry_intent_apply(state, events);
@@ -795,6 +797,7 @@ functions! {
     twitch_continue_watching_request();
     twitch_seek_previews_request(video_id);
     twitch_seek_previews_url(status, body, video_id);
+    twitch_seek_preview_limits();
     twitch_storyboard(info_url, body, video_id);
     twitch_storyboard_sprite_allowed(info_url, video_id, url);
     twitch_helix_following(status, body) -> Result;
@@ -806,6 +809,7 @@ functions! {
     twitch_helix_users(status, body) -> Result;
     twitch_helix_videos(status, body) -> Result;
     twitch_playback_access_answer(kind, body);
+    twitch_playback_access_limits();
     twitch_playback_access_request(kind, resource);
     twitch_playback_resource_valid(kind, resource);
     reveal_twitch_playback_uri(kind, resource, body);
@@ -816,6 +820,8 @@ functions! {
     twitch_public_id_valid(value);
     twitch_public_login_valid(value);
     catalog_retry_at_ms(retry_at_ms, now_wall_ms);
+    catalog_retry_gate_blocks(deadline, now_wall_ms);
+    catalog_retry_gate_deadline(previous, retry_at_ms, now_wall_ms);
     catalog_search_query(search);
     provider_http_redirect(http_status, has_location);
     twitch_helix_cursor_step(visited, next);

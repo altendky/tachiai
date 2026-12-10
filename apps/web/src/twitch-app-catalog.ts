@@ -33,6 +33,7 @@ const login = (core: PublicCore, value: unknown): value is string => typeof valu
 // makes the requests and keeps the continuations.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type TwitchHelixCore = Pick<Core, 'catalogSearchQuery' | 'twitchFollowingStart' | 'twitchFollowingStep' | 'twitchHelixCursorStep' |
+  'catalogRetryGateBlocks' | 'catalogRetryGateDeadline' | 'twitchNotLiveReason' | 'twitchPlaybackAccessLimits' |
   'twitchHelixExactUser' | 'twitchHelixExactVideo' | 'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixLiveCheck' | 'twitchHelixOperation' | 'twitchHelixRetryAtMs' | 'twitchHelixSearch' |
   'twitchHelixStatusPlan' | 'twitchHelixStreams' | 'twitchHelixUrl' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchHelixVideosOwned' | 'twitchLiveIdsStep' |
   'twitchPlaybackAccessAnswer' | 'twitchPlaybackAccessRequest' | 'revealTwitchPlaybackUri' |
@@ -67,9 +68,9 @@ async function twitchAppText(response: Response, status: (code: number) => boole
     return new TextDecoder('utf-8', { fatal: true }).decode(data);
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
-// A 200 answer's text of at most 128 KiB (GQL playback access), as Android reads it.
-export async function twitchAppAnswer(response: Response): Promise<string> {
-  return twitchAppText(response, code => code === 200, 131072);
+// A 200 answer's text within the shared core's playback access limit, as Android reads it.
+export async function twitchAppAnswer(core: Pick<TwitchHelixCore, 'twitchPlaybackAccessLimits'>, response: Response): Promise<string> {
+  return twitchAppText(response, code => code === 200, core.twitchPlaybackAccessLimits().answerBytes);
 }
 
 const appFailure = (failure: CatalogPageFailure) => failure.replace(/[A-Z]/g, letter => '_' + letter).toUpperCase() as AppCatalogFailure;
@@ -82,10 +83,10 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, r
 
 // A listing's continuations, as Android's catalog keeps them: each cursor
 // once, for the listing that received it, with the keys of the cursors
-// before it. At most 32 are kept per account; losing access forgets them.
+// before it. At most the shared core's number are kept per account; losing
+// access forgets them.
 interface Continuation { scope: string; visited: string[] }
 const continuations = new WeakMap<TwitchAccountRequests, Map<string, Continuation>>();
-const MAX_CONTINUATIONS = 32;
 
 const channelEntry = (broadcaster: TwitchHelixBroadcaster, availability: Entry['availability']): Entry =>
   ({ resource: { kind: 'broadcaster', identity: broadcaster.id, intent: 'CHANNEL' }, title: broadcaster.name, availability });
@@ -231,7 +232,8 @@ export class TwitchAppCatalog {
     const next = step.kind === 'next' ? page.nextCursor ?? undefined : undefined;
     if (step.kind === 'next' && next !== undefined) {
       kept.delete(next); kept.set(next, { scope, visited: step.visited });
-      for (const oldest of kept.keys()) { if (kept.size <= MAX_CONTINUATIONS) break; kept.delete(oldest); }
+      const maximum = core.twitchHelixLimits().maxContinuations;
+      for (const oldest of kept.keys()) { if (kept.size <= maximum) break; kept.delete(oldest); }
     }
     // A repeated row is listed once, as on Android.
     const identities = new Set<string>();

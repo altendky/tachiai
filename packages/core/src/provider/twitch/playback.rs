@@ -21,6 +21,24 @@ const MAX_VALUE_UNITS: usize = 12_000;
 const MAX_SIGNATURE: usize = 256;
 /// Nesting read in an answer; deeper answers are malformed.
 const MAX_DEPTH: usize = 64;
+/// The longest playback access answer read, in bytes.
+const ANSWER_BYTES: i32 = 16 * 1024;
+
+/// The longest body a host reads for a playback access answer; a longer one
+/// is refused.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TwitchPlaybackAccessLimits {
+    pub answer_bytes: i32,
+}
+
+/// Twitch playback access limits (Android's `AccessProbeHttp`).
+#[export]
+pub fn twitch_playback_access_limits() -> TwitchPlaybackAccessLimits {
+    TwitchPlaybackAccessLimits {
+        answer_bytes: ANSWER_BYTES,
+    }
+}
 
 /// What a playback access is for.
 #[export]

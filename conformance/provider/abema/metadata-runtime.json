@@ -1,0 +1,14 @@
+{
+  "function": "abema_metadata_runtime",
+  "description": "The metadata runtime's page and the fixed program an episode check reads (AbemaMetadataRuntimePolicy.kt).",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "pageUrl": "https://abema.tv/_tachiai/guest/index.html",
+        "verifyEpisodeId": "394-72_s10_p8529"
+      }
+    }
+  ]
+}

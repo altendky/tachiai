@@ -542,6 +542,18 @@ functions! {
     abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);
+    abema_public_bundles();
+    abema_public_bundle_limits();
+    abema_metadata_runtime();
+    abema_metadata_operation_rules(operation);
+    abema_metadata_refusal(operation, failure);
+    abema_metadata_csp(scope);
+    abema_metadata_request(scope, url, main_frame, method);
+    abema_metadata_admission_start(scope);
+    abema_metadata_admit(scope, state, url, main_frame, method, preflight);
+    abema_discovery_limits();
+    abema_channel_airing(slots, now_epoch_ms);
+    abema_live_playlist_usable(url, slot, content_id);
     twitch_following_order(channels);
     twitch_following_start(user_id);
     twitch_following_step(state, answer);

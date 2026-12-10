@@ -732,6 +732,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Hosting a route (#1379) | `route_startup_status_final`, `route_setup_url`, `route_sidecar_record`, `route_dispatch_limits` | `ConnectionProfilesActivity`'s setup pages; the web and desktop's final statuses, setup pages, sidecar records and dispatcher limits |
 | A page's playback events (#1379) | `page_run_event`, `route_run_limits` | The desktop main process's checks of a page's run events, Watch's instances and a run's feeds |
 | The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
+| A feed moving to another route (#1381) | `route_feed_moving` | `ViewerRouteRun.moving`; the browser's `RouteRuns` feed view (`route-engine-host.ts`) |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
 | Android transport evidence | `transport_error_record`, `transport_record_evidence`, `route_connect_answer`, `routed_request_failure` | `providerTransportEvidence`, `isRouteConnectRefusal`, `isRouteConnectUnavailable`, `RoutedHttpsConnection`'s failure record; the platform's exception classes stay a native mapping to `TransportExceptionKind` |
 | A routed request's own rules | `routed_connection_limits`, `routed_timeout_ms`, `routed_request_header_valid`, `routed_request_method` | `RoutedHttpsConnection` |
@@ -1489,7 +1490,7 @@ turned into vectors under `conformance/accounts`:
 | Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
 | Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
 | Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
-| Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and both device flows |
+| Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and the catalog device flow (the legacy diagnostic flow was removed in #1372) |
 | Twitch sign-in steps (#1372) | `twitch_sign_in_apply` (`TwitchSignInState`, `TwitchSignInEvent`, `TwitchSignInAction`): when to request, poll, pause and validate, and how each answer continues or ends the sign-in | `requestTwitchCatalogAuthorization`; the web's Connect and poll (`twitch-app-account.ts`), paused by `app-accounts.ts` |
 | Twitch sign-in failure (#1240) | `TwitchSignInFailure`, `twitch_device_code_failure`, `twitch_device_poll_failure`, `twitch_sign_in_outcome_text`, `twitch_sign_in_failure_text`, `twitch_auth_failure_text` | `requestTwitchCatalogAuthorization`, `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`; the web's Connect and poll (`twitch-app-account.ts`) and their two lines (`app-accounts.ts`) |
 | Twitch account section (#1244) | `TwitchAccountState`, `TwitchAccountStatus`, `twitch_account_status`, `twitch_account_shows_failure`, `twitch_account_status_text`, `TwitchSignInProgress`, `twitch_sign_in_progress_text`, `TwitchAccountNotice`, `twitch_account_notice_text` | `TwitchCatalogConnectionController`, `TwitchCatalogConnectionScreen`, `TwitchCatalogSettings`; the web's account model (`twitch-app-account.ts`) and section (`app-accounts.ts`, `app-main.ts`) |
@@ -1579,6 +1580,8 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | Twitch Continue watching | `twitch_continue_watching`, `twitch_continue_watching_request`, `twitch_continue_watching_limits` | `TwitchContinueWatchingProjection.kt`, `TwitchContinueWatchingTransport.kt` | not read yet |
 | Twitch media playback (#1372) | `twitch_media_admitted`, `twitch_low_latency_playlist`, `twitch_live_target_offset_ms`, `twitch_manifest_rejection` | `TwitchNativePlayback.kt` (`allowedTwitchMediaUri`, `parseTwitchManifestRejection`), `TwitchLowLatencyPlaylist.kt` | `twitch-proof.ts` (`allowedTwitchMedia`, used by the app's Twitch player and the diagnostics); desktop `policy.ts` (`twitchMediaRule`, asking as a replay because the request layer cannot tell the kind). The low-latency rewrite and target offset are Android's only |
+| Twitch source preparation (#1372) | `twitch_api_request_admitted`, `twitch_source_phase`, `twitch_live_identity_confirmation`, `twitch_live_permission_codes` | `TwitchProviderCatalog.kt` (`confirm`: another user is a missing broadcaster). Android sends its authorization and GraphQL requests through its own fixed transports, numbers its preparation by its own phases and does not report the permission | `twitch-transport.ts` (`admittedTwitchApi`, used by the account and the diagnostics), `twitch-app-source.ts` |
+| Shaka player failures (#1372) | `shaka_player_failure` | none: Android maps Media3's codes (`NativePlayerFailure.kt`) | `twitch-feed-failure.ts` (`twitchPlayerFailure`) |
 | Twitch public IDs and logins (#1372) | `twitch_public_id_valid`, `twitch_public_login_valid` | `TwitchCatalogPublicInput.kt` (`validTwitchCatalogId`, `validTwitchCatalogLogin`) | `twitch-app-catalog.ts`, `twitch-provider-player.ts` |
 | Twitch seek previews (#673) | `twitch_seek_previews_request`, `twitch_seek_previews_url`, `twitch_storyboard`, `twitch_storyboard_sprite_allowed`, `ScrubSheetGeometry` | `TwitchSeekPreviews.kt` | not read yet |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
@@ -1594,6 +1597,7 @@ with their tests turned into vectors under `conformance/provider`:
 | Translation source script | `text_may_be_in_language` (whether text may be in a fixed source language written in its own script, by each character's Unicode 17.0 Script property, #1357) | `ProviderTextTranslation.kt` (`languageRequest`) | not used (no translation) |
 | DASH admission limits | `dash_admission_limits` (what one manifest may declare: segments of one representation, distinct files and their URLs' characters, #1276) | `DeclaredDashMediaPolicy.kt`, `BoundedDashManifestParser.kt` | `abema-dash-policy.ts` (sent by `abema-provider-frame.ts`; `abema-playback.ts` reads it) |
 | DASH manifest limits | `dash_manifest_limits` (one manifest's bytes, elements, depth, attributes, periods, representations, base URLs, key IDs and loads, #1276) | `DeclaredDashMediaPolicy.kt` (`DASH_MANIFEST`, `DashManifestLoads`), `AbemaRequestInitialization.kt`, `BoundedDashManifestParser.kt`, `BoundedMediaDataSource.kt`, the ABEMA manifest readers and `metadata-runtime.js` (via `AbemaHelperScripts.kt`) | `abema-dash-policy.ts`, `abema-protected-dash-policy.ts` (sent with the admission limits) |
+| DASH manifest loads and declared files (#1373) | `dash_manifest_load` (whether one more manifest load may open: a replay's in all, a live one's in any minute), `dash_declared_files_allowed` (the caps on the files one manifest declares) | `DeclaredDashMediaPolicy.kt` (`DashManifestLoads`, `publishDeclared`) | the provider frame, which cannot compile the core: `abema-dash-policy.ts` counts loads with a copy tested against the core's vectors (`abema-dash-loads.ts`) and checks the same file caps as it collects them |
 | Media retry | `media_retry_delay_ms`, `media_retry_limits`, `media_retry_table` (which failed manifest, playlist and segment requests are tried again, how often and after what wait, #1279; the table writes the rule out for a page without the core, #1357) | `CoreMediaRetryPolicy.kt` (the DASH and HLS players' load error policy) | `media-retry.ts`: `twitch-shaka-transport.ts` asks `media_retry_delay_ms` (#1381); `abema-dash-policy.ts` (and its provider frame, which has no core) applies the core's table |
 | Media response admission | `media_response_admission` (whether a manifest or segment response is read: an HTTP refusal, a manifest's small 404 body read only for diagnostics, a range from a later position not answered with 206, or a requested range or declared length over its kind's limit, #1381) | `BoundedMediaDataSource.kt` | `twitch-shaka-transport.ts`; ABEMA's provider frame has no core and keeps its stricter exact-range check (`abema-dash-policy.ts`) |
 | Routed request limits | `routed_request_limits` (a configured route's whole-call and media-setup limits, #1263) | `RoutedHttpsConnection.kt` (OkHttp call timeout), `ProgressingMediaResponse.kt` (media setup) | `media-request-timer.ts` while the provider's route is not the System network (`app-playback.ts`) |
@@ -2065,12 +2069,24 @@ sends them. Text recognition, translation and their models stay native.
 | Area | Exports | Android adapter |
 | --- | --- | --- |
 | A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana` | `JapaneseReading.kt` |
+| Pairing readings with names (#664) | `frame_text_names_start`, `frame_text_names_pair`, `frame_text_name_tuning` | `JapaneseReading.kt` |
+| Translate text in video (#664) | `frame_text_notice_text`, `frame_text_tuning`, `frame_text_enabled`, `frame_text_run`, `frame_text_main_feed` | `FrameTextTranslation.kt`, `NativePairViewer.kt` |
+| Sample and chip geometry (#664) | `frame_text_sample_size`, `frame_text_view_box`, `frame_text_clear_area`, `frame_text_chip_place`, `frame_text_chip_text_px`, `frame_text_detail_crop`, `frame_text_detail_box` | `FrameTextTranslation.kt`, `FrameTextOverlay.kt` |
+| Stable text (#664) | `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `FrameTextTranslation.kt` |
+| Picture jumps (#723) | `frame_text_position_check`, `frame_text_stream_position_ms`, `frame_text_discontinuity_action`, `frame_text_discontinuity_resets` | `FrameTextTranslation.kt` |
 
 Android reads text one UTF-16 unit at a time, so a character outside the
 Basic Multilingual Plane is never kana, kanji or white space in these rules.
-Words split at white space as Android's regular expressions (ICU) match `\s`:
-tab, line feed, form feed, carriage return and the Zs, Zl and Zp separators,
-but not a vertical tab.
+Words split, and recognized text's spaces collapse, at white space as
+Android's regular expressions (ICU) match `\s`: tab, line feed, form feed,
+carriage return and the Zs, Zl and Zp separators, but not a vertical tab.
+A letter is what Kotlin's `Char.isLetter` reports.
+
+The stability filter and name pairing are pure functions of a state record
+the host keeps. Pairing may need higher-resolution reads of the regions above
+names: `frame_text_names_pair` returns the next region to read, and the host
+calls it again with the reads so far until it returns the pairing. The host
+computes frame signatures from its own pixels; the core only compares them.
 
 ## Behavior and platform boundary
 

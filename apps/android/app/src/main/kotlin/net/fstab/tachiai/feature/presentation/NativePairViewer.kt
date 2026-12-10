@@ -144,6 +144,8 @@ import net.fstab.tachiai.presentation.viewerSheetWidth
 import net.fstab.tachiai.presentation.viewerSideSheet
 import kotlin.math.abs
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.FrameTextNotice
+import net.fstab.tachiai.core.frameTextNoticeText
 
 internal data class ViewerFeedRecovery(val label: String, val enabled: Boolean = true)
 
@@ -1393,14 +1395,14 @@ internal class NativePairViewer(
         val side = frameTextMain() ?: return
         val feed = feeds(side) ?: return
         val readable = frameTextReadable(side, feed)
-        menu.add(if (readable) FRAME_TEXT_CHOICE else "$FRAME_TEXT_CHOICE ($FRAME_TEXT_UNAVAILABLE)").apply {
+        menu.add(frameTextNoticeText(if (readable) FrameTextNotice.CHOICE else FrameTextNotice.CHOICE_UNAVAILABLE).render()).apply {
             isCheckable = true
             isChecked = readable && frameTextEnabled(feed, frameTextOverrides[side])
             isEnabled = readable
             setOnMenuItemClickListener {
                 val on = frameTextOverrides.toggle(side, feed)
                 refresh()
-                showNotice(if (on) "Translating text in video for this stream" else "Not translating text in video for this stream")
+                showNotice(frameTextNoticeText(if (on) FrameTextNotice.TURNED_ON else FrameTextNotice.TURNED_OFF).render())
                 true
             }
         }
@@ -1418,7 +1420,7 @@ internal class NativePairViewer(
                 .attach(side, frameTextPlayer(side), stage.textLayer(side), feed.source)
         } else frameTextRunner?.detach()
         if (run == FrameTextRun.UNAVAILABLE && side != null && frameTextUnavailableShown.add(side))
-            showNotice("Text in video: $FRAME_TEXT_UNAVAILABLE")
+            showNotice(frameTextNoticeText(FrameTextNotice.UNAVAILABLE).render())
     }
 
     private fun closeFrameText() {
@@ -2014,8 +2016,6 @@ private const val STOP_KEY = "Stop"
 // Timings the viewer shares with the web (#1376). Long press, double tap and
 // touch slop stay Android's system values.
 private val INTERACTION = viewerInteraction()
-private const val FRAME_TEXT_CHOICE = "Translate text in video"
-private const val FRAME_TEXT_UNAVAILABLE = "unavailable for this feed"
 private const val OVERLAY_SCRIM = 0x99000000.toInt() // Black at 60%.
 private const val OVERLAY_TEXT = 0xFFE8ECEE.toInt()
 

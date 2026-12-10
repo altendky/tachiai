@@ -1,0 +1,126 @@
+{
+  "function": "shaka_player_failure",
+  "description": "A Shaka player failure as the core's event and player category (the web's Twitch player).",
+  "cases": [
+    {
+      "name": "a DRM error is a license failure",
+      "input": {
+        "sdkCategory": 6,
+        "sdkCode": 6007,
+        "behindLiveWindow": false
+      },
+      "expected": {
+        "event": "licenseFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "a DRM error behind the live window is still a license failure",
+      "input": {
+        "sdkCategory": 6,
+        "sdkCode": 6007,
+        "behindLiveWindow": true
+      },
+      "expected": {
+        "event": "licenseFailed",
+        "category": null
+      }
+    },
+    {
+      "name": "an HTTP error",
+      "input": {
+        "sdkCategory": 1,
+        "sdkCode": 1002,
+        "behindLiveWindow": false
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionFailed"
+      }
+    },
+    {
+      "name": "a timeout",
+      "input": {
+        "sdkCategory": 1,
+        "sdkCode": 1003,
+        "behindLiveWindow": false
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioConnectionTimeout"
+      }
+    },
+    {
+      "name": "another network error",
+      "input": {
+        "sdkCategory": 1,
+        "sdkCode": 1001,
+        "behindLiveWindow": false
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioUnspecified"
+      }
+    },
+    {
+      "name": "a network error without a code",
+      "input": {
+        "sdkCategory": 1,
+        "sdkCode": null,
+        "behindLiveWindow": false
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "ioUnspecified"
+      }
+    },
+    {
+      "name": "a media error",
+      "input": {
+        "sdkCategory": 3,
+        "sdkCode": 3016,
+        "behindLiveWindow": false
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "unspecified"
+      }
+    },
+    {
+      "name": "behind the live window",
+      "input": {
+        "sdkCategory": 1,
+        "sdkCode": 1002,
+        "behindLiveWindow": true
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "behindLiveWindow"
+      }
+    },
+    {
+      "name": "behind the live window without a Shaka error",
+      "input": {
+        "sdkCategory": null,
+        "sdkCode": null,
+        "behindLiveWindow": true
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": "behindLiveWindow"
+      }
+    },
+    {
+      "name": "no Shaka error",
+      "input": {
+        "sdkCategory": null,
+        "sdkCode": null,
+        "behindLiveWindow": false
+      },
+      "expected": {
+        "event": "playerFailed",
+        "category": null
+      }
+    }
+  ]
+}

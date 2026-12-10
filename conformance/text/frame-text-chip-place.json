@@ -1,0 +1,176 @@
+{
+  "function": "frame_text_chip_place",
+  "description": "A translation chip centred over its source box and kept inside the clear area (Android's placeFrameTextChip); none when nothing is clear.",
+  "cases": [
+    {
+      "expected": {
+        "height": 60,
+        "left": 90,
+        "top": 95,
+        "width": 220
+      },
+      "input": {
+        "chipHeight": 60,
+        "chipWidth": 220,
+        "clear": {
+          "height": 1080,
+          "left": 0,
+          "top": 0,
+          "width": 1920
+        },
+        "target": {
+          "height": 50,
+          "left": 100,
+          "top": 100,
+          "width": 200
+        }
+      },
+      "name": "220x60 over 100,100 200x50 within 0,0 1920x1080"
+    },
+    {
+      "expected": {
+        "height": 60,
+        "left": 0,
+        "top": 100,
+        "width": 220
+      },
+      "input": {
+        "chipHeight": 60,
+        "chipWidth": 220,
+        "clear": {
+          "height": 900,
+          "left": 0,
+          "top": 100,
+          "width": 1920
+        },
+        "target": {
+          "height": 50,
+          "left": -40,
+          "top": 10,
+          "width": 200
+        }
+      },
+      "name": "220x60 over -40,10 200x50 within 0,100 1920x900"
+    },
+    {
+      "expected": {
+        "height": 90,
+        "left": 1200,
+        "top": 810,
+        "width": 300
+      },
+      "input": {
+        "chipHeight": 90,
+        "chipWidth": 300,
+        "clear": {
+          "height": 800,
+          "left": 0,
+          "top": 100,
+          "width": 1500
+        },
+        "target": {
+          "height": 50,
+          "left": 1800,
+          "top": 1000,
+          "width": 200
+        }
+      },
+      "name": "300x90 over 1800,1000 200x50 within 0,100 1500x800"
+    },
+    {
+      "expected": {
+        "height": 200,
+        "left": 0,
+        "top": 0,
+        "width": 300
+      },
+      "input": {
+        "chipHeight": 5000,
+        "chipWidth": 5000,
+        "clear": {
+          "height": 200,
+          "left": 0,
+          "top": 0,
+          "width": 300
+        },
+        "target": {
+          "height": 20,
+          "left": 10,
+          "top": 10,
+          "width": 20
+        }
+      },
+      "name": "5000x5000 over 10,10 20x20 within 0,0 300x200"
+    },
+    {
+      "expected": {
+        "height": 10,
+        "left": 15,
+        "top": 15,
+        "width": 10
+      },
+      "input": {
+        "chipHeight": 10,
+        "chipWidth": 10,
+        "clear": {
+          "height": 200,
+          "left": 0,
+          "top": 0,
+          "width": 300
+        },
+        "target": {
+          "height": 21,
+          "left": 10,
+          "top": 10,
+          "width": 21
+        }
+      },
+      "name": "10x10 over 10,10 21x21 within 0,0 300x200"
+    },
+    {
+      "expected": null,
+      "input": {
+        "chipHeight": 50,
+        "chipWidth": 50,
+        "clear": {
+          "height": 200,
+          "left": 0,
+          "top": 0,
+          "width": 0
+        },
+        "target": {
+          "height": 20,
+          "left": 10,
+          "top": 10,
+          "width": 20
+        }
+      },
+      "name": "50x50 over 10,10 20x20 within 0,0 0x200"
+    },
+    {
+      "expected": {
+        "height": 50,
+        "left": 20,
+        "top": 0,
+        "width": 0
+      },
+      "input": {
+        "chipHeight": 50,
+        "chipWidth": -5,
+        "clear": {
+          "height": 200,
+          "left": 0,
+          "top": 0,
+          "width": 100
+        },
+        "target": {
+          "height": 20,
+          "left": 10,
+          "top": 10,
+          "width": 20
+        }
+      },
+      "name": "-5x50 over 10,10 20x20 within 0,0 100x200"
+    }
+  ]
+}

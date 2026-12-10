@@ -156,9 +156,12 @@ functions! {
     feed_waiting_signal(failure, channel);
     provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
+    shaka_player_failure(sdk_category, sdk_code, behind_live_window);
     media_request_limits();
     dash_admission_limits();
     dash_manifest_limits();
+    dash_manifest_load(loads, dynamic, now_ms);
+    dash_declared_files_allowed(urls);
     media_retry_limits();
     text_may_be_in_language(text, language);
     // Readings of Japanese names in the video (#1383).
@@ -166,6 +169,33 @@ functions! {
     japanese_short_kanji_only(text);
     japanese_kanji_only(text);
     romanize_kana(text);
+    // Translate text in video (#1383).
+    frame_text_notice_text(notice);
+    frame_text_tuning();
+    frame_text_enabled(feed, override_on);
+    frame_text_run(feed, override_on, main_pane, surface_readable);
+    frame_text_main_feed(selected, primary);
+    frame_text_sample_size(width, height, long_edge);
+    frame_text_view_box(bounds, frame_width, frame_height, video);
+    frame_text_clear_area(width, height, insets);
+    frame_text_chip_place(target, chip_width, chip_height, clear);
+    frame_text_chip_text_px(line_height, video_height, frame_height, minimum_px, maximum_px);
+    frame_text_detail_crop(region, sample_width, detail_width, detail_height);
+    frame_text_detail_box(crop, bounds);
+    frame_text_unchanged(previous, next);
+    frame_text_normalized(text);
+    frame_text_same_box(a, b);
+    frame_text_boxes_overlap(a, b);
+    frame_text_position_check(previous_position_ms, previous_at_ms, position_ms, at_ms, was_playing, playing);
+    frame_text_stream_position_ms(position_ms, window_start_ms, position_in_first_period_ms);
+    frame_text_discontinuity_action(reason, same_item);
+    frame_text_discontinuity_resets(action, check);
+    frame_text_stability_start();
+    frame_text_stability_clear(state);
+    frame_text_stability_update(state, blocks, frame_height);
+    frame_text_name_tuning();
+    frame_text_names_start();
+    frame_text_names_pair(state, blocks, romanize, frame_width, frame_height, detail_possible, detail_reads);
     feed_failure_limits();
     feed_failure_reasons();
     failure_journal_vocabulary();
@@ -189,6 +219,9 @@ functions! {
     playback_failure_observation(stage, reason);
     provider_startup_failure_reason(provider, startup);
     twitch_preparation_failure_reason(step, http_status, access_reached);
+    twitch_source_phase(previous, path);
+    twitch_live_identity_confirmation(prepared_id, confirmed_id);
+    twitch_live_permission_codes(permission);
     provider_startup_feed_failure(provider, startup, route);
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
@@ -205,6 +238,7 @@ functions! {
     route_engine_apply(capabilities, state, steps);
     route_engine_run(capabilities, steps);
     route_for(state, query);
+    route_feed_moving(run, feed);
     route_host_class(host);
     route_host_list_valid(hosts);
     route_host_match(hosts, host);
@@ -586,6 +620,7 @@ functions! {
     twitch_device_form();
     reveal_twitch_device_token_form(device_code);
     twitch_oauth_url(endpoint);
+    twitch_api_request_admitted(method, url);
     twitch_refresh_token_valid(token);
     reveal_twitch_refresh_form(refresh_token);
     reveal_twitch_revoke_form(access_token);

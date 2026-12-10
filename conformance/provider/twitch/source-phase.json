@@ -1,0 +1,62 @@
+{
+  "function": "twitch_source_phase",
+  "description": "A Twitch source request's step from its path and the step before it (the web's prepareTwitchAppSource).",
+  "cases": [
+    {
+      "name": "the first user lookup is the identity",
+      "input": {
+        "previous": null,
+        "path": "/helix/users"
+      },
+      "expected": "identity"
+    },
+    {
+      "name": "the live stream",
+      "input": {
+        "previous": "identity",
+        "path": "/helix/streams"
+      },
+      "expected": "stream"
+    },
+    {
+      "name": "playback access",
+      "input": {
+        "previous": "stream",
+        "path": "/gql"
+      },
+      "expected": "gql"
+    },
+    {
+      "name": "a replay's playback access comes first",
+      "input": {
+        "previous": null,
+        "path": "/gql"
+      },
+      "expected": "gql"
+    },
+    {
+      "name": "a user lookup after playback access confirms the identity",
+      "input": {
+        "previous": "gql",
+        "path": "/helix/users"
+      },
+      "expected": "confirm"
+    },
+    {
+      "name": "another lookup after the confirmation is an identity",
+      "input": {
+        "previous": "confirm",
+        "path": "/helix/users"
+      },
+      "expected": "identity"
+    },
+    {
+      "name": "a lookup after the stream is an identity",
+      "input": {
+        "previous": "stream",
+        "path": "/helix/users"
+      },
+      "expected": "identity"
+    }
+  ]
+}

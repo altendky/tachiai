@@ -152,7 +152,9 @@ async function injectAccounts(page: import('@playwright/test').Page) {
     const accounts = { sync() {}, subscribe(changed) { listeners.add(changed); return () => listeners.delete(changed); },
       observe(provider) { return provider.service === 'twitch' ? { status: challenge ? 'Waiting for Twitch approval.' : 'Connected · owned', connected: !challenge,
         saved: true, busy: false, canForget: true, canCancel: challenge,
-        ...(challenge ? { challenge: { code: 'OWNEDCODE', url: 'https://www.twitch.tv/activate?public=true&device-code=OWNEDCODE' } } : {}) } : undefined; },
+        controls: { connect: !challenge, validate: !challenge, forget: true, cancel: challenge },
+        ...(challenge ? { challenge: { code: 'OWNEDCODE', url: 'https://www.twitch.tv/activate?public=true&device-code=OWNEDCODE',
+          qr: { margin: 4, errorCorrection: 'M' } } } : {}) } : undefined; },
       async connect() { challenge = true; for (const cb of listeners) cb(); }, async validate() {}, cancel() {}, async forget() {},
       async lookup() { return entry; }, async refresh() { return entry; },
       async browse(provider, query, cursor, signal) {
@@ -250,6 +252,8 @@ test('activation keeps QR, explicit provider link and code, without persisting t
   await expect(page.getByText('Your activation code: OWNEDCODE', { exact: true })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Twitch activation QR code', exact: true })).toBeVisible();
   expect(await page.getByRole('img', { name: 'Twitch activation QR code', exact: true }).evaluate(canvas => (canvas as HTMLCanvasElement).width)).toBe(256);
+  // Android's line above the QR code (#1491).
+  await expect(page.getByText('Scan with another device to open Twitch activation. If Twitch asks for a code, enter the code below.', { exact: true })).toBeVisible();
   const config = await page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
   expect(JSON.stringify(config)).not.toContain('OWNEDCODE');
 });

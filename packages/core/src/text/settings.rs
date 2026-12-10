@@ -136,6 +136,12 @@ pub enum SettingsLine {
         code: String,
     },
     TwitchActivationQr,
+    /// Above the activation QR code: how to use it.
+    TwitchActivationQrHelp,
+    /// In place of an activation QR code that could not be made or shown.
+    TwitchActivationQrUnavailable,
+    /// Opens the account section again after it could not be opened.
+    RetryOpeningTwitchConnection,
 
     // Configured streams.
     ConfiguredStreams,
@@ -332,6 +338,13 @@ pub fn settings_text(line: SettingsLine) -> Text {
         L::OpenTwitchActivation => "Open Twitch activation".to_owned(),
         L::ActivationCode { code } => format!("Your activation code: {code}"),
         L::TwitchActivationQr => "Twitch activation QR code".to_owned(),
+        L::TwitchActivationQrHelp => "Scan with another device to open Twitch activation. If \
+            Twitch asks for a code, enter the code below."
+            .to_owned(),
+        L::TwitchActivationQrUnavailable => {
+            "QR code unavailable. Use the activation code or open a browser.".to_owned()
+        }
+        L::RetryOpeningTwitchConnection => "Retry opening Twitch connection".to_owned(),
 
         L::ConfiguredStreams => "Configured streams".to_owned(),
         L::ConfiguredStreamsHelp => {

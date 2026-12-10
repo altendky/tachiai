@@ -20,9 +20,10 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import net.fstab.tachiai.core.render
-import net.fstab.tachiai.core.TwitchSignInProgress
+import net.fstab.tachiai.core.TwitchAccountOperation
+import net.fstab.tachiai.core.twitchAccountControls
 import net.fstab.tachiai.core.twitchSignInProgressText
-import net.fstab.tachiai.provider.twitch.DeviceAuthPhase
+import net.fstab.tachiai.core.twitchSignInShowsActivation
 import net.fstab.tachiai.provider.twitch.catalog.*
 import net.fstab.tachiai.core.SettingsLine
 
@@ -42,8 +43,10 @@ internal fun TwitchCatalogConnectionScreen(state: TwitchCatalogConnectionState, 
     // scrolled-away settings item keeps the user's scroll position and focus.
     var revealPending by remember { mutableStateOf(false) }
     val activation = state.activation?.takeIf { state.operation == TwitchCatalogConnectionOperation.CONNECT &&
-        (state.phase == null || state.phase == DeviceAuthPhase.BROWSER_UNAVAILABLE ||
-            (!state.phase.terminal && state.phase != DeviceAuthPhase.VALIDATING)) }
+        twitchSignInShowsActivation(state.progress) }
+    // The shared core's enabled actions (#1491).
+    val controls = twitchAccountControls(state.ready, state.hasSavedGrant, state.canForget,
+        state.operation?.let { TwitchAccountOperation.valueOf(it.name) })
     LaunchedEffect(activation) {
         if (activation == null || !revealPending) return@LaunchedEffect
         revealPending = false
@@ -69,15 +72,14 @@ internal fun TwitchCatalogConnectionScreen(state: TwitchCatalogConnectionState, 
             Text(state.status)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                 maxItemsInEachRow = 2) {
-                Button({ revealPending = true; onConnect() }, enabled = enabled && state.ready && !state.busy) {
+                Button({ revealPending = true; onConnect() }, enabled = enabled && controls.connect) {
                     Text((if (state.hasSavedGrant) SettingsLine.ReconnectTwitch else SettingsLine.ConnectTwitch).render())
                 }
-                TextButton(onValidate, enabled = enabled && state.ready && state.hasSavedGrant && !state.busy) { Text(SettingsLine.ValidateAccount.render()) }
-                TextButton(onForget, enabled = enabled && state.canForget && state.operation != TwitchCatalogConnectionOperation.FORGET) {
+                TextButton(onValidate, enabled = enabled && controls.validate) { Text(SettingsLine.ValidateAccount.render()) }
+                TextButton(onForget, enabled = enabled && controls.forget) {
                     Text(SettingsLine.ForgetAccount.render())
                 }
-                TextButton(onCancel, Modifier.focusRequester(cancelFocus), enabled = enabled && (state.operation == TwitchCatalogConnectionOperation.CONNECT ||
-                    state.operation == TwitchCatalogConnectionOperation.VALIDATE)) { Text(SettingsLine.Cancel.render()) }
+                TextButton(onCancel, Modifier.focusRequester(cancelFocus), enabled = enabled && controls.cancel) { Text(SettingsLine.Cancel.render()) }
             }
             activation?.let {
                 Column(Modifier.bringIntoViewRequester(panelInView), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -88,12 +90,10 @@ internal fun TwitchCatalogConnectionScreen(state: TwitchCatalogConnectionState, 
                     }
                 }
             }
-            state.phase?.let { Text(catalogPhaseMessage(it)) }
+            // The progress line is the shared core's (#1240, #1244).
+            state.progress?.let { Text(twitchSignInProgressText(it).render()) }
             state.message?.let { Text(it) }
-            onRetryOpen?.let { retry -> TextButton(retry, enabled = enabled && !state.busy) { Text("Retry opening Twitch connection") } }
+            onRetryOpen?.let { retry -> TextButton(retry, enabled = enabled && !state.busy) { Text(SettingsLine.RetryOpeningTwitchConnection.render()) } }
         }
     }
 }
-
-// The phase's line is the shared core's (#1240, #1244).
-private fun catalogPhaseMessage(phase: DeviceAuthPhase) = twitchSignInProgressText(twitchSignInProgress(phase)).render()

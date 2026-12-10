@@ -471,12 +471,12 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                 override val acceptanceDeadlineMs get() = preparation.acceptanceDeadlineMs
                 override fun canContinue() = preparation.canContinue()
                 override fun checkStored(force: Boolean) = preparation.checkStored(force)
-                override fun resolve(replay: Boolean, resource: String, onStatus: (String, Int) -> Unit): TwitchPlaybackSource {
+                override fun resolve(replay: Boolean, resource: String, onStep: (net.fstab.tachiai.core.TwitchPreparationStep?, Int) -> Unit): TwitchPlaybackSource {
                     admit(resolveStarted.compareAndSet(false, true) && replay == (mode == Mode.REPLAY), Failure.ACCESS_SCOPE)
                     try {
                         if (mode == Mode.REPLAY) admit(resource == feed.resource.identity, Failure.ACCESS_SCOPE)
                         else checkNotNull(channelScope).beginNative(replay, resource)
-                        return preparation.resolve(replay, resource, onStatus).also {
+                        return preparation.resolve(replay, resource, onStep).also {
                             if (mode == Mode.REPLAY) admit(it.uri.host == "usher.ttvnw.net" &&
                                 it.uri.path == "/vod/v2/${feed.resource.identity}.m3u8", Failure.ACCESS_SCOPE)
                             else checkNotNull(channelScope).bindSource(it.uri)

@@ -52,7 +52,11 @@ export interface AppAccountView {
   saved?: boolean;
   canForget: boolean;
   canCancel?: boolean;
-  challenge?: { code: string; url: string };
+  // The account section's enabled actions, from the shared core as Android
+  // enables them (twitch_account_controls, #1491).
+  controls?: { connect: boolean; validate: boolean; forget: boolean; cancel: boolean };
+  // `qr`: how the activation link is drawn as a QR code (the core's).
+  challenge?: { code: string; url: string; qr: { margin: number; errorCorrection: 'L' | 'M' | 'Q' | 'H' } };
 }
 export interface AppAccounts {
   sync(providers: readonly AppProvider[]): void;

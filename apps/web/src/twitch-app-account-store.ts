@@ -5,8 +5,7 @@ import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForg
 
 // The record and its checks live in twitch-app-grant.ts, which the desktop
 // main process shares; they are re-exported here for existing importers.
-export { accountRecord, validTwitchAppAccess, validTwitchAppInstance, validTwitchAppLogin, validTwitchAppRefresh, validTwitchAppUser,
-  type TwitchAppStoredDocument } from './twitch-app-grant';
+export { accountRecord, validTwitchAppInstance, type TwitchAppStoredDocument } from './twitch-app-grant';
 const storageError = () => Error('Twitch account storage unavailable');
 
 // Every store holds the shared model's Twitch grant document (#991) with its

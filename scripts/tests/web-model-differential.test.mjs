@@ -245,7 +245,7 @@ const adapters = {
       // Without an expected user the stored pair names whichever user the
       // response does (the web always holds one), so only the response decides.
       let claimed; try { claimed = JSON.parse(text(body)).user_id; } catch {}
-      const user = expectedUser ?? (twitchStore.validTwitchAppUser(claimed) ? claimed : '12345');
+      const user = expectedUser ?? (typeof claimed === 'string' && core.twitchGrantUserValid(claimed) ? claimed : '12345');
       const { account } = twitchController(twitchGrant({ userId: user }),
         { validate: { status, body: bytes(body) } });
       try {

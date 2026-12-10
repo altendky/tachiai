@@ -464,7 +464,9 @@ functions! {
     twitch_device_poll_failure(poll);
     twitch_device_wait(deadline_ms, now_ms, interval_ms);
     twitch_forget_notice(cleared, revocation_confirmed);
+    twitch_grant_user_valid(value);
     twitch_lifetime_shape(field);
+    twitch_request_limits(request);
     twitch_sign_in_failure_text(failure);
     twitch_sign_in_apply(state, events);
     twitch_sign_in_revokes(token_issued, token_saved);

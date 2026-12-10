@@ -1,0 +1,16 @@
+{
+  "function": "twitch_request_limits",
+  "description": "An account's Twitch API request time limits (TwitchHelixTransport, TwitchContinueWatchingTransport; the web's account requests).",
+  "cases": [
+    {
+      "name": "Helix",
+      "input": {"request":"helix"},
+      "expected": {"connectTimeoutMs":10000,"readTimeoutMs":15000,"budgetMs":30000}
+    },
+    {
+      "name": "GraphQL",
+      "input": {"request":"gql"},
+      "expected": {"connectTimeoutMs":10000,"readTimeoutMs":10000,"budgetMs":null}
+    }
+  ]
+}

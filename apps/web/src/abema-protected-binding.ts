@@ -13,7 +13,8 @@ const refused = (): never => { throw new Error('Protected source binding refused
 // The shared core's ABEMA media, CDN and license URL rules (#991,
 // packages/core/src/provider/abema/media.rs), for the ABEMA provider frame:
 // its page runs the provider's pinned runtime and its policy does not let it
-// compile the core's WebAssembly. Everywhere else calls the core.
+// compile the core's WebAssembly. Everywhere else calls the core: the packet
+// checks below take the core's rules from a caller that has it (#1373).
 // tests/abema-protected-media-rules.spec.ts runs every one of the core's vectors
 // (conformance/provider/abema) against these, so they cannot drift.
 export type AbemaMediaUrlVerdict = 'allowed' | 'size' | 'authority' | 'userInfo' | 'fragment' | 'path' | 'query' | 'owner' | 'source';
@@ -215,6 +216,15 @@ export function abemaLicenseAllowed(url: string, method: string, binding: AbemaL
   return fields && bound;
 }
 
+// The media rules a packet is checked with: the shared core's own, where the
+// caller has it, or this frame's tested copy.
+export interface AbemaMediaRules {
+  abemaMediaSourceVerdict(url: string, source: AbemaMediaSource, mediaToken?: string | null): AbemaMediaUrlVerdict;
+  abemaReplaySourceBound(url: string, advertised: string, episodeId: string, mediaToken: string): boolean;
+  abemaLicenseAllowed(url: string, method: string, binding: AbemaLicenseBinding, mediaToken?: string | null): boolean;
+}
+const frameRules: AbemaMediaRules = { abemaMediaSourceVerdict, abemaReplaySourceBound, abemaLicenseAllowed };
+
 // Same contract as abemaAppReplayScope. This module keeps no runtime imports:
 // the playback protocol tests load it directly with plain Node, which cannot
 // resolve the extensionless imports Vite allows.
@@ -240,7 +250,8 @@ function liveScope(value: unknown): Readonly<AbemaAppLiveScope> {
 
 // Independent renderer binding. The parent/Node owners also validate the
 // original fresh source/session/configuration packet before launching this page.
-export function protectedReplayBinding(value: unknown, now = performance.now(), wall = Date.now(), expectedScope?: AbemaAppReplayScope): AbemaProtectedBinding {
+export function protectedReplayBinding(value: unknown, now = performance.now(), wall = Date.now(), expectedScope?: AbemaAppReplayScope,
+  rules: AbemaMediaRules = frameRules): AbemaProtectedBinding {
   const scope = expectedScope ? replayScope(expectedScope) : undefined, expectedEpisode = scope?.episodeId ?? episode;
   if (!keys(value, ['request', 'userId', 'licenseUri', 'deadlineMs'])) refused();
   const packet = value as Record<string, unknown>, request = packet.request;
@@ -265,8 +276,8 @@ export function protectedReplayBinding(value: unknown, now = performance.now(), 
   if (advertisement.systemId !== '81376844-f976-481e-a84e-cc25d39b0b33' || modes.get(advertisement.adMode) !== input.adMode) refused();
   const token = input.mediaToken as string;
   if (typeof input.uri !== 'string' || typeof advertisement.uri !== 'string' ||
-    !abemaReplaySourceBound(input.uri, advertisement.uri, expectedEpisode, token) ||
-    !abemaLicenseAllowed(packet.licenseUri as string, 'POST', { kind: 'episode', episodeId: expectedEpisode }, token)) refused();
+    !rules.abemaReplaySourceBound(input.uri, advertisement.uri, expectedEpisode, token) ||
+    !rules.abemaLicenseAllowed(packet.licenseUri as string, 'POST', { kind: 'episode', episodeId: expectedEpisode }, token)) refused();
   return Object.freeze({ uri: input.uri as string, nonce: input.nonce as string, episodeId: expectedEpisode,
     mediaToken: input.mediaToken as string, licenseUri: packet.licenseUri as string, userId: packet.userId as string,
     deadlineMs: packet.deadlineMs as number, expiresAtMs: input.expiresAtMs as number, ...(scope ? { scope } : {}) });
@@ -276,21 +287,24 @@ export type AbemaLiveContent = 'channel' | 'slot';
 // Android's legacy selector output (native-bootstrap.js usableChannelPlaylist,
 // usableSlotPlaylist and their closed query checks): the exact channel or slot
 // MPD on the reviewed CDN family, Clear Key encryption and the PC device types.
-export function abemaLiveSource(value: unknown, content: AbemaLiveContent, channelId: string, id: string, token: string): void {
-  if (typeof value !== 'string' || abemaMediaSourceVerdict(value, content === 'channel' ? { kind: 'channel', channelId: id, modern: false } :
+export function abemaLiveSource(value: unknown, content: AbemaLiveContent, channelId: string, id: string, token: string,
+  rules: AbemaMediaRules = frameRules): void {
+  if (typeof value !== 'string' || rules.abemaMediaSourceVerdict(value, content === 'channel' ? { kind: 'channel', channelId: id, modern: false } :
     { kind: 'slot', channelId, slotId: id }, token) !== 'allowed') refused();
 }
 // Android's prepareLegacyLicense: the unchanged ClearKey endpoint bound to the
 // selected channel or slot by exactly t, cid and ct.
-export function abemaLiveLicense(value: unknown, content: AbemaLiveContent, channelId: string, id: string, token: string): void {
-  if (typeof value !== 'string' || !abemaLicenseAllowed(value, 'POST', content === 'channel' ? { kind: 'channel', channelId: id, modern: false } :
+export function abemaLiveLicense(value: unknown, content: AbemaLiveContent, channelId: string, id: string, token: string,
+  rules: AbemaMediaRules = frameRules): void {
+  if (typeof value !== 'string' || !rules.abemaLicenseAllowed(value, 'POST', content === 'channel' ? { kind: 'channel', channelId: id, modern: false } :
     { kind: 'slot', channelId, slotId: id, continuous: false }, token)) refused();
 }
 
 // Live counterpart of protectedReplayBinding. A channel has no provider viewing
 // window (expiresAtMs null, held as Infinity); a broadcast catch-up keeps its
 // Free window. A slot airing now plays its channel.
-export function protectedLiveBinding(value: unknown, now = performance.now(), wall = Date.now(), expectedScope?: AbemaAppLiveScope): AbemaProtectedBinding {
+export function protectedLiveBinding(value: unknown, now = performance.now(), wall = Date.now(), expectedScope?: AbemaAppLiveScope,
+  rules: AbemaMediaRules = frameRules): AbemaProtectedBinding {
   if (!expectedScope) refused();
   const scope = liveScope(expectedScope);
   if (!keys(value, ['request', 'userId', 'licenseUri', 'deadlineMs'])) refused();
@@ -308,8 +322,8 @@ export function protectedLiveBinding(value: unknown, now = performance.now(), wa
   const sample = BigInt(input.clockSampleNs as string), end = BigInt(input.deadlineNs as string);
   if (end <= sample || end > sample + 120000000000n) refused();
   const id = input.contentId as string, token = input.mediaToken as string;
-  abemaLiveSource(input.uri, content as AbemaLiveContent, scope.channelId, id, token);
-  abemaLiveLicense(packet.licenseUri, content as AbemaLiveContent, scope.channelId, id, token);
+  abemaLiveSource(input.uri, content as AbemaLiveContent, scope.channelId, id, token, rules);
+  abemaLiveLicense(packet.licenseUri, content as AbemaLiveContent, scope.channelId, id, token, rules);
   return Object.freeze({ uri: input.uri as string, nonce: input.nonce as string, episodeId: id, mediaToken: token,
     licenseUri: packet.licenseUri as string, userId: packet.userId as string, deadlineMs: packet.deadlineMs as number,
     expiresAtMs: input.expiresAtMs === null ? Infinity : input.expiresAtMs as number,
@@ -317,7 +331,8 @@ export function protectedLiveBinding(value: unknown, now = performance.now(), wa
 }
 
 // The packet contract for the scope: a live channel/slot, or a replay.
-export function protectedAppBinding(value: unknown, now = performance.now(), wall = Date.now(), expectedScope?: AbemaAppScope): AbemaProtectedBinding {
-  return expectedScope?.mode === 'live' ? protectedLiveBinding(value, now, wall, expectedScope) :
-    protectedReplayBinding(value, now, wall, expectedScope);
+export function protectedAppBinding(value: unknown, now = performance.now(), wall = Date.now(), expectedScope?: AbemaAppScope,
+  rules: AbemaMediaRules = frameRules): AbemaProtectedBinding {
+  return expectedScope?.mode === 'live' ? protectedLiveBinding(value, now, wall, expectedScope, rules) :
+    protectedReplayBinding(value, now, wall, expectedScope, rules);
 }

@@ -50,7 +50,8 @@ class OpenSourceLicensesTest {
     @Test fun ordersByCodePointNotUtf16Unit() {
         // U+1F600 is a surrogate pair (0xD83D...) that UTF-16 order puts before U+FF5E.
         val labels = listOf("～", "😀", "Z", "a", "ab")
-        assertEquals(listOf("Z", "a", "ab", "～", "😀"), labels.sortedWith(CodePointOrder))
+        val groups = enumerateLicenses(lister(labels.map { "licenses/$it" }), listOf("licenses"))
+        assertEquals(listOf("Z", "a", "ab", "～", "😀"), groups.single().entries.map { it.label })
     }
 
     @Test fun decodesUtf8LenientlyAndKeepsLines() {

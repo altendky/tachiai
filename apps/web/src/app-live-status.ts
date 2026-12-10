@@ -1,6 +1,6 @@
 import type { AppConfig, AppResource } from './app-config';
 import { pickerStreams } from './app-picker';
-import type { PickerLiveEvent, PickerLiveRequest, PickerLiveState, PickerLiveStatus } from '../../../build/core/web/tachiai_core_web.js';
+import type { PickerLiveEvent, PickerLiveLookup, PickerLiveRequest, PickerLiveState, PickerLiveStatus } from '../../../build/core/web/tachiai_core_web.js';
 
 // The picker's live status for Twitch channels (#1223), as Android's
 // PickerLiveStatuses: a placeholder until a fresh result arrives, never the
@@ -11,7 +11,7 @@ import type { PickerLiveEvent, PickerLiveRequest, PickerLiveState, PickerLiveSta
 // Helix through the instance's account and keeps the state for this session
 // only. Nothing is written to the setup.
 export type LiveStatusCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
-  'pickerLiveApply' | 'pickerLiveStatusText' | 'twitchLiveBatches'>;
+  'pickerLiveApply' | 'pickerLiveLookup' | 'pickerLiveStatusText' | 'twitchLiveBatches'>;
 export interface LiveStatusReads {
   // Which of these broadcasters (at most 100) are live now.
   liveIds(instanceId: string, ids: string[], signal: AbortSignal): Promise<string[]>;
@@ -38,8 +38,11 @@ export class PickerLiveStatuses {
     const nowMs = this.now();
     this.apply(core, [{ kind: 'watch', active: watching, nowMs }, { kind: 'shown', shown, nowMs }]);
   }
-  // The viewer found a configured broadcaster live or not live.
-  viewer(core: LiveStatusCore, instanceId: string, resource: AppResource, live: boolean) {
+  // The viewer's lookup of a configured broadcaster found it live or not
+  // live, by the shared core's rule (#1382); any other failure says nothing.
+  viewer(core: LiveStatusCore, instanceId: string, resource: AppResource, lookup: PickerLiveLookup) {
+    const live = core.pickerLiveLookup(lookup);
+    if (live == null) return;
     this.apply(core, [{ kind: 'viewer', instance: instanceId, resource: { provider: 'twitch', kind: resource.kind, identity: resource.identity,
       intent: resource.intent }, live, nowMs: this.now() }]);
   }

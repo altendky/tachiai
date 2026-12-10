@@ -2,7 +2,9 @@ package net.fstab.tachiai.provider.twitch.catalog
 
 import android.content.Context
 import java.util.concurrent.atomic.AtomicBoolean
-import net.fstab.tachiai.core.StartupReadFailure
+import net.fstab.tachiai.core.TwitchAccountState
+import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.twitchStartupReadFailure
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.provider.catalog.ProviderCatalog
 
@@ -49,18 +51,12 @@ internal interface TwitchCatalogStartupReceipt {
     val startupValidation: TwitchCatalogReadOnlyValidation
 }
 
-// The shared core's rule (provider_startup_rejection) for a validation's
-// session state. The startup has already checked cleanup before it asks.
+// The shared core's rules (twitch_startup_read_failure, then
+// provider_startup_rejection) for a validation's session state. The startup
+// has already checked cleanup before it asks.
 internal fun twitchStartupRejection(result: TwitchCatalogSessionResult): ProviderStartupRejection =
-    providerStartupRejection(result.transportFailure, when {
-        result.summary.state in setOf(TwitchCatalogSessionState.MISSING, TwitchCatalogSessionState.RECONNECT_REQUIRED) ->
-            StartupReadFailure.ACCESS_REQUIRED
-        result.summary.state in setOf(TwitchCatalogSessionState.SUPERSEDED, TwitchCatalogSessionState.PAUSED) ->
-            StartupReadFailure.CANCELLED
-        result.summary.failure in setOf(TwitchCatalogAuthFailure.INVALID_RESPONSE, TwitchCatalogAuthFailure.CLIENT_MISMATCH,
-            TwitchCatalogAuthFailure.USER_MISMATCH, TwitchCatalogAuthFailure.SCOPE_MISMATCH) -> StartupReadFailure.MALFORMED
-        else -> StartupReadFailure.OTHER
-    }, httpStatusSeen = false)
+    providerStartupRejection(result.transportFailure, twitchStartupReadFailure(TwitchAccountState.valueOf(result.summary.state.name),
+        result.summary.failure?.let { TwitchAuthFailure.valueOf(it.name) }), httpStatusSeen = false)
 
 internal fun prepareTwitchCatalogStartup(startup: ProviderRouteStartup,
     create: (ProviderEffectiveRoute, ProviderStartupAttemptContext) -> TwitchStartupConnection,

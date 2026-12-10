@@ -1,0 +1,317 @@
+{
+  "function": "desktop_update_text",
+  "description": "The desktop app's Check for updates dialogs.",
+  "cases": [
+    {
+      "name": "checkForUpdates",
+      "input": {
+        "line": {
+          "kind": "checkForUpdates"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Check for updates"
+          }
+        ]
+      }
+    },
+    {
+      "name": "checking",
+      "input": {
+        "line": {
+          "kind": "checking"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Checking for a newer version…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "uncheckable",
+      "input": {
+        "line": {
+          "kind": "uncheckable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Updates could not be checked. Try again later."
+          }
+        ]
+      }
+    },
+    {
+      "name": "upToDate",
+      "input": {
+        "line": {
+          "kind": "upToDate",
+          "version": "1.2.3"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tachiai is up to date (1.2.3)."
+          }
+        ]
+      }
+    },
+    {
+      "name": "updateAvailable",
+      "input": {
+        "line": {
+          "kind": "updateAvailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Update available"
+          }
+        ]
+      }
+    },
+    {
+      "name": "available",
+      "input": {
+        "line": {
+          "kind": "available",
+          "version": "1.3.0",
+          "current": "1.2.3"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Version 1.3.0 is available. You have 1.2.3."
+          }
+        ]
+      }
+    },
+    {
+      "name": "availableFromSystem",
+      "input": {
+        "line": {
+          "kind": "availableFromSystem",
+          "version": "1.3.0",
+          "current": "1.2.3"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Version 1.3.0 is available through your system's software updates. You have 1.2.3."
+          }
+        ]
+      }
+    },
+    {
+      "name": "later",
+      "input": {
+        "line": {
+          "kind": "later"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Later"
+          }
+        ]
+      }
+    },
+    {
+      "name": "update",
+      "input": {
+        "line": {
+          "kind": "update"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Update"
+          }
+        ]
+      }
+    },
+    {
+      "name": "downloadPageOpened",
+      "input": {
+        "line": {
+          "kind": "downloadPageOpened"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The download page opened in your browser. Install the new version from there."
+          }
+        ]
+      }
+    },
+    {
+      "name": "downloadPageFailed",
+      "input": {
+        "line": {
+          "kind": "downloadPageFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The download page could not be opened. Try again later."
+          }
+        ]
+      }
+    },
+    {
+      "name": "updating",
+      "input": {
+        "line": {
+          "kind": "updating"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Updating"
+          }
+        ]
+      }
+    },
+    {
+      "name": "downloading",
+      "input": {
+        "line": {
+          "kind": "downloading",
+          "version": "1.3.0"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading version 1.3.0…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "downloadFailed",
+      "input": {
+        "line": {
+          "kind": "downloadFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The update could not be downloaded. Try again later."
+          }
+        ]
+      }
+    },
+    {
+      "name": "updateReady",
+      "input": {
+        "line": {
+          "kind": "updateReady"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Update ready"
+          }
+        ]
+      }
+    },
+    {
+      "name": "installsOnRestart",
+      "input": {
+        "line": {
+          "kind": "installsOnRestart",
+          "version": "1.3.0"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Version 1.3.0 installs when Tachiai restarts."
+          }
+        ]
+      }
+    },
+    {
+      "name": "onNextLaunch",
+      "input": {
+        "line": {
+          "kind": "onNextLaunch"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On next launch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "restartNow",
+      "input": {
+        "line": {
+          "kind": "restartNow"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Restart now"
+          }
+        ]
+      }
+    },
+    {
+      "name": "restartFailed",
+      "input": {
+        "line": {
+          "kind": "restartFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tachiai could not restart. The update installs when you next quit."
+          }
+        ]
+      }
+    }
+  ]
+}

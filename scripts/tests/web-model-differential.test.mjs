@@ -44,6 +44,8 @@ const core = createRequire(import.meta.url)('../../build/core/node/tachiai_core_
 // The page loads the model's browser build; Node runs its Node build.
 const model = createRequire(import.meta.url)(join(root, 'build/core/node/tachiai_model_web.js'));
 (await web('app-model-loader')).provideAppModel(model);
+// The local import's unchecked Twitch title is the core's.
+links.provideTwitchTitles(core);
 
 // --- vector values -------------------------------------------------------
 

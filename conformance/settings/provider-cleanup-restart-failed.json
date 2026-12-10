@@ -1,0 +1,18 @@
+{
+  "function": "provider_cleanup_restart_failed_text",
+  "description": "The notice after the cleanup's restart could not be completed (Android's PROVIDER_CLEANUP_RESTART_FAILED_MESSAGE).",
+  "cases": [
+    {
+      "name": "the provider stays blocked",
+      "input": {},
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Restart could not be completed. This provider stays blocked; saved app data was not cleared."
+          }
+        ]
+      }
+    }
+  ]
+}

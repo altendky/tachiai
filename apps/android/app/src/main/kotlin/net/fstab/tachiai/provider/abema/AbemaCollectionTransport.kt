@@ -15,8 +15,10 @@ internal val ABEMA_MY_LIST_RESPONSE_LIMIT = abemaResponseLimits().responseBytes
 
 // Closed read-only endpoints. A collection's proof and private cache never
 // establish access to another collection, even under the same account/route.
-internal enum class AbemaCollectionKind(val collectionId: String, val title: String) {
-    MY_LIST("my_list", "My List"), HISTORY("history", "History")
+internal enum class AbemaCollectionKind(val collectionId: String) {
+    MY_LIST("my_list"), HISTORY("history");
+    // The tab's title: the shared core's (#1382).
+    val title get() = ABEMA_CATALOG_LABELS.title(collectionId)
 }
 
 // This port is worker-only. AVAILABLE means a separately verified account and

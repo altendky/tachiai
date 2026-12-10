@@ -1,0 +1,200 @@
+{
+  "function": "licenses_text",
+  "description": "The open-source licenses page's lines (Android's OpenSourceLicensesActivity; the web's loading and unshipped-notice lines).",
+  "cases": [
+    {
+      "name": "title",
+      "input": {
+        "line": {
+          "kind": "title"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Open-source licenses"
+          }
+        ]
+      }
+    },
+    {
+      "name": "backToLicenses",
+      "input": {
+        "line": {
+          "kind": "backToLicenses"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Back to open-source licenses"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tachiai",
+      "input": {
+        "line": {
+          "kind": "tachiai"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tachiai"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tachiaiLicensed",
+      "input": {
+        "line": {
+          "kind": "tachiaiLicensed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tachiai is licensed under MIT OR Apache-2.0, at your option."
+          }
+        ]
+      }
+    },
+    {
+      "name": "sourceCode",
+      "input": {
+        "line": {
+          "kind": "sourceCode"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sourceCodeAt",
+      "input": {
+        "line": {
+          "kind": "sourceCodeAt",
+          "url": "https://github.com/altendky/tachiai"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source code: https://github.com/altendky/tachiai"
+          }
+        ]
+      }
+    },
+    {
+      "name": "correspondingSource",
+      "input": {
+        "line": {
+          "kind": "correspondingSource",
+          "url": "https://github.com/altendky/tachiai/tree/0123456789abcdef0123456789abcdef01234567"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Corresponding source for this build, including its native components: https://github.com/altendky/tachiai/tree/0123456789abcdef0123456789abcdef01234567"
+          }
+        ]
+      }
+    },
+    {
+      "name": "thirdPartyNotices",
+      "input": {
+        "line": {
+          "kind": "thirdPartyNotices"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Third-party notices"
+          }
+        ]
+      }
+    },
+    {
+      "name": "noticesUnreadable",
+      "input": {
+        "line": {
+          "kind": "noticesUnreadable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The third-party notices could not be read."
+          }
+        ]
+      }
+    },
+    {
+      "name": "noticeUnreadable",
+      "input": {
+        "line": {
+          "kind": "noticeUnreadable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This notice could not be read."
+          }
+        ]
+      }
+    },
+    {
+      "name": "loading",
+      "input": {
+        "line": {
+          "kind": "loading"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Loading…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "noticeNotShipped",
+      "input": {
+        "line": {
+          "kind": "noticeNotShipped"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This notice is not part of this build."
+          }
+        ]
+      }
+    }
+  ]
+}

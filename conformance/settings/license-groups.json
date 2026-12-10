@@ -1,0 +1,126 @@
+{
+  "function": "license_groups",
+  "description": "Shipped notices as listed (Android's enumerateLicenses and CodePointOrder): groups by name, files by label, in code-point order.",
+  "cases": [
+    {
+      "name": "none",
+      "input": {
+        "files": []
+      },
+      "expected": []
+    },
+    {
+      "name": "grouped and ordered",
+      "input": {
+        "files": [
+          {
+            "group": "routebridge-licenses",
+            "path": "routebridge-licenses/b",
+            "label": "b"
+          },
+          {
+            "group": "licenses",
+            "path": "licenses/z",
+            "label": "z"
+          },
+          {
+            "group": "licenses",
+            "path": "licenses/a/LICENSE",
+            "label": "a/LICENSE"
+          },
+          {
+            "group": "routebridge-licenses",
+            "path": "routebridge-licenses/a",
+            "label": "a"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "name": "licenses",
+          "files": [
+            {
+              "group": "licenses",
+              "path": "licenses/a/LICENSE",
+              "label": "a/LICENSE"
+            },
+            {
+              "group": "licenses",
+              "path": "licenses/z",
+              "label": "z"
+            }
+          ]
+        },
+        {
+          "name": "routebridge-licenses",
+          "files": [
+            {
+              "group": "routebridge-licenses",
+              "path": "routebridge-licenses/a",
+              "label": "a"
+            },
+            {
+              "group": "routebridge-licenses",
+              "path": "routebridge-licenses/b",
+              "label": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "code points, not UTF-16 units, and a prefix first",
+      "input": {
+        "files": [
+          {
+            "group": "g",
+            "path": "g/😀",
+            "label": "😀"
+          },
+          {
+            "group": "g",
+            "path": "g/｡",
+            "label": "｡"
+          },
+          {
+            "group": "g",
+            "path": "g/ab",
+            "label": "ab"
+          },
+          {
+            "group": "g",
+            "path": "g/a",
+            "label": "a"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "name": "g",
+          "files": [
+            {
+              "group": "g",
+              "path": "g/a",
+              "label": "a"
+            },
+            {
+              "group": "g",
+              "path": "g/ab",
+              "label": "ab"
+            },
+            {
+              "group": "g",
+              "path": "g/｡",
+              "label": "｡"
+            },
+            {
+              "group": "g",
+              "path": "g/😀",
+              "label": "😀"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

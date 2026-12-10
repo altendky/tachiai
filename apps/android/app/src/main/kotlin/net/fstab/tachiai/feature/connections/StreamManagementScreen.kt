@@ -74,6 +74,9 @@ import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
 import net.fstab.tachiai.core.CatalogNotice
 import net.fstab.tachiai.core.catalogAccessText
+import net.fstab.tachiai.core.catalogChildHeadingText
+import net.fstab.tachiai.core.catalogLinkNotice
+import net.fstab.tachiai.core.catalogRetryLine
 import net.fstab.tachiai.core.catalogMetadataRefreshText
 import net.fstab.tachiai.core.catalogNoticeText
 
@@ -257,8 +260,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     TextButton(onClick = onEditLink, enabled = !busy) { Text(SettingsLine.EditLink.render()) }
                 }
                 val error = link.message ?: link.failure?.let(::catalogFailureExplanation)
-                    ?: if (duplicate) catalogNoticeText(CatalogNotice.ALREADY_CONFIGURED).render() else if (sources.size >= MAX_CONFIGURED_SOURCES)
-                        catalogNoticeText(CatalogNotice.STREAM_LIMIT).render() else null
+                    ?: catalogLinkNotice(duplicate, sources.size >= MAX_CONFIGURED_SOURCES)?.let { catalogNoticeText(it).render() }
                 error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             } },
             confirmButton = { TextButton(onClick = submit, enabled = canSubmit) { Text(SettingsLine.Add.render()) } },
@@ -290,12 +292,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
     val listingFailure = state.failure?.takeIf { state.shownPageFailure() == null }
     val feedback = state.message ?: if (state.storageFailed) catalogNoticeText(CatalogNotice.STREAMS_UNREADABLE_RETRY).render()
         else listingFailure?.let(::catalogFailureExplanation)
-    val retryLabel = when {
-        state.storageFailed -> SettingsLine.Retry.render()
-        listingFailure?.let { it.reason in setOf(CatalogFailure.TEMPORARY, CatalogFailure.RATE_LIMITED, CatalogFailure.ACCESS_REQUIRED) ||
-            it.reason == CatalogFailure.INVALID_INPUT && capabilities == null } == true -> SettingsLine.RetryCatalog.render()
-        else -> null
-    }
+    val retryLabel = catalogRetryLine(state.storageFailed, listingFailure?.reason?.page(), capabilities != null)?.render()
     var feedbackDismissed by remember(state.instance.id, state.privacyRevision, feedback) { mutableStateOf(false) }
     // The user is near the end once one of the last listed entries, or the
     // listing's end, is on screen: scrolling, or focus moving down on a
@@ -492,7 +489,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                 } ?: heading
             }
             val heading = childHeading ?: state.query.parent?.let {
-                "${capabilities?.childrenFor(it, providerId)?.headingPrefix ?: "Items under"} ${it.identity}"
+                catalogChildHeadingText(capabilities?.childrenFor(it, providerId)?.headingPrefix, it.identity).render()
             } ?: state.query.search?.let { SettingsLine.SearchResults.render() }
             if (state.navigationBackLabel != null) SettingsPageHeader(heading ?: SettingsLine.FindStreams.render(),
                 onBack = onDiscoveryBack, backDescription = state.navigationBackLabel)

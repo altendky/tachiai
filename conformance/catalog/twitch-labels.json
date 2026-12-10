@@ -1,0 +1,32 @@
+{
+  "function": "twitch_catalog_labels",
+  "description": "Twitch's Find streams tabs and child lists, as Android's TwitchProviderCatalog names them.",
+  "cases": [
+    {
+      "name": "Live channels, then Following, shown first, and History; a broadcaster lists its videos",
+      "input": {},
+      "expected": {
+        "browseTitle": "Live channels",
+        "collections": [
+          {
+            "id": "following",
+            "title": "Following"
+          },
+          {
+            "id": "history",
+            "title": "History"
+          }
+        ],
+        "initialCollection": "following",
+        "children": [
+          {
+            "kind": "broadcaster",
+            "intent": "channel",
+            "label": "Browse videos",
+            "headingPrefix": "Videos from"
+          }
+        ]
+      }
+    }
+  ]
+}

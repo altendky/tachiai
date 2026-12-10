@@ -1,0 +1,54 @@
+{
+  "function": "corresponding_source_url",
+  "description": "A numbered build's corresponding source (Android's correspondingSourceUrl).",
+  "cases": [
+    {
+      "name": "a numbered build",
+      "input": {
+        "releaseNumber": 7,
+        "commit": "0123456789abcdef0123456789abcdef01234567"
+      },
+      "expected": "https://github.com/altendky/tachiai/tree/0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "name": "an unnumbered build",
+      "input": {
+        "releaseNumber": 0,
+        "commit": "0123456789abcdef0123456789abcdef01234567"
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative number",
+      "input": {
+        "releaseNumber": -1,
+        "commit": "0123456789abcdef0123456789abcdef01234567"
+      },
+      "expected": null
+    },
+    {
+      "name": "a short commit",
+      "input": {
+        "releaseNumber": 7,
+        "commit": "0123456789abcdef0123456789abcdef0123456"
+      },
+      "expected": null
+    },
+    {
+      "name": "an uppercase commit",
+      "input": {
+        "releaseNumber": 7,
+        "commit": "0123456789ABCDEF0123456789ABCDEF01234567"
+      },
+      "expected": null
+    },
+    {
+      "name": "no commit",
+      "input": {
+        "releaseNumber": 7,
+        "commit": ""
+      },
+      "expected": null
+    }
+  ]
+}

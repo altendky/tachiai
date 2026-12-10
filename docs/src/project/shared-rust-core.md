@@ -323,7 +323,14 @@ pair offset controls, Find streams' and Episodes' other lines
 (`catalog_notices.rs`), the picker's lines about starting, stopping and
 recovering playback and reading the saved setup (`playback_notices.rs`,
 including why the route engine stopped the viewer), and the desktop app's
-startup failure dialogs (`desktop_startup_failure_text`, #1380). The settings screens
+startup failure dialogs (`desktop_startup_failure_text`, #1380), the
+cleanup notice provider details and Manage streams show
+(`provider_cleanup_notice`, #1382), the open-source licenses page
+(`licenses_text`, #1382) and Android's provider browser pane status lines
+(`browser_pane_status_text`, #1382). The web and desktop app's own lines
+(`app_shell_text`: states only that host has, such as a page without account,
+discovery or playback support) and the desktop app's Check for updates dialogs
+(`desktop_update_text`) come from the core too. The settings screens
 (Providers, a provider's Connection, name, account and stream sections, Find
 streams, Routes) and the picker's own labels and dialogs come from the core too
 (#1317): `settings_text`, `route_settings_text` and `picker_text` each take a
@@ -757,7 +764,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Pool, proofs, identities (R1) | `route_pool`, `route_pool_resolve` | `providerRoutePoolSnapshot`, `ProviderRoutePoolSnapshot.resolve` |
 | An owner's route kept by a settings change (R12) | `route_pool_repin` | `abemaCatalogRouteKept` (a playing ABEMA feed's account lease) |
 | Retryable classification (R3) | `route_transport_retryable`, `startup_rejection_retryable` | `retryableAvailability`, `ProviderStartupRejection.retryable` |
-| A failed startup read's rejection | `provider_startup_rejection` | `AbemaChannelStartupObservation.rejection`, `twitchStartupRejection`; the web's Connection line (`app-accounts.ts`) |
+| A failed startup read's rejection | `abema_startup_read_failure`, `twitch_startup_read_failure`, `provider_startup_rejection` | `AbemaChannelStartupObservation.rejection`, `twitchStartupRejection`; the web's Connection line (`app-accounts.ts`) |
 | Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
 | Hosting a route (#1379) | `route_startup_status_final`, `route_setup_url`, `route_sidecar_record`, `route_dispatch_limits` | `ConnectionProfilesActivity`'s setup pages; the web and desktop's final statuses, setup pages, sidecar records and dispatcher limits |
@@ -1002,7 +1009,10 @@ turned into vectors under `conformance/catalog`:
 | Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 | A collection's Episodes | `collection_episodes_apply`, `collection_episodes_footer`, `collection_episodes_footer_text` | `PickerCollectionEpisodes` (`CollectionEpisodes.kt`), `CollectionEpisodesPage` |
 | Other lines | `CatalogAccess`, `CatalogNotice`, `catalog_access_text`, `catalog_metadata_refresh_text`, `catalog_notice_text` | `StreamManagementScreen`, `StreamManagementController`, `CollectionEpisodes` |
-| Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`) |
+| Replay lengths (#672) | `replay_length_next`, `replay_length_accepted`, `replay_length_finish`, `replay_length_limits` | `ReplayLengths.kt` (`ReplayLengthCache`, `ReplayLengthRequests`), `AbemaMetadataRuntimeCoordinator` (`replayLengths`) |
+| Tabs, child lists and Twitch's list access (#1382) | `abema_catalog_labels`, `twitch_catalog_labels`, `twitch_catalog_access` | `AbemaChannelCatalog`, `AbemaScheduleCatalog`, `AbemaSeriesChildrenCatalog`, `AbemaCollectionKind`, `TwitchProviderCatalog.capabilities` |
+| Find streams' choices (#1382) | `catalog_listing_kind`, `catalog_back_line`, `catalog_child_heading_text`, `catalog_retry_line`, `catalog_link_notice`, `catalog_add_refusal` | `catalogListingKind` (`CatalogPaging.kt`), `StreamManagementController` children and Add by link, `StreamManagementScreen` notice and heading |
+| Tachiai's own Twitch titles (#643, #1382) | `twitch_unavailable_title`, `twitch_unchecked_video_title` | `twitchUnavailableTitle`, `twitchUncheckedVideoTitle` (`TwitchProviderCatalog.kt`) |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -1062,6 +1072,19 @@ turned into vectors under `conformance/catalog`:
   still unknown; a request that never reached the provider, or failed as
   temporary or for lost access, tries all of them again; any other failure
   leaves them tried. Hosts keep the lengths and the tried broadcasts.
+- **Find streams' choices** (#1382). A child list's Back names the listing it
+  was opened from: its heading for a child list, the tab's title, or else
+  the lookup results, search results, items or results; its heading is the
+  provider's prefix for the item's kind ("Items under" otherwise) and the
+  item's title. The notice offers Retry when the configured streams could
+  not be read, and Retry catalog after the shown listing's temporary,
+  rate-limited or access failure, or a refused input before the catalog's
+  lists were read. Add by link names an already configured stream first,
+  then the stream limit, then another provider's stream; the stream limit
+  shows before a link is resolved too, while no other message or failure
+  does. A refused link reads as the catalog's invalid input, with or
+  without a connected account, and a Twitch video imported without one
+  takes `twitch_unchecked_video_title`.
 
 Hosts keep the entries, frames and requests. Each call passes the keys of the
 shown listing (Android builds the state from its snapshot each time); a
@@ -1362,7 +1385,7 @@ ported from Android's selection with its tests turned into vectors under
 | Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 | Playback notices | `PlaybackNotice`, `playback_notice_text`, `playback_stopped_text`, `viewer_stop_notice` | `PrototypeActivity` (`noticeLine`, `stopToPicker`, `viewerStopNotice`) | `app-main.ts` (`playbackLine`), `BrowserAppPlayback.watch` (an engine stop's line) |
 | Removed streams (#1381) | `ConfiguredStreams`, `configured_stream_removed` (only a stream deleted from its instance's readable list stops its feed; an edited link and an unreadable setup or list keep it) | `PrototypeActivity.processRouteSettings` | `BrowserAppPlayback.watch` (`configurationChanged`) |
-| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
+| Live status | `PickerLiveStatus`, `PickerLiveState`, `PickerLiveEvent`, `PickerLiveRequest`, `picker_live_apply`, `picker_live_visible`, `picker_live_status_text`, `picker_live_lookup` | `PickerLiveStatuses` (`PrototypeActivity`, `PrototypeSourcePicker`) | `PickerLiveStatuses` (`app-live-status.ts`, `app-main.ts`) |
 | Watch in the background | `WatchPhase`, `WatchBackground`, `WatchLine`, `watch_background`, `PickerDestination`, `watch_navigation` | `PrototypeActivity.onPause` (`watchPhase`), `onResume` (`resumeLine`); its other activities pause it | `app-main.ts` (`onAppForeground`, `navigate`), `BrowserAppPlayback.background` |
 
 - **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
@@ -2135,6 +2158,23 @@ other platform observations for its current callers. Its adapter sends only
 the portable subset to Rust and translates the returned plan. Media3 state
 numbers, `Prototype` identities, routes and provider session data do not enter
 the shared API.
+
+The open-source licenses page's rules are the core's too (#879, #1382):
+where the source is and Tachiai's own license files (`license_source`), a
+numbered build's corresponding source (`corresponding_source_url`: a release
+number above zero and a full lowercase commit hash) and the order of the
+shipped notices (`license_groups`: groups by name and files by label, in
+Unicode code-point order). Each host finds its own notice files: Android's
+assets, the web build's index and the desktop package's.
+
+Android's provider browser pane (`platform/web`) keeps the WebView, the
+provider adapter's scripts and address parsing native. The core decides the
+rest (#1382): how long a command's acknowledgment is awaited
+(`browser_command_poll`, 15 reads 200 ms apart), the user agent each
+`BrowserAgentIdentity` presents (`browser_user_agent`) and the popup policy
+(`browser_popup_can_open`, `browser_popup_start`: once refused, every
+navigation is; the initial blank page loads only before any allowed page, and
+is never displayed; otherwise only an allowed HTTPS page loads).
 
 ## Compatibility choices
 

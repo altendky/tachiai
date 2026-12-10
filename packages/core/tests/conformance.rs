@@ -127,6 +127,15 @@ functions! {
     diagnostic_event_line(tag, event, fields);
     diagnostic_page_tags();
     diagnostic_line(tag, fields);
+    operation_stats_limits();
+    operation_stats_name_valid(kind, name);
+    operation_stats_drain(window, now_ms, force);
+    viewer_main_step_fields(step, ms);
+    native_playback_liveness_tracker();
+    native_playback_liveness_observe(tracker, sample);
+    native_diagnostic_age(now, began);
+    native_video_counter_state();
+    native_video_counters_observe(state, same_decoder, rendered, dropped, now);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);
@@ -147,11 +156,17 @@ functions! {
     feed_waiting_signal(failure, channel);
     provider_media_response_event(http_status);
     provider_media_failure_reason(event, http_status);
+    shaka_player_failure(sdk_category, sdk_code, behind_live_window);
     media_request_limits();
     dash_admission_limits();
     dash_manifest_limits();
     media_retry_limits();
     text_may_be_in_language(text, language);
+    // Readings of Japanese names in the video (#1383).
+    japanese_kana_only(text);
+    japanese_short_kanji_only(text);
+    japanese_kanji_only(text);
+    romanize_kana(text);
     feed_failure_limits();
     feed_failure_reasons();
     failure_journal_vocabulary();
@@ -168,20 +183,33 @@ functions! {
     media_retry_delay_ms(request, outcome, failed_attempts);
     media_retry_gave_up_reason(outcome);
     media_retry_table();
+    media_response_admission(check);
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     playback_failure_reason(stage, reason);
     playback_failure_observation(stage, reason);
     provider_startup_failure_reason(provider, startup);
     twitch_preparation_failure_reason(step, http_status, access_reached);
+    twitch_source_phase(previous, path);
+    twitch_live_identity_confirmation(prepared_id, confirmed_id);
+    twitch_live_permission_codes(permission);
     provider_startup_feed_failure(provider, startup, route);
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
     chromium_transport_evidence(error);
+    transport_error_record(kind);
+    transport_record_evidence(record);
+    route_connect_answer(status);
+    routed_request_failure(input);
+    routed_connection_limits();
+    routed_timeout_ms(requested_ms);
+    routed_request_header_valid(name, value);
+    routed_request_method(method, output);
     provider_startup_rejection(read);
     route_engine_apply(capabilities, state, steps);
     route_engine_run(capabilities, steps);
     route_for(state, query);
+    route_feed_moving(run, feed);
     route_host_class(host);
     route_host_list_valid(hosts);
     route_host_match(hosts, host);
@@ -193,6 +221,12 @@ functions! {
     route_purpose_hosts(purpose);
     route_recovery_pass_apply(state, events);
     route_startup_status(progress);
+    route_startup_status_final(status);
+    route_setup_url(service);
+    route_sidecar_record(line);
+    route_dispatch_limits();
+    route_run_limits();
+    page_run_event(text);
     route_status_line(route, switching, exhausted, trying);
     route_switch_group(slots, failed);
     route_switch_wanted(decision, failure, transport, configured_routes);
@@ -217,6 +251,10 @@ functions! {
     picker_text(line);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
+    picker_choice_encode(choice);
+    picker_choice_decode(encoded);
+    picker_legacy_choice_encode(choice);
+    picker_legacy_choice_decode(encoded);
     picker_collection_episodes(resource);
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);
@@ -227,6 +265,7 @@ functions! {
     playback_notice_text(notice);
     playback_stopped_text(notice, cleanup_failed);
     viewer_stop_notice(stop, playback_retiring);
+    configured_stream_removed(instance_id, stream_id, instances);
     watch_background(phase);
     watch_navigation(destination, phase);
     cleanup_recovery(route_cleanup_unconfirmed, playback_cleanup_unconfirmed);
@@ -234,6 +273,7 @@ functions! {
     cleanup_recovery_policy();
     // Settings screens (#1317).
     route_settings_text(line);
+    route_display_name(choice, saved_name);
     settings_text(line);
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
@@ -386,8 +426,11 @@ functions! {
     twitch_device_poll_failure(poll);
     twitch_device_wait(deadline_ms, now_ms, interval_ms);
     twitch_forget_notice(cleared, revocation_confirmed);
+    twitch_grant_user_valid(value);
     twitch_lifetime_shape(field);
+    twitch_request_limits(request);
     twitch_sign_in_failure_text(failure);
+    twitch_sign_in_apply(state, events);
     twitch_sign_in_revokes(token_issued, token_saved);
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);
@@ -550,6 +593,7 @@ functions! {
     twitch_device_form();
     reveal_twitch_device_token_form(device_code);
     twitch_oauth_url(endpoint);
+    twitch_api_request_admitted(method, url);
     twitch_refresh_token_valid(token);
     reveal_twitch_refresh_form(refresh_token);
     reveal_twitch_revoke_form(access_token);

@@ -8,7 +8,6 @@ internal enum class AbemaNativePairCase(
     val preparationDelayMs: Long = 0,
     val prewarm: Boolean = false,
     val relativeControls: Boolean = false,
-    val twitchReplay: Boolean = replay,
 ) {
     LIVE,
     REPLAY(replay = true),
@@ -18,9 +17,6 @@ internal enum class AbemaNativePairCase(
     LIVE_TRANSITIONS_ALIGNED_PREWARM(transitions = true, alignedHelper = true, prewarm = true),
     LIVE_RELATIVE(transitions = true, alignedHelper = true, prewarm = true, relativeControls = true),
     REPLAY_RELATIVE(replay = true, relativeControls = true),
-    LIVE_REPLAY_RELATIVE(transitions = true, alignedHelper = true, prewarm = true,
-        relativeControls = true, twitchReplay = true),
-    REPLAY_LIVE_RELATIVE(replay = true, relativeControls = true, twitchReplay = false),
 }
 
 internal fun abemaNativePairCase(value: String): AbemaNativePairCase? =

@@ -7,6 +7,7 @@ import net.fstab.tachiai.core.TwitchResponseOutcome
 import net.fstab.tachiai.core.TwitchTokenResponse
 import net.fstab.tachiai.core.TwitchValidationResponse
 import net.fstab.tachiai.core.twitchAccessTokenValid
+import net.fstab.tachiai.core.twitchGrantUserValid
 import net.fstab.tachiai.core.twitchRefreshTokenValid
 import net.fstab.tachiai.core.twitchTokenResponse
 import net.fstab.tachiai.core.twitchValidationResponse
@@ -34,7 +35,8 @@ internal fun validCatalogAccessToken(value: String) =
 internal fun validCatalogRefreshToken(value: String) =
     try { twitchRefreshTokenValid(value) } catch (_: CharacterCodingException) { false }
 
-internal fun validCatalogUserId(value: String) = Regex("[A-Za-z0-9_-]{1,128}").matches(value)
+internal fun validCatalogUserId(value: String) =
+    try { twitchGrantUserValid(value) } catch (_: CharacterCodingException) { false }
 internal fun validCatalogLogin(value: String) = validTwitchCatalogLogin(value)
 
 // A null lifetime means Twitch stated no access-token expiry. Tachiai adds no

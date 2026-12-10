@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  APP_ENTRY, ROUTE_FIXTURE_HOSTS, appFrameSender, parseSidecarRecord, routeAllowedHosts, routeCiphertextUsable,
+  APP_ENTRY, ROUTE_FIXTURE_HOSTS, appFrameSender, routeAllowedHosts, routeCiphertextUsable,
   routeEncryptionUsable, routeProviderHosts, routeProviderOf, validRouteId, validRouteInstances, validRouteText, validRunEvent,
   validRunFeeds, validStartupInstances,
 } from '../dist/policy.js';
@@ -53,17 +53,18 @@ test('route processes get only the environment the OS needs', () => {
   assert.deepEqual(routeEnvironment({}), {});
 });
 
+// The core's rule (route_sidecar_record), as main's Node build reads it.
 test('sidecar records are accepted only in their exact shapes', () => {
-  assert.deepEqual(parseSidecarRecord('{"phase":"starting"}'), { phase: 'starting' });
-  assert.deepEqual(parseSidecarRecord('{"phase":"ready","port":4321}'), { phase: 'ready', port: 4321 });
-  assert.deepEqual(parseSidecarRecord('{"phase":"applied","revision":3}'), { phase: 'applied', revision: 3 });
-  assert.deepEqual(parseSidecarRecord('{"phase":"closed","reason":"STOP","cleanup":"CONFIRMED"}'),
-    { phase: 'closed', reason: 'STOP', cleanup: 'CONFIRMED' });
+  assert.deepEqual(core.routeSidecarRecord('{"phase":"starting"}'), { kind: 'starting' });
+  assert.deepEqual(core.routeSidecarRecord('{"phase":"ready","port":4321}'), { kind: 'ready', port: 4321 });
+  assert.deepEqual(core.routeSidecarRecord('{"phase":"applied","revision":3}'), { kind: 'applied', revision: 3 });
+  assert.deepEqual(core.routeSidecarRecord('{"phase":"closed","reason":"STOP","cleanup":"CONFIRMED"}'),
+    { kind: 'closed', reason: 'STOP', cleanup: 'confirmed' });
   for (const line of ['', 'null', '[]', '{}', 'starting', '{"phase":"ready"}', '{"phase":"ready","port":0}', '{"phase":"ready","port":65536}',
     '{"phase":"ready","port":"80"}', '{"phase":"ready","port":80,"extra":1}', '{"phase":"starting","port":1}',
     '{"phase":"closed","reason":"stop","cleanup":"CONFIRMED"}', '{"phase":"closed","reason":"STOP","cleanup":"MAYBE"}',
     '{"phase":"closed","reason":"STOP"}', '{"phase":"applied","revision":0}', '{"phase":"applied"}', '{"phase":"applied","revision":1,"port":2}', `{"phase":"starting","x":"${'a'.repeat(300)}"}`])
-    assert.equal(parseSidecarRecord(line), undefined, line);
+    assert.equal(core.routeSidecarRecord(line), null, line);
 });
 
 test('arguments are bounded before main parses them', () => {
@@ -87,32 +88,42 @@ test('arguments are bounded before main parses them', () => {
     Array.from({ length: 17 }, (_, index) => ({ id: `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`, service: 'twitch', routes: [] }))])
     assert.ok(!validRouteInstances(model, value), JSON.stringify(value));
   // Watch's instances and its run's feeds.
-  assert.ok(validStartupInstances([{ instanceId: instance, service: 'abema' }]));
+  assert.ok(validStartupInstances(core, [{ instanceId: instance, service: 'abema' }]));
   for (const value of [[], [{ instanceId: instance, service: 'abema' }, { instanceId: instance, service: 'twitch' }], [{ instanceId: instance }]])
-    assert.ok(!validStartupInstances(value), JSON.stringify(value));
-  assert.ok(validRunFeeds([{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 1, instanceId: instance, service: 'abema' }]));
-  for (const value of [[], [{ feed: 2, instanceId: instance, service: 'abema' }], [{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 0, instanceId: instance, service: 'abema' }]])
-    assert.ok(!validRunFeeds(value), JSON.stringify(value));
+    assert.ok(!validStartupInstances(core, value), JSON.stringify(value));
+  assert.ok(validRunFeeds(core, [{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 1, instanceId: instance, service: 'abema' }]));
+  for (const value of [[], [{ feed: 2, instanceId: instance, service: 'abema' }], [{ feed: 0.5, instanceId: instance, service: 'abema' }], [{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 0, instanceId: instance, service: 'abema' }]])
+    assert.ok(!validRunFeeds(core, value), JSON.stringify(value));
   // A playback event: only a feed's own closed failure, never route names
   // or startup refusals, which are the engine's.
   const failure = { reason: 'networkFailed', httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null };
   for (const event of [{ kind: 'feedReady', feed: 0 }, { kind: 'userRetry', feed: 1 }, { kind: 'manualRetry', feed: 0 }, { kind: 'streamRemoved', feed: 0 }, { kind: 'paused', paused: true },
     { kind: 'burstsCancelled' },
-    { kind: 'feedHealthy', feed: 0, sustained: true }, { kind: 'feedsRetired', switch: 3, confirmed: true },
-    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true, playedAgoMs: 120 },
-    { kind: 'feedFailed', feed: 1, failure: { ...failure, reason: 'httpRejected', httpStatus: 503 }, waiting: false, retryable: false, live: false, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'notLiveYet', scheduledStartEpochMs: 1_700_000_000_000 }, waiting: true, retryable: true, live: true, playedAgoMs: null }])
+    { kind: 'feedObserved', feed: 0, sample: null, blocked: false }, { kind: 'feedsRetired', switch: 3, confirmed: true },
+    { kind: 'feedObserved', feed: 1, sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 120, liveClock: true }, blocked: true },
+    { kind: 'feedObserved', feed: 0, sample: { activity: 'idle', playing: false, playWhenReady: true, error: true, clockMs: null, liveClock: null }, blocked: false },
+    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 1, failure: { ...failure, reason: 'httpRejected', httpStatus: 503 }, waiting: false, retryable: false, live: false },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'notLiveYet', scheduledStartEpochMs: 1_700_000_000_000 }, waiting: true, retryable: true, live: true }])
     assert.ok(validRunEvent(core, event), JSON.stringify(event));
   for (const event of [null, { kind: 'feedReady', feed: 2 }, { kind: 'feedReady' }, { kind: 'other', feed: 0 }, { kind: 'paused', paused: 1 }, { kind: 'burstsCancelled', feed: 0 },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, routes: [{ kind: 'imported', title: 'X' }] }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, startup: 'transport' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'unknownReason' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, httpStatus: 99 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, routes: [{ kind: 'imported', title: 'X' }] }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, startup: 'transport' }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'unknownReason' }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, httpStatus: 99 }, waiting: false, retryable: true, live: true },
     // The core's record rules: a scheduled start only on notLiveYet, and a whole status.
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, scheduledStartEpochMs: 1_700_000_000_000 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'httpRejected', httpStatus: 503.5 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure: { ...failure, transientPreparation: 'no' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
-    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true }, { kind: 'feedReady', feed: 0, extra: 1 }])
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, scheduledStartEpochMs: 1_700_000_000_000 }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'httpRejected', httpStatus: 503.5 }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, transientPreparation: 'no' }, waiting: false, retryable: true, live: true },
+    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true }, { kind: 'feedReady', feed: 0, extra: 1 },
+    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true, playedAgoMs: 120 },
+    { kind: 'feedHealthy', feed: 0, sustained: true }, { kind: 'feedObserved', feed: 0, sample: null },
+    { kind: 'feedObserved', feed: 0, sample: { activity: 'playing', playing: true, playWhenReady: true, error: false, clockMs: 0, liveClock: null }, blocked: false },
+    { kind: 'feedObserved', feed: 0, sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: -1, liveClock: null }, blocked: false },
+    { kind: 'feedObserved', feed: 0, sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 0, liveClock: null, extra: 1 }, blocked: false },
+    // Only plain JSON data: the core reads the value's JSON text.
+    { kind: 'feedReady', feed: 0, extra: undefined }, Object.assign(Object.create({ inherited: 1 }), { kind: 'feedReady', feed: 0 }),
+    new Map([['kind', 'burstsCancelled']]), { kind: 'feedsRetired', switch: Number.NaN, confirmed: true }])
     assert.ok(!validRunEvent(core, event), JSON.stringify(event));
 });
 

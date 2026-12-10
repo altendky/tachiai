@@ -33,6 +33,8 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
       if (url.pathname === '/oauth2/token') {
         counts.token++;
         if (flags.holdToken) await new Promise<void>(resolve => { gates.token = resolve; });
+        // The first poll gets no answer; only its signal ends it.
+        if (flags.stallFirstToken && counts.token === 1) await new Promise<void>((_, reject) => { init.signal?.addEventListener('abort', () => reject(Error('aborted'))); });
         if (flags.tokenFailure) throw Error('PRIVATE_SYNTHETIC_TRANSPORT');
         if (flags.pollCode) return json({ error: flags.pollCode }, 400);
         if (flags.pollBody) return json(flags.pollBody, 400);
@@ -43,7 +45,8 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
         counts.validate++; authorization.push(new Headers(init.headers).get('authorization') === 'OAuth ' + (flags.accessToken ?? 'SYNTHETIC_ACCESS'));
         if (flags.holdValidate) await new Promise<void>(resolve => { gates.validate = resolve; });
         // Twitch never answers; only the request's own limit ends it.
-        if (flags.stallValidate) await new Promise<void>((_, reject) => { init.signal?.addEventListener('abort', () => reject(Error('aborted'))); });
+        if (flags.stallValidate || flags.stallFirstValidate && counts.validate === 1)
+          await new Promise<void>((_, reject) => { init.signal?.addEventListener('abort', () => reject(Error('aborted'))); });
         if (flags.validationFailure) throw Error('PRIVATE_SYNTHETIC_CORS');
         const presented = new Headers(init.headers).get('authorization')?.slice('OAuth '.length) ?? '';
         if ((flags.rejected as string[] | undefined)?.includes(presented)) return json({ status: 401, message: 'invalid access token' }, 401);
@@ -800,6 +803,86 @@ test('the challenge polls every 5 seconds without a stated interval, accepts up 
     return { first, interval, waiting, expired, token: f.counts.token };
   });
   expect(slowed).toEqual({ first: 'slow-down', interval: 302, waiting: 'waiting', expired: 'expired', token: 1 });
+});
+
+// A sign-in pauses while the app is away and goes on when it returns, as
+// Android's does (the shared core's twitch_sign_in_apply, #1372).
+test('a waiting sign-in pauses while the app is away and polls on its return', async ({ page }) => {
+  await fixture(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.account.connect();
+    f.account.setForeground(false); f.clock.mono += 1000; f.clock.wall += 1000;
+    const away = await f.account.poll(), observed = f.account.observe();
+    const paused = { result: away, progress: observed.progress, challenge: !!observed.challenge, polls: f.counts.token };
+    f.account.setForeground(true);
+    const back = await f.account.poll();
+    return { paused, back, polls: f.counts.token, progress: f.account.observe().progress };
+  });
+  expect(result).toEqual({ paused: { result: 'waiting', progress: { kind: 'paused' }, challenge: true, polls: 0 },
+    back: 'authorized', polls: 1, progress: { kind: 'succeeded' } });
+  // A paused activation still expires at its deadline.
+  await page.evaluate(() => (window as any).accountTest.account.dispose());
+  await fixture(page);
+  const expired = await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.account.connect();
+    f.account.setForeground(false); f.clock.mono += 1000; await f.account.poll();
+    f.clock.mono += 300000; const result = await f.account.poll();
+    return { result, polls: f.counts.token, failure: f.account.observe().signInFailure };
+  });
+  expect(expired).toEqual({ result: 'expired', polls: 0, failure: { kind: 'activationExpired' } });
+});
+
+test('a poll the app\'s departure stops is sent again on its return, not failed', async ({ page }) => {
+  await fixture(page, { stallFirstToken: true });
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000; f.polling = f.account.poll();
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).accountTest.counts.token)).toBe(1);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.account.setForeground(false);
+    const stopped = await f.polling, observed = f.account.observe();
+    const away = { result: stopped, challenge: !!observed.challenge, state: observed.state };
+    f.account.setForeground(true); f.clock.mono += 1000; f.clock.wall += 1000;
+    return { away, back: await f.account.poll(), polls: f.counts.token };
+  });
+  expect(result).toEqual({ away: { result: 'waiting', challenge: true, state: 'challenge' }, back: 'authorized', polls: 2 });
+});
+
+test('a validation the app\'s departure stops is repeated with the granted token, never polling again', async ({ page }) => {
+  await fixture(page, { stallFirstValidate: true });
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000; f.clock.wall += 1000; f.polling = f.account.poll();
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).accountTest.counts.validate)).toBe(1);
+  await page.evaluate(() => (window as any).accountTest.account.setForeground(false));
+  await expect.poll(() => page.evaluate(() => (window as any).accountTest.account.observe().progress)).toEqual({ kind: 'paused' });
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.account.setForeground(true);
+    return { polled: await f.polling, polls: f.counts.token, validations: f.counts.validate, current: f.account.current() };
+  });
+  expect(result).toEqual({ polled: 'authorized', polls: 1, validations: 2, current: true });
+});
+
+test('leaving the page pauses a pending sign-in instead of cancelling it', async ({ page }) => {
+  await fixture(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose();
+    f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
+    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
+  });
+  await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).busy; })).toBe(false);
+  const away = await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.manager.connect(f.provider);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    f.clock.mono += 1000; f.clock.wall += 1000;
+    return { result: await f.peers[0].poll(), challenge: !!f.peers[0].observe().challenge, progress: f.peers[0].observe().progress, polls: f.counts.token };
+  });
+  expect(away).toEqual({ result: 'waiting', challenge: true, progress: { kind: 'paused' }, polls: 0 });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect.poll(() => page.evaluate(() => (window as any).accountTest.peers[0].current())).toBe(true);
+  expect(await page.evaluate(() => (window as any).accountTest.counts.token)).toBe(1);
 });
 
 test('poll answers follow Twitch\'s error and message codes as on Android', async ({ page }) => {

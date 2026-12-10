@@ -11,10 +11,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const validTwitchAppInstance = (value: unknown): value is string => typeof value === 'string' &&
   UUID.test(value) && value !== '00000000-0000-0000-0000-000000000001';
 export const validTwitchAppRevision = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
-export const validTwitchAppAccess = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9._~+/=-]{1,2048}$/.test(value);
-export const validTwitchAppRefresh = (value: unknown): value is string => typeof value === 'string' && /^[\x21-\x7e]{1,2048}$/.test(value);
-export const validTwitchAppUser = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
-export const validTwitchAppLogin = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9_]{1,64}$/.test(value);
 export const accountRecord = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value)) && Reflect.ownKeys(value).every(key => typeof key === 'string') &&
   Reflect.ownKeys(value).sort().join(',') === [...keys].sort().join(',') &&

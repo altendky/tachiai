@@ -1,0 +1,106 @@
+//! Preparing a Twitch feed's source in a page (#1372): which requests a page
+//! may send to Twitch's authorization and GraphQL endpoints, which step each
+//! source request is, the live identity's confirmation and a live answer's
+//! permission as diagnostics name it.
+
+use crate::export;
+use crate::{
+    CatalogPageFailure, TwitchLivePermission, TwitchLivePermissionStatus, TwitchLiveReason,
+};
+
+use super::{TwitchOauthEndpoint, twitch_oauth_url};
+
+/// Twitch's GraphQL endpoint, as the playback access request names it.
+const GQL_URL: &str = "https://gql.twitch.tv/gql";
+
+/// Whether a page may send `method` to `url` among Twitch's authorization and
+/// GraphQL requests: `POST` to the device, token and revoke endpoints, `GET`
+/// to the validate endpoint and `POST` to GraphQL, each at exactly its URL
+/// (no query, port, user information or fragment). Helix requests are
+/// [`twitch_helix_url_valid`](super::twitch_helix_url_valid)'s.
+#[export]
+pub fn twitch_api_request_admitted(method: String, url: String) -> bool {
+    let oauth = |endpoint| twitch_oauth_url(endpoint) == url;
+    match method.as_str() {
+        "POST" => {
+            oauth(TwitchOauthEndpoint::Device)
+                || oauth(TwitchOauthEndpoint::Token)
+                || oauth(TwitchOauthEndpoint::Revoke)
+                || url == GQL_URL
+        }
+        "GET" => oauth(TwitchOauthEndpoint::Validate),
+        _ => false,
+    }
+}
+
+/// A Twitch source request's step, in order: the broadcaster's identity, its
+/// live stream, playback access (GraphQL), then the identity's confirmation.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchSourcePhase {
+    Identity,
+    Stream,
+    Gql,
+    Confirm,
+}
+
+/// The step of a source request to `path` after the `previous` one: GraphQL
+/// is playback access, Helix streams the live stream, and any other request
+/// (a user lookup) the identity, or its confirmation once playback access
+/// was requested.
+#[export]
+pub fn twitch_source_phase(previous: Option<TwitchSourcePhase>, path: String) -> TwitchSourcePhase {
+    match path.as_str() {
+        "/gql" => TwitchSourcePhase::Gql,
+        "/helix/streams" => TwitchSourcePhase::Stream,
+        _ if previous == Some(TwitchSourcePhase::Gql) => TwitchSourcePhase::Confirm,
+        _ => TwitchSourcePhase::Identity,
+    }
+}
+
+/// Whether a live broadcaster still is the one its source was prepared for:
+/// the user the confirmation found by login must have the ID the identity
+/// request found (Android's `TwitchProviderCatalog.confirm`). Another user is
+/// a missing broadcaster; `None` when confirmed.
+#[export]
+pub fn twitch_live_identity_confirmation(
+    prepared_id: String,
+    confirmed_id: String,
+) -> Option<CatalogPageFailure> {
+    (prepared_id != confirmed_id).then_some(CatalogPageFailure::NotFound)
+}
+
+/// A live answer's permission as diagnostics name it: the status
+/// (`not-forbidden`, `forbidden`, `unavailable`) and Twitch's own reason code
+/// (`NONE`, `UNAUTHORIZED`, …), or `absent` or `other`.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TwitchLivePermissionCodes {
+    pub status: String,
+    pub reason: String,
+}
+
+/// A live answer's permission as diagnostics name it.
+#[export]
+pub fn twitch_live_permission_codes(permission: TwitchLivePermission) -> TwitchLivePermissionCodes {
+    use TwitchLivePermissionStatus as S;
+    use TwitchLiveReason as R;
+    let status = match permission.status {
+        S::NotForbidden => "not-forbidden",
+        S::Forbidden => "forbidden",
+        S::Unavailable => "unavailable",
+    };
+    let reason = match permission.reason {
+        R::NoRestriction => "NONE",
+        R::Unauthorized => "UNAUTHORIZED",
+        R::UnauthorizedEntitlements => "UNAUTHORIZED_ENTITLEMENTS",
+        R::Geoblocked => "GEOBLOCKED",
+        R::ChannelRestrictedBannedUser => "CHANNEL_RESTRICTED_BANNED_USER",
+        R::Absent => "absent",
+        R::Other => "other",
+    };
+    TwitchLivePermissionCodes {
+        status: status.into(),
+        reason: reason.into(),
+    }
+}

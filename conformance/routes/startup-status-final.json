@@ -1,0 +1,116 @@
+{
+  "function": "route_startup_status_final",
+  "description": "Whether a startup status is its walk's last (the web and desktop hosts' terminal statuses): a route in use, with or without sign-in, or a stop; never waiting, trying or closing.",
+  "cases": [
+    {
+      "name": "waiting",
+      "input": {
+        "status": {
+          "kind": "waitingForRoute"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "trying",
+      "input": {
+        "status": {
+          "kind": "trying",
+          "ordinal": 1,
+          "count": 2,
+          "route": {
+            "kind": "systemNetwork"
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "closing",
+      "input": {
+        "status": {
+          "kind": "closing",
+          "ordinal": 1
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "using",
+      "input": {
+        "status": {
+          "kind": "using",
+          "route": {
+            "kind": "imported",
+            "title": "Tokyo"
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "using with sign-in",
+      "input": {
+        "status": {
+          "kind": "usingSignIn",
+          "route": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "status": {
+          "kind": "cancelled"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "timed out",
+      "input": {
+        "status": {
+          "kind": "timedOut"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "routes changed",
+      "input": {
+        "status": {
+          "kind": "routesChanged"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "cleanup unconfirmed",
+      "input": {
+        "status": {
+          "kind": "cleanupUnconfirmed"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "all failed",
+      "input": {
+        "status": {
+          "kind": "allFailed"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "stopped",
+      "input": {
+        "status": {
+          "kind": "stopped"
+        }
+      },
+      "expected": true
+    }
+  ]
+}

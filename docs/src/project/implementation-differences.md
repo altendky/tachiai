@@ -89,7 +89,9 @@ with a software CDM; a secure-decoder feed would be reported unavailable.
 Phone and TV share the code, setting and More item. The controlled browser
 fixture and the web client do not implement it, and no Apple implementation
 exists; a web version would need readable frames (for example a canvas copy of
-a non-protected video element) and its own recognizer.
+a non-protected video element) and its own recognizer. Which text is a
+name's printed reading, and its romanization, come from the shared core
+([#1383](https://github.com/altendky/tachiai/issues/1383)).
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).
@@ -589,7 +591,8 @@ differ:
   a Shaka error passes only a neutral category to the core (network errors as
   I/O categories, a live playhead behind the seek range as behind the live
   window, which offers Go live), the pane shows no player number, and a Shaka
-  DRM error is the license failure.
+  DRM error is the license failure. The core makes this mapping too
+  (`shaka_player_failure`, #1372).
 - As on Android, a Twitch feed records each refused media request before its
   player's own failure, and the core's latch decides which one the pane and
   Status panel report. A feed stops recording when it fails; other sessions
@@ -812,10 +815,21 @@ for its result. The browser validates the saved pair on each restoration, check
 and request rather than on Android's foreground hourly schedule. Its device
 challenge, poll pacing and answers, token and validation answers and the
 authorization endpoints' limits are the shared core's account schedules, as
-on Android (#991). A fetch cannot tell connecting from waiting for Twitch's
+on Android (#991). A Connect or Reconnect is the core's sign-in machine
+(`twitch_sign_in_apply`, #1372), which Android's device flow also follows: it
+pauses while the app is away (a hidden tab or a page left for another, or
+desktop's hidden or minimized window) and goes on when the page returns,
+stopping a poll or validation in flight and sending it again rather than
+failing, and never polling a granted code again. A device code request the
+departure stops fails as Android's does. Leaving the page no longer cancels
+the sign-in. The page ticks the machine each second; Android waits for each
+step's own time. A fetch cannot tell connecting from waiting for Twitch's
 answer, so Android's 10-second connect and 15-second read timeouts become 25
 seconds for the answer to begin and 15 seconds for each later read, within
-the same 30-second budget. Native
+the same 30-second budget. Its Helix and GraphQL requests take Android's
+limits from the core the same way (`twitch_request_limits`, #1372): Helix
+as the authorization endpoints, and GraphQL 20 seconds for the answer to
+begin and 10 for each later read, with no overall budget. Native
 Android uses its encrypted no-backup stores and Keystore. Browser origin storage is not an OS keystore;
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.
@@ -975,17 +989,21 @@ mechanisms are each platform's own.
   browser's `fetch` exposes no reason for a network failure, so there a
   failed read always reads `Connection stopped`
   ([UX-020](ux-variations.md)).
-- **Playback.** The viewer reports each feed's ready, failure, a minute of
-  sustained playback, pause and stream removal, and carries out the
+- **Playback.** The viewer reports each feed's ready, failure, player
+  observations, pause and stream removal, and carries out the
   engine's effects: a switch's retired feeds stop their requests and show
   the switch's pane with a disabled "Retrying…", its retry plays them again, "Now
   using …" is the viewer's brief notice (an owner announcement, as Android's
   `announce`), and Status's per-feed `A route: …` line (#732) is the engine's
   route line. Each feed's automatic retry burst
   runs on the feed engine's rules (`feed_auto_recovery_apply`) beside the
-  route engine, in desktop main or on the page; the viewer's own record of
-  the feed playing in the last five seconds stands in for Android's player
-  samples, and sustained playback resets the burst. The run reports each
+  route engine, in desktop main or on the page. As Android's player samples,
+  the viewer reports each observation of a feed's player (a `feedObserved`
+  run event: whether it is ready and playing as asked, its own clock and
+  whether it is live), from which the core judges whether it played in the
+  last five seconds and a minute of sustained progress; that resets the
+  burst's count (its rolling history stays) and ends the route recovery
+  pass, as Android's `processRouteNotices` (#1381). The run reports each
   feed's move and burst with its route line, for the pane's automatic attempt
   and what recovery does next; the user's Retry or a waiting check cancels
   the burst (a `manualRetry` run event), as Android's `requestFeedRetry`.
@@ -1217,7 +1235,12 @@ deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
 Route changes during playback follow the engine's rules for every platform
 (R12, user decisions 2026-12-03): an unchanged route keeps playing, a
 playing route that was deleted or taken off the list moves its feeds, and a
-removed provider or stream stops its feeds. The playback hold of PR #980,
+removed provider or stream stops its feeds. Which streams were removed is the
+shared core's `configured_stream_removed`, with Android's rule on every platform
+(user decision on [#1381](https://github.com/altendky/tachiai/issues/1381),
+2026-12-09): only a stream deleted from its provider's readable list stops its
+feed, a stream whose link was edited keeps playing what it already has, and a
+setup that cannot be read is ignored. The playback hold of PR #980,
 which deferred such changes until the feeds stopped, is gone. Desktop saves
 no route edits (an edit is a new route), so the edited-route case only
 arises from the store's other changes. A route-sidecar that exits fails its
@@ -1255,7 +1278,10 @@ both parsers accept an upper-case scheme. A refused route import shows the
 model's `route_import_failure_text`, Android's wording, on every platform, and
 the kinds' titles, the import field's label and the Routes help are the
 model's too (drift 28), naming the kinds the host offers. The desktop's message
-for a kind its build does not run (UX-016) stays its own. A file that cannot
+for a kind its build does not run (UX-016) stays its own wording, now the
+model's `route_kind_unavailable_text`. A failed save on the web or desktop
+shows Android's save failure whatever the store's category (#1379; a refused
+name showed its own message before). A file that cannot
 be read, or a preview that fails unexpectedly, shows Android's "Could not read
 the configuration…" (`route_import_unreadable_text`).
 

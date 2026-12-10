@@ -12,13 +12,13 @@ import { playbackFailureDiagnostic } from './diagnostics';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
 import { coreMediaTiming, SHAKA_MEDIA_RETRY } from './media-request-timer';
-import { mediaRetryTable, type MediaAttemptOutcome } from './media-retry';
+import { mediaRules, type MediaAttemptOutcome } from './media-retry';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
 import { failureObservation, httpStatus, playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
 import { mediaGaveUpReason, type FeedObservation } from './feed-failure';
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { TwitchSourcePhase } from './twitch-app-source';
-import { shakaPlayerCategory, twitchAccountFeedReason, twitchPlayerReason, twitchRequestReason } from './twitch-feed-failure';
+import { twitchAccountFeedReason, twitchPlayerFailure, twitchRequestReason } from './twitch-feed-failure';
 
 // Why an owner retired this feed without the feed itself failing first.
 export type TwitchFeedRetirement = { kind: 'account'; reason?: TwitchAppAccountReason } | { kind: 'cancelled' };
@@ -139,8 +139,8 @@ export class TwitchProviderPlayer implements PlayerSession {
         if (typeof MediaSource === 'undefined' || !shaka.Player.isBrowserSupported()) throw refused();
         const player = this.player = this.options.createPlayer?.() ?? new shaka.Player();
         const current = () => this.current() && this.player === player;
-        const route = this.route = new TwitchMediaRoute(current, coreMediaTiming(this.core, this.options.routed?.() === true), this.core, replay,
-          mediaRetryTable(this.core));
+        const route = this.route = new TwitchMediaRoute(current, coreMediaTiming(this.core, this.options.routed?.() === true), this.core,
+          mediaRules(this.core), replay);
         player.addEventListener('error', event => {
           if (!current()) return;
           this.evidence.sdk((event as Event & { detail?: unknown }).detail); this.fail(this.mediaFailure(this.behindLiveWindow()));
@@ -296,8 +296,7 @@ export class TwitchProviderPlayer implements PlayerSession {
     } catch { return false; }
   }
   private mediaFailure(behindLiveWindow = false): PlaybackFailure {
-    const media = this.evidence.snapshot(), reason = twitchPlayerReason(media);
-    const category = reason === 'player-failed' ? shakaPlayerCategory(media.sdkCategory, media.sdkCode, behindLiveWindow) : undefined;
+    const media = this.evidence.snapshot(), { reason, category } = twitchPlayerFailure(this.core, media, behindLiveWindow);
     return { stage: 'media', phase: 'media', reason, ...(category ? { playerCategory: category } : {}),
       ...(this.mediaHttp === undefined ? {} : { httpStatus: this.mediaHttp }), media };
   }

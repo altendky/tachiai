@@ -793,15 +793,18 @@ test.describe('desktop routes', () => {
       // retries it three times, then the switch moves it to Tokyo 2.
       process.kill(childPids(app, 'route-sidecar')[0], 'SIGKILL');
       await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
-      const fail = async (playedAgoMs: number | null) => {
+      const fail = async (played: boolean) => {
         expect(await routedFetch(app, twitch)).toBe('failed');
         expect(await routedFetch(app, leak)).toBe('failed');
-        expect(await bridge(page, 'event', run, { kind: 'feedFailed', feed: 0, failure: feedFailure, waiting: false, retryable: true, live: true, playedAgoMs })).toEqual({ ok: true });
+        // The first failure follows the feed's observed playback.
+        if (played) expect(await bridge(page, 'event', run, { kind: 'feedObserved', feed: 0, blocked: false,
+          sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 0, liveClock: true } })).toEqual({ ok: true });
+        expect(await bridge(page, 'event', run, { kind: 'feedFailed', feed: 0, failure: feedFailure, waiting: false, retryable: true, live: true })).toEqual({ ok: true });
       };
-      await fail(0);
+      await fail(true);
       for (let attempt = 1; attempt <= 3; attempt++) {
         await expect.poll(async () => (await effects(page)).filter(effect => effect.kind === 'retryFeeds' && effect.retry === 'automatic').length, { timeout: 15_000 }).toBe(attempt);
-        await fail(null);
+        await fail(false);
       }
       await expect.poll(async () => (await effects(page)).some(effect => effect.kind === 'retireFeeds'), { timeout: 10_000 }).toBe(true);
       expect((await views(page)).at(-1).pane).toEqual({ kind: 'trying', from: { kind: 'imported', title: 'Tokyo 1' }, trying: null });

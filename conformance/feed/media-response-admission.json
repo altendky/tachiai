@@ -1,0 +1,346 @@
+{
+  "function": "media_response_admission",
+  "description": "Whether a provider's answer to a manifest or media request is read (#1381), Android's BoundedMediaDataSource rule, which the browser's Twitch request plugin applies too: any status but 200 or 206 is an HTTP refusal (a manifest's 404 declaring no more than 4096 bytes, or no length, may have up to 4096 bytes of its body read for diagnostics); then a request from a later position must be answered with its range (206); then the requested range and the declared length may not exceed the kind's limit.",
+  "cases": [
+    {
+      "name": "a whole segment (200) is read",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 200,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": null,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "accepted"
+      }
+    },
+    {
+      "name": "a range from the start answered whole (200) is read",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 200,
+          "position": 0,
+          "requestedBytes": 100,
+          "declaredBytes": 100,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "accepted"
+      }
+    },
+    {
+      "name": "a range from the start answered as a range (206) is read",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 206,
+          "position": 0,
+          "requestedBytes": 100,
+          "declaredBytes": 100,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "accepted"
+      }
+    },
+    {
+      "name": "a range from a later position answered as a range (206) is read",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 206,
+          "position": 1000,
+          "requestedBytes": 100,
+          "declaredBytes": 100,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "accepted"
+      }
+    },
+    {
+      "name": "a range from a later position answered whole (200) is not honored",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 200,
+          "position": 1000,
+          "requestedBytes": 100,
+          "declaredBytes": 100,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "rangeNotHonored"
+      }
+    },
+    {
+      "name": "a 503 is a refusal, before its range",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 503,
+          "position": 1000,
+          "requestedBytes": null,
+          "declaredBytes": null,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": 503,
+        "rejectionBodyBytes": null
+      }
+    },
+    {
+      "name": "a 403 segment is a refusal whose body is not read",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 403,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": 10,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": 403,
+        "rejectionBodyBytes": null
+      }
+    },
+    {
+      "name": "a 404 segment is a refusal whose body is not read",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 404,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": 10,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": 404,
+        "rejectionBodyBytes": null
+      }
+    },
+    {
+      "name": "a redirect is a refusal",
+      "input": {
+        "check": {
+          "manifest": true,
+          "httpStatus": 302,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": null,
+          "limitBytes": 11322112
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": 302,
+        "rejectionBodyBytes": null
+      }
+    },
+    {
+      "name": "another 2xx is a refusal",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 204,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": null,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": 204,
+        "rejectionBodyBytes": null
+      }
+    },
+    {
+      "name": "an unreadable status is a refusal without one",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": null,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": null,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": null,
+        "rejectionBodyBytes": null
+      }
+    },
+    {
+      "name": "a manifest's 404 without a declared length may have 4096 bytes of its body read",
+      "input": {
+        "check": {
+          "manifest": true,
+          "httpStatus": 404,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": null,
+          "limitBytes": 11322112
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": 404,
+        "rejectionBodyBytes": 4096
+      }
+    },
+    {
+      "name": "a manifest's 404 declaring 4096 bytes may have its body read",
+      "input": {
+        "check": {
+          "manifest": true,
+          "httpStatus": 404,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": 4096,
+          "limitBytes": 11322112
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": 404,
+        "rejectionBodyBytes": 4096
+      }
+    },
+    {
+      "name": "a manifest's 404 declaring more than 4096 bytes is not read",
+      "input": {
+        "check": {
+          "manifest": true,
+          "httpStatus": 404,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": 4097,
+          "limitBytes": 11322112
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": 404,
+        "rejectionBodyBytes": null
+      }
+    },
+    {
+      "name": "a manifest's 403 is not read",
+      "input": {
+        "check": {
+          "manifest": true,
+          "httpStatus": 403,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": 10,
+          "limitBytes": 11322112
+        }
+      },
+      "expected": {
+        "kind": "rejected",
+        "httpStatus": 403,
+        "rejectionBodyBytes": null
+      }
+    },
+    {
+      "name": "a requested range over the limit is refused",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 206,
+          "position": 0,
+          "requestedBytes": 33554433,
+          "declaredBytes": null,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "limitReached"
+      }
+    },
+    {
+      "name": "a declared length over the limit is refused",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 200,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": 33554433,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "limitReached"
+      }
+    },
+    {
+      "name": "a manifest declaring more than its limit is refused",
+      "input": {
+        "check": {
+          "manifest": true,
+          "httpStatus": 200,
+          "position": 0,
+          "requestedBytes": null,
+          "declaredBytes": 11322113,
+          "limitBytes": 11322112
+        }
+      },
+      "expected": {
+        "kind": "limitReached"
+      }
+    },
+    {
+      "name": "a response at its limit is read",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 206,
+          "position": 0,
+          "requestedBytes": 33554432,
+          "declaredBytes": 33554432,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "accepted"
+      }
+    },
+    {
+      "name": "a range not honored comes before the limit",
+      "input": {
+        "check": {
+          "manifest": false,
+          "httpStatus": 200,
+          "position": 1,
+          "requestedBytes": null,
+          "declaredBytes": 33554433,
+          "limitBytes": 33554432
+        }
+      },
+      "expected": {
+        "kind": "rangeNotHonored"
+      }
+    }
+  ]
+}

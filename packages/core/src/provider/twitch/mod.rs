@@ -10,6 +10,7 @@ mod helix;
 mod media;
 mod oauth;
 mod playback;
+mod preparation;
 mod seek_previews;
 
 pub use catalog::*;
@@ -19,6 +20,7 @@ pub use helix::*;
 pub use media::*;
 pub use oauth::*;
 pub use playback::*;
+pub use preparation::*;
 pub use seek_previews::*;
 
 /// Whether `value` is a Twitch login: 1 to 64 ASCII lowercase letters, digits

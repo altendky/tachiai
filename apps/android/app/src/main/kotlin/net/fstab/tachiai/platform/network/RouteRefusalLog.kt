@@ -1,9 +1,10 @@
 package net.fstab.tachiai.platform.network
 
-import java.io.IOException
 import java.util.Locale
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.RouteConnectAnswer
+import net.fstab.tachiai.core.routeConnectAnswer
 import net.fstab.tachiai.core.routeHostClass
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.logTag
@@ -53,18 +54,13 @@ internal class RouteRefusalLog(private val purpose: RoutePurpose?,
     override fun toString() = "RouteRefusalLog(secrets hidden)"
 }
 
-// OkHttp's only signal that our own loopback route answered CONNECT with
-// 400 (malformed) or 403 (host or port refused). The bridge logs the cause.
-private val routeRefusalMessages = setOf(
-    "Unexpected response code for CONNECT: 400",
-    "Unexpected response code for CONNECT: 403",
-)
-
+// Our own loopback route answered CONNECT with 400 (malformed) or 403 (host
+// or port refused); the bridge logs the cause. The shared core's rule.
 internal fun isRouteConnectRefusal(error: Throwable): Boolean =
-    error.javaClass == IOException::class.java && error.message in routeRefusalMessages
+    routeConnectStatus(error)?.let(::routeConnectAnswer) == RouteConnectAnswer.REFUSED
 
-// OkHttp's only signal that our own loopback route answered CONNECT with 502:
-// the route's dial toward the provider host failed (a dead or refusing proxy,
-// VPN or network), before any provider answer (#271).
+// Our own loopback route answered CONNECT with 502: the route's dial toward
+// the provider host failed (a dead or refusing proxy, VPN or network), before
+// any provider answer (#271). The shared core's rule.
 internal fun isRouteConnectUnavailable(error: Throwable): Boolean =
-    error.javaClass == IOException::class.java && error.message == "Unexpected response code for CONNECT: 502"
+    routeConnectStatus(error)?.let(::routeConnectAnswer) == RouteConnectAnswer.UNAVAILABLE

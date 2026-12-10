@@ -6,6 +6,7 @@ import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.provider.catalog.*
 import net.fstab.tachiai.presentation.*
+import net.fstab.tachiai.platform.network.routeConfiguration
 
 // UI-owner scoped, transient rate hints only. No grants, aliases or provider
 // responses survive here, and an explicit retry never waits automatically.
@@ -68,8 +69,8 @@ internal fun ownedTwitchLiveIdentityResolver(instanceId: String, expectedProfile
     wallMs: () -> Long = System::currentTimeMillis): TwitchLiveIdentityResolver {
     require(route.instance.id == instanceId && route.instance.service == PrototypeService.TWITCH)
     requireExpectedTwitchRoute(route, expectedRoute)
-    check((route.profile?.let(::routeConfigurationKey) ?: "SYSTEM") ==
-        (expectedProfile?.let(::routeConfigurationKey) ?: "SYSTEM"))
+    check(routeConfiguration(route.profile) ==
+        routeConfiguration(expectedProfile))
     val captured = binding.owner()
     check(captured.routeUsable && captured.sameOwnership(route.presentation))
     val lock = Any()

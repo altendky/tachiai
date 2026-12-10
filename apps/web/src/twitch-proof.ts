@@ -26,7 +26,7 @@ type TwitchCore = typeof import('../../../build/core/web/tachiai_core_web.js');
 // twitchcdn.net families over https without user information, fragment or a
 // port but 443, and the one observed replay distribution only for a replay.
 // The binding would replace a lone surrogate, so such text is refused here.
-export type TwitchMediaCore = Pick<TwitchCore, 'twitchMediaAdmitted'>;
+export type TwitchMediaCore = Pick<TwitchCore, 'twitchMediaAdmitted' | 'twitchApiRequestAdmitted'>;
 export function allowedTwitchMedia(core: TwitchMediaCore, raw: string, replay: boolean): boolean {
   try { return wellFormed(raw) && core.twitchMediaAdmitted(replay ? 'replay' : 'live', raw); } catch { return false; }
 }
@@ -125,7 +125,9 @@ export class TwitchProofSession {
   private manifestEndpoint: TwitchManifestEndpoint = 'v2';
 
   constructor(dependencies: Dependencies = {}) {
-    this.fetcher = dependencies.fetch ?? createClosedBrowserFetch(admittedTwitchApi);
+    this.fetcher = dependencies.fetch ?? createClosedBrowserFetch(async (url, method) => {
+      try { return admittedTwitchApi(await loadTwitchMediaCore(), url, method); } catch { return false; }
+    });
     this.now = dependencies.now ?? (() => performance.now());
     const core = dependencies.core;
     this.coreSource = core ? () => core : loadTwitchCore;

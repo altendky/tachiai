@@ -1542,7 +1542,15 @@ like slot 0, and deletes a removed instance's profile from its own directory
 sign-in may have created the profile outside its home). Nothing else is shared
 between slots except the app's normal storage. The shared core's
 `abema_approval_profile` and `abema_approval_profile_removal` decide the slot,
-the home and these steps.
+the home and these steps. A sign-in whose record cannot be read uses the
+shared profile in slot 0 without moving the instance, so it never creates a
+second own profile outside an unread home. Slots still lease routes from the
+main process's route engines: concurrent renewals over the same route join one
+engine, but a foreground renewal's lease retires a renewal job's job-bound
+engine for that route, and two configurations sharing one WireGuard key pair
+refuse each other, so those overlaps end in a temporary failure that the
+renewal's retries repeat. A pending reset of the shared profile (#893) runs at
+the next interactive sign-in in slot 0.
 
 Desktop ABEMA account renewal
 ([#969](https://github.com/altendky/tachiai/issues/969)) ports Android's

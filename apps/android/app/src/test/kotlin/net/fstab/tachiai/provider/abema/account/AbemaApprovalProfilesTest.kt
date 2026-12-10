@@ -92,6 +92,19 @@ class AbemaApprovalProfilesTest {
         assertEquals(0, storage.writes)
     }
 
+    @Test fun theChoiceFollowsTheRecordedHomeAndAFailedReadThrows() {
+        val storage = MemoryStorage(abemaApprovalProfilesEncode(listOf(at(a, 2), at(b, 0))))
+        val record = AbemaApprovalProfileRecord(storage)
+        assertEquals(AbemaApprovalProfileChoice(own = true, moves = false, slot = 2u),
+            abemaApprovalProfileChoice(true, record, a, interactive = true, slots = 3))
+        assertEquals(AbemaApprovalProfileChoice(own = true, moves = true, slot = 1u),
+            abemaApprovalProfileChoice(true, record, c, interactive = true, slots = 3))
+        assertEquals(ABEMA_SHARED_APPROVAL_PROFILE, abemaApprovalProfileChoice(false, record, a, interactive = true, slots = 3))
+        // A failed read never picks another slot: the caller falls back to the shared profile.
+        storage.failRead = true
+        assertThrows(IOException::class.java) { abemaApprovalProfileChoice(true, record, a, interactive = true, slots = 3) }
+    }
+
     @Test fun deletionsAreDurableMarksUntilCleared() = directory { root ->
         val deletions = AbemaApprovalProfileDeletions(File(root, ABEMA_APPROVAL_PROFILE_DELETIONS_DIRECTORY))
         assertEquals(emptyList<String>(), deletions.pending())

@@ -131,6 +131,13 @@ internal class AndroidAbemaApprovalProfileStorage(context: Context) : AbemaAppro
     private companion object { const val MAX_BYTES = 1024 }
 }
 
+// A failed read throws, and the caller falls back to the shared profile in
+// slot 0 without moving the instance, as before #1467: a sign-in then never
+// creates a second own profile outside the instance's unread home (#1483).
+internal fun abemaApprovalProfileChoice(supported: Boolean, record: AbemaApprovalProfileRecord, instance: String,
+    interactive: Boolean, slots: Int = AbemaApprovalSlots.COUNT): AbemaApprovalProfileChoice =
+    abemaApprovalProfile(supported, interactive, instance, if (supported) record.homes() else emptyList(), slots.toUInt())
+
 internal object AndroidAbemaApprovalProfiles {
     @Volatile private var record: AbemaApprovalProfileRecord? = null
     private fun record(context: Context) = record ?: synchronized(this) {
@@ -139,13 +146,8 @@ internal object AndroidAbemaApprovalProfiles {
     // The device's WebView keeps several profiles. Both processes read the
     // same installed WebView; the approval process refuses a mismatch.
     fun supported(): Boolean = runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
-    // A failed read leaves a renewal on the shared profile in slot 0, as
-    // before #1467, and a sign-in moves the instance to a slot again.
-    fun choice(context: Context, instance: String, interactive: Boolean): AbemaApprovalProfileChoice {
-        val supported = supported()
-        val homes = if (supported) runCatching { record(context).homes() }.getOrDefault(emptyList()) else emptyList()
-        return abemaApprovalProfile(supported, interactive, instance, homes, AbemaApprovalSlots.COUNT.toUInt())
-    }
+    fun choice(context: Context, instance: String, interactive: Boolean): AbemaApprovalProfileChoice =
+        abemaApprovalProfileChoice(supported(), record(context), instance, interactive)
     fun moved(context: Context, instance: String, slot: Int) = record(context).move(instance, slot)
     fun deletions(context: Context, slot: Int) = AbemaApprovalProfileDeletions(File(context.applicationContext.noBackupFilesDir,
         abemaApprovalProfileDeletionsDirectory(slot)))

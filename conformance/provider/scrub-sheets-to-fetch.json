@@ -1,0 +1,3582 @@
+{
+  "function": "scrub_sheets_to_fetch",
+  "description": "The sheets fetched for a scrub target, nearest first (Android's scrubSheetsToFetch): the target's sheet, then the next and the previous within the item. Never the whole item.",
+  "cases": [
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        1,
+        2,
+        0
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        10,
+        11,
+        9
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": [
+        1,
+        0
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        150,
+        151,
+        149
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        34,
+        35,
+        33
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        3,
+        4,
+        2
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        20,
+        19
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        40,
+        41,
+        39
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 10000 ms, open at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 10000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        3,
+        2
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        1,
+        2,
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        1,
+        2,
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "5x10 of 220x124 every 405000 ms, 200 tiles at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 405000,
+          "columns": 5,
+          "rows": 10,
+          "tileWidth": 220,
+          "tileHeight": 124,
+          "tileCount": 200
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": [
+        599,
+        600,
+        598
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        600,
+        601,
+        599
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        6130,
+        6131,
+        6129
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": [
+        1199,
+        1198
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        90000,
+        90001,
+        89999
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        20655,
+        20656,
+        20654
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        2100,
+        2101,
+        2099
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        12239,
+        12238
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        590,
+        591,
+        589
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        200,
+        201,
+        199
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        24300,
+        24301,
+        24299
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": [
+        9,
+        8
+      ]
+    },
+    {
+      "name": "1x1 of 1x1 every 1000 ms, open at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 1,
+          "rows": 1,
+          "tileWidth": 1,
+          "tileHeight": 1,
+          "tileCount": null
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": [
+        10,
+        9
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "64x64 of 2048x2048 every 1000 ms, 1 tiles at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 64,
+          "rows": 64,
+          "tileWidth": 2048,
+          "tileHeight": 2048,
+          "tileCount": 1
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 0 ms, open at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 0,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": []
+    },
+    {
+      "name": "0x6 of 192x108 every 1000 ms, open at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 0,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": []
+    },
+    {
+      "name": "65x6 of 192x108 every 1000 ms, open at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 65,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 2049x108 every 1000 ms, open at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 2049,
+          "tileHeight": 108,
+          "tileCount": null
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x0 every 1000 ms, open at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 0,
+          "tileCount": null
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": []
+    },
+    {
+      "name": "10x6 of 192x108 every 1000 ms, 0 tiles at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 1000,
+          "columns": 10,
+          "rows": 6,
+          "tileWidth": 192,
+          "tileHeight": 108,
+          "tileCount": 0
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": []
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 0 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 0,
+        "durationMs": 3600000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 599999 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 599999,
+        "durationMs": 3600000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 600000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 600000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 6130000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 6130000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at -5000 of 60000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": -5000,
+        "durationMs": 60000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 4503599627370496 of 1200000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 4503599627370496,
+        "durationMs": 1200000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 90000000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 90000000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 20655000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 20655000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 0 of 0",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 0,
+        "durationMs": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 0 of -1",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 0,
+        "durationMs": -1
+      },
+      "expected": []
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 2100000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 2100000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 12239000 of 12240000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 12239000,
+        "durationMs": 12240000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 0 of 300000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 0,
+        "durationMs": 300000
+      },
+      "expected": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 590000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 590000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 200000 of 3600000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 200000,
+        "durationMs": 3600000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 24300000 of 100000000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 24300000,
+        "durationMs": 100000000
+      },
+      "expected": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 1 of 1",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 1,
+        "durationMs": 1
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 9999 of 10000",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 9999,
+        "durationMs": 10000
+      },
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "3x2 of 160x90 every 7000 ms, 13 tiles at 10000 of 10001",
+      "input": {
+        "geometry": {
+          "intervalMs": 7000,
+          "columns": 3,
+          "rows": 2,
+          "tileWidth": 160,
+          "tileHeight": 90,
+          "tileCount": 13
+        },
+        "positionMs": 10000,
+        "durationMs": 10001
+      },
+      "expected": [
+        0
+      ]
+    }
+  ]
+}

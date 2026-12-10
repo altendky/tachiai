@@ -1,0 +1,157 @@
+{
+  "function": "mark_receipt_check",
+  "description": "#1377. Android's NativePairViewer.markEvent and reconcileMarkAlignment. The rules there were not unit tested; these cases cover each branch. An awaited receipt, checked on each refresh.",
+  "cases": [
+    {
+      "name": "its own settlement applies it",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": true,
+        "busy": false,
+        "settlement": {
+          "revision": 3,
+          "deltaMs": -1500
+        }
+      },
+      "expected": "applied"
+    },
+    {
+      "name": "still settling",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": true,
+        "busy": true,
+        "settlement": {
+          "revision": 2,
+          "deltaMs": 400
+        }
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "still settling as the first transaction",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": true,
+        "busy": true,
+        "settlement": null
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "its revision with another movement is not its own",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": true,
+        "busy": false,
+        "settlement": {
+          "revision": 3,
+          "deltaMs": -1499
+        }
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "an idle pair without its settlement was cancelled or refused",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": true,
+        "busy": false,
+        "settlement": {
+          "revision": 2,
+          "deltaMs": -1500
+        }
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "an idle pair that never settled",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": true,
+        "busy": false,
+        "settlement": null
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "a later settlement supersedes it",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": true,
+        "busy": true,
+        "settlement": {
+          "revision": 4,
+          "deltaMs": -1500
+        }
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "its own revision while busy again belongs to a later transaction",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": true,
+        "busy": true,
+        "settlement": {
+          "revision": 3,
+          "deltaMs": -1500
+        }
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "a replaced pair, marks or transaction",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": false,
+        "busy": false,
+        "settlement": {
+          "revision": 3,
+          "deltaMs": -1500
+        }
+      },
+      "expected": "drop"
+    },
+    {
+      "name": "not current while settling",
+      "input": {
+        "receipt": {
+          "revision": 3,
+          "deltaMs": -1500
+        },
+        "current": false,
+        "busy": true,
+        "settlement": null
+      },
+      "expected": "drop"
+    }
+  ]
+}

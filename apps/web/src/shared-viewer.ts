@@ -171,10 +171,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   };
   // The viewer's own words are the shared core's (#1376), as on Android.
   const say = (line: ViewerLine) => renderText(core.viewerText(line));
-  const label = (state: PairObservation, side: Side) => {
-    const source = fixtures.find((value) => value.id === state.selected[side])?.label;
-    return source === undefined ? say({ kind: 'noSourceSelected', side: coreSide(side) }) : `${side} · ${source}`;
-  };
+  // Android's feed label, by the core's rule (#1381).
+  const label = (state: PairObservation, side: Side) =>
+    core.viewerFeedLabel(side, fixtures.find((source) => source.id === state.selected[side])?.label ?? null);
   const shown = (value: HTMLElement) => value.getClientRects().length > 0;
   const keyboardFocus = () => {
     const focused = document.activeElement;

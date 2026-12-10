@@ -4,6 +4,11 @@ import net.fstab.tachiai.provider.catalog.*
 import org.junit.Assert.*
 import org.junit.Test
 
+// The shared core's lookup intervals (#560): an answer is reused for 30
+// minutes; a failure backs off from 5 minutes.
+private const val FRESH_MS = 30 * 60_000L
+private const val FAILURE_MS = 5 * 60_000L
+
 class FeedAiringLookupTest {
     private val epoch = 1_800_000_000_000L
     private fun program(title: String, start: Long, end: Long) = CatalogScheduledProgram(title, start, end)
@@ -49,8 +54,8 @@ class FeedAiringLookupTest {
         // Nothing upcoming and no boundary: only staleness asks again.
         val empty = FeedAiringLookup()
         empty.complete(checkNotNull(empty.begin(0, epoch)), value(), 0, epoch)
-        assertNull(empty.begin(FeedAiringLookup.FRESH_MS - 1, epoch + FeedAiringLookup.FRESH_MS - 1))
-        assertNotNull(empty.begin(FeedAiringLookup.FRESH_MS, epoch + FeedAiringLookup.FRESH_MS))
+        assertNull(empty.begin(FRESH_MS - 1, epoch + FRESH_MS - 1))
+        assertNotNull(empty.begin(FRESH_MS, epoch + FRESH_MS))
     }
 
     @Test fun lookupsNeverRunMoreThanOnceAMinute() {
@@ -67,10 +72,10 @@ class FeedAiringLookupTest {
         val lookup = FeedAiringLookup()
         lookup.complete(checkNotNull(lookup.begin(0, epoch)), CatalogResult.Failure(CatalogFailure.TEMPORARY), 45_000, epoch + 45_000)
         assertNull(lookup.program(epoch + 45_000))
-        val first = 45_000 + FeedAiringLookup.FAILURE_MS
+        val first = 45_000 + FAILURE_MS
         assertNull(lookup.begin(first - 1, epoch + first - 1))
         lookup.complete(checkNotNull(lookup.begin(first, epoch + first)), CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED), first, epoch + first)
-        val second = first + 2 * FeedAiringLookup.FAILURE_MS
+        val second = first + 2 * FAILURE_MS
         assertNull(lookup.begin(second - 1, epoch + second - 1))
         assertNotNull(lookup.begin(second, epoch + second))
         // A rate limit waits at least until its retry time.
@@ -81,14 +86,14 @@ class FeedAiringLookupTest {
         // A provider without schedules is never asked again.
         val unsupported = FeedAiringLookup()
         unsupported.complete(checkNotNull(unsupported.begin(0, epoch)), CatalogResult.Failure(CatalogFailure.UNSUPPORTED), 0, epoch)
-        assertNull(unsupported.begin(10 * FeedAiringLookup.FRESH_MS, epoch + 10 * FeedAiringLookup.FRESH_MS))
+        assertNull(unsupported.begin(10 * FRESH_MS, epoch + 10 * FRESH_MS))
     }
 
     @Test fun aFailedRefreshKeepsAStillValidAnswerOnlyWhileItApplies() {
         val lookup = FeedAiringLookup()
         val current = program("Now", epoch - 60_000, epoch + 40 * 60_000)
         lookup.complete(checkNotNull(lookup.begin(0, epoch)), value(current = current), 0, epoch)
-        val stale = FeedAiringLookup.FRESH_MS
+        val stale = FRESH_MS
         lookup.complete(checkNotNull(lookup.begin(stale, epoch + stale)), CatalogResult.Failure(CatalogFailure.TEMPORARY), stale, epoch + stale)
         assertEquals("Now", lookup.program(epoch + stale)?.title)
         assertNull(lookup.program(current.endEpochMs))

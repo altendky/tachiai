@@ -2,6 +2,8 @@ package net.fstab.tachiai.provider.abema.account
 
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentMap
+import net.fstab.tachiai.core.abemaRenewalReadinessStatus
+import net.fstab.tachiai.core.abemaRenewalRetired
 
 internal interface AbemaRenewalOwnedOperation {
     fun start()
@@ -259,8 +261,8 @@ internal class AbemaRenewalOwnedAdmission<W, O : AbemaRenewalOwnedOperation>(
         // An owner/job-system cancellation (for example a network change or
         // onStopJob) is not a renewal failure. Once its cleanup is confirmed,
         // a waiting readiness observer may start a fresh renewal immediately.
-        if (outcome.result == AbemaAutomaticRenewalResult.CANCELLED && outcome.cleanupConfirmed &&
-            synchronized(lock) { entry.cancelSent }) coordinator.retireCancelled(entry.ticket)
+        if (abemaRenewalRetired(outcome.result.core(), outcome.cleanupConfirmed, synchronized(lock) { entry.cancelSent }))
+            coordinator.retireCancelled(entry.ticket)
         if (synchronized(lock) { entry.delivered }) runCatching { entry.notify(outcome) }
     }
 
@@ -273,12 +275,7 @@ internal class AbemaRenewalOwnedAdmission<W, O : AbemaRenewalOwnedOperation>(
             prior?.diagnostic?.copy(cleanup = AbemaRenewalDiagnostic.Cleanup.UNCONFIRMED)
                 ?: AbemaRenewalDiagnostic(AbemaRenewalDiagnostic.Phase.CLEANUP, AbemaRenewalDiagnostic.Reason.CLEANUP_REFUSED,
                     cleanup = AbemaRenewalDiagnostic.Cleanup.UNCONFIRMED), prior?.producerDiagnostic)
-        internal fun status(result: AbemaAutomaticRenewalResult) = when (result) {
-            AbemaAutomaticRenewalResult.SUCCESS -> AbemaRenewalReadinessCoordinator.Status.READY
-            AbemaAutomaticRenewalResult.INTERACTION_REQUIRED -> AbemaRenewalReadinessCoordinator.Status.INTERACTION_REQUIRED
-            AbemaAutomaticRenewalResult.STORAGE_FAILURE -> AbemaRenewalReadinessCoordinator.Status.STORAGE_FAILURE
-            AbemaAutomaticRenewalResult.TEMPORARY_FAILURE -> AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE
-            AbemaAutomaticRenewalResult.CANCELLED -> AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE
-        }
+        // The shared core's rule: success is ready, a cancellation a temporary failure.
+        internal fun status(result: AbemaAutomaticRenewalResult) = abemaRenewalReadinessStatus(result.core()).android()
     }
 }

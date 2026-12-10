@@ -1,0 +1,16 @@
+{
+  "function": "abema_public_bundle_limits",
+  "description": "The limits on fetching one public bundle (Android's AbemaPublicBundleHttp): 2 MiB, 30 s in all, 10 s to connect and between reads.",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "connectMs": 10000,
+        "maximumBytes": 2097152,
+        "readMs": 10000,
+        "totalMs": 30000
+      }
+    }
+  ]
+}

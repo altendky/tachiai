@@ -1,7 +1,9 @@
 package net.fstab.tachiai.presentation
 
 import java.util.Locale
+import net.fstab.tachiai.core.TranslationAvailability
 import net.fstab.tachiai.core.textMayBeInLanguage
+import net.fstab.tachiai.core.translationLimits
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -190,7 +192,7 @@ class ProviderTextTranslationTest {
         val first = async(Dispatchers.Default) { translator.translate(request) }
         val second = async(Dispatchers.Default) { translator.translate(request) }
         while (synchronized(engine.prepared) { engine.prepared.isEmpty() }) yield()
-        assertEquals(TranslationAvailability.Downloading(setOf("ja")), translator.availability.value)
+        assertEquals(TranslationAvailability.Downloading(listOf("ja")), translator.availability.value)
         checkNotNull(engine.prepareGate).complete(Unit)
         assertEquals("[ja>en] 大相撲", first.await())
         assertEquals("[ja>en] 大相撲", second.await())
@@ -233,16 +235,19 @@ class ProviderTextTranslationTest {
     @Test fun failedDownloadKeepsOriginalAndRetriesLater() = runBlocking {
         var now = 0L
         val engine = FakeEngine().apply { prepareFails = true }
-        val translator = ProviderTextTranslator(engine, scope, retryAfterMillis = 1_000, clock = { now })
+        val translator = ProviderTextTranslator(engine, scope, clock = { now })
         val request = checkNotNull(on.request("大相撲", abema, "en"))
         assertNull(translator.translate(request))
-        assertEquals(TranslationAvailability.DownloadFailed(setOf("ja")), translator.availability.value)
+        assertEquals(TranslationAvailability.DownloadFailed(listOf("ja")), translator.availability.value)
         assertNull(translator.cached(request))
         // Within the retry interval no new download starts.
         engine.prepareFails = false
         assertNull(translator.translate(request))
         assertEquals(1, engine.prepared.size)
-        now = 1_000
+        now = translationLimits().retryAfterMs - 1
+        assertNull(translator.translate(request))
+        assertEquals(1, engine.prepared.size)
+        now = translationLimits().retryAfterMs
         assertEquals("[ja>en] 大相撲", translator.translate(request))
         assertEquals(2, engine.prepared.size)
         assertEquals(TranslationAvailability.Ready, translator.availability.value)
@@ -268,8 +273,8 @@ class ProviderTextTranslationTest {
 
     @Test fun availabilityText() {
         assertTrue(translationAvailabilityText(false, TranslationAvailability.Ready).startsWith("Off"))
-        assertTrue(translationAvailabilityText(true, TranslationAvailability.Downloading(setOf("ja"))).contains("Japanese"))
-        assertTrue(translationAvailabilityText(true, TranslationAvailability.DownloadFailed(setOf("ko"))).contains("unavailable"))
+        assertTrue(translationAvailabilityText(true, TranslationAvailability.Downloading(listOf("ja"))).contains("Japanese"))
+        assertTrue(translationAvailabilityText(true, TranslationAvailability.DownloadFailed(listOf("ko"))).contains("unavailable"))
         assertTrue(translationAvailabilityText(true, TranslationAvailability.TargetUnsupported("xx")).contains("unavailable"))
     }
 }

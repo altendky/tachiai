@@ -219,7 +219,7 @@ fn form_encoded(value: &str) -> String {
 }
 
 /// The value as Java's `URLEncoder` would write its own decoding.
-fn canonical_form(raw: &str) -> Option<String> {
+pub(super) fn canonical_form(raw: &str) -> Option<String> {
     form_decoded(raw).filter(|decoded| form_encoded(decoded) == raw)
 }
 

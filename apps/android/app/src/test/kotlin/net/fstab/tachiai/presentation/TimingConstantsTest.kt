@@ -13,11 +13,12 @@ import net.fstab.tachiai.platform.media.LIVE_REWIND_MARGIN_MS
 import net.fstab.tachiai.platform.media.LIVE_REWIND_MAX_BYTES
 import net.fstab.tachiai.platform.media.LIVE_REWIND_MAX_SPAN_MS
 import net.fstab.tachiai.platform.media.LIVE_SKIP_START_MARGIN_MS
+import net.fstab.tachiai.platform.media.MAX_NATIVE_TIMELINE_SAMPLES
 import net.fstab.tachiai.platform.media.SKIP_END_MARGIN_MS
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Android's timing constants, checked equal to the shared core's.
+// Android's timing constants, read from the shared core (#1377).
 class TimingConstantsTest {
     @Test fun `Android's timing constants are the core's`() {
         val core = timingConstants()
@@ -27,7 +28,7 @@ class TimingConstantsTest {
             core.holdRecheckToleranceMs, core.skipEndMarginMs, core.liveSkipStartMarginMs, core.skipShortMs, core.skipLongMs,
             core.scrubCommitIdleMs, core.scrubAccelerateAfterMs, core.liveEdgeMs, core.maxPairOffsetMs,
             core.maxReplayPositionRecords, core.maxReplayPositionMs, core.replayPositionSaveIntervalMs,
-            core.replayResumeStallMs, core.replayResumeLimitMs, core.replayResumeTargetToleranceMs),
+            core.maxTimelineSamples),
             listOf(LIVE_REWIND_FLOOR_BEYOND_WINDOW_MS, LIVE_REWIND_MARGIN_MS, LIVE_DELAY_LIMIT_MS, LIVE_REWIND_MAX_SPAN_MS,
                 LIVE_REWIND_MAX_BYTES, LIVE_OLDEST_RESUME_MARGIN_MS, DELAY_BUILD_HOLD_MARGIN_MS,
                 DELAY_BUILD_REANCHOR_LIMIT.toLong(), DELAY_BUILD_SLACK_MS, DELAY_BUILD_RESUME_LIMIT_MS,
@@ -35,6 +36,6 @@ class TimingConstantsTest {
                 ViewerTransportSteps.LONG_MS, ViewerTransportSteps.SCRUB_COMMIT_IDLE_MS,
                 ViewerTransportSteps.SCRUB_ACCELERATE_AFTER_MS, ViewerTransportSteps.LIVE_EDGE_MS, MAX_PAIR_OFFSET_MS,
                 MAX_REPLAY_POSITION_RECORDS.toLong(), MAX_REPLAY_POSITION_MS, REPLAY_POSITION_SAVE_INTERVAL_MS,
-                ReplayResumeLoad.STALL_MS, ReplayResumeLoad.LIMIT_MS, ReplayResumeLoad.TARGET_TOLERANCE_MS))
+                MAX_NATIVE_TIMELINE_SAMPLES.toLong()))
     }
 }

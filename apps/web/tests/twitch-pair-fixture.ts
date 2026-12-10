@@ -13,7 +13,7 @@ export async function pairFixture(page: Page, options: {
   await page.evaluate(async options => {
     const { TwitchPairSession } = await import('/harness/src/twitch-pair-session.ts');
     const { twitchMediaDispatcher } = await import('/harness/src/twitch-media-router.ts');
-    const { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } = await import('/harness/src/twitch-proof.ts');
+    const { clientId: TWITCH_PROOF_CLIENT, catalogScope: TWITCH_PROOF_SCOPE } = (await (async () => { const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); return core; })()).twitchAccountPolicy();
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     let now = 0, sourceCalls = 0, tokenStarted = false, mediaFetches = 0, validationCalls = 0;
     const apiCalls: string[] = [], sourceRequests: any[] = [], players: any[] = [], videos: HTMLVideoElement[] = [];
@@ -28,7 +28,7 @@ export async function pairFixture(page: Page, options: {
       if (init.credentials !== 'omit' || init.redirect !== 'error') throw Error('Fixture request refused');
       if (uri.pathname === '/oauth2/device') return json({ device_code: 'synthetic-device', user_code: 'PAIR1234',
         verification_uri: 'https://www.twitch.tv/activate', expires_in: 900, interval: 1 });
-      if (uri.pathname === '/oauth2/token') { tokenStarted = true; await tokenGate; return json({ access_token: 'synthetic-grant', token_type: 'bearer', expires_in: options.shortGrant ? 1 : 900 }); }
+      if (uri.pathname === '/oauth2/token') { tokenStarted = true; await tokenGate; return json({ access_token: 'synthetic-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: options.shortGrant ? 1 : 900 }); }
       if (uri.pathname === '/oauth2/validate') return json({ client_id: TWITCH_PROOF_CLIENT, scopes: [TWITCH_PROOF_SCOPE], user_id: '12345', expires_in: options.shortSourceValidation && ++validationCalls === 2 ? 1 : 900 });
       if (uri.pathname === '/oauth2/revoke') return new Response(null, { status: 200 });
       if (uri.href === 'https://gql.twitch.tv/gql') {

@@ -5,12 +5,6 @@
 // beside it. It imports only app-model.ts, so the desktop main process can
 // compile it without the browser code; the model module is passed in.
 
-// The shared core's client and scope (twitch_account_policy, #991), copied
-// here for the record check; scripts/tests/web-model-differential.test.mjs
-// keeps them equal.
-export const TWITCH_PROOF_CLIENT = 'ue6666qo983tsx6so1t0vnawi233wa'; // gitleaks:allow public client identifier
-export const TWITCH_PROOF_SCOPE = 'user:read:follows';
-
 import { wellFormed, type TachiaiModel } from './app-model.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

@@ -1,0 +1,38 @@
+{
+  "function": "abema_account_action_end",
+  "description": "What the section shows when an action ends (runAction; AbemaAccountConnectionController; AbemaAccountConnectionControllerTest).",
+  "cases": [
+    {
+      "name": "a check that ends busy shows idle",
+      "input": {
+        "stillBusy": true,
+        "shown": "checking"
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "an action that ends busy shows idle, whatever it showed",
+      "input": {
+        "stillBusy": true,
+        "shown": "waitingApproval"
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "a sign-in already handed to ABEMA's page keeps Waiting for approval",
+      "input": {
+        "stillBusy": false,
+        "shown": "waitingApproval"
+      },
+      "expected": "waitingApproval"
+    },
+    {
+      "name": "one already idle stays idle",
+      "input": {
+        "stillBusy": false,
+        "shown": "idle"
+      },
+      "expected": "idle"
+    }
+  ]
+}

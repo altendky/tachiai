@@ -1,5 +1,5 @@
 import type { AppPlayback, AppWatchStartup } from './app-main';
-import { sameResource, serviceTitle, streamTitle, type AppChoice, type AppConfiguredSource, type AppService, type AppSide } from './app-config';
+import { displayNames, sameResource, streamTitle, type AppChoice, type AppConfiguredSource, type AppService, type AppSide } from './app-config';
 import { createAppViewer, type AppViewer } from './app-viewer';
 import { loadPickerCore, pickerPlayable } from './app-picker';
 import { appSourceId, AppQualityStore } from './app-quality-store';
@@ -143,7 +143,10 @@ export class BrowserAppPlayback implements AppPlayback {
     this.abemaProbe = abemaAppRuntimeAvailable({ signal: this.page.signal }).then(ready => {
       this.abemaProbe = undefined;
       if (ready) { this.abemaReady = true; this.changed(); }
-      else if (attempt < 3 && !this.page.signal.aborted) this.abemaRetry = setTimeout(() => this.probeAbema(attempt + 1), 30000);
+      else if (!this.page.signal.aborted) void loadPickerCore().then(core => {
+        const { runtimeProbeRetries, runtimeProbeRetryMs } = core.playbackLimits();
+        if (attempt < runtimeProbeRetries && !this.page.signal.aborted) this.abemaRetry = setTimeout(() => this.probeAbema(attempt + 1), runtimeProbeRetryMs);
+      }, () => {});
     });
   }
   subscribe(changed: () => void) {
@@ -238,7 +241,10 @@ export class BrowserAppPlayback implements AppPlayback {
     const header = document.querySelector<HTMLElement>('.app-header')!;
     const viewer = this.viewer = createAppViewer({
       sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL',
-        label: `${source.providerName}${source.providerName.toLowerCase().includes(serviceTitle(source.service).toLowerCase()) ? '' : ' · ' + serviceTitle(source.service)} · ${streamTitle(source, source.service)}` })),
+        // Android's label: the model's display names, then the title, joined
+        // by the core (#1381).
+        label: ((names) => core.viewerSourceLabel(names.primary, names.type ?? null, streamTitle(source, source.service)))(
+          displayNames(source.providerName, source.service)) })),
       qualityStore: store,
       // Status names each feed's route (#732): the route engine's line, which
       // follows the feed through its startup walk and any switch.
@@ -324,7 +330,7 @@ export class BrowserAppPlayback implements AppPlayback {
           },
           // Account validity is rechecked by each source request and provider
           // invalidation retires the presentation. No diagnostic viewing cutoff.
-          remainingMs: () => owned() ? 30000 : 0,
+          remainingMs: () => owned() ? core.playbackLimits().preparationMs : 0,
           // A live channel's check also updates its status in the picker (#1223).
           freshSource: (requestSignal, progress) => prepareTwitchAppSource(account!, source.resource, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), progress,
             live => { if (current()) startup?.liveChecked?.(source.instanceId, source.resource, live); }),

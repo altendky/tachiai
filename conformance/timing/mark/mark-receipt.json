@@ -1,0 +1,56 @@
+{
+  "function": "mark_receipt",
+  "description": "#1377. Android's NativePairViewer.markEvent and reconcileMarkAlignment. The rules there were not unit tested; these cases cover each branch. The settlement a Mark alignment waits for.",
+  "cases": [
+    {
+      "name": "the first settlement of a pair",
+      "input": {
+        "last": null,
+        "adjustmentMs": -1500
+      },
+      "expected": {
+        "revision": 1,
+        "deltaMs": -1500
+      }
+    },
+    {
+      "name": "the revision after the last settlement",
+      "input": {
+        "last": {
+          "revision": 4,
+          "deltaMs": 2000
+        },
+        "adjustmentMs": 700
+      },
+      "expected": {
+        "revision": 5,
+        "deltaMs": 700
+      }
+    },
+    {
+      "name": "a zero gap still has a receipt",
+      "input": {
+        "last": {
+          "revision": 1,
+          "deltaMs": 10
+        },
+        "adjustmentMs": 0
+      },
+      "expected": {
+        "revision": 2,
+        "deltaMs": 0
+      }
+    },
+    {
+      "name": "no estimate, no receipt",
+      "input": {
+        "last": {
+          "revision": 1,
+          "deltaMs": 10
+        },
+        "adjustmentMs": null
+      },
+      "expected": null
+    }
+  ]
+}

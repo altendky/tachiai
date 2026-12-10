@@ -4,7 +4,8 @@
 //! runners execute the same files through their generated bindings. Arguments
 //! must be written in canonical form (every field present, `null` for `None`),
 //! so a misspelled or missing key fails here instead of silently meaning
-//! `None` on one platform.
+//! `None` on one platform. Bytes (`Vec<u8>`) are written as the model's
+//! vectors write them (`packages/model/tests/conformance/main.rs`).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -48,6 +49,26 @@ impl<'a> Call<'a> {
         Ok(parsed)
     }
 
+    /// A `Vec<u8>` argument: `{"utf8": "text"}` or `{"hex": "00ff"}`.
+    fn bytes(&mut self, parameter: &str) -> Result<Vec<u8>, String> {
+        let name = camel_case(parameter);
+        let value = self
+            .input
+            .get(&name)
+            .ok_or_else(|| format!("missing argument `{name}`"))?;
+        let object = value.as_object().filter(|object| object.len() == 1);
+        let bytes = match object.and_then(|object| object.iter().next()) {
+            Some((key, Value::String(text))) if key == "utf8" => Some(text.as_bytes().to_vec()),
+            Some((key, Value::String(text))) if key == "hex" => hex(text),
+            _ => None,
+        };
+        let bytes = bytes.ok_or_else(|| {
+            format!("argument `{name}`: bytes are written {{\"utf8\": …}} or {{\"hex\": …}}")
+        })?;
+        self.used.insert(name);
+        Ok(bytes)
+    }
+
     fn finish(self) -> Result<(), String> {
         match self.input.keys().find(|key| !self.used.contains(*key)) {
             Some(unknown) => Err(format!("unknown argument `{unknown}`")),
@@ -60,6 +81,33 @@ fn output<T: Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
 }
 
+/// Pairs of hex digits as bytes, or `None`.
+fn hex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|start| u8::from_str_radix(text.get(start..start + 2)?, 16).ok())
+        .collect()
+}
+
+/// A bytes result: `{"utf8": text}` when the bytes are valid UTF-8 and
+/// `{"hex": "00ff"}` otherwise, as the Kotlin and JavaScript runners render it.
+struct Bytes(Vec<u8>);
+
+impl Serialize for Bytes {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match std::str::from_utf8(&self.0) {
+            Ok(text) => serde_json::json!({ "utf8": text }),
+            Err(_) => serde_json::json!({
+                "hex": self.0.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+            }),
+        }
+        .serialize(serializer)
+    }
+}
+
 /// A fallible function's result: `{"ok": value}` or `{"error": value}`, as
 /// the Kotlin and JavaScript runners compare a thrown error.
 fn fallible<T: Serialize, E: Serialize>(result: Result<T, E>) -> Result<Value, String> {
@@ -69,7 +117,8 @@ fn fallible<T: Serialize, E: Serialize>(result: Result<T, E>) -> Result<Value, S
     }
 }
 
-/// Plain or fallible output, by the line's optional `-> Result`.
+/// Plain or fallible output, by the line's optional `-> Result`, and bytes
+/// by `-> Result bytes`.
 macro_rules! outcome {
     ($result:expr) => {
         output($result)
@@ -77,12 +126,26 @@ macro_rules! outcome {
     ($result:expr, Result) => {
         fallible($result)
     };
+    ($result:expr, Result bytes) => {
+        fallible($result.map(Bytes))
+    };
 }
 
-/// One line per exported function: its name and parameter names, and
-/// `-> Result` for a function that returns one.
+/// A parameter's value; `#[bytes]` marks a `Vec<u8>`.
+macro_rules! argument {
+    ($call:ident, $parameter:ident) => {
+        $call.arg(stringify!($parameter))?
+    };
+    ($call:ident, $parameter:ident, bytes) => {
+        $call.bytes(stringify!($parameter))?
+    };
+}
+
+/// One line per exported function: its name and parameter names (`#[bytes]`
+/// before a `Vec<u8>` parameter), and `-> Result` for a function that
+/// returns one (`-> Result bytes` when it holds a `Vec<u8>`).
 macro_rules! functions {
-    ($($name:ident($($parameter:ident),*) $(-> $fallible:ident)?;)*) => {
+    ($($name:ident($($(#[$kind:ident])? $parameter:ident),*) $(-> $fallible:ident $($returns:ident)?)?;)*) => {
         const FUNCTIONS: &[&str] = &[$(stringify!($name)),*];
 
         fn invoke(function: &str, input: &Map<String, Value>) -> Result<Value, String> {
@@ -91,9 +154,9 @@ macro_rules! functions {
                     // Functions without parameters leave `call` unused.
                     #[allow(unused_mut)]
                     let mut call = Call::new(input);
-                    let result = $name($(call.arg(stringify!($parameter))?),*);
+                    let result = $name($(argument!(call, $parameter $(, $kind)?)),*);
                     call.finish()?;
-                    outcome!(result $(, $fallible)?)
+                    outcome!(result $(, $fallible $($returns)?)?)
                 })*
                 other => Err(format!("no conformance entry for function `{other}`")),
             }
@@ -219,6 +282,7 @@ functions! {
     frame_text_run(feed, override_on, main_pane, surface_readable);
     frame_text_main_feed(selected, primary);
     frame_text_sample_size(width, height, long_edge);
+    frame_text_detail_size(width, height, sample_width);
     frame_text_view_box(bounds, frame_width, frame_height, video);
     frame_text_clear_area(width, height, insets);
     frame_text_chip_place(target, chip_width, chip_height, clear);
@@ -239,6 +303,24 @@ functions! {
     frame_text_name_tuning();
     frame_text_names_start();
     frame_text_names_pair(state, blocks, romanize, frame_width, frame_height, detail_possible, detail_reads);
+    // Translating provider text (#1383).
+    translation_source_languages();
+    translation_source_language_valid(tag);
+    translation_source_language_label(tag);
+    translation_limits();
+    translation_wanted(text, source_language, target_language);
+    translation_target_language(locale_tag);
+    translation_source(source_language, detected, target_language);
+    translation_keeps_original(text, translated);
+    translation_model_retry_due(failed_at_ms, now_ms);
+    translation_availability(unsupported_target, models);
+    translation_settings_text(line);
+    // Seek-preview tiles (#1383).
+    scrub_sheet_geometry_valid(geometry);
+    scrub_tile_at(geometry, position_ms, duration_ms);
+    scrub_tile_bounds(geometry, column, row, image_width, image_height);
+    scrub_sheets_to_fetch(geometry, position_ms, duration_ms);
+    scrub_preview_limits();
     feed_failure_limits();
     feed_failure_reasons();
     failure_journal_vocabulary();
@@ -262,6 +344,14 @@ functions! {
     media_retry_table();
     media_response_admission(check);
     media_attempt_outcome(failure, http_status, bytes_loaded);
+    playback_limits();
+    restart_relay_text(line);
+    restart_relay_limits();
+    restart_message_shown(now_ms, drawn_at_ms, ready_at_ms);
+    picker_restore_failed_text();
+    preparing_feeds_text(line);
+    viewer_source_label(primary, provider, title);
+    viewer_feed_label(feed, source_label);
     abema_setup_request_event(request);
     feed_failure_http_status(reason, http_status);
     playback_failure_reason(stage, reason);
@@ -345,6 +435,7 @@ functions! {
     playback_stopped_text(notice, cleanup_failed);
     viewer_stop_notice(stop, playback_retiring);
     viewer_diagnostic_line(diagnostic);
+    viewer_route_switch_fields(diagnostic, slots);
     configured_stream_removed(instance_id, stream_id, instances);
     watch_background(phase);
     watch_navigation(destination, phase);
@@ -387,12 +478,17 @@ functions! {
     live_rewind_span_ms(provider_window_ms, behind_live_ms);
     live_skip_range(sample);
     mark_alignment(offset_ms, outcome);
+    mark_dispatch(adjustment_ms, outcome, attempted);
+    mark_receipt(last, adjustment_ms);
+    mark_receipt_check(receipt, current, busy, settlement);
     marked_alignment_plan(a, b, delta_ms);
+    full_step_available(selected, other, movement_ms);
     nudge_delay_limited(a, b, delta_ms);
     oldest_resume_notice(plan, pair);
     oldest_resume_plan(feeds);
     outside_live_window(sample);
     pair_move_next(state, event);
+    timing_step_next(state, event);
     pair_offset_clock_point(sample, now_ms);
     pair_offset_deviation_apply(state, events);
     pair_offset_deviation_defaults();
@@ -412,7 +508,9 @@ functions! {
     pair_offset_session_is_current(state, instance);
     pair_offset_session_start(preference);
     pair_offset_session_view(state);
+    pair_offset_timeline_check(saved, a, b, a_timeline, b_timeline);
     pair_skip_plan(feeds, delta_ms);
+    play_plan(feeds, check_live_window);
     playback_clock(ms, total_ms);
     relative_nudge_plan(a, b, delta_ms);
     remembered_replay_position_ms(sample);
@@ -455,12 +553,18 @@ functions! {
     abema_account_failure_status(failure);
     abema_account_help_text(status, progress);
     abema_account_observed_status(status, usable);
+    abema_account_session_start();
+    abema_account_session_step(state, event);
     abema_account_unopened_status(instance_valid);
     abema_account_foreground_action(returned_grant, sign_in, forgetting);
     abema_account_expiry_wait_ms(expires_wall_ms, now_wall_ms, maximum_wait_ms);
     abema_account_in_foreground(app_shown, sign_in_shown);
     abema_sign_in_return(grant_captured, automatic_renewal);
     abema_sign_in_offers_finish(grant_captured, busy, foreground, before_deadline);
+    abema_account_maintenance_allowed(activity);
+    abema_sign_in_replacement(waiting, waiting_renewal);
+    abema_account_action_start(activity, action);
+    abema_account_action_end(still_busy, shown);
     abema_sign_in_finish_text(line);
     abema_account_progress_text(progress);
     abema_account_readiness_text(readiness);
@@ -489,16 +593,24 @@ functions! {
     abema_joined_renewal_outcome(completion);
     abema_renewal_consume(plan, generation, wall_ms);
     abema_renewal_defer(plan, disposition);
+    abema_renewal_completion(status, retired);
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
+    abema_renewal_failure_result(failure);
+    abema_renewal_ledger_decode(#[bytes] document) -> Result;
+    abema_renewal_ledger_encode(records) -> Result bytes;
+    abema_renewal_ledger_limits();
     abema_renewal_lead_reached(expires_wall_ms, now_wall_ms, lead_ms);
     abema_renewal_plan_valid(plan);
     abema_renewal_policy();
     abema_renewal_recovered(plan);
+    abema_renewal_readiness_status(result);
     abema_renewal_reconcile(plan, generation);
     abema_renewal_retry_apply(config, state, events);
+    abema_renewal_retired(result, cleanup_confirmed, owner_cancelled);
     abema_renewal_retry_reason(outcome, owner_cancelled, clock_refused, admission_refused);
     abema_renewal_settle(plan, attempt, disposition, wall_ms, retry_safe);
+    abema_renewal_timer_result(status, current);
     abema_renewal_timer_retries(result);
     abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
     abema_renewal_verdict(outcome, attempt_current, transport_retryable);
@@ -588,6 +700,11 @@ functions! {
     abema_bearer_device_id(bearer, user_id, expires_at_ms, now_ms) -> Result;
     abema_bearer_expiry_ms(bearer, user_id, now_ms) -> Result;
     abema_email_registration(status, body) -> Result;
+    abema_account_value_valid(kind, value);
+    abema_account_bytes();
+    abema_account_profile_check(profile, user_id, guest_id);
+    abema_account_email_check(registration);
+    abema_account_check_failure(check, inconclusive_temporary);
     abema_profile_answer(status);
     abema_profile_user_id(body) -> Result;
     abema_dash_classification(status, body);
@@ -631,11 +748,39 @@ functions! {
     abema_bootstrap_episode_source(url, episode_id, media_token);
     abema_bootstrap_channel_source(url, channel_id, media_token, modern, device_type_id);
     abema_bootstrap_slot_source(url, slot_id, media_token);
+    abema_app_version();
+    abema_identity_valid(kind, id);
+    abema_bootstrap_csp(run);
+    abema_device_type_id_valid(value);
+    abema_modern_channels_url(division, device_type_id);
+    abema_bootstrap_program_url(episode_id);
+    abema_license_url(content, media_token);
+    abema_bootstrap_request_allowed(url, main_frame, method, run);
+    abema_bootstrap_refusal_category(url, main_frame, method);
+    abema_bootstrap_phase_refusal(error, diagnostic);
+    abema_slot_receipt(run, expires_at_ms, wall, elapsed);
+    abema_slot_receipt_check(receipt, same_scope, wall, elapsed);
+    abema_slot_mode_select(mode, selected, continuous);
+    abema_slot_chase_current(mode, candidate_current);
+    abema_slot_needs_premium(mode, continuous);
+    abema_slot_premium_current(mode, premium_current);
     abema_program_title(body_text, episode_id) -> Result;
     abema_slot_title(body_text, channel_id, slot_id) -> Result;
     abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);
+    abema_public_bundles();
+    abema_public_bundle_limits();
+    abema_metadata_runtime();
+    abema_metadata_operation_rules(operation);
+    abema_metadata_refusal(operation, failure);
+    abema_metadata_csp(scope);
+    abema_metadata_request(scope, url, main_frame, method);
+    abema_metadata_admission_start(scope);
+    abema_metadata_admit(scope, state, url, main_frame, method, preflight);
+    abema_discovery_limits();
+    abema_channel_airing(slots, now_epoch_ms);
+    abema_live_playlist_usable(url, slot, content_id);
     twitch_following_order(channels);
     twitch_following_start(user_id);
     twitch_following_step(state, answer);

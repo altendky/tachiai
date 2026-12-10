@@ -6,7 +6,9 @@
 // Android; the functions taking `core` pass bearers and bodies to it and keep
 // the rest of the flow here.
 import type { TachiaiCore } from './core.js';
-import type { AbemaApprovalLine, Text } from '../../../build/core/node/tachiai_core_web.js';
+import type {
+  AbemaAccountCheck, AbemaAccountProfile, AbemaApprovalLine, Text,
+} from '../../../build/core/node/tachiai_core_web.js';
 
 export type AbemaAccountFailure = 'REFUSED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'TIME_LIMIT_REACHED' | 'EXPIRED' | 'CANCELLED' | 'STORAGE_FAILED';
 export class AbemaAccountError extends Error {
@@ -14,16 +16,20 @@ export class AbemaAccountError extends Error {
 }
 const refused = (): never => { throw new AbemaAccountError('REFUSED'); };
 
-export const accountId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(value);
-export const accountToken = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= 6144 &&
-  /^[\x21-\x7e]+$/.test(value);
+// The core's value checks (#1374): a user ID, and a saved account's bearer.
+export type AbemaAccountValueCore = Pick<TachiaiCore, 'abemaAccountValueValid'>;
+export const accountId = (core: AbemaAccountValueCore, value: unknown): value is string =>
+  typeof value === 'string' && core.abemaAccountValueValid('userId', value);
+export const accountToken = (core: AbemaAccountValueCore, value: unknown): value is string =>
+  typeof value === 'string' && core.abemaAccountValueValid('bearer', value);
 
 // The account a bearer belongs to and when it stops working. Main-process only.
 export interface AbemaAccountGrant { userId: string; bearer: string; expiresAtMs: number }
 
 // The core functions the account rules use.
 export type AbemaAccountCore = Pick<TachiaiCore, 'abemaAccountContentType' | 'abemaBearerDeviceId' | 'abemaBearerExpiryMs' |
-  'abemaEmailRegistration' | 'abemaProfileAnswer' | 'abemaProfileUserId' | AbemaApprovalCoreFunction>;
+  'abemaEmailRegistration' | 'abemaProfileAnswer' | 'abemaProfileUserId' | 'abemaAccountValueValid' | 'abemaAccountBytes' |
+  'abemaAccountProfileCheck' | 'abemaAccountEmailCheck' | 'abemaAccountCheckFailure' | 'abemaRequestUrl' | AbemaApprovalCoreFunction>;
 // The core functions the sign-in window's rules use (#991).
 export type AbemaApprovalCoreFunction = 'abemaApprovalPolicy' | 'abemaApprovalNavigationAllowed' | 'abemaApprovalResourceAllowed' |
   'abemaApprovalRequestAllowed' | 'abemaApprovalTrustedEmailPage' | 'abemaEmailRegistrationId' | 'revealAbemaEmailCandidateBearer' |
@@ -61,8 +67,9 @@ export function abemaGrantDeviceId(core: AbemaAccountCore, grant: AbemaAccountGr
 
 export const ABEMA_SERVICE_ORIGIN = 'https://api.p-c3-e.abema-tv.com';
 export const ABEMA_ACCOUNT_START = 'https://abema.tv/account';
-export const abemaProfileUrl = (id: string) => { if (!accountId(id)) refused(); return `${ABEMA_SERVICE_ORIGIN}/v1/users/${id}`; };
-export const abemaEmailUrl = (id: string) => `${abemaProfileUrl(id)}/email`;
+// The account's profile and email registration, in the core's request grammar (#1374).
+export const abemaProfileUrl = (core: AbemaAccountCore, userId: string) => core.abemaRequestUrl({ kind: 'profile', userId }) ?? refused();
+export const abemaEmailUrl = (core: AbemaAccountCore, userId: string) => core.abemaRequestUrl({ kind: 'email', userId }) ?? refused();
 
 // Only the browser's own first-party GET header is eligible. No login bodies,
 // passwords, passcodes, cookies or browser storage are inspected. The core
@@ -95,7 +102,7 @@ export function abemaEmailRequestFromPage(core: AbemaApprovalCore, headers: Reco
     (initiatorOrigin === undefined || initiatorOrigin === core.abemaApprovalPolicy().pageOrigin);
 }
 
-export type AbemaProfileResult = { kind: 'identity'; id: string } | { kind: 'rejected' } | { kind: 'inconclusive' };
+export type AbemaProfileResult = AbemaAccountProfile;
 export type AbemaEmailResult = 'REGISTERED' | 'UNREGISTERED' | 'REJECTED' | 'INCONCLUSIVE';
 
 // The profile's user ID (Android's parseAbemaAccountProfile).
@@ -108,7 +115,7 @@ export function parseAbemaAccountProfile(core: AbemaAccountCore, body: string): 
 // neither returned nor kept.
 export function abemaProfileResult(core: AbemaAccountCore, status: number, body: string | undefined): AbemaProfileResult {
   switch (core.abemaProfileAnswer(status)) {
-    case 'read': return { kind: 'identity', id: parseAbemaAccountProfile(core, body ?? refused()) };
+    case 'read': return { kind: 'identity', userId: parseAbemaAccountProfile(core, body ?? refused()) };
     case 'rejected': return { kind: 'rejected' };
     default: return { kind: 'inconclusive' };
   }
@@ -117,7 +124,25 @@ const EMAIL_RESULTS = { registered: 'REGISTERED', unregistered: 'UNREGISTERED', 
 export function abemaEmailResult(core: AbemaAccountCore, status: number, body?: string): AbemaEmailResult {
   return EMAIL_RESULTS[accountCore(() => core.abemaEmailRegistration(status, status === 200 ? body : undefined))];
 }
-export const ACCOUNT_RESPONSE_LIMIT = 65536;
+
+// The core's account check (#1374): the profile must name the account (and
+// not the guest), then the account must have an email registered.
+const REGISTRATIONS = { REGISTERED: 'registered', UNREGISTERED: 'unregistered', REJECTED: 'rejected', INCONCLUSIVE: 'inconclusive' } as const;
+export const abemaProfileCheck = (core: AbemaAccountCore, profile: AbemaProfileResult, userId: string, guestId?: string): AbemaAccountCheck =>
+  core.abemaAccountProfileCheck(profile, userId, guestId);
+export const abemaEmailCheck = (core: AbemaAccountCore, email: AbemaEmailResult): AbemaAccountCheck =>
+  core.abemaAccountEmailCheck(REGISTRATIONS[email]);
+// Throws the action's failure for a failed step: an inconclusive answer is
+// temporary when inconclusiveTemporary (checking a saved account), otherwise
+// refused, as every other failed step is.
+export function requireVerified(core: AbemaAccountCore, check: AbemaAccountCheck, inconclusiveTemporary = true): void {
+  const failure = core.abemaAccountCheckFailure(check, inconclusiveTemporary);
+  if (failure === null || failure === undefined) return;
+  // The core fails a check step only as temporary or refused.
+  throw new AbemaAccountError(failure === 'temporary' ? 'TEMPORARY' : 'REFUSED');
+}
+// The longest account answer read (the core's, as Android's).
+export const accountResponseLimit = (core: AbemaAccountCore) => core.abemaAccountBytes().responseBytes;
 export const accountJsonContentType = (core: AbemaAccountCore, value: string | undefined) => core.abemaAccountContentType(value);
 
 // The sign-in window's own host allowlist, separate from playback and guest

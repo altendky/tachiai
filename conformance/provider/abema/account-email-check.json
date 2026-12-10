@@ -1,0 +1,34 @@
+{
+  "function": "abema_account_email_check",
+  "description": "The email step of an ABEMA account check: the account must have an email registered.",
+  "cases": [
+    {
+      "name": "registered",
+      "input": {
+        "registration": "registered"
+      },
+      "expected": "verified"
+    },
+    {
+      "name": "unregistered",
+      "input": {
+        "registration": "unregistered"
+      },
+      "expected": "emailUnregistered"
+    },
+    {
+      "name": "rejected",
+      "input": {
+        "registration": "rejected"
+      },
+      "expected": "emailRejected"
+    },
+    {
+      "name": "inconclusive",
+      "input": {
+        "registration": "inconclusive"
+      },
+      "expected": "emailInconclusive"
+    }
+  ]
+}

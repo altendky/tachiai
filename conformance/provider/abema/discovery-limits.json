@@ -1,0 +1,28 @@
+{
+  "function": "abema_discovery_limits",
+  "description": "The Schedule and Search listings' limits (AbemaScheduleTransport.kt and AbemaSearchTransport.kt).",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "maxEpochSeconds": 99999999999,
+        "schedulePage": 100,
+        "scheduleProjectionBytes": 262144,
+        "scheduleSlots": 501,
+        "searchDetailCalls": 64,
+        "searchMaxOffset": 9980,
+        "searchMaxTotal": 1000000,
+        "searchModules": [
+          "ppv",
+          "nowonair",
+          "package",
+          "episode",
+          "timeshift",
+          "scheduled"
+        ],
+        "searchProjectionBytes": 65536
+      }
+    }
+  ]
+}

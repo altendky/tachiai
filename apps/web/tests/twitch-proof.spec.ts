@@ -1,12 +1,12 @@
-import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
-import { TwitchProofSession, TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE, allowedTwitchMedia, isTwitchCase, type TwitchMediaCore } from '../src/twitch-proof';
+import { TwitchProofSession, allowedTwitchMedia, isTwitchCase } from '../src/twitch-proof';
+import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE, twitchNodeCore } from './twitch-policy';
 import { TwitchOwnedLifetime } from '../src/twitch-owned-lifetime';
 import { admittedTwitchApi as admitted } from '../src/twitch-transport';
 
 // These tests use synthetic responses only. No browser/provider/credential call.
 test('API transport admits only exact selected endpoint/method pairs', () => {
-  const core: TwitchMediaCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
+  const core = twitchNodeCore;
   const admittedTwitchApi = (url: URL, method: string) => admitted(core, url, method);
   expect(admittedTwitchApi(new URL('https://id.twitch.tv/oauth2/device'), 'POST')).toBe(true);
   expect(admittedTwitchApi(new URL('https://id.twitch.tv/oauth2/validate'), 'GET')).toBe(true);
@@ -51,21 +51,19 @@ test('session diagnostics retain only the failed closed phase and bounded HTTP s
   await disconnected.close();
 });
 
-test('zero issuance expiry and absent or malformed validation expiry remain refused and revoked', async () => {
-  const token = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer',
-    expires_in: 0 }), new Response(null)]);
-  await token.session.begin(); token.advance(5000);
-  await expect(token.session.poll()).rejects.toThrow();
-  expect(token.session.diagnostic()).toEqual({ stage: 'token-poll', http: 200, reason: 'expiry-zero' });
-  expect(await token.session.close()).toBe('revoked');
-  expect(token.calls.map((call) => call.url.split('/').at(-1))).toEqual(['device', 'token', 'revoke']);
-  for (const lifetime of [undefined, null, '0', '3600', false, true, -1, 0.5, 365 * 86400 + 1]) {
+test('zero issuance expiry states none; absent or malformed validation expiry remain refused and revoked', async () => {
+  // The core's token answer: a literal zero is no stated lifetime.
+  const zero = setup([challenge(), token({ expires_in: 0 }), validation(), new Response(null)]);
+  await zero.session.begin(); zero.advance(5000);
+  expect(await zero.session.poll()).toBe('authorized');
+  expect(await zero.session.close()).toBe('revoked');
+  expect(zero.calls.map((call) => call.url.split('/').at(-1))).toEqual(['device', 'token', 'validate', 'revoke']);
+  for (const lifetime of [undefined, null, '0', '3600', false, true, -1, 0.5, 2 ** 31]) {
     const validated = setup([challenge(), grant(), response({ client_id: TWITCH_PROOF_CLIENT,
       scopes: [TWITCH_PROOF_SCOPE], user_id: '12345', ...(lifetime === undefined ? {} : { expires_in: lifetime }) }), new Response(null)]);
     await validated.session.begin(); validated.advance(5000);
     await expect(validated.session.poll()).rejects.toThrow();
-    expect(validated.session.diagnostic()).toEqual({ stage: 'token-validation', http: 200,
-      reason: lifetime === undefined ? 'expiry-missing' : 'expiry-invalid' });
+    expect(validated.session.diagnostic()).toEqual({ stage: 'token-validation', http: 200 });
     expect(await validated.session.close()).toBe('revoked');
     expect(validated.calls.map((call) => call.url.split('/').at(-1))).toEqual(['device', 'token', 'validate', 'revoke']);
   }
@@ -73,7 +71,7 @@ test('zero issuance expiry and absent or malformed validation expiry remain refu
 
 test('omitted issuance expiry needs immediate exact-bound validation before bounded authorization', async () => {
   for (const lifetime of [0, 1, 365 * 86400]) {
-    const flow = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer' }),
+    const flow = setup([challenge(), token(),
       validation({ expires_in: lifetime }), new Response(null)]);
     await flow.session.begin(); flow.advance(5000);
     expect(await flow.session.poll()).toBe('authorized');
@@ -82,7 +80,7 @@ test('omitted issuance expiry needs immediate exact-bound validation before boun
     expect(await flow.session.close()).toBe('revoked');
   }
   for (const invalid of [{ expires_in: null }, { expires_in: undefined }, { client_id: 'other-client' }, { scopes: [] }]) {
-    const flow = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer' }),
+    const flow = setup([challenge(), token(),
       validation(invalid), new Response(null)]);
     await flow.session.begin(); flow.advance(5000);
     await expect(flow.session.poll()).rejects.toThrow();
@@ -96,7 +94,7 @@ test('a positive issuance expiry caps larger validation and rejects a delayed to
     let afterRequest = () => {};
     const flow = setup([challenge(), async () => {
       afterRequest();
-      return response({ access_token: 'synthetic-access-grant', token_type: 'bearer', expires_in: 1 });
+      return token({ expires_in: 1 });
     }, ...(delayToken ? [] : [validation({ expires_in: validationExpiry })]), new Response(null)]);
     afterRequest = () => { if (delayToken) flow.advance(1000); };
     await flow.session.begin(); flow.advance(5000);
@@ -117,7 +115,7 @@ test('a positive issuance expiry caps larger validation and rejects a delayed to
 test('validation expiry starts before the request, not after its delayed response', async () => {
   for (const delayMs of [9000, 10000]) {
     let afterRequest = () => {};
-    const flow = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer' }),
+    const flow = setup([challenge(), token(),
       async () => { afterRequest(); return validation({ expires_in: 10 }); }, new Response(null)]);
     afterRequest = () => flow.advance(delayMs);
     await flow.session.begin(); flow.advance(5000);
@@ -138,7 +136,7 @@ test('fractional monotonic clock readings retain a valid bounded request timeout
   let afterRequest = () => {};
   const flow = setup([challenge(), async () => {
     afterRequest();
-    return response({ access_token: 'synthetic-access-grant', token_type: 'bearer', expires_in: 1 });
+    return token({ expires_in: 1 });
   }, validation(), new Response(null)]);
   afterRequest = () => flow.advance(0.25);
   await flow.session.begin(); flow.advance(5000);
@@ -150,7 +148,7 @@ test('fractional monotonic clock readings retain a valid bounded request timeout
 test('revalidation never extends the earlier grant cap or permits late source access', async () => {
   for (const expires_in of [0, 3600]) {
     let afterRequest = () => {};
-    const flow = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer' }),
+    const flow = setup([challenge(), token(),
       validation({ expires_in: 10 }), async () => { afterRequest(); return validation({ expires_in }); }, new Response(null)]);
     afterRequest = () => flow.advance(10000);
     await flow.session.begin(); flow.advance(5000);
@@ -164,7 +162,7 @@ test('revalidation never extends the earlier grant cap or permits late source ac
 
 test('numeric zero validation still requires exact client, scope and user binding', async () => {
   for (const invalid of [{ client_id: 'other-client' }, { scopes: [] }, { user_id: '' }]) {
-    const flow = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer' }),
+    const flow = setup([challenge(), token(),
       validation({ ...invalid, expires_in: 0 }), new Response(null)]);
     await flow.session.begin(); flow.advance(5000);
     await expect(flow.session.poll()).rejects.toThrow();
@@ -174,7 +172,7 @@ test('numeric zero validation still requires exact client, scope and user bindin
 });
 
 test('positive revalidation shortens an unknown lifetime without permitting later extension', async () => {
-  const flow = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer' }),
+  const flow = setup([challenge(), token(),
     validation({ expires_in: 0 }), validation({ expires_in: 1 }),
     response({ data: { streamPlaybackAccessToken: { signature: 'synthetic-signature', value: 'synthetic-value', authorization: { isForbidden: false } } } }),
     new Response(null)]);
@@ -188,7 +186,7 @@ test('positive revalidation shortens an unknown lifetime without permitting late
 });
 
 test('zero revalidation retains the fixed local session cap without asserting a provider lifetime', async () => {
-  const flow = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer' }),
+  const flow = setup([challenge(), token(),
     validation({ expires_in: 0 }), validation({ expires_in: 0 }),
     response({ data: { streamPlaybackAccessToken: { signature: 'synthetic-signature', value: 'synthetic-value', authorization: { isForbidden: false } } } }),
     new Response(null)]);
@@ -208,7 +206,7 @@ test('late or cancelled zero-lifetime validation responses never authorize and s
     let entered!: () => void;
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     const requested = new Promise<void>((resolve) => { entered = resolve; });
-    const flow = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer' }),
+    const flow = setup([challenge(), token(),
       async () => { entered(); return pending; }, new Response(null)]);
     await flow.session.begin(); flow.advance(5000);
     const polling = flow.session.poll();
@@ -223,7 +221,7 @@ test('late or cancelled zero-lifetime validation responses never authorize and s
 });
 
 test('omitted issuance expiry never extends the memory-only session beyond fifteen minutes', async () => {
-  const flow = setup([challenge(), response({ access_token: 'synthetic-access-grant', token_type: 'bearer' }),
+  const flow = setup([challenge(), token(),
     validation({ expires_in: 365 * 86400 }), new Response(null)]);
   await flow.session.begin(); flow.advance(5000);
   expect(await flow.session.poll()).toBe('authorized');
@@ -233,33 +231,27 @@ test('omitted issuance expiry never extends the memory-only session beyond fifte
   expect(flow.calls.map((call) => call.url.split('/').at(-1))).toEqual(['device', 'token', 'validate', 'revoke']);
 });
 
-test('closed token refusal reasons preserve strict type and expiry checks through cleanup', async () => {
-  const cases = [
-    { changes: { token_type: 'Bearer' }, reason: 'token-type' },
-    { changes: { token_type: undefined }, reason: 'token-type' },
-    { changes: { token_type: null }, reason: 'token-type' },
-    ...[null, '3600', 0.5, -1, 365 * 86400 + 1].map((expires_in) => ({
-      changes: { expires_in }, reason: 'expiry-invalid',
-    })),
-  ];
-  for (const { changes, reason } of cases) {
-    const { session, calls, advance } = setup([challenge(), response({
-      access_token: 'synthetic-private-grant', token_type: 'bearer', expires_in: 3600,
-      private_extra: 'must-not-leave-the-session', ...changes,
-    }), new Response(null)]);
+test('the core refuses token type, scope, refresh and expiry shapes, still revoked through cleanup', async () => {
+  // The core's answer names no finer reason than a malformed answer or a
+  // scope mismatch; the diagnostic keeps only the stage and status.
+  for (const changes of [{ token_type: undefined }, { token_type: null }, { token_type: 'mac' },
+    { scope: undefined }, { scope: [] }, { scope: [TWITCH_PROOF_SCOPE, 'extra'] }, { refresh_token: undefined },
+    { refresh_token: '' }, { error: 'synthetic' }, ...[null, '3600', 0.5, -1, 2 ** 31].map((expires_in) => ({ expires_in }))]) {
+    const { session, calls, advance } = setup([challenge(), token({ access_token: 'synthetic-private-grant', expires_in: 3600,
+      private_extra: 'must-not-leave-the-session', ...changes }), new Response(null)]);
     await session.begin(); advance(5000);
     await expect(session.poll()).rejects.toThrow('Twitch diagnostic refused');
-    expect(session.diagnostic()).toEqual({ stage: 'token-poll', http: 200, reason });
+    expect(session.diagnostic()).toEqual({ stage: 'token-poll', http: 200 });
     expect(await session.close()).toBe('revoked');
-    expect(session.diagnostic()).toEqual({ stage: 'token-poll', http: 200, reason });
+    expect(session.diagnostic()).toEqual({ stage: 'token-poll', http: 200 });
     expect(calls.map((call) => call.url.split('/').at(-1))).toEqual(['device', 'token', 'revoke']);
   }
 });
 
 test('positive boundary expiries remain accepted without a refusal reason', async () => {
-  for (const expires_in of [1, 365 * 86400]) {
-    const { session, advance } = setup([challenge(), response({ access_token: 'synthetic-access-grant',
-      token_type: 'bearer', expires_in }), validation({ expires_in }), new Response(null)]);
+  for (const expires_in of [1, 365 * 86400, 2 ** 31 - 1]) {
+    const { session, advance } = setup([challenge(), token({ token_type: 'Bearer', expires_in }),
+      validation({ expires_in }), new Response(null)]);
     await session.begin(); advance(5000);
     expect(await session.poll()).toBe('authorized');
     expect(session.diagnostic()).toEqual({ stage: 'token-validation', http: 200 });
@@ -318,15 +310,17 @@ test('failed destruction remains sticky across stop and new preparation', async 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const challenge = () => response({ device_code: 'synthetic-device-code', user_code: 'TEST1234',
   verification_uri: 'https://www.twitch.tv/activate?public=true&device-code=TEST1234', expires_in: 600, interval: 5 });
-const grant = () => response({ access_token: 'synthetic-access-grant', refresh_token: 'must-not-be-used',
-  token_type: 'bearer', expires_in: 3600 });
+// A token answer; the session never uses its refresh token.
+const token = (changes: object = {}) => response({ access_token: 'synthetic-access-grant', refresh_token: 'must-not-be-used',
+  token_type: 'bearer', scope: [TWITCH_PROOF_SCOPE], ...changes });
+const grant = () => token({ expires_in: 3600 });
 const validation = (changes: object = {}) => response({ client_id: TWITCH_PROOF_CLIENT,
   scopes: [TWITCH_PROOF_SCOPE], user_id: '12345', expires_in: 3600, ...changes });
 
 function setup(replies: (Response | (() => Promise<Response>))[]) {
   let now = 0;
   const calls: { url: string; options: RequestInit }[] = [];
-  const session = new TwitchProofSession({ now: () => now, fetch: (async (input, options) => {
+  const session = new TwitchProofSession({ now: () => now, core: twitchNodeCore, fetch: (async (input, options) => {
     calls.push({ url: String(input), options: options! });
     const next = replies.shift();
     if (!next) throw new Error('Unexpected synthetic request');
@@ -381,7 +375,7 @@ test('invalid manifest endpoints refuse before the first provider request', asyn
 
 test('explicit case set and provider media origins reject lookalikes and arbitrary CloudFront', () => {
   // The shared core's media admission (#1372); its vectors cover the rule.
-  const core: TwitchMediaCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
+  const core = twitchNodeCore;
   expect(isTwitchCase('live:virtualjapan')).toBe(true);
   for (const value of ['__proto__', 'live:other', 'replay:2080217716/other']) expect(isTwitchCase(value)).toBe(false);
   expect(allowedTwitchMedia(core, 'https://usher.ttvnw.net/a?token=synthetic', false)).toBe(true);
@@ -445,7 +439,9 @@ for (const selected of ['live:virtualjapan', 'replay:2080217716'] as const) test
   expect(uri.origin).toBe('https://usher.ttvnw.net');
   expect(uri.pathname).toBe(live ? '/api/v2/channel/hls/virtualjapan.m3u8' : '/vod/v2/2080217716.m3u8');
   expect(uri.searchParams.get('token')).toBe(signedValue);
-  expect([...uri.searchParams.keys()].sort()).toEqual(['allow_audio_only', 'allow_source', 'platform', 'player_backend', 'sig', 'token']);
+  // The core's usher URI asks for low-latency playlists only for a live broadcast.
+  expect([...uri.searchParams.keys()].sort()).toEqual(['allow_audio_only', 'allow_source', ...(live ? ['fast_bread'] : []),
+    'platform', 'player_backend', 'sig', 'token']);
   expect(uri.searchParams.get('player_backend')).toBe('mediaplayer');
   const access = calls.at(-1)!;
   expect(access.url).toBe('https://gql.twitch.tv/gql');
@@ -467,6 +463,8 @@ for (const selected of ['live:virtualjapan', 'replay:2080217716'] as const) test
   }
 });
 
+// The core's usable answer is explicitly not forbidden; it does not say
+// whether Twitch named NONE or no reason.
 test('strict live permission accepts only explicit false with NONE or null/absent reason', async () => {
   for (const authorization of [{ isForbidden: false, forbiddenReasonCode: 'NONE' },
     { isForbidden: false, forbiddenReasonCode: null }, { isForbidden: false }]) {
@@ -475,7 +473,7 @@ test('strict live permission accepts only explicit false with NONE or null/absen
     await flow.session.begin(); flow.advance(5000); await flow.session.poll();
     expect(new URL(await flow.session.source('live:virtualjapan')).searchParams.get('token')).toBe('unchanged-opaque');
     expect(flow.session.diagnostic()).toEqual({ stage: 'source-access', http: 200,
-      livePermission: { status: 'not-forbidden', reason: authorization.forbiddenReasonCode === 'NONE' ? 'NONE' : 'absent' } });
+      livePermission: { status: 'not-forbidden', reason: 'absent' } });
     const copy = flow.session.diagnostic(); copy.livePermission!.status = 'forbidden';
     expect(flow.session.diagnostic().livePermission!.status).toBe('not-forbidden');
     expect(await flow.session.close()).toBe('revoked');
@@ -622,7 +620,7 @@ test('failed revocation is explicit, discards the grant and is not retried', asy
 });
 
 test('oversize JSON cannot authorize and activation URL substitutions are refused', async () => {
-  for (const uri of ['https://evil.example/activate', 'https://www.twitch.tv/activate?device-code=OTHER',
+  for (const uri of ['https://evil.example/activate', 'https://twitch.tv/activate', 'https://www.twitch.tv/activate?device-code=OTHER',
     'https://www.twitch.tv/activate?secret=synthetic', 'https://www.twitch.tv/activate#synthetic']) {
     const { session } = setup([response({ device_code: 'synthetic', user_code: 'TEST1234',
       verification_uri: uri, expires_in: 600, interval: 5 })]);

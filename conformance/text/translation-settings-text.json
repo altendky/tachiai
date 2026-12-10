@@ -1,0 +1,3270 @@
+{
+  "function": "translation_settings_text",
+  "description": "A provider's translation settings' English (Android's ProviderTextTranslationSettings.kt and translationAvailabilityText), including every translator language's English name.",
+  "cases": [
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Afrikaans translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "af"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the af model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Arabic translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ar"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ar model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Belarusian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "be"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the be model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Bulgarian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "bg"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the bg model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Bangla translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "bn"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the bn model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Catalan translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ca"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ca model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Czech translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "cs"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the cs model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Welsh translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "cy"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the cy model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Danish translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "da"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the da model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading German translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "de"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the de model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Greek translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "el"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the el model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading English translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "en"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the en model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Esperanto translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "eo"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the eo model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Spanish translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "es"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the es model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Estonian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "et"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the et model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Persian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "fa"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the fa model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Finnish translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "fi"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the fi model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading French translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "fr"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the fr model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Irish translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ga"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ga model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Galician translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "gl"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the gl model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Gujarati translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "gu"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the gu model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Hebrew translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "he"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the he model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Hindi translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "hi"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the hi model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Croatian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "hr"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the hr model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Haitian Creole translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ht"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ht model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Hungarian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "hu"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the hu model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Indonesian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "id"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the id model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Icelandic translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "is"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the is model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Italian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "it"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the it model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Japanese translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ja model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Georgian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ka"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ka model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Kannada translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "kn"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the kn model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Korean translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ko model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Lithuanian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "lt"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the lt model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Latvian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "lv"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the lv model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Macedonian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "mk"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the mk model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Marathi translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "mr"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the mr model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Malay translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ms"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ms model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Maltese translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "mt"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the mt model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Dutch translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "nl"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the nl model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Norwegian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "no"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the no model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Polish translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "pl"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the pl model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Portuguese translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "pt"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the pt model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Romanian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ro"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ro model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Russian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ru"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ru model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Slovak translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "sk"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the sk model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Slovenian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "sl"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the sl model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Albanian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "sq"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the sq model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Swedish translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "sv"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the sv model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Swahili translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "sw"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the sw model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Tamil translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ta"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ta model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Telugu translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "te"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the te model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Thai translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "th"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the th model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Tagalog translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "tl"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the tl model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Turkish translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "tr"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the tr model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Ukrainian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "uk"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the uk model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Urdu translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ur"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ur model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Vietnamese translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "vi"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the vi model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Chinese translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "zh"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the zh model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading xx translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "xx"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the xx model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On. Text is translated as it appears."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "idle"
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text on, target known, {\"kind\":\"idle\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On. Steady text in the main video is translated in place."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "idle"
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video on, target known, {\"kind\":\"idle\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On. Translated text replaces originals once ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "ready"
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text on, target known, {\"kind\":\"ready\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On. Steady text in the main video is translated in place."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "ready"
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video on, target known, {\"kind\":\"ready\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Japanese translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text on, target known, {\"kind\":\"downloading\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Japanese translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video on, target known, {\"kind\":\"downloading\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Japanese, Korean, Dutch translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko",
+              "ja",
+              "nl"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text on, target known, {\"kind\":\"downloading\",\"languages\":[\"ko\",\"ja\",\"nl\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Japanese, Korean, Dutch translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko",
+              "ja",
+              "nl"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video on, target known, {\"kind\":\"downloading\",\"languages\":[\"ko\",\"ja\",\"nl\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported. Originals are shown."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text on, target known, {\"kind\":\"targetUnsupported\",\"target\":\"xx\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported. Originals are shown."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video on, target known, {\"kind\":\"targetUnsupported\",\"target\":\"xx\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: the Japanese model could not be downloaded. Originals are shown; it is retried later."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text on, target known, {\"kind\":\"downloadFailed\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: the Japanese model could not be downloaded. Originals are shown; it is retried later."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video on, target known, {\"kind\":\"downloadFailed\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: the English, Chinese model could not be downloaded. Originals are shown; it is retried later."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "zh",
+              "en"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text on, target known, {\"kind\":\"downloadFailed\",\"languages\":[\"zh\",\"en\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: the English, Chinese model could not be downloaded. Originals are shown; it is retried later."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "zh",
+              "en"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video on, target known, {\"kind\":\"downloadFailed\",\"languages\":[\"zh\",\"en\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported. Originals are shown."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "idle"
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text on, target unsupported, {\"kind\":\"idle\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "idle"
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video on, target unsupported, {\"kind\":\"idle\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported. Originals are shown."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "ready"
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text on, target unsupported, {\"kind\":\"ready\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "ready"
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video on, target unsupported, {\"kind\":\"ready\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported. Originals are shown."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text on, target unsupported, {\"kind\":\"downloading\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video on, target unsupported, {\"kind\":\"downloading\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported. Originals are shown."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko",
+              "ja",
+              "nl"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text on, target unsupported, {\"kind\":\"downloading\",\"languages\":[\"ko\",\"ja\",\"nl\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko",
+              "ja",
+              "nl"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video on, target unsupported, {\"kind\":\"downloading\",\"languages\":[\"ko\",\"ja\",\"nl\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported. Originals are shown."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text on, target unsupported, {\"kind\":\"targetUnsupported\",\"target\":\"xx\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video on, target unsupported, {\"kind\":\"targetUnsupported\",\"target\":\"xx\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported. Originals are shown."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text on, target unsupported, {\"kind\":\"downloadFailed\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video on, target unsupported, {\"kind\":\"downloadFailed\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported. Originals are shown."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "zh",
+              "en"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text on, target unsupported, {\"kind\":\"downloadFailed\",\"languages\":[\"zh\",\"en\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is unavailable: this device language is not supported."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "zh",
+              "en"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": true,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video on, target unsupported, {\"kind\":\"downloadFailed\",\"languages\":[\"zh\",\"en\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "idle"
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text off, target known, {\"kind\":\"idle\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "idle"
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video off, target known, {\"kind\":\"idle\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "ready"
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text off, target known, {\"kind\":\"ready\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "ready"
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video off, target known, {\"kind\":\"ready\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text off, target known, {\"kind\":\"downloading\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video off, target known, {\"kind\":\"downloading\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko",
+              "ja",
+              "nl"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text off, target known, {\"kind\":\"downloading\",\"languages\":[\"ko\",\"ja\",\"nl\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko",
+              "ja",
+              "nl"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video off, target known, {\"kind\":\"downloading\",\"languages\":[\"ko\",\"ja\",\"nl\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text off, target known, {\"kind\":\"targetUnsupported\",\"target\":\"xx\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video off, target known, {\"kind\":\"targetUnsupported\",\"target\":\"xx\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text off, target known, {\"kind\":\"downloadFailed\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video off, target known, {\"kind\":\"downloadFailed\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "zh",
+              "en"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "provider text off, target known, {\"kind\":\"downloadFailed\",\"languages\":[\"zh\",\"en\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "zh",
+              "en"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": true
+        }
+      },
+      "name": "text in video off, target known, {\"kind\":\"downloadFailed\",\"languages\":[\"zh\",\"en\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "idle"
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text off, target unsupported, {\"kind\":\"idle\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "idle"
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video off, target unsupported, {\"kind\":\"idle\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "ready"
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text off, target unsupported, {\"kind\":\"ready\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "ready"
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video off, target unsupported, {\"kind\":\"ready\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text off, target unsupported, {\"kind\":\"downloading\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video off, target unsupported, {\"kind\":\"downloading\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko",
+              "ja",
+              "nl"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text off, target unsupported, {\"kind\":\"downloading\",\"languages\":[\"ko\",\"ja\",\"nl\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko",
+              "ja",
+              "nl"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video off, target unsupported, {\"kind\":\"downloading\",\"languages\":[\"ko\",\"ja\",\"nl\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text off, target unsupported, {\"kind\":\"targetUnsupported\",\"target\":\"xx\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video off, target unsupported, {\"kind\":\"targetUnsupported\",\"target\":\"xx\"}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text off, target unsupported, {\"kind\":\"downloadFailed\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video off, target unsupported, {\"kind\":\"downloadFailed\",\"languages\":[\"ja\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Provider text is shown as supplied."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "zh",
+              "en"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "provider text off, target unsupported, {\"kind\":\"downloadFailed\",\"languages\":[\"zh\",\"en\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Off. Text in the video is shown as broadcast."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "zh",
+              "en"
+            ]
+          },
+          "kind": "textInVideoStatus",
+          "on": false,
+          "targetKnown": false
+        }
+      },
+      "name": "text in video off, target unsupported, {\"kind\":\"downloadFailed\",\"languages\":[\"zh\",\"en\"]}"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Provider text"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "providerText"
+        }
+      },
+      "name": "provider text heading"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Shows this provider's titles, tab and group names, channel names and schedule titles in this device's language. The original stays until a translation is ready and whenever translation is unavailable. Tachiai's own labels are not translated. Search, saved streams and matching keep the original text. Other providers keep their own setting.\n\nTranslation runs on this device with Google ML Kit; provider text is not sent to a translation service. Turning it on downloads a translation model from Google once for each source language, about 30 MB each. ML Kit also reports diagnostics, such as the language pair and timing, but not the text.\n\nIt uses the Source language below. Auto detects each text's language and keeps text that is already in your language or whose language is unclear."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "providerTextHelp"
+        }
+      },
+      "name": "provider text help"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translate provider text"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "translateProviderText"
+        }
+      },
+      "name": "provider text switch"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The translation setting could not be saved. Try again."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "saveFailed"
+        }
+      },
+      "name": "save failed"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "sourceLanguage"
+        }
+      },
+      "name": "source language heading"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The language of this provider's titles, used when Translate provider text is on, and of text in its video when Translate text in video is on. Auto detects each text's language and keeps the original when unsure; a fixed language treats all of this provider's text as that language, which avoids misdetecting short titles such as kanji-only Japanese."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "sourceLanguageHelp"
+        }
+      },
+      "name": "source language help"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translation is off"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "translationOff"
+        }
+      },
+      "name": "translation off"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Text in video"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "textInVideo"
+        }
+      },
+      "name": "text in video heading"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Recognizes text that appears in the picture of this provider's video, such as name, result and score cards, and shows a translation over it in this device's language. It runs on the main (full-size) video only, never the floating feed. Only text that stays put is translated; moving text such as tickers is skipped, and each translation stays until its text changes or disappears.\n\nThis is the default for this provider. While watching, More → Translate text in video turns it on or off for that stream only; the next stream starts from this default.\n\nRecognition and translation run on this device with Google ML Kit. Video frames and recognized text are kept in memory only: they are not saved or sent off this device, but the translator may write recognized text and its translation to this device's system log. It uses the Source language above and the same translation models as Translate provider text, downloaded from Google once for each source language, about 30 MB each. ML Kit also reports diagnostics, such as timing, image size and the language pair, but not the images or text."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "textInVideoHelp"
+        }
+      },
+      "name": "text in video help"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translate text in video"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "kind": "translateTextInVideo"
+        }
+      },
+      "name": "text in video switch"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Auto (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageChoice",
+          "tag": "auto"
+        }
+      },
+      "name": "choice auto (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: Auto (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageButton",
+          "tag": "auto"
+        }
+      },
+      "name": "button auto (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Auto"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageChoice",
+          "tag": "auto"
+        }
+      },
+      "name": "choice auto"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: Auto"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageButton",
+          "tag": "auto"
+        }
+      },
+      "name": "button auto"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Japanese (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageChoice",
+          "tag": "ja"
+        }
+      },
+      "name": "choice ja (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: Japanese (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageButton",
+          "tag": "ja"
+        }
+      },
+      "name": "button ja (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Japanese"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageChoice",
+          "tag": "ja"
+        }
+      },
+      "name": "choice ja"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: Japanese"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageButton",
+          "tag": "ja"
+        }
+      },
+      "name": "button ja"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "English (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageChoice",
+          "tag": "en"
+        }
+      },
+      "name": "choice en (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: English (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageButton",
+          "tag": "en"
+        }
+      },
+      "name": "button en (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "English"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageChoice",
+          "tag": "en"
+        }
+      },
+      "name": "choice en"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: English"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageButton",
+          "tag": "en"
+        }
+      },
+      "name": "button en"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Indonesian (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageChoice",
+          "tag": "id"
+        }
+      },
+      "name": "choice id (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: Indonesian (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageButton",
+          "tag": "id"
+        }
+      },
+      "name": "button id (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Indonesian"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageChoice",
+          "tag": "id"
+        }
+      },
+      "name": "choice id"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: Indonesian"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageButton",
+          "tag": "id"
+        }
+      },
+      "name": "button id"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "xx (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageChoice",
+          "tag": "xx"
+        }
+      },
+      "name": "choice xx (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: xx (default)"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": true,
+          "kind": "sourceLanguageButton",
+          "tag": "xx"
+        }
+      },
+      "name": "button xx (default)"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "xx"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageChoice",
+          "tag": "xx"
+        }
+      },
+      "name": "choice xx"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Source language: xx"
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "default": false,
+          "kind": "sourceLanguageButton",
+          "tag": "xx"
+        }
+      },
+      "name": "button xx"
+    }
+  ]
+}

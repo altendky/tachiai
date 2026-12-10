@@ -124,7 +124,8 @@ export class TwitchProviderPlayer implements PlayerSession {
     if (!this.current()) { this.fail(this.retired()); return Promise.resolve('unavailable'); }
     this.loading = (async () => {
       try {
-        const remaining = Math.floor(Math.min(30000, this.options.remainingMs()));
+        // The core's preparation budget, within the time the owner has left.
+        const remaining = Math.floor(Math.min(this.core.playbackLimits().preparationMs, this.options.remainingMs()));
         if (remaining < 1) throw refused();
         this.prepareTimer = setTimeout(() => {
           // One deadline covers source preparation and media load; name which.

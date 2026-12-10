@@ -24,9 +24,14 @@ Japan. No provider code was executed. Compile timings constructed
 The current pins are recorded in one place, `providers/abema/bundles.json`.
 It holds the web `appVersion`, and for each bundle its role, public URL, chunk
 id, size and SHA-256, plus the module IDs and export names Tachiai calls. The
-web app and diagnostic scripts read it directly. `scripts/abema-bundle-manifest.py --write`
-regenerates the copies that cannot read it: the Android enum and assets, the
-classic worker and the fixtures. CI's pre-commit job runs the same script with
+web app and diagnostic scripts read it directly. The shared core compiles it
+in (`abema_public_bundles`, with the 2 MiB and time limits in
+`abema_public_bundle_limits`,
+[#1374](https://github.com/altendky/tachiai/issues/1374)), and Android's
+bundle cache and the desktop's runtime store read their pins from the core.
+`scripts/abema-bundle-manifest.py --write` regenerates the copies that read
+neither: the Android enum's entry names and assets, the classic worker and the
+fixtures, including the core's conformance vector. CI's pre-commit job runs the same script with
 `--check` and fails when any copy disagrees. Module IDs and exports are only
 checked, never rewritten, because a renumbered module is a code change that
 needs review. Since 2026-11-20 the pinned build is the one described in

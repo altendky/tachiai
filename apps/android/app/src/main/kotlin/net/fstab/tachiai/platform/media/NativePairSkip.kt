@@ -7,6 +7,7 @@ import net.fstab.tachiai.core.liveSkipRange
 import net.fstab.tachiai.core.pairSkipPlan
 import net.fstab.tachiai.core.replayStartPlan
 import net.fstab.tachiai.core.skipPlanDrift as coreSkipPlanDrift
+import net.fstab.tachiai.core.timingConstants
 
 // The skip, Live and Start over rules are the shared core's (#991); these
 // keep Android's signatures and types.
@@ -40,7 +41,7 @@ internal data class NativePairSkipPlan(
 // they played by the few milliseconds between the reads: a playing feed's
 // position, and a live point taken from the continuous live offset, move on.
 // More than this is a real change (#660).
-internal const val HOLD_RECHECK_TOLERANCE_MS = 1_000L
+internal val HOLD_RECHECK_TOLERANCE_MS: Long = timingConstants().holdRecheckToleranceMs
 
 // The feed whose planned move changed between the plan made before holding
 // and the held recheck: moved in one and not the other, by a movement more
@@ -51,12 +52,12 @@ internal fun skipPlanDrift(initial: NativePairSkipPlan, fresh: NativePairSkipPla
 
 // A forward skip stops this far before the nearest end, so skipping never ends
 // a feed (an ended feed fails into Play again); playing to the end is unchanged.
-internal const val SKIP_END_MARGIN_MS = 1_000L
+internal val SKIP_END_MARGIN_MS: Long = timingConstants().skipEndMarginMs
 
 // A backward skip on a live feed stops this far after the oldest point its
 // window holds, so the target is not dropped from the sliding window while a
 // pair skip settles (#660).
-internal const val LIVE_SKIP_START_MARGIN_MS = 5_000L
+internal val LIVE_SKIP_START_MARGIN_MS: Long = timingConstants().liveSkipStartMarginMs
 
 // How far a live feed plays behind its live point. The live point is where
 // the player aims to play: its target live offset behind the live edge. The

@@ -51,9 +51,12 @@ export const providerName = (provider: AppProvider) => provider.customName ?? pr
 // shows with it. Before the model has loaded (a setup that could not be read
 // shows the default instances), the name alone.
 export function providerNames(provider: AppProvider): { primary: string; type?: string } {
-  const name = providerName(provider);
+  return displayNames(providerName(provider), provider.service);
+}
+// The same for a provider instance's name and service.
+export function displayNames(name: string, service: AppService): { primary: string; type?: string } {
   if (!loaded || !wellFormed(name)) return { primary: name };
-  const names = loaded.providerDisplayNames(name, { kind: provider.service });
+  const names = loaded.providerDisplayNames(name, { kind: service });
   return { primary: names.primary, ...(names.service === null ? {} : { type: names.service }) };
 }
 const copy = <T>(value: T): T => structuredClone(value);

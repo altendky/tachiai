@@ -1,0 +1,587 @@
+{
+  "function": "abema_metadata_csp",
+  "description": "The metadata page's Content Security Policy (AbemaMetadataRuntimePolicy.contentSecurityPolicy): the guest login and the operation's own requests, without the guest login for a saved account; null for an invalid scope.",
+  "cases": [
+    {
+      "name": "guestOnly",
+      "input": {
+        "scope": {
+          "operation": "guestOnly",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "verifyProfile",
+      "input": {
+        "scope": {
+          "operation": "verifyProfile",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/users/; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "verifyEpisode",
+      "input": {
+        "scope": {
+          "operation": "verifyEpisode",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/video/programs/394-72_s10_p8529; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchEpisode",
+      "input": {
+        "scope": {
+          "operation": "fetchEpisode",
+          "episodeId": "394-72_s10_p8529",
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/video/programs/394-72_s10_p8529; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "verifyDeviceAuthorization",
+      "input": {
+        "scope": {
+          "operation": "verifyDeviceAuthorization",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/users/ https://abema.tv/api/auth/oauth/device/authorization; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "observeDeviceToken",
+      "input": {
+        "scope": {
+          "operation": "observeDeviceToken",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/users/ https://abema.tv/api/auth/oauth/device/authorization https://abema.tv/api/auth/oauth/device/token; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "prepareAccountLink",
+      "input": {
+        "scope": {
+          "operation": "prepareAccountLink",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/users/ https://abema.tv/api/auth/oauth/device/authorization; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "prepareAccountValidation",
+      "input": {
+        "scope": {
+          "operation": "prepareAccountValidation",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/users/; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchSeries",
+      "input": {
+        "scope": {
+          "operation": "fetchSeries",
+          "episodeId": null,
+          "series": {
+            "seriesId": "series-A",
+            "offset": 0,
+            "seasonId": null,
+            "groupId": null,
+            "viewingTypes": null,
+            "newest": false
+          },
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/contentlist/series/series-A https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchSlot",
+      "input": {
+        "scope": {
+          "operation": "fetchSlot",
+          "episodeId": null,
+          "series": null,
+          "slot": {
+            "channelId": "sumo",
+            "slotId": "CHWBE21prvZLf9"
+          },
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/slots/CHWBE21prvZLf9?include=payperview; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchSchedule",
+      "input": {
+        "scope": {
+          "operation": "fetchSchedule",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchSearch",
+      "input": {
+        "scope": {
+          "operation": "fetchSearch",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": {
+            "query": "sumo",
+            "moduleId": null,
+            "offset": 0
+          },
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/search/modules?query=sumo&device=WEB_MOBILE&itemLimit=8; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchReplayLengths",
+      "input": {
+        "scope": {
+          "operation": "fetchReplayLengths",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": [
+            {
+              "channelId": "sumo",
+              "slotId": "CHWBE21prvZLf9"
+            },
+            {
+              "channelId": "sumo",
+              "slotId": "CQ2AnExAX8s7LT"
+            }
+          ],
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/media/token https://api.p-c3-e.abema-tv.com/v1/media/slots/ https://*.akamaized.net; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchEpisode with a saved account",
+      "input": {
+        "scope": {
+          "operation": "fetchEpisode",
+          "episodeId": "394-72_s10_p8529",
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://api.p-c3-e.abema-tv.com/v1/video/programs/394-72_s10_p8529; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchSeries with a saved account",
+      "input": {
+        "scope": {
+          "operation": "fetchSeries",
+          "episodeId": null,
+          "series": {
+            "seriesId": "series-A",
+            "offset": 0,
+            "seasonId": null,
+            "groupId": null,
+            "viewingTypes": null,
+            "newest": false
+          },
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://api.p-c3-e.abema-tv.com/v1/contentlist/series/series-A https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchSlot with a saved account",
+      "input": {
+        "scope": {
+          "operation": "fetchSlot",
+          "episodeId": null,
+          "series": null,
+          "slot": {
+            "channelId": "sumo",
+            "slotId": "CHWBE21prvZLf9"
+          },
+          "search": null,
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://api.p-c3-e.abema-tv.com/v1/media/slots/CHWBE21prvZLf9?include=payperview; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchSchedule with a saved account",
+      "input": {
+        "scope": {
+          "operation": "fetchSchedule",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://api.p-c3-e.abema-tv.com/v1/timetable/dataSet; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchSearch with a saved account",
+      "input": {
+        "scope": {
+          "operation": "fetchSearch",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": {
+            "query": "sumo",
+            "moduleId": null,
+            "offset": 0
+          },
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://api.p-c3-e.abema-tv.com/v1/search/modules?query=sumo&device=WEB_MOBILE&itemLimit=8; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "fetchReplayLengths with a saved account",
+      "input": {
+        "scope": {
+          "operation": "fetchReplayLengths",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": [
+            {
+              "channelId": "sumo",
+              "slotId": "CHWBE21prvZLf9"
+            },
+            {
+              "channelId": "sumo",
+              "slotId": "CQ2AnExAX8s7LT"
+            }
+          ],
+          "accountBound": true
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://api.p-c3-e.abema-tv.com/v1/media/token https://api.p-c3-e.abema-tv.com/v1/media/slots/ https://*.akamaized.net; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "a series tab",
+      "input": {
+        "scope": {
+          "operation": "fetchSeries",
+          "episodeId": null,
+          "series": {
+            "seriesId": "series-A",
+            "offset": 0,
+            "seasonId": null,
+            "groupId": "series-A_eg5",
+            "viewingTypes": null,
+            "newest": false
+          },
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://abema.tv/api/auth/login/guest https://api.p-c3-e.abema-tv.com/v1/contentlist/series/series-A https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/series-A_eg5/; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "a series continuation with a saved account",
+      "input": {
+        "scope": {
+          "operation": "fetchSeries",
+          "episodeId": null,
+          "series": {
+            "seriesId": "series-A",
+            "offset": 20,
+            "seasonId": "series-A_s10",
+            "groupId": "series-A_eg1",
+            "viewingTypes": [
+              1
+            ],
+            "newest": false
+          },
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": "default-src 'none'; script-src 'self'; connect-src https://api.p-c3-e.abema-tv.com/v1/contentlist/episodeGroups/series-A_eg1/; img-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    },
+    {
+      "name": "a saved account checking an episode",
+      "input": {
+        "scope": {
+          "operation": "verifyEpisode",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a saved account for a guest",
+      "input": {
+        "scope": {
+          "operation": "guestOnly",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a fetched episode without its ID",
+      "input": {
+        "scope": {
+          "operation": "fetchEpisode",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an episode check of another program",
+      "input": {
+        "scope": {
+          "operation": "verifyEpisode",
+          "episodeId": "other",
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a series operation without its series",
+      "input": {
+        "scope": {
+          "operation": "fetchSeries",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a slot beside the operation's series",
+      "input": {
+        "scope": {
+          "operation": "fetchSeries",
+          "episodeId": null,
+          "series": {
+            "seriesId": "series-A",
+            "offset": 0,
+            "seasonId": null,
+            "groupId": null,
+            "viewingTypes": null,
+            "newest": false
+          },
+          "slot": {
+            "channelId": "sumo",
+            "slotId": "CHWBE21prvZLf9"
+          },
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a series continuation without its season",
+      "input": {
+        "scope": {
+          "operation": "fetchSeries",
+          "episodeId": null,
+          "series": {
+            "seriesId": "series-A",
+            "offset": 20,
+            "seasonId": null,
+            "groupId": "series-A_eg1",
+            "viewingTypes": [
+              1
+            ],
+            "newest": false
+          },
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a group outside its series",
+      "input": {
+        "scope": {
+          "operation": "fetchSeries",
+          "episodeId": null,
+          "series": {
+            "seriesId": "series-A",
+            "offset": 0,
+            "seasonId": null,
+            "groupId": "series-B_eg1",
+            "viewingTypes": null,
+            "newest": false
+          },
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "repeated replay slots",
+      "input": {
+        "scope": {
+          "operation": "fetchReplayLengths",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": [
+            {
+              "channelId": "sumo",
+              "slotId": "CHWBE21prvZLf9"
+            },
+            {
+              "channelId": "sumo",
+              "slotId": "CHWBE21prvZLf9"
+            }
+          ],
+          "accountBound": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "no replay slots",
+      "input": {
+        "scope": {
+          "operation": "fetchReplayLengths",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": [],
+          "accountBound": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a search query with a control",
+      "input": {
+        "scope": {
+          "operation": "fetchSearch",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": {
+            "query": "su\u0001mo",
+            "moduleId": null,
+            "offset": 0
+          },
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": null
+    }
+  ]
+}

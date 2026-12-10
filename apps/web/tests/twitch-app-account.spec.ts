@@ -6,7 +6,7 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
   await page.evaluate(async flags => {
     const { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
     const { TwitchAppAccountStore } = await import('/harness/src/twitch-app-account-store.ts');
-    const { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } = await import('/harness/src/twitch-proof.ts');
+    const { clientId: TWITCH_PROOF_CLIENT, catalogScope: TWITCH_PROOF_SCOPE } = (await (async () => { const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); return core; })()).twitchAccountPolicy();
     const { loadAppModel } = await import('/harness/src/app-model-loader.ts'), { clearedTwitchAppDocument } = await import('/harness/src/twitch-app-grant.ts');
     const model = await loadAppModel();
     const clock = { wall: 1800000000000, mono: 1000 }, counts = { device: 0, token: 0, validate: 0, revoke: 0, api: 0, refresh: 0 };
@@ -306,7 +306,8 @@ test('a former record is migrated once, a former Forget beside the model record 
 test('a record saved with the former local retention deadline stays usable after it passes', async ({ page }) => {
   await fixture(page, { omitTokenExpiry: true, validationExpiry: 0 });
   const result = await page.evaluate(async () => {
-    const f = (window as any).accountTest, { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } = await import('/harness/src/twitch-proof.ts');
+    const f = (window as any).accountTest;
+    const { clientId: TWITCH_PROOF_CLIENT, catalogScope: TWITCH_PROOF_SCOPE } = (await (async () => { const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); return core; })()).twitchAccountPolicy();
     const saved = f.clock.wall - 8 * 24 * 60 * 60 * 1000;
     const db: IDBDatabase = await new Promise((resolve, reject) => {
       const open = indexedDB.open('tachiai-twitch-accounts', 1);

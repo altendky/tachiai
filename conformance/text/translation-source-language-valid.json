@@ -1,0 +1,139 @@
+{
+  "function": "translation_source_language_valid",
+  "description": "Whether a tag is a Source language choice (Android's ProviderSourceLanguage.valid).",
+  "cases": [
+    {
+      "expected": true,
+      "input": {
+        "tag": "auto"
+      },
+      "name": "\"auto\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "ja"
+      },
+      "name": "\"ja\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "en"
+      },
+      "name": "\"en\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "ko"
+      },
+      "name": "\"ko\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "zh"
+      },
+      "name": "\"zh\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "es"
+      },
+      "name": "\"es\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "pt"
+      },
+      "name": "\"pt\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "fr"
+      },
+      "name": "\"fr\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "de"
+      },
+      "name": "\"de\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "it"
+      },
+      "name": "\"it\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "ru"
+      },
+      "name": "\"ru\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "th"
+      },
+      "name": "\"th\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "vi"
+      },
+      "name": "\"vi\""
+    },
+    {
+      "expected": true,
+      "input": {
+        "tag": "id"
+      },
+      "name": "\"id\""
+    },
+    {
+      "expected": false,
+      "input": {
+        "tag": "nl"
+      },
+      "name": "\"nl\""
+    },
+    {
+      "expected": false,
+      "input": {
+        "tag": "xx"
+      },
+      "name": "\"xx\""
+    },
+    {
+      "expected": false,
+      "input": {
+        "tag": ""
+      },
+      "name": "\"\""
+    },
+    {
+      "expected": false,
+      "input": {
+        "tag": "JA"
+      },
+      "name": "\"JA\""
+    },
+    {
+      "expected": false,
+      "input": {
+        "tag": "Auto"
+      },
+      "name": "\"Auto\""
+    }
+  ]
+}

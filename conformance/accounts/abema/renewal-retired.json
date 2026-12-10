@@ -1,0 +1,69 @@
+{
+  "function": "abema_renewal_retired",
+  "description": "Whether a renewal its owner cancelled is retired without a result (AbemaRenewalOwnedAdmission; desktop completionOf).",
+  "cases": [
+    {
+      "name": "owner cancelled with confirmed cleanup",
+      "input": {
+        "result": "cancelled",
+        "cleanupConfirmed": true,
+        "ownerCancelled": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a cancellation the owner did not ask for",
+      "input": {
+        "result": "cancelled",
+        "cleanupConfirmed": true,
+        "ownerCancelled": false
+      },
+      "expected": false
+    },
+    {
+      "name": "unconfirmed cleanup",
+      "input": {
+        "result": "cancelled",
+        "cleanupConfirmed": false,
+        "ownerCancelled": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a success is not retired",
+      "input": {
+        "result": "success",
+        "cleanupConfirmed": true,
+        "ownerCancelled": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a temporary failure is not retired",
+      "input": {
+        "result": "temporaryFailure",
+        "cleanupConfirmed": true,
+        "ownerCancelled": true
+      },
+      "expected": false
+    },
+    {
+      "name": "interaction required is not retired",
+      "input": {
+        "result": "interactionRequired",
+        "cleanupConfirmed": true,
+        "ownerCancelled": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a storage failure is not retired",
+      "input": {
+        "result": "storageFailure",
+        "cleanupConfirmed": true,
+        "ownerCancelled": true
+      },
+      "expected": false
+    }
+  ]
+}

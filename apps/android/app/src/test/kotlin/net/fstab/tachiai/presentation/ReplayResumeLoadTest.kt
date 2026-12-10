@@ -1,5 +1,6 @@
 package net.fstab.tachiai.presentation
 
+import net.fstab.tachiai.core.timingConstants
 import net.fstab.tachiai.platform.media.NativeFailureStage
 import net.fstab.tachiai.platform.media.NativePlaybackDiagnosticSnapshot
 import net.fstab.tachiai.platform.media.NativePlaybackTransportFailure
@@ -12,6 +13,9 @@ import org.junit.Test
 
 // A replay's wait for its resume position is measured from loading progress
 // (#747), the same way for an initial start, a Retry and automatic recovery.
+private val STALL_MS: Long = timingConstants().replayResumeStallMs
+private val LIMIT_MS: Long = timingConstants().replayResumeLimitMs
+
 class ReplayResumeLoadTest {
     private val target = 5_335_000L // about 1:28:55 into a 3:24:00 episode
     private fun timing(state: Int = 2, position: Long? = target, buffered: Long? = target) =
@@ -75,7 +79,7 @@ class ReplayResumeLoadTest {
                 now += 200
             }
             assertEquals("start=$kind", ReplayResumeStatus.AT_TARGET, status)
-            assertTrue("start=$kind", now > ReplayResumeLoad.STALL_MS)
+            assertTrue("start=$kind", now > STALL_MS)
         }
     }
 
@@ -90,7 +94,7 @@ class ReplayResumeLoadTest {
                 now += 200
             } while (status == ReplayResumeStatus.LOADING)
             assertEquals("start=$kind", ReplayResumeStatus.STALLED, status)
-            assertEquals("start=$kind", 1_000 + ReplayResumeLoad.STALL_MS, now - 200)
+            assertEquals("start=$kind", 1_000 + STALL_MS, now - 200)
             val failure = load.failure()
             assertEquals(PrototypeFailureReason.PREPARATION_TIMEOUT, failure.reason)
             assertNotEquals(PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED).message, failure.viewerMessage)
@@ -105,7 +109,7 @@ class ReplayResumeLoadTest {
 
     @Test fun `no loading progress since the seek stalls at the former deadline`() {
         val load = ReplayResumeLoad(target, 0)
-        assertEquals(ReplayResumeStatus.STALLED to ReplayResumeLoad.STALL_MS, run(load, 60_000, step = 0))
+        assertEquals(ReplayResumeStatus.STALLED to STALL_MS, run(load, 60_000, step = 0))
     }
 
     @Test fun `the stall window restarts with each progress and ends after the last`() {
@@ -113,18 +117,18 @@ class ReplayResumeLoadTest {
         val (status, at) = run(load, 60_000, stopAtMs = 6_000)
         assertEquals(ReplayResumeStatus.STALLED, status)
         // The last increase was sampled at 5.8 s.
-        assertEquals(5_800 + ReplayResumeLoad.STALL_MS, at)
+        assertEquals(5_800 + STALL_MS, at)
     }
 
     @Test fun `progress that never reaches the position is bounded`() {
         val load = ReplayResumeLoad(target, 0)
-        assertEquals(ReplayResumeStatus.TIMED_OUT to ReplayResumeLoad.LIMIT_MS, run(load, 60_000))
+        assertEquals(ReplayResumeStatus.TIMED_OUT to LIMIT_MS, run(load, 60_000))
     }
 
     @Test fun `ready at the position wins even at the bound`() {
         val load = ReplayResumeLoad(target, 0)
         assertEquals(ReplayResumeStatus.AT_TARGET,
-            load.observe(ReplayResumeLoad.LIMIT_MS + 1, timing(state = 3, position = target + 1_000)))
+            load.observe(LIMIT_MS + 1, timing(state = 3, position = target + 1_000)))
     }
 
     @Test fun `buffering at the position or ready elsewhere is still loading`() {

@@ -1,0 +1,61 @@
+//! The time limits a feed's preparation and the viewer's own waits run
+//! under (#1381): Android's `CatalogTwitchPreparation` and Twitch catalog
+//! runs, and the browser's player, catalog and runtime checks, which copied
+//! them.
+
+use crate::export;
+
+/// One feed's source preparation and media load together: Android's Twitch
+/// source deadline, and each of its checks of the stored source.
+const PREPARATION_MS: i32 = 30_000;
+/// One catalog listing, search or page request (Android's Twitch catalog
+/// run budget).
+const CATALOG_REQUEST_MS: i32 = 30_000;
+/// How many more times the browser checks for ABEMA's pinned runtime after a
+/// failed check while ABEMA stays configured, and the wait before each.
+const RUNTIME_PROBE_RETRIES: i32 = 3;
+const RUNTIME_PROBE_RETRY_MS: i32 = 30_000;
+/// The longest a seek waits to settle before it is a failure.
+const SEEK_SETTLE_MS: i32 = 5_000;
+/// How far from its target a seek may land and still have arrived; a short
+/// move uses half its length instead.
+const SEEK_TOLERANCE_MS: i32 = 100;
+/// The longest a fresh feed waits for its media before its remembered
+/// position is restored.
+const RESTORE_READY_MS: i32 = 10_000;
+
+/// The time limits of a feed's preparation and the viewer's waits.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlaybackLimits {
+    /// One feed's source preparation and media load together.
+    pub preparation_ms: i32,
+    /// One catalog listing, search or page request.
+    pub catalog_request_ms: i32,
+    /// Further checks for a provider's runtime after a failed one.
+    pub runtime_probe_retries: i32,
+    /// The wait before each further runtime check.
+    pub runtime_probe_retry_ms: i32,
+    /// The longest a seek waits to settle.
+    pub seek_settle_ms: i32,
+    /// How far from its target a seek may land; a shorter move allows half
+    /// its length.
+    pub seek_tolerance_ms: i32,
+    /// The longest a fresh feed waits for its media before its remembered
+    /// position is restored.
+    pub restore_ready_ms: i32,
+}
+
+/// The time limits of a feed's preparation and the viewer's waits.
+#[export]
+pub fn playback_limits() -> PlaybackLimits {
+    PlaybackLimits {
+        preparation_ms: PREPARATION_MS,
+        catalog_request_ms: CATALOG_REQUEST_MS,
+        runtime_probe_retries: RUNTIME_PROBE_RETRIES,
+        runtime_probe_retry_ms: RUNTIME_PROBE_RETRY_MS,
+        seek_settle_ms: SEEK_SETTLE_MS,
+        seek_tolerance_ms: SEEK_TOLERANCE_MS,
+        restore_ready_ms: RESTORE_READY_MS,
+    }
+}

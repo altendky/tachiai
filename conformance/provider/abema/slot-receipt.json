@@ -1,0 +1,194 @@
+{
+  "function": "abema_slot_receipt",
+  "description": "A Premium or Chase candidate published as one run's receipt (Android's AbemaSlotAuthorityReceipt.publish, #1374); null grants no authority.",
+  "cases": [
+    {
+      "name": "published, its clocks the latest seen",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 5000,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "expiresAtMs": 5000,
+        "playbackDeadline": 500,
+        "minimumWall": 1200,
+        "minimumElapsed": 20,
+        "refused": false
+      }
+    },
+    {
+      "name": "the latest safe expiry",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 9007199254740991,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "expiresAtMs": 9007199254740991,
+        "playbackDeadline": 500,
+        "minimumWall": 1200,
+        "minimumElapsed": 20,
+        "refused": false
+      }
+    },
+    {
+      "name": "refused: expired at publication",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 1200,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: no start wall clock",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 0,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 5000,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: a negative start",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": -1,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 5000,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: no run",
+      "input": {
+        "run": {
+          "run": 0,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 5000,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: readiness before the start",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 10,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 5000,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: readiness after the playback deadline",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 501,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 5000,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the wall clock went back",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 5000,
+        "wall": 999,
+        "elapsed": 20
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the elapsed clock went back",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 5000,
+        "wall": 1200,
+        "elapsed": 9
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: at the readiness deadline",
+      "input": {
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "expiresAtMs": 5000,
+        "wall": 1200,
+        "elapsed": 100
+      },
+      "expected": null
+    }
+  ]
+}

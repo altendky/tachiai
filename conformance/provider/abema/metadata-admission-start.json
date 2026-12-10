@@ -1,0 +1,84 @@
+{
+  "function": "abema_metadata_admission_start",
+  "description": "A metadata run's admission state before its first request: signed in only with a saved account; null for an invalid scope.",
+  "cases": [
+    {
+      "name": "a guest operation",
+      "input": {
+        "scope": {
+          "operation": "verifyProfile",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": false
+        }
+      },
+      "expected": {
+        "boundUrl": null,
+        "challenge": false,
+        "fetched": false,
+        "guest": false,
+        "preflighted": false,
+        "replayManifests": [],
+        "replayPreflights": [],
+        "replaySlots": [],
+        "replayToken": false,
+        "replayTokenPreflight": false,
+        "series": null,
+        "token": false
+      }
+    },
+    {
+      "name": "a saved account's discovery",
+      "input": {
+        "scope": {
+          "operation": "fetchSeries",
+          "episodeId": null,
+          "series": {
+            "seriesId": "series-A",
+            "offset": 0,
+            "seasonId": null,
+            "groupId": null,
+            "viewingTypes": null,
+            "newest": false
+          },
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": {
+        "boundUrl": null,
+        "challenge": false,
+        "fetched": false,
+        "guest": true,
+        "preflighted": false,
+        "replayManifests": [],
+        "replayPreflights": [],
+        "replaySlots": [],
+        "replayToken": false,
+        "replayTokenPreflight": false,
+        "series": null,
+        "token": false
+      }
+    },
+    {
+      "name": "a saved account checking a profile",
+      "input": {
+        "scope": {
+          "operation": "verifyProfile",
+          "episodeId": null,
+          "series": null,
+          "slot": null,
+          "search": null,
+          "replay": null,
+          "accountBound": true
+        }
+      },
+      "expected": null
+    }
+  ]
+}

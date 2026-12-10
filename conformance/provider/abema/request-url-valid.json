@@ -465,11 +465,11 @@
       "expected": true
     },
     {
-      "name": "refused: a profile's email",
+      "name": "built: a profile's email registration (#1374)",
       "input": {
         "url": "https://api.p-c3-e.abema-tv.com/v1/users/Ab_9-xxxxxxxxxx/email"
       },
-      "expected": false
+      "expected": true
     },
     {
       "name": "refused: a profile's histories",
@@ -566,6 +566,34 @@
       "name": "refused: the media token on another host",
       "input": {
         "url": "https://api.p-c2-x.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+      },
+      "expected": false
+    },
+    {
+      "name": "an account's email registration",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email"
+      },
+      "expected": true
+    },
+    {
+      "name": "the device authorization",
+      "input": {
+        "url": "https://abema.tv/api/auth/oauth/device/authorization"
+      },
+      "expected": true
+    },
+    {
+      "name": "the device token",
+      "input": {
+        "url": "https://abema.tv/api/auth/oauth/device/token"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: an email registration in upper case",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/EMAIL"
       },
       "expected": false
     }

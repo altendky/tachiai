@@ -1,0 +1,136 @@
+{
+  "function": "abema_metadata_operation_rules",
+  "description": "Each operation's fetched-request failure prefix (Android's FETCHING) and whether a saved account may run it (DISCOVERY).",
+  "cases": [
+    {
+      "name": "guestOnly",
+      "input": {
+        "operation": "guestOnly"
+      },
+      "expected": {
+        "accountBound": false,
+        "fetchPrefix": null
+      }
+    },
+    {
+      "name": "verifyProfile",
+      "input": {
+        "operation": "verifyProfile"
+      },
+      "expected": {
+        "accountBound": false,
+        "fetchPrefix": null
+      }
+    },
+    {
+      "name": "verifyEpisode",
+      "input": {
+        "operation": "verifyEpisode"
+      },
+      "expected": {
+        "accountBound": false,
+        "fetchPrefix": "EPISODE_"
+      }
+    },
+    {
+      "name": "fetchEpisode",
+      "input": {
+        "operation": "fetchEpisode"
+      },
+      "expected": {
+        "accountBound": true,
+        "fetchPrefix": "EPISODE_"
+      }
+    },
+    {
+      "name": "verifyDeviceAuthorization",
+      "input": {
+        "operation": "verifyDeviceAuthorization"
+      },
+      "expected": {
+        "accountBound": false,
+        "fetchPrefix": null
+      }
+    },
+    {
+      "name": "observeDeviceToken",
+      "input": {
+        "operation": "observeDeviceToken"
+      },
+      "expected": {
+        "accountBound": false,
+        "fetchPrefix": null
+      }
+    },
+    {
+      "name": "prepareAccountLink",
+      "input": {
+        "operation": "prepareAccountLink"
+      },
+      "expected": {
+        "accountBound": false,
+        "fetchPrefix": null
+      }
+    },
+    {
+      "name": "prepareAccountValidation",
+      "input": {
+        "operation": "prepareAccountValidation"
+      },
+      "expected": {
+        "accountBound": false,
+        "fetchPrefix": null
+      }
+    },
+    {
+      "name": "fetchSeries",
+      "input": {
+        "operation": "fetchSeries"
+      },
+      "expected": {
+        "accountBound": true,
+        "fetchPrefix": "SERIES_"
+      }
+    },
+    {
+      "name": "fetchSlot",
+      "input": {
+        "operation": "fetchSlot"
+      },
+      "expected": {
+        "accountBound": true,
+        "fetchPrefix": "SLOT_"
+      }
+    },
+    {
+      "name": "fetchSchedule",
+      "input": {
+        "operation": "fetchSchedule"
+      },
+      "expected": {
+        "accountBound": true,
+        "fetchPrefix": "SCHEDULE_"
+      }
+    },
+    {
+      "name": "fetchSearch",
+      "input": {
+        "operation": "fetchSearch"
+      },
+      "expected": {
+        "accountBound": true,
+        "fetchPrefix": "SEARCH_"
+      }
+    },
+    {
+      "name": "fetchReplayLengths",
+      "input": {
+        "operation": "fetchReplayLengths"
+      },
+      "expected": {
+        "accountBound": true,
+        "fetchPrefix": "REPLAY_"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "function": "playback_limits",
+  "description": "The time limits of a feed's preparation and the viewer's waits (#1381): 30 s to prepare a feed's source and load its media (Android's Twitch source deadline), 30 s for one catalog request, three further runtime checks 30 s apart, 5 s for a seek to settle within 100 ms of its target, and 10 s for a fresh feed's media before its remembered position is restored.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "preparationMs": 30000,
+        "catalogRequestMs": 30000,
+        "runtimeProbeRetries": 3,
+        "runtimeProbeRetryMs": 30000,
+        "seekSettleMs": 5000,
+        "seekToleranceMs": 100,
+        "restoreReadyMs": 10000
+      }
+    }
+  ]
+}

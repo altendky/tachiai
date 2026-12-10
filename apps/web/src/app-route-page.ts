@@ -1,12 +1,12 @@
 import type { AppProvider, AppService } from './app-config';
 import { AppRouteRun, type AppRouteAdmission, type AppRoutes, type AppRouteStartup } from './app-route-run';
-import { routeDiagnosticFields, routeProgressFields } from './diagnostic-fields';
+import { ROUTE_SWITCH_TAG, routeDiagnosticFields, routeProgressFields } from './diagnostic-fields';
 import { recordDiagnostic } from './diagnostics';
 import { PER_INSTANCE, RouteEngineHost, RouteRuns, type RouteCore } from './route-engine-host';
 import type { RouteEffect, RouteSettings, RouteStartupProgress, RouteStartupStatus, RunScope, ScopeOutcome } from '../../../build/core/web/tachiai_core_web.js';
 
 type WebCore = typeof import('../../../build/core/web/tachiai_core_web.js');
-type Core = RouteCore & Pick<WebCore, 'routePool' | 'routeStartupStatusFinal' | 'routeDisplayName' | 'routeConfigurationNames'> & { default(): Promise<unknown>;
+type Core = RouteCore & Pick<WebCore, 'routePool' | 'routeStartupStatusFinal' | 'routeDisplayName' | 'routeConfigurationNames' | 'viewerRouteSwitchFields'> & { default(): Promise<unknown>;
   routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus };
 let corePromise: Promise<Core> | undefined;
 const loadCore = () => corePromise ??= (async () => {
@@ -40,7 +40,7 @@ export class PageAppRoutes implements AppRoutes {
     if (!this.host) {
       this.host = new RouteEngineHost(core, PER_INSTANCE, effect => this.effect(effect), () => this.runs?.settled());
       this.runs = new RouteRuns(() => this.host!, core, () => undefined,
-        diagnostic => recordDiagnostic('routeEngine', routeDiagnosticFields(diagnostic)));
+        diagnostic => recordDiagnostic(ROUTE_SWITCH_TAG, routeDiagnosticFields(core, diagnostic)));
       this.host.post({ kind: 'settingsObserved', read: { kind: 'snapshot', settings: this.read() } });
     }
     return { host: this.host, runs: this.runs! };

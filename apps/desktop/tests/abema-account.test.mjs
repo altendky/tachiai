@@ -12,13 +12,14 @@ import {
   abemaApprovalResourceAllowed, abemaEmailRegistrationId, abemaEmailRequestFromPage, abemaEmailResult, abemaGrantDeviceId, abemaProfileResult,
   abemaTrustedEmailPage, accountJsonContentType, decodedAbemaGrant,
   parseAbemaAccountProfile, parseAbemaEmailCandidate, strictAccountUtf8, validAbemaInstanceId, approvalText, APPROVAL_BAR_MIN_HEIGHT, approvalBarHeight,
-  APPROVAL_WINDOW, approvalWindowBounds,
+  APPROVAL_WINDOW, approvalWindowBounds, abemaProfileUrl, abemaEmailUrl, abemaProfileCheck, abemaEmailCheck, requireVerified, accountId, accountToken,
+  accountResponseLimit,
 } from '../dist/abema-account-policy.js';
 import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
 import { syncDirectory, writeSynced } from '../dist/durable-file.js';
 import { AbemaAccounts } from '../dist/abema-account.js';
-import { AbemaRenewalLedgerStore } from '../dist/abema-renewal-ledger.js';
+import { AbemaRenewalLedger, AbemaRenewalLedgerStore } from '../dist/abema-renewal-ledger.js';
 import { loadCore } from '../dist/core.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from '../dist/abema-account-ipc.js';
 import * as myList from '../dist/abema-my-list.js';
@@ -136,7 +137,7 @@ test('profile and email responses map as on Android; the email itself is never r
   assert.equal(parseAbemaAccountProfile(core, '{"profile":{"userId":"user_1-A","name":"x"},"other":[1]}'), USER);
   for (const body of ['{"profile":{}}', '{"profile":{"userId":"a b"}}', '{"profile":"x"}', '{"userId":"x"}', '{"profile":{"userId":"x","userId":"x"}}'])
     assert.throws(() => parseAbemaAccountProfile(core, body), refusedWith('REFUSED'), body);
-  assert.deepEqual(abemaProfileResult(core, 200, '{"profile":{"userId":"user_1-A"}}'), { kind: 'identity', id: USER });
+  assert.deepEqual(abemaProfileResult(core, 200, '{"profile":{"userId":"user_1-A"}}'), { kind: 'identity', userId: USER });
   assert.throws(() => abemaProfileResult(core, 200, undefined), refusedWith('REFUSED'));
   assert.deepEqual(abemaProfileResult(core, 401, undefined), { kind: 'rejected' });
   assert.deepEqual(abemaProfileResult(core, 403, undefined), { kind: 'rejected' });
@@ -154,6 +155,31 @@ test('profile and email responses map as on Android; the email itself is never r
   assert.equal(abemaEmailResult(core, 500), 'INCONCLUSIVE');
   for (const type of ['application/json', 'application/json; charset=utf-8', 'Application/JSON;charset="UTF-8"']) assert.ok(accountJsonContentType(core, type), type);
   for (const type of [undefined, 'text/json', 'application/json; charset=latin1', 'application/json, text/html']) assert.ok(!accountJsonContentType(core, type), String(type));
+});
+
+test('the account check and its URLs are the core\'s (#1374)', () => {
+  assert.equal(abemaProfileUrl(core, USER), `https://api.p-c3-e.abema-tv.com/v1/users/${USER}`);
+  assert.equal(abemaEmailUrl(core, USER), `https://api.p-c3-e.abema-tv.com/v1/users/${USER}/email`);
+  for (const id of ['', 'a/b', 'a'.repeat(257)]) {
+    assert.throws(() => abemaProfileUrl(core, id), refusedWith('REFUSED'), id);
+    assert.throws(() => abemaEmailUrl(core, id), refusedWith('REFUSED'), id);
+  }
+  assert.equal(abemaProfileCheck(core, { kind: 'identity', userId: USER }, USER), 'verified');
+  assert.equal(abemaProfileCheck(core, { kind: 'identity', userId: 'other' }, USER), 'identityMismatch');
+  assert.equal(abemaProfileCheck(core, { kind: 'identity', userId: USER }, USER, USER), 'identityMismatch');
+  assert.equal(abemaProfileCheck(core, { kind: 'rejected' }, USER), 'profileRejected');
+  assert.equal(abemaEmailCheck(core, 'REGISTERED'), 'verified');
+  assert.equal(abemaEmailCheck(core, 'UNREGISTERED'), 'emailUnregistered');
+  requireVerified(core, 'verified');
+  // Checking a saved account: an inconclusive answer is temporary.
+  assert.throws(() => requireVerified(core, 'profileInconclusive'), refusedWith('TEMPORARY'));
+  assert.throws(() => requireVerified(core, 'emailInconclusive'), refusedWith('TEMPORARY'));
+  assert.throws(() => requireVerified(core, 'emailRejected'), refusedWith('REFUSED'));
+  // A new sign-in refuses it.
+  assert.throws(() => requireVerified(core, 'emailInconclusive', false), refusedWith('REFUSED'));
+  assert.ok(accountId(core, USER) && !accountId(core, 'a b') && !accountId(core, 1));
+  assert.ok(accountToken(core, 'a.b.c') && !accountToken(core, 'a'.repeat(6145)) && !accountToken(core, 'a b'));
+  assert.equal(accountResponseLimit(core), 65536);
 });
 
 // A stand-in for safeStorage: AES-GCM with a per-test key.
@@ -218,6 +244,39 @@ test('the store keeps one encrypted account per instance, with generations, atom
     const broken = new AbemaAccountStore(directory, { ...failing, available: async () => true, encrypt: async () => { throw Error('Weak encryption'); } });
     await assert.rejects(broken.replace(other, grant, NOW), refusedWith('STORAGE_FAILED'));
     assert.deepEqual((await readdir(join(directory, GRANTS))).sort(), [`${INSTANCE}.bin`, `${other}.bin`].sort());
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('the store rolls back only its latest replacement, putting the earlier file back as it was (#1374)', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-rollback-'));
+  try {
+    const store = new AbemaAccountStore(directory, encryptor());
+    const grant = decodedAbemaGrant(core, token(), USER, NOW);
+    // With no earlier account, the rollback leaves none.
+    const first = await store.replace(INSTANCE, grant, NOW);
+    assert.equal(await store.rollback(INSTANCE, first), null);
+    assert.equal(await store.read(INSTANCE), null);
+    assert.deepEqual(await readdir(join(directory, GRANTS)), []);
+    const earlier = await store.replace(INSTANCE, grant, NOW);
+    const raw = await readFile(join(directory, GRANTS, `${INSTANCE}.bin`));
+    const next = await store.replace(INSTANCE, decodedAbemaGrant(core, later(), USER, NOW), NOW + 1);
+    // Only the latest replacement, once.
+    await assert.rejects(store.rollback(INSTANCE, earlier), refusedWith('STORAGE_FAILED'));
+    const again = await store.replace(INSTANCE, decodedAbemaGrant(core, later(), USER, NOW), NOW + 2);
+    await assert.rejects(store.rollback(INSTANCE, next), refusedWith('STORAGE_FAILED'));
+    assert.deepEqual(await store.rollback(INSTANCE, again), next);
+    await assert.rejects(store.rollback(INSTANCE, again), refusedWith('STORAGE_FAILED'));
+    assert.deepEqual(await store.read(INSTANCE), next);
+    // The earlier file comes back byte for byte; Forget ends any rollback.
+    const last = await store.replace(INSTANCE, decodedAbemaGrant(core, later(5), USER, NOW), NOW + 3);
+    await store.forget(INSTANCE);
+    await assert.rejects(store.rollback(INSTANCE, last), refusedWith('STORAGE_FAILED'));
+    assert.equal(await store.read(INSTANCE), null);
+    await writeFile(join(directory, GRANTS, `${INSTANCE}.bin`), raw);
+    assert.deepEqual(await store.read(INSTANCE), earlier);
+    const latest = await store.replace(INSTANCE, decodedAbemaGrant(core, later(), USER, NOW), NOW + 4);
+    assert.deepEqual(await store.rollback(INSTANCE, latest), earlier);
+    assert.deepEqual(await readFile(join(directory, GRANTS, `${INSTANCE}.bin`)), raw);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -361,7 +420,7 @@ function clock(start = NOW) {
   };
 }
 function memoryStore() {
-  const records = new Map(), calls = [];
+  const records = new Map(), calls = [], priors = new Map();
   return {
     records, calls, fail: undefined,
     async read(id) { calls.push('read'); if (this.fail === 'read') throw new AbemaAccountError('STORAGE_FAILED'); return records.get(id) ?? null; },
@@ -369,7 +428,16 @@ function memoryStore() {
       calls.push('replace'); if (this.fail === 'replace') throw new AbemaAccountError('STORAGE_FAILED');
       await this.beforeCommit?.();
       if (!canCommit()) throw new AbemaAccountError('CANCELLED');
-      const stored = { ...grant, acceptedAtMs: at, generation: (records.get(id)?.generation ?? 0) + 1 }; records.set(id, stored); return stored;
+      const prior = records.get(id) ?? null;
+      const stored = { ...grant, acceptedAtMs: at, generation: (prior?.generation ?? 0) + 1 }; records.set(id, stored); priors.set(id, { stored, prior });
+      await this.afterCommit?.();
+      return stored;
+    },
+    async rollback(id, replaced) {
+      calls.push('rollback'); const kept = priors.get(id); priors.delete(id);
+      if (!kept || kept.stored !== replaced || records.get(id) !== replaced) throw new AbemaAccountError('STORAGE_FAILED');
+      if (kept.prior) records.set(id, kept.prior); else records.delete(id);
+      return kept.prior;
     },
     async forget(id) { calls.push('forget'); records.delete(id); },
   };
@@ -704,6 +772,103 @@ test('a hidden page pauses the account as Android\'s background does: a check en
   assert.equal(value.cancel(INSTANCE), true);
   assert.deepEqual([view().canContinue, view().canCancel, value.finish(INSTANCE)], [false, false, false]);
   delete replies.email;
+});
+
+// Desktop's account handling follows Android's through the core (#1374).
+test('a check shows the saved account\'s base status as it begins, whatever the status was', async () => {
+  const replies = { profile: 'fail' };
+  const { value, view } = await accounts(replies, saved());
+  assert.equal(await value.check(INSTANCE, true), false);
+  assert.equal(view().status, 'TEMPORARY');
+  replies.profile = 'hang';
+  const checking = value.check(INSTANCE);
+  assert.deepEqual([view().status, view().progress], ['UNVERIFIED', 'CHECKING']);
+  value.setForeground(false);
+  assert.equal(await checking, false);
+});
+
+test('a clock set back during a check ends it as temporary; the account is kept and checked again later', async () => {
+  const store = saved();
+  const { value, window, time, view } = await accounts({}, store);
+  const request = window.request.bind(window);
+  // The profile answers 10 seconds later; the clock is then set back 5 seconds,
+  // still after the check began.
+  window.request = async (...args) => {
+    const reply = await request(...args);
+    time.advance(new URL(args[1]).pathname.endsWith('/email') ? -5_000 : 10_000);
+    return reply;
+  };
+  assert.equal(await value.check(INSTANCE, true), false);
+  assert.deepEqual([view().status, view().saved, store.records.get(INSTANCE).generation], ['TEMPORARY', true, 1]);
+  window.request = request;
+  time.advance(10_000);
+  assert.equal(await value.check(INSTANCE), true);
+  assert.equal(view().status, 'CONNECTED');
+});
+
+// A connected account, then a sign-in whose grant is captured.
+async function signingIn(replies = {}) {
+  const run = await accounts(replies, saved());
+  assert.equal(await run.value.check(INSTANCE, true), true); await settle();
+  assert.equal(await run.value.connect(INSTANCE, true), true);
+  run.window.attempt.candidate(decodedAbemaGrant(core, later(), USER, run.time.now()));
+  return run;
+}
+
+test('a sign-in interrupted after its save is rolled back to the earlier account', async () => {
+  for (const how of ['cancel', 'hide']) {
+    const { value, window, store, view } = await signingIn();
+    const prior = store.records.get(INSTANCE);
+    store.afterCommit = () => { if (how === 'cancel') value.cancel(INSTANCE); else value.setForeground(false); };
+    window.attempt.closed();
+    for (let i = 0; i < 8; i++) await settle();
+    assert.equal(store.records.get(INSTANCE), prior, how);
+    assert.ok(store.calls.includes('rollback'), how);
+    // Back from the sign-in window, the earlier account waits for the page's check.
+    if (how === 'cancel') assert.deepEqual([view().status, view().canCancel, view().canContinue], ['UNVERIFIED', false, false]);
+    // Hidden, its grant waits for Finish connection, which saves it.
+    else {
+      store.afterCommit = undefined;
+      value.setForeground(true);
+      await settle();
+      assert.deepEqual([view().status, view().canContinue], ['UNVERIFIED', true]);
+      assert.equal(value.finish(INSTANCE), true);
+      for (let i = 0; i < 8; i++) await settle();
+      assert.deepEqual([view().status, store.records.get(INSTANCE).generation], ['CONNECTED', 2]);
+    }
+  }
+});
+
+test('a clock set back during a sign-in\'s verification fails it as storage did, as on Android; nothing is saved', async () => {
+  const { window, time, store, view } = await signingIn();
+  // Before the latest time the earlier account was found usable.
+  time.advance(-60_000);
+  window.attempt.closed();
+  for (let i = 0; i < 8; i++) await settle();
+  assert.deepEqual([view().status, view().saved, store.records.get(INSTANCE).generation, store.calls.includes('replace')],
+    ['STORAGE_FAILED', true, 1, false]);
+});
+
+test('a new sign-in replaces one waiting to be finished; a check waits for it', async () => {
+  const replies = {};
+  const { value, window, store, view } = await signingIn(replies);
+  replies.email = 'hang';
+  window.attempt.closed();
+  await settle(); await settle();
+  value.setForeground(false); value.setForeground(true);
+  delete replies.email;
+  assert.deepEqual([view().canCancel, view().canContinue], [true, true]);
+  // Reading or checking waits for the sign-in, as Android's maintenance does.
+  assert.equal(await value.check(INSTANCE), false);
+  assert.equal(await value.check(INSTANCE, true), false);
+  // Sign in again starts afresh: the waiting grant is dropped, never verified.
+  const windows = window.windows;
+  window.requests.length = 0;
+  assert.equal(await value.connect(INSTANCE, true), true);
+  assert.deepEqual([window.windows, view().canContinue, view().canCancel, window.requests.length], [windows + 1, false, true, 0]);
+  window.attempt.closed();
+  await settle(); await settle();
+  assert.deepEqual([view().canCancel, store.records.get(INSTANCE).generation, window.requests.length], [false, 1, 0]);
 });
 
 test('an action publishes its progress before it returns to the page; Connect while a check runs is refused without a window', async () => {
@@ -1334,9 +1499,102 @@ test('the plan ledger is one encrypted file of public scheduling metadata, stric
     await assert.rejects(store.write([{ instanceId: INSTANCE, plan }, { instanceId: INSTANCE, plan }]));
     await writeFile(join(directory, 'abema-renewal-jobs.bin'), await encryption.encrypt(JSON.stringify({ schema: 1, entries: [{ instanceId: INSTANCE,
       generation: 2, acceptedWallMs: NOW, expiresWallMs: EXPIRY, dueWallMs: EXPIRY, attempts: 0, earlyAttempts: 0, disposition: 'due', extra: 1 }] })));
+    const unmigrated = await readFile(join(directory, 'abema-renewal-jobs.bin'));
     await assert.rejects(store.read());
+    assert.deepEqual(await readFile(join(directory, 'abema-renewal-jobs.bin')), unmigrated);
     await assert.rejects(new AbemaRenewalLedgerStore(directory, encryptor({ available: false }), core).write([]));
+    // The plaintext is the core's document as canonical base64; anything else is refused.
+    await store.write([{ instanceId: INSTANCE, plan }]);
+    const text = await encryption.decrypt(await readFile(join(directory, 'abema-renewal-jobs.bin')));
+    assert.equal(core.abemaRenewalLedgerDecode(Buffer.from(text, 'base64')).length, 1);
+    for (const bad of [`${text}\n`, ` ${text}`, text.slice(0, -4), '', Buffer.from('{}').toString('base64')]) {
+      await writeFile(join(directory, 'abema-renewal-jobs.bin'), await encryption.encrypt(bad));
+      await assert.rejects(new AbemaRenewalLedgerStore(directory, encryption, core).read());
+    }
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+// The ledger document names each plan's job, which Android's scheduler
+// runs. Desktop's plans keep the schedule and job ID first stored for their
+// instance; a removed plan frees its job ID.
+test('a desktop plan keeps its job identities while it is stored, within the core\'s job IDs', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-ledger-'));
+  try {
+    const encryption = encryptor(), file = join(directory, 'abema-renewal-jobs.bin');
+    const jobs = async () => core.abemaRenewalLedgerDecode(Buffer.from(await encryption.decrypt(await readFile(file)), 'base64'))
+      .map(({ instance, schedule, jobId }) => ({ instance, schedule, jobId }));
+    const { firstJobId, jobs: limit } = core.abemaRenewalLedgerLimits();
+    const store = new AbemaRenewalLedgerStore(directory, encryption, core);
+    const plan = { generation: { generation: 2, acceptedWallMs: NOW - 3_600_000, expiresWallMs: EXPIRY }, dueWallMs: EXPIRY - 900_000,
+      attempts: 0, earlyAttempts: 0, disposition: 'due' };
+    const other = '00000000-0000-0000-0000-000000000003';
+    await store.write([{ instanceId: INSTANCE, plan }]);
+    const [first] = await jobs();
+    assert.equal(first.jobId, firstJobId);
+    assert.ok(validAbemaInstanceId(first.schedule));
+    await store.write([{ instanceId: INSTANCE, plan: { ...plan, disposition: 'running', earlyAttempts: 1 } }, { instanceId: other, plan }]);
+    const [kept, second] = await jobs();
+    assert.deepEqual(kept, first);
+    assert.equal(second.jobId, firstJobId + 1);
+    assert.notEqual(second.schedule, first.schedule);
+    // A new run reads the same identities; a removed plan frees its job ID.
+    const again = new AbemaRenewalLedgerStore(directory, encryption, core);
+    await again.read();
+    await again.write([{ instanceId: other, plan }]);
+    assert.deepEqual(await jobs(), [second]);
+    await again.write([{ instanceId: other, plan }, { instanceId: INSTANCE, plan }]);
+    assert.equal((await jobs())[1].jobId, firstJobId);
+    // As on Android, a plan per provider instance: one more is refused before it is written.
+    const many = Array.from({ length: limit + 1 }, (_, index) => ({ instanceId: `00000000-0000-0000-0000-${String(index + 100).padStart(12, '0')}`, plan }));
+    await assert.rejects(new AbemaRenewalLedgerStore(directory, encryption, core).write(many));
+    await assert.rejects(new AbemaRenewalLedger(memoryLedger(many.slice(0, limit)), core).reconcile(INSTANCE, plan.generation), /Full/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+// former-abema-renewal-jobs.json is the plaintext the ledger store wrote
+// before the shared document (#1374): schema-1 JSON with a plan that was
+// running when the app stopped and one waiting to retry. It migrates once
+// into the document with every plan unchanged, and the account and grant
+// files beside it are untouched.
+const FORMER_LEDGER = JSON.stringify(JSON.parse(readFileSync(new URL('./former-abema-renewal-jobs.json', import.meta.url), 'utf8')));
+const FORMER_PLANS = JSON.parse(FORMER_LEDGER).entries.map(({ instanceId, generation, acceptedWallMs, expiresWallMs, ...plan }) =>
+  ({ instanceId, plan: { generation: { generation, acceptedWallMs, expiresWallMs }, dueWallMs: plan.dueWallMs, attempts: plan.attempts,
+    earlyAttempts: plan.earlyAttempts, disposition: plan.disposition } }));
+async function withFormerLedger(work) {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-ledger-former-')), encryption = encryptor();
+  try {
+    await mkdir(join(directory, GRANTS));
+    await writeFile(join(directory, GRANTS, `${INSTANCE}.bin`), 'grant');
+    await writeFile(join(directory, 'abema-renewal-jobs.bin'), await encryption.encrypt(FORMER_LEDGER));
+    await work(directory, encryption);
+    assert.equal(await readFile(join(directory, GRANTS, `${INSTANCE}.bin`), 'utf8'), 'grant');
+    assert.deepEqual((await readdir(directory)).sort(), ['abema-renewal-jobs.bin', GRANTS].sort());
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
+test('a former JSON plan ledger migrates once into the shared document, every plan kept', async () => {
+  await withFormerLedger(async (directory, encryption) => {
+    const file = join(directory, 'abema-renewal-jobs.bin');
+    assert.deepEqual(await new AbemaRenewalLedgerStore(directory, encryption, core).read(), FORMER_PLANS);
+    const records = core.abemaRenewalLedgerDecode(Buffer.from(await encryption.decrypt(await readFile(file)), 'base64'));
+    const { firstJobId } = core.abemaRenewalLedgerLimits();
+    assert.deepEqual(records.map(({ instance, jobId, plan }) => ({ instanceId: instance, jobId, plan })),
+      FORMER_PLANS.map((entry, index) => ({ ...entry, jobId: firstJobId + index })));
+    assert.ok(records.every(record => validAbemaInstanceId(record.schedule)));
+    assert.notEqual(records[0].schedule, records[1].schedule);
+    // Once: the next run reads the document as it is.
+    const migrated = await readFile(file);
+    assert.deepEqual(await new AbemaRenewalLedgerStore(directory, encryption, core).read(), FORMER_PLANS);
+    assert.deepEqual(await readFile(file), migrated);
+  });
+  // A former file that cannot be stored (encryption gone weak) stays as it was.
+  await withFormerLedger(async (directory, encryption) => {
+    const file = join(directory, 'abema-renewal-jobs.bin'), former = await readFile(file);
+    const weak = { ...encryption, encrypt: async () => { throw Error('Weak encryption'); } };
+    await assert.rejects(new AbemaRenewalLedgerStore(directory, weak, core).read());
+    assert.deepEqual(await readFile(file), former);
+    assert.deepEqual(await new AbemaRenewalLedgerStore(directory, encryption, core).read(), FORMER_PLANS);
+  });
 });
 
 test('only the same registered account with a later expiry replaces the grant', async () => {
@@ -1394,6 +1652,49 @@ test('callers join one renewal; an unexpired grant never waits for it', async ()
   resolveRenewal(decodedAbemaGrant(core, later(), USER, expiredTime.now()));
   assert.equal(await checking, true);
   assert.deepEqual([expiredView().status, expiredStore.records.get(INSTANCE).generation, expiredWindow.renewals.length], ['CONNECTED', 2, 1]);
+});
+
+test('each instance renews on its own: one renewal at a time per instance, its result replayed only to it (#1374)', async () => {
+  const OTHER = '00000000-0000-0000-0000-000000000002';
+  const store = saved();
+  store.records.set(OTHER, { ...store.records.get(INSTANCE) });
+  const { value, window, time } = await accounts({}, store);
+  value.status(OTHER);
+  await settle();
+  const releases = [];
+  window.renewWith = () => new Promise(resolve => { releases.push(resolve); });
+  await time.flow(EXPIRY - 900_000 - NOW);
+  // Both instances' timers renew at once, each in its own hidden browser.
+  assert.deepEqual(window.renewals.map(renewal => renewal.attempt.instanceId).sort(), [INSTANCE, OTHER].sort());
+  for (const release of releases) release(undefined);
+  await settle();
+  // Past expiry, one instance's failure is replayed to it within its
+  // cooldown, while the other instance renews.
+  const two = saved();
+  two.records.set(OTHER, { ...two.records.get(INSTANCE) });
+  const run = await accounts({}, two);
+  run.value.status(OTHER);
+  await settle();
+  run.window.assigned = false;
+  run.time.advance(3_600_001);
+  await settle();
+  run.window.assigned = true;
+  const of = instance => run.window.renewals.filter(renewal => renewal.attempt.instanceId === instance).length;
+  const first = run.value.check(INSTANCE, true);
+  await run.time.flow(30_000);
+  assert.equal(await first, false);
+  const spent = of(INSTANCE);
+  assert.deepEqual([spent, of(OTHER)], [4, 1]);
+  // Within 10 seconds of its failure, the instance's own check is answered
+  // with it at once; the other instance's renewals are its own.
+  assert.equal(await run.value.check(INSTANCE, true), false);
+  assert.equal(of(INSTANCE), spent);
+  const other = run.value.check(OTHER, true);
+  await run.time.flow(5_000);
+  assert.equal(of(INSTANCE), spent);
+  assert.ok(of(OTHER) > 1);
+  await run.time.flow(30_000);
+  assert.equal(await other, false);
 });
 
 test('a sign-in, Forget, a changed route or the app closing ends a renewal without saving it', async () => {

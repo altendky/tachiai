@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE, type TwitchCase } from '../src/twitch-proof';
+import type { TwitchCase } from '../src/twitch-proof';
+import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-policy';
 
 for (const [A, B] of [
   ['live:virtualjapan', 'live:virtualjapan'], ['live:virtualjapan', 'replay:2080217716'],
@@ -23,7 +24,7 @@ test(`paired ${A} / ${B} decodes owned videos, retains identities, and revokes o
       await route.fulfill({json: {device_code: 'synthetic-device', user_code: 'TESTPAIR',
         expires_in: 600, interval: 1, verification_uri: 'https://www.twitch.tv/activate'}});
     } else if (url.href === 'https://id.twitch.tv/oauth2/token') {
-      await route.fulfill({json: {access_token: 'synthetic-pair-grant', token_type: 'bearer', expires_in: 3600}});
+      await route.fulfill({json: {access_token: 'synthetic-pair-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: 3600}});
     } else if (url.href === 'https://id.twitch.tv/oauth2/validate') {
       await route.fulfill({json: {client_id: TWITCH_PROOF_CLIENT, scopes: [TWITCH_PROOF_SCOPE], user_id: '12345', expires_in: 3600}});
     } else if (url.href === 'https://id.twitch.tv/oauth2/revoke') {
@@ -149,7 +150,7 @@ test('stopping a pending token request closes without creating media or adopting
       verification_uri: 'https://www.twitch.tv/activate'}});
     else if (url.pathname === '/oauth2/token') {
       tokenRequested = true; await pending;
-      await route.fulfill({json: {access_token: 'synthetic-late-grant', token_type: 'bearer', expires_in: 3600}});
+      await route.fulfill({json: {access_token: 'synthetic-late-grant', token_type: 'bearer', refresh_token: 'synthetic-unused-refresh', scope: [TWITCH_PROOF_SCOPE], expires_in: 3600}});
     } else if (url.pathname === '/oauth2/revoke') {revoked++; await route.fulfill({status: 200, body: ''});}
     else {sourceCalls++; await route.abort();}
   });

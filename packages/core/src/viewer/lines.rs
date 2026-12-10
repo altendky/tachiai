@@ -7,9 +7,9 @@
 use serde::Serialize;
 
 use crate::{
-    DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, FeedSide, RouteDiagnostic,
-    RouteSwitchEnd, RouteSwitchReason, SkipHoldRefusal, ViewerStatus, diagnostic_event_line,
-    diagnostic_line, export,
+    DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, FeedSide, PlaybackHealthRecord,
+    RouteDiagnostic, RouteSwitchEnd, RouteSwitchReason, SkipHoldRefusal, ViewerStatus,
+    diagnostic_event_line, diagnostic_line, export,
 };
 
 /// Which pair transport action a `transport=` line reports.
@@ -152,6 +152,10 @@ pub enum ViewerDiagnostic {
     PlaybackHealthJournalUnavailable,
     /// The playback health could not be observed.
     PlaybackHealthUnavailable,
+    /// A feed's health sample as the app sees the feed (#1320).
+    PlaybackHealth { record: PlaybackHealthRecord },
+    /// The same sample's player and its feed's last transport failure.
+    PlaybackHealthPlayer { record: PlaybackHealthRecord },
     /// A feed's timing snapshot at a named phase.
     TimingSnapshot {
         phase: String,
@@ -437,31 +441,7 @@ pub fn viewer_diagnostic_line(diagnostic: ViewerDiagnostic) -> String {
             None
         }
         ViewerDiagnostic::RouteSwitch { diagnostic, slots } => {
-            // An unknown origin route is left out; the new route only after
-            // a switch, the startup failure only when the switch stopped.
-            let reason = match diagnostic.reason {
-                RouteSwitchReason::Feed { reason } => variant(&reason),
-                other => variant(&other),
-            };
-            line.name(DiagnosticKey::RouteSwitch, variant(&diagnostic.end))
-                .number(DiagnosticKey::From, diagnostic.from_ordinal.map(i64::from))
-                .number(
-                    DiagnosticKey::To,
-                    diagnostic
-                        .to_ordinal
-                        .filter(|_| diagnostic.end == RouteSwitchEnd::Switched)
-                        .map(i64::from),
-                )
-                .name(DiagnosticKey::Slots, side_names(slots))
-                .name(DiagnosticKey::Reason, reason)
-                .name(
-                    DiagnosticKey::Startup,
-                    diagnostic
-                        .startup
-                        .filter(|_| diagnostic.end == RouteSwitchEnd::Stopped)
-                        .as_ref()
-                        .and_then(variant),
-                );
+            line.0.extend(viewer_route_switch_fields(diagnostic, slots));
             None
         }
         ViewerDiagnostic::RouteFaultCleared => Some("ROUTE_FAULT_CLEARED"),
@@ -478,6 +458,64 @@ pub fn viewer_diagnostic_line(diagnostic: ViewerDiagnostic) -> String {
                 );
             Some("ROUTE_FAULT")
         }
+        ViewerDiagnostic::PlaybackHealth { record } => {
+            line.name(DiagnosticKey::Slot, variant(&record.slot))
+                .name(DiagnosticKey::Health, variant(&record.health))
+                .name(DiagnosticKey::Intent, variant(&record.intent))
+                .number(DiagnosticKey::IntentRevision, Some(record.intent_revision))
+                .flag(DiagnosticKey::Desired, Some(record.app_desired_playing))
+                .flag(DiagnosticKey::Prepared, Some(record.prepared))
+                .flag(DiagnosticKey::Retrying, Some(record.retrying))
+                .flag(DiagnosticKey::TimingBusy, Some(record.timing_busy));
+            Some("PLAYBACK_HEALTH")
+        }
+        ViewerDiagnostic::PlaybackHealthPlayer { record } => {
+            let player = record.player.as_ref();
+            let evidence = record
+                .transport
+                .as_ref()
+                .map(|transport| &transport.evidence);
+            line.name(DiagnosticKey::Slot, variant(&record.slot))
+                .flag(
+                    DiagnosticKey::Pwr,
+                    player.map(|player| player.play_when_ready),
+                )
+                .flag(DiagnosticKey::Playing, player.map(|player| player.playing))
+                .state(player.map(|player| player.state))
+                .number(
+                    DiagnosticKey::Suppression,
+                    player.map(|player| i64::from(player.suppression_reason)),
+                )
+                .number(
+                    DiagnosticKey::ErrorCode,
+                    player.and_then(|player| player.error_code).map(i64::from),
+                )
+                .number(
+                    DiagnosticKey::ClockAgeMs,
+                    player.and_then(|player| player.clock_progress_age_ms),
+                )
+                .number(
+                    DiagnosticKey::RenderAgeMs,
+                    player.and_then(|player| player.render_progress_age_ms),
+                )
+                .number(
+                    DiagnosticKey::Rendered,
+                    player.and_then(|player| player.rendered_frames),
+                )
+                .name(
+                    DiagnosticKey::Transport,
+                    evidence.and_then(|evidence| variant(&evidence.failure)),
+                )
+                .name(
+                    DiagnosticKey::Operation,
+                    evidence.and_then(|evidence| variant(&evidence.operation)),
+                )
+                .name(
+                    DiagnosticKey::Exception,
+                    evidence.and_then(|evidence| variant(&evidence.exception_kind)),
+                );
+            Some("PLAYBACK_HEALTH_PLAYER")
+        }
         ViewerDiagnostic::CleanupFailed => {
             line.constant(DiagnosticKey::Cleanup, "FAILED");
             None
@@ -487,6 +525,43 @@ pub fn viewer_diagnostic_line(diagnostic: ViewerDiagnostic) -> String {
         Some(event) => diagnostic_event_line(DiagnosticTag::Viewer, event.to_owned(), line.0),
         None => diagnostic_line(DiagnosticTag::Viewer, line.0),
     }
+}
+
+/// A route switch's fields in the viewer's `routeSwitch` line, as every
+/// platform writes it under the viewer's tag (#1380): its end, the 1-based
+/// ordinals, the feeds' slots and the reason, never route names. An unknown
+/// origin route is left out; the new route only after a switch, the startup
+/// failure only when the switch stopped.
+#[export]
+pub fn viewer_route_switch_fields(
+    diagnostic: RouteDiagnostic,
+    slots: Vec<FeedSide>,
+) -> Vec<DiagnosticField> {
+    let reason = match diagnostic.reason {
+        RouteSwitchReason::Feed { reason } => variant(&reason),
+        other => variant(&other),
+    };
+    let mut line = Fields::default();
+    line.name(DiagnosticKey::RouteSwitch, variant(&diagnostic.end))
+        .number(DiagnosticKey::From, diagnostic.from_ordinal.map(i64::from))
+        .number(
+            DiagnosticKey::To,
+            diagnostic
+                .to_ordinal
+                .filter(|_| diagnostic.end == RouteSwitchEnd::Switched)
+                .map(i64::from),
+        )
+        .name(DiagnosticKey::Slots, side_names(slots))
+        .name(DiagnosticKey::Reason, reason)
+        .name(
+            DiagnosticKey::Startup,
+            diagnostic
+                .startup
+                .filter(|_| diagnostic.end == RouteSwitchEnd::Stopped)
+                .as_ref()
+                .and_then(variant),
+        );
+    line.0
 }
 
 /// A line's fields in order; an absent value is left out.

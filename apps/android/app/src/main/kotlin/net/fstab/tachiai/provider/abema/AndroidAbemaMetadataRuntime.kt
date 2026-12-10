@@ -297,14 +297,9 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
                         admission.admit(uri, resource.isForMainFrame, resource.method,
                             AbemaMetadataRuntimePolicy.corsHeaders(resource.method) { resource.requestHeaders })
                     if (!allowed) { failed(this@OwnedMetadataView, "RESOURCE_REFUSED"); return refused() }
-                    if (uri.toString() == AbemaMetadataRuntimePolicy.GUEST || uri.toString() == AbemaMetadataRuntimePolicy.CHALLENGE ||
-                        uri.toString() == AbemaMetadataRuntimePolicy.DEVICE_TOKEN || AbemaMetadataRuntimePolicy.isProfile(uri) ||
-                        AbemaMetadataRuntimePolicy.isEpisode(uri, request.policyEpisodeId) ||
-                        request.seriesRequest?.let { AbemaMetadataRuntimePolicy.seriesStep(uri, it) } != null ||
-                        uri.toString() == request.slotRequest?.url() ||
-                        request.operation == AbemaMetadataRuntimeOperation.FETCH_SCHEDULE && uri.toString() == AbemaMetadataRuntimePolicy.SCHEDULE ||
-                        request.operation == AbemaMetadataRuntimeOperation.FETCH_SEARCH && uri.toString() == request.searchRequest?.url() ||
-                        request.replayRequest?.let { AbemaMetadataRuntimePolicy.replayStep(uri, it) } != null) {
+                    // The shared core says which admitted requests go to the
+                    // provider; the page and its scripts are served here (#1374).
+                    if (admission.provider(uri, resource.isForMainFrame, resource.method)) {
                         preparation.timing.providerRequest(); return null
                     }
                     val bytes = files[uri.path] ?: return refused()
@@ -363,7 +358,7 @@ internal class AndroidAbemaMetadataEnvironment(private val context: Context) : A
         override fun tokenBody(deviceCode: String, expiresIn: Long, callback: (String?) -> Unit) =
             page("tokenBody?.(${JSONObject.quote(deviceCode)}, $expiresIn)", callback)
         override fun deviceToken(callback: (String?) -> Unit) = page("deviceToken?.()", callback)
-        override fun mediaToken(callback: (String?) -> Unit) = page("token?.()", callback)
+        override fun client(callback: (String?) -> Unit) = page("client?.()", callback)
         override fun reply(handle: Int, callback: (String?) -> Unit) = page("reply?.($handle)", callback)
         override fun body(handle: Int, offset: Int, callback: (String?) -> Unit) = page("body?.($handle, $offset)", callback)
         override fun release(handle: Int) = page("release?.($handle)") {}

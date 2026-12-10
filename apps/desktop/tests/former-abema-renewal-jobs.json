@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "instanceId": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+      "generation": 1,
+      "acceptedWallMs": 1799996400000,
+      "expiresWallMs": 1800003600000,
+      "dueWallMs": 1800002700000,
+      "attempts": 0,
+      "earlyAttempts": 1,
+      "disposition": "running"
+    },
+    {
+      "instanceId": "00000000-0000-0000-0000-000000000003",
+      "generation": 4,
+      "acceptedWallMs": 1799990000000,
+      "expiresWallMs": 1800090000000,
+      "dueWallMs": 1800090120000,
+      "attempts": 1,
+      "earlyAttempts": 3,
+      "disposition": "retry"
+    }
+  ]
+}

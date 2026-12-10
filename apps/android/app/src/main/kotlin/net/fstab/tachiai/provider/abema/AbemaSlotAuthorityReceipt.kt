@@ -1,5 +1,10 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.AbemaSlotReceipt
+import net.fstab.tachiai.core.AbemaSlotReceiptRun
+import net.fstab.tachiai.core.abemaSlotReceipt
+import net.fstab.tachiai.core.abemaSlotReceiptCheck
+
 // This immutable scope belongs to one native run, not to the shared account's
 // cached identity proof. The client supplies durable grant/owner checks.
 internal class AbemaSlotAuthorityScope(
@@ -15,28 +20,21 @@ internal class AbemaSlotAuthorityScope(
     override fun toString() = "AbemaSlotAuthorityScope(redacted)"
 }
 
+// When a receipt is published and stays current is the shared core's rule
+// (#1374); this holds its scope identity, its state and the lock.
 internal class AbemaSlotAuthorityReceipt private constructor(
     private val scope: AbemaSlotAuthorityScope,
-    val expiresAtMs: Long,
-    private val beganWall: Long,
-    private val beganElapsed: Long,
+    private var state: AbemaSlotReceipt,
 ) {
     companion object {
         fun publish(scope: AbemaSlotAuthorityScope, expiresAtMs: Long, beganWall: Long,
-            beganElapsed: Long, readinessDeadline: Long, wall: Long, elapsed: Long): AbemaSlotAuthorityReceipt? {
-            if (beganWall <= 0 || beganElapsed < 0 || scope.run <= 0 ||
-                readinessDeadline <= beganElapsed || readinessDeadline > scope.playbackDeadline ||
-                wall < beganWall || elapsed < beganElapsed || elapsed >= readinessDeadline ||
-                expiresAtMs <= wall || expiresAtMs > 9_007_199_254_740_991L) return null
-            return AbemaSlotAuthorityReceipt(scope, expiresAtMs, beganWall, beganElapsed).takeIf {
-                it.current(scope, wall, elapsed)
-            }
-        }
+            beganElapsed: Long, readinessDeadline: Long, wall: Long, elapsed: Long): AbemaSlotAuthorityReceipt? =
+            abemaSlotReceipt(AbemaSlotReceiptRun(scope.run, beganWall, beganElapsed, readinessDeadline, scope.playbackDeadline),
+                expiresAtMs, wall, elapsed)?.let { AbemaSlotAuthorityReceipt(scope, it) }
     }
     private val lock = Any()
-    private var minimumWall = beganWall
-    private var minimumElapsed = beganElapsed
-    private var refused = false
+
+    val expiresAtMs: Long get() = state.expiresAtMs
 
     // RAM/clock only: safe for native presentation admission and the main
     // monitor. A lost scope or clock rollback permanently ends authority.
@@ -49,12 +47,9 @@ internal class AbemaSlotAuthorityReceipt private constructor(
     }
 
     private fun currentLocked(expected: AbemaSlotAuthorityScope, wall: Long, elapsed: Long): Boolean {
-        val okay = !refused && expected === scope && wall >= minimumWall && elapsed >= minimumElapsed &&
-            wall < expiresAtMs && elapsed < scope.playbackDeadline
-        if (!okay) refused = true
-        minimumWall = maxOf(minimumWall, wall)
-        minimumElapsed = maxOf(minimumElapsed, elapsed)
-        return okay
+        val check = abemaSlotReceiptCheck(state, expected === scope, wall, elapsed)
+        state = check.receipt
+        return check.current
     }
     override fun toString() = "AbemaSlotAuthorityReceipt(redacted)"
 }

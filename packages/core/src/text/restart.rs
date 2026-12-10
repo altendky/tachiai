@@ -17,6 +17,8 @@ pub enum RestartRelayLine {
     AppRestartFailed,
     /// The button that checks the restart again.
     CheckAgain,
+    /// The button that closes the relay.
+    Close,
 }
 
 /// A restart relay's English.
@@ -32,6 +34,7 @@ pub fn restart_relay_text(line: RestartRelayLine) -> Text {
             "Tachiai could not be restarted safely. Saved app data has been kept."
         }
         RestartRelayLine::CheckAgain => "Check again",
+        RestartRelayLine::Close => "Close",
     })
 }
 
@@ -120,11 +123,10 @@ pub fn preparing_feeds_text(line: PreparingFeedsLine) -> Text {
 /// "Tokyo · Twitch · Title".
 #[export]
 pub fn viewer_source_label(primary: String, provider: Option<String>, title: String) -> String {
-    [Some(primary), provider, Some(title)]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ")
+    format!(
+        "{} · {title}",
+        super::provider_inline_name(primary, provider)
+    )
 }
 
 /// A feed's label in the viewer: its side and its stream's label, or that

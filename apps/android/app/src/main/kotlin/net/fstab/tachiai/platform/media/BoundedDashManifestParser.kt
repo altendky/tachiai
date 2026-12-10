@@ -22,12 +22,14 @@ import java.io.InputStream
 import java.net.URI
 import java.time.Instant
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import net.fstab.tachiai.core.DashPeriodRef
 import net.fstab.tachiai.core.DashSegmentRangeInput
 import net.fstab.tachiai.core.DashSegmentWindow
 import net.fstab.tachiai.core.DashSegmentWindowInput
 import net.fstab.tachiai.core.DashTimelineEntry
 import net.fstab.tachiai.core.DashTimelineInput
+import net.fstab.tachiai.core.dashAttributeAllowed
 import net.fstab.tachiai.core.dashBaseUrlElement
 import net.fstab.tachiai.core.dashLocationAllowed
 import net.fstab.tachiai.core.dashManifestShapeAllowed
@@ -47,7 +49,7 @@ internal enum class DashManifestPolicyEvent { DECLARED_PATHS, REFUSED }
 // The retention rules here are the shared core's (#1375, dash_*).
 internal val RETAINED_WINDOW_SLACK_MS: Long = dashRetentionLimits().retainedWindowSlackMs
 internal enum class DashManifestPolicyStage {
-    INPUT, PREFLIGHT, SDK_PARSE, MODEL_COUNTS, REPRESENTATIONS, SEGMENT_INDEX, SEGMENT_RANGE, RANGED_URI, MODEL_POLICY, PUBLISH,
+    INPUT, PREFLIGHT, ATTRIBUTES, SDK_PARSE, MODEL_COUNTS, REPRESENTATIONS, SEGMENT_INDEX, SEGMENT_RANGE, RANGED_URI, MODEL_POLICY, PUBLISH,
 }
 
 // #1344: a manifest request that failed or was refused while its body was
@@ -69,6 +71,22 @@ internal fun readDashManifestInput(input: InputStream, canRun: () -> Boolean): B
         output.write(buffer, 0, size)
     }
     return output.toByteArray()
+}
+
+// The core's attribute rule (#1487) for each attribute of the manifest as
+// Media3's parser reads it: namespace-unaware, so by its written name,
+// namespace declarations too, with the value as XML decodes it.
+internal fun dashAttributesAllowed(bytes: ByteArray, canRun: () -> Boolean): Boolean {
+    val parser = XmlPullParserFactory.newInstance().newPullParser()
+    parser.setInput(ByteArrayInputStream(bytes), null)
+    while (true) {
+        if (!canRun()) return false
+        when (parser.next()) {
+            XmlPullParser.END_DOCUMENT -> return true
+            XmlPullParser.START_TAG -> for (index in 0 until parser.attributeCount)
+                if (!dashAttributeAllowed(parser.getAttributeName(index), parser.getAttributeValue(index))) return false
+        }
+    }
 }
 
 // Delegate DASH inheritance/template semantics to the same SDK as playback.
@@ -105,6 +123,8 @@ internal class BoundedDashManifestParser(
                 depthMs + (extensionMs ?: liveCache.windowExtensionMs(depthMs).also { extensionMs = it })
             stage = DashManifestPolicyStage.PREFLIGHT
             require(preflight(bytes.toString(Charsets.UTF_8)))
+            stage = DashManifestPolicyStage.ATTRIBUTES
+            require(dashAttributesAllowed(bytes, canRun))
             stage = DashManifestPolicyStage.SDK_PARSE
             val delegate = object : NullableTemplateDashManifestParser() {
                 private var timelineElements = 0L

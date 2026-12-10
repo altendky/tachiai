@@ -103,6 +103,8 @@ pub enum SettingsLine {
     EditProviderName,
     Name,
     NameInvalid,
+    /// Under a provider's heading while its name draft is invalid.
+    FixInvalidName,
     SavingChanges,
     ChangesSaveAutomatically,
     /// The unsaved changes dialog's title.
@@ -219,6 +221,27 @@ pub enum SettingsLine {
     ReadingStreams,
     SavingConfiguredStreams,
     DismissStreamNotice,
+    /// Find streams' collection tabs' accessibility name.
+    StreamCollections,
+
+    // Adding an ABEMA item shared from another app.
+    AddPublicAbemaItem,
+    CancelAddingAbemaItem,
+    SharedItemAvailabilityUnknown,
+    ReadingAbemaProviders,
+    /// The button choosing the provider instance `provider` (its inline name).
+    ChooseProvider {
+        provider: String,
+    },
+    /// Its accessibility name.
+    ChooseProviderDescription {
+        provider: String,
+    },
+    NoAbemaProviders,
+    SharedItemDiscarded,
+    SharedItemUnsupported,
+    AbemaProvidersUnreadable,
+    SelectedProviderUnopenable,
 }
 
 /// The line's English.
@@ -296,6 +319,7 @@ pub fn settings_text(line: SettingsLine) -> Text {
         L::EditProviderName => "Edit provider name".to_owned(),
         L::Name => "Name".to_owned(),
         L::NameInvalid => "Use a unique name, up to 64 printable characters.".to_owned(),
+        L::FixInvalidName => "Edit name to fix an invalid name.".to_owned(),
         L::SavingChanges => "Saving changes…".to_owned(),
         L::ChangesSaveAutomatically => "Changes save automatically.".to_owned(),
         L::ChangesNotSaved => "Changes could not be saved".to_owned(),
@@ -419,5 +443,30 @@ pub fn settings_text(line: SettingsLine) -> Text {
         L::ReadingStreams => "Reading streams".to_owned(),
         L::SavingConfiguredStreams => "Saving configured streams".to_owned(),
         L::DismissStreamNotice => "Dismiss stream notice".to_owned(),
+        L::StreamCollections => "Stream collections".to_owned(),
+
+        L::AddPublicAbemaItem => "Add a public ABEMA item".to_owned(),
+        L::CancelAddingAbemaItem => "Cancel adding ABEMA item".to_owned(),
+        L::SharedItemAvailabilityUnknown => "Availability is unknown. Choose an ABEMA provider, \
+            then preview and Add. Nothing has been saved."
+            .to_owned(),
+        L::ReadingAbemaProviders => "Reading ABEMA providers…".to_owned(),
+        L::ChooseProvider { provider } => format!("Choose {provider}"),
+        L::ChooseProviderDescription { provider } => format!("Choose provider: {provider}"),
+        L::NoAbemaProviders => "No ABEMA providers are available. Return to Tachiai to \
+            configure a provider."
+            .to_owned(),
+        L::SharedItemDiscarded => {
+            "The shared item was discarded. Share the public link again to continue.".to_owned()
+        }
+        L::SharedItemUnsupported => "Share one bare public ABEMA link. Other text, rich text and \
+            attachments are not supported."
+            .to_owned(),
+        L::AbemaProvidersUnreadable => {
+            "ABEMA providers could not be read. Retry or cancel; nothing was saved.".to_owned()
+        }
+        L::SelectedProviderUnopenable => "The selected provider could not be opened. Retry to \
+            choose again; nothing was saved."
+            .to_owned(),
     })
 }

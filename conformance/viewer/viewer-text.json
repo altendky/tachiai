@@ -1383,6 +1383,86 @@
           }
         ]
       }
+    },
+    {
+      "name": "viewer",
+      "input": {
+        "line": {
+          "kind": "viewer"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Viewer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "returnToViewer",
+      "input": {
+        "line": {
+          "kind": "returnToViewer"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Return to viewer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feedReady",
+      "input": {
+        "line": {
+          "kind": "feedReady"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Ready"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feedPreparing",
+      "input": {
+        "line": {
+          "kind": "feedPreparing"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Preparing"
+          }
+        ]
+      }
+    },
+    {
+      "name": "setupPages",
+      "input": {
+        "line": {
+          "kind": "setupPages"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Preparation / provider pages"
+          }
+        ]
+      }
     }
   ]
 }

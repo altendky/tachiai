@@ -7,6 +7,8 @@ import net.fstab.tachiai.core.SkipHoldRefusal
 import net.fstab.tachiai.core.PreparingFeedsLine
 import net.fstab.tachiai.core.preparingFeedsText
 import net.fstab.tachiai.core.viewerFeedLabel
+import net.fstab.tachiai.core.ViewerLine
+import net.fstab.tachiai.core.viewerText
 import net.fstab.tachiai.core.viewerSourceLabel
 import net.fstab.tachiai.platform.diagnostics.diagnosticVariant
 import android.annotation.SuppressLint
@@ -907,7 +909,7 @@ open class PrototypeActivity : ComponentActivity() {
         setup.addView(TextView(this).apply {
             text = preparingFeedsText(PreparingFeedsLine.Notice(selected.isPair, useCachedAbema)).render()
         })
-        setup.addView(nativePageHeading(this, "Viewer", "Return to viewer") { styleSystemBars(true); viewer?.open() }.also { heading ->
+        setup.addView(nativePageHeading(this, viewerText(ViewerLine.Viewer).render(), viewerText(ViewerLine.ReturnToViewer).render()) { styleSystemBars(true); viewer?.open() }.also { heading ->
             returnButton = heading.getChildAt(0).apply { isEnabled = false }
         })
         frame.addView(setup, FrameLayout.LayoutParams(-1, -1))
@@ -1213,8 +1215,9 @@ open class PrototypeActivity : ComponentActivity() {
     private fun updateProgress() {
         progress?.text = (selection ?: return).slots.mapIndexedNotNull { index, source ->
             if (source == null) return@mapIndexedNotNull null
-            val state = failures[index]?.message ?: if (prepared[index]) "Ready" else "Preparing"
-            "${sourceLabel(index)}: $state"
+            val state = failures[index]?.message
+                ?: viewerText(if (prepared[index]) ViewerLine.FeedReady else ViewerLine.FeedPreparing).render()
+            viewerText(ViewerLine.FeedLine(sourceLabel(index), state)).render()
         }.joinToString("\n")
     }
 
@@ -1360,7 +1363,7 @@ open class PrototypeActivity : ComponentActivity() {
             onStop = ::confirmStopToPicker,
             onLandscape = { landscape -> requestedOrientation = if (landscape)
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT },
-            setupLabel = "Preparation / provider pages", statusOverride = { playMessage ?: playback?.statusMessage },
+            setupLabel = viewerText(ViewerLine.SetupPages).render(), statusOverride = { playMessage ?: playback?.statusMessage },
             members = { NativeMixedSide.entries.map { playback?.member(it) } },
             catchUpPlan = { side -> playback?.catchUpPlan(side) ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) },
             playbackBusy = { playback?.busy == true || pairOffsetLoading || pairOffsetSession?.state?.busy == true },
@@ -3119,13 +3122,14 @@ open class PrototypeActivity : ComponentActivity() {
         cancelStartingPlayback()
         setPlaybackIntent(false, PlaybackHealthIntent.STOP)
         dispose()
-        val result = playbackStoppedText(notice, cleanupFailed).render()
+        // A user's own Stop that cleaned up leaves no line (#1496).
+        val result = playbackStoppedText(notice, cleanupFailed)?.render()
         if (resumed.get() && !isFinishing) {
             ViewerMainSteps.time("stopPicker") { showPicker(result) }
             // The worker serializes accepted quality writes before this read.
             // A disposed session cannot publish its callback into a new viewer.
             ViewerMainSteps.time("stopRefreshSetup") { refreshSetup() }
-        } else { resumeMessage = result; resumeKeepsExitConfirmation = false }
+        } else { resumeMessage = result.orEmpty(); resumeKeepsExitConfirmation = false }
     } }
 
     // Stopping while Watch still checks provider connections abandons that

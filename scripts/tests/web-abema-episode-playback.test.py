@@ -47,7 +47,7 @@ def fixtures():
 
 def evidence(closed=False, **changes):
     return {"stage": "cleanup" if closed else "play", "boundary": "CANCELLED" if closed else "NONE", "http": None,
-        "publicationStage": "PUBLISH", "auxiliaryReason": None, "utcScheme": None, "sdkCode": None,
+        "publicationStage": "PUBLISH", "auxiliaryReason": None, "sdkCode": None,
         "frames": 130, "advancedMs": 5400, "width": 640, "height": 360,
         "counts": {"manifest": 1, "initialization": 2, "segment": 8, "deniedDrm": 0},
         "licenseRequests": 1, "licenseResponses": 1, "licenseStatus": 200, "licenseTransformed": True,

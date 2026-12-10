@@ -417,6 +417,7 @@ export class BrowserAppPlayback implements AppPlayback {
     // Android's viewerStopMessage: why the engine stopped the viewer. Feed
     // retirement is confirmed as it happens here, so a cleanup names the route.
     const reason = run.stopReason;
-    return reason && renderText(core.playbackStoppedText(core.viewerStopNotice(reason, false), viewer.blocked));
+    const line = reason && core.playbackStoppedText(core.viewerStopNotice(reason, false), viewer.blocked);
+    return line ? renderText(line) : reason && '';
   }
 }

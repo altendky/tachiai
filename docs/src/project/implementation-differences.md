@@ -322,6 +322,18 @@ its own outcome. Android sends it after the Connect operation ends, on a job
 Cancel does not stop; the web and desktop send it while restoring the
 reserved record.
 
+Android's own surfaces take their English from the core too
+([#1496](https://github.com/altendky/tachiai/issues/1496)): screen sharing
+setup and the developer menu's Android version notice (`android_text`), and
+the ABEMA share flow (`settings_text`). A few developer-only lines stay
+native: the provider browser pane's failure details (`BrowserPane.kt`, shown
+inside the core's `browser_pane_status_text`), the restricted sign-in popup's
+labels (`res/values/strings.xml`, `RestrictedBrowserPopupHost.kt`), and a
+connection import's message for a file source it cannot read (`SOURCE` in
+`ConnectionProfile.kt`, kept native by the model,
+`packages/model/src/route/messages.rs`). No other platform has these
+surfaces.
+
 ## Other implementations
 
 No iOS or tvOS application implementation differences are established here.
@@ -985,16 +997,30 @@ The web player applies the DASH model rules Android applies while Media3
 builds its model ([#1375](https://github.com/altendky/tachiai/issues/1375)):
 the core's `dash_timeline_element`, `dash_segment_timeline`,
 `dash_base_url_element`, `dash_manifest_shape_allowed`,
-`dash_representation_base_urls_allowed` and `dash_location_allowed`. The
-provider frame cannot compile the core, so `abema-dash-model.ts` copies them,
-tested against the core's vectors. The mechanisms differ where the players do
+`dash_representation_base_urls_allowed`, `dash_location_allowed` and
+`dash_attribute_allowed`. The provider frame cannot compile the core, so
+`abema-dash-model.ts` copies them, tested against the core's vectors. The mechanisms differ where the players do
 (user decision, 2026-12-10, recorded on #1375):
 
+- **Shaka parses a manifest written out from the audit's.** Shaka's XML
+  reader is not an XML parser: it skips characters before an attribute's name
+  (so `_r` is its `r`), finds namespaced attributes through one global prefix
+  table (so an XLink attribute can hide behind a rebound prefix), and reads
+  entities, CDATA and processing instructions its own way. After the audit,
+  `abema-dash-policy.ts` writes the audited document out for Shaka
+  ([#1487](https://github.com/altendky/tachiai/issues/1487)): elements,
+  attributes whose names start with a letter, and text, each as the audit read
+  it. Prefixed names are kept only where Media3 reads them by their written
+  names (`cenc:default_KID`, `cenc:pssh`, `scte214:supplementalCodecs` and
+  `scte214:supplementalProfiles`), with the namespaces Shaka finds them by
+  declared on the root.
 - **Ignored features are removed.** Media3 never reads `UTCTiming` (it uses
   the device clock), XLink attributes, `ContentSteering`, `PatchLocation`,
-  XInclude elements or `SegmentTemplate@index`. Shaka would act on each and
-  fetch more, so after the audit `abema-dash-policy.ts` removes them from the
-  manifest before Shaka parses it. Both players then play the same manifests
+  XInclude elements, `SegmentTemplate@index`, timeline `Pattern`s,
+  `RepresentationIndex` or chunk counts (`k`), and makes no request for a
+  callback event (`urn:mpeg:dash:event:callback:2015`, #1487). Shaka would
+  act on each, fetch more or expand timelines without the audit's bound, so
+  they are left out of the manifest Shaka parses. Both players then play the same manifests
   without those requests.
 - **Open-ended timeline entries are written out.** Shaka expands an `S` with
   a negative `r` from its own inputs (another period end, presentation time
@@ -1003,9 +1029,11 @@ tested against the core's vectors. The mechanisms differ where the players do
   one), and removes one Media3 makes none of, giving the next entry its start.
 - **A single-file index is read during publication.** Android declares a
   `SegmentBase` representation's index with its files. Shaka reads the index
-  while the page builds the stream's declared files, so the page admits at most
-  that index and, for WebM, its initialization, each an explicit byte range of a
-  file the provider's media rule admits.
+  while the page builds the stream's declared files, so the page admits, in the
+  window of the stream being indexed, at most that index and, for WebM, its
+  initialization, each an explicit byte range of a file the provider's media
+  rule admits. Each read must then turn out to be that stream's own: its file's
+  index, or its initialization's exact range (#1487).
 - **Each player declares its own window.** Android declares the segments its
   retention keeps; the web declares those in Shaka's availability window. The
   file and segment limits are the same.
@@ -1274,9 +1302,12 @@ startup line so the picker returns to its idle state
 ([#1262](https://github.com/altendky/tachiai/issues/1262), the user's decision
 of 2026-12-06, on Android too: Android's `onResume` shows the picker again
 without it). A **Stop playback?** asked during the start stays open through
-the return. Its **Stop** then shows “Playback stopped.” as Android's
-`stopToPicker` does (also when asked during an ordinary start), and **Keep
-watching** only closes it. An open viewer, including one still preparing its
+the return. Its **Stop** then returns to the picker without a line, as
+Android's `stopToPicker` does (also when asked during an ordinary start): the
+core's `playback_stopped_text` gives no “Playback stopped.” for a user's own
+Stop (the user's decision of 2026-12-10 on
+[#1496](https://github.com/altendky/tachiai/issues/1496); the web showed it
+before). **Keep watching** only closes it. An open viewer, including one still preparing its
 feeds, stops as Stop stops it: its replay positions are saved, and its
 players, DRM sessions, routes, media session and keep-awake (main's
 `powerSaveBlocker`, or a browser's Screen Wake Lock) are released. The picker

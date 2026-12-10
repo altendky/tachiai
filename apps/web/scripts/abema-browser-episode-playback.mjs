@@ -30,7 +30,7 @@ const boundary = ['NONE', 'EXPIRED', 'CANCELLED', 'MANIFEST', 'PROTECTION', 'AUX
 const countKeys = ['manifest', 'initialization', 'segment', 'deniedDrm'];
 const cdmCounts = ['accesses', 'mediaKeys', 'sessions', 'messages', 'initialRequests', 'responses', 'updates'];
 const cdmFlags = ['updateAccepted', 'sessionClosed', 'violation'];
-const evidenceKeys = ['stage', 'boundary', 'http', 'publicationStage', 'auxiliaryReason', 'utcScheme', 'sdkCode', 'frames', 'advancedMs',
+const evidenceKeys = ['stage', 'boundary', 'http', 'publicationStage', 'auxiliaryReason', 'sdkCode', 'frames', 'advancedMs',
   'width', 'height', 'counts', 'licenseRequests', 'licenseResponses', 'licenseStatus', 'licenseTransformed', 'cdm'];
 const outcomes = ['INPUT_REFUSED', 'RUNTIME_REFUSED', 'PREPARE_REFUSED', 'PLAY_REFUSED', 'PLAYBACK_REFUSED', 'DECODE_OBSERVED', 'LIFETIME_REFUSED', 'CANCELLED', 'CLEANUP_REFUSED'];
 const stages = ['INPUT', 'RUNTIME', 'PREPARE', 'PLAY', 'OBSERVE', 'CLOSE'];
@@ -49,8 +49,7 @@ export function emptyPlaybackReceipt(nonce = null) {
 export function validateEvidence(value) {
   if (!exact(value, evidenceKeys) || !['idle', 'prepare', 'ready', 'play', 'cleanup'].includes(value.stage) ||
       !boundary.includes(value.boundary) || !['IDLE', 'STREAMS', 'INDEX', 'REFERENCES', 'FILTER', 'PUBLISH'].includes(value.publicationStage) ||
-      !optionalEnum(value.auxiliaryReason, ['UTC_TIMING', 'SEGMENT_BASE', 'CONTENT_STEERING', 'PATCH_LOCATION', 'XLINK', 'XINCLUDE', 'CHANGED_LOCATION', 'TEMPLATE_INDEX', 'REQUEST_TYPE', 'DISPATCH_TYPE']) ||
-      !optionalEnum(value.utcScheme, ['DIRECT', 'HTTP_HEAD', 'HTTP_XSDATE', 'OTHER']) ||
+      !optionalEnum(value.auxiliaryReason, ['CHANGED_LOCATION', 'REQUEST_TYPE', 'DISPATCH_TYPE']) ||
       value.http !== null && (!Number.isInteger(value.http) || value.http < 100 || value.http > 599) ||
       value.licenseStatus !== null && (!Number.isInteger(value.licenseStatus) || value.licenseStatus < 100 || value.licenseStatus > 599) ||
       value.sdkCode !== null && (!bounded(value.sdkCode, 99999) || value.sdkCode === 0) ||
@@ -109,7 +108,7 @@ export function rendererEvidence() {
   const value = window.abemaProtectedProof?.evidence();
   if (value === null || value === undefined) return null;
   return { stage: value.stage, boundary: value.boundary, http: value.http ?? null, publicationStage: value.publicationStage,
-    auxiliaryReason: value.auxiliaryReason ?? null, utcScheme: value.utcScheme ?? null, sdkCode: value.sdkCode ?? null,
+    auxiliaryReason: value.auxiliaryReason ?? null, sdkCode: value.sdkCode ?? null,
     frames: value.frames, advancedMs: value.advancedMs, width: value.width, height: value.height,
     counts: { manifest: value.counts?.manifest ?? 0, initialization: value.counts?.initialization ?? 0,
       segment: value.counts?.segment ?? 0, deniedDrm: value.counts?.deniedDrm ?? 0 },

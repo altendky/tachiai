@@ -1,0 +1,230 @@
+{
+  "function": "dash_attribute_allowed",
+  "description": "Whether a manifest may hold one attribute, its name as written and its value as XML decodes it, so every player reads it alike: not both quote characters, and no character reference left in a media, initialization or sourceURL value (#1487).",
+  "cases": [
+    {
+      "name": "a plain value",
+      "input": {
+        "name": "id",
+        "value": "video-1"
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty value",
+      "input": {
+        "name": "id",
+        "value": ""
+      },
+      "expected": true
+    },
+    {
+      "name": "a double quote",
+      "input": {
+        "name": "label",
+        "value": "say \"x\""
+      },
+      "expected": true
+    },
+    {
+      "name": "a single quote",
+      "input": {
+        "name": "label",
+        "value": "it's"
+      },
+      "expected": true
+    },
+    {
+      "name": "both quotes",
+      "input": {
+        "name": "label",
+        "value": "\"it's\""
+      },
+      "expected": false
+    },
+    {
+      "name": "both quotes in a namespace declaration",
+      "input": {
+        "name": "xmlns:x",
+        "value": "urn:\"x'"
+      },
+      "expected": false
+    },
+    {
+      "name": "a media template",
+      "input": {
+        "name": "media",
+        "value": "segment-$Number$.m4s"
+      },
+      "expected": true
+    },
+    {
+      "name": "an ampersand in a media template",
+      "input": {
+        "name": "media",
+        "value": "a&b.m4s"
+      },
+      "expected": true
+    },
+    {
+      "name": "an unknown name in a media template",
+      "input": {
+        "name": "media",
+        "value": "a&foo;.m4s"
+      },
+      "expected": true
+    },
+    {
+      "name": "an uppercase name",
+      "input": {
+        "name": "media",
+        "value": "a&AMP;.m4s"
+      },
+      "expected": true
+    },
+    {
+      "name": "an ampersand reference left in a media template",
+      "input": {
+        "name": "media",
+        "value": "a&amp;.m4s"
+      },
+      "expected": false
+    },
+    {
+      "name": "each named reference",
+      "input": {
+        "name": "media",
+        "value": "&lt;&gt;"
+      },
+      "expected": false
+    },
+    {
+      "name": "a quote reference",
+      "input": {
+        "name": "initialization",
+        "value": "&quot;init.mp4"
+      },
+      "expected": false
+    },
+    {
+      "name": "an apostrophe reference",
+      "input": {
+        "name": "initialization",
+        "value": "&apos;init.mp4"
+      },
+      "expected": false
+    },
+    {
+      "name": "a no-break space reference",
+      "input": {
+        "name": "media",
+        "value": "a&nbsp;b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a left-to-right mark",
+      "input": {
+        "name": "media",
+        "value": "a&lrm;b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a right-to-left mark",
+      "input": {
+        "name": "sourceURL",
+        "value": "a&rlm;b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a decimal reference",
+      "input": {
+        "name": "media",
+        "value": "&#36;Number&#36;.m4s"
+      },
+      "expected": false
+    },
+    {
+      "name": "a hexadecimal reference",
+      "input": {
+        "name": "sourceURL",
+        "value": "&#x24;.mp4"
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase hexadecimal marker",
+      "input": {
+        "name": "sourceURL",
+        "value": "&#X24;.mp4"
+      },
+      "expected": false
+    },
+    {
+      "name": "hexadecimal digits without the marker",
+      "input": {
+        "name": "media",
+        "value": "&#1a;"
+      },
+      "expected": false
+    },
+    {
+      "name": "a number reference without digits",
+      "input": {
+        "name": "media",
+        "value": "&#;"
+      },
+      "expected": true
+    },
+    {
+      "name": "a hexadecimal marker without digits",
+      "input": {
+        "name": "media",
+        "value": "&#x;"
+      },
+      "expected": true
+    },
+    {
+      "name": "a reference without its end",
+      "input": {
+        "name": "media",
+        "value": "&amp.m4s"
+      },
+      "expected": true
+    },
+    {
+      "name": "a reference after an unended one",
+      "input": {
+        "name": "media",
+        "value": "&a&amp;"
+      },
+      "expected": false
+    },
+    {
+      "name": "a reference in another attribute",
+      "input": {
+        "name": "id",
+        "value": "a&amp;b"
+      },
+      "expected": true
+    },
+    {
+      "name": "a prefixed media attribute",
+      "input": {
+        "name": "x:media",
+        "value": "a&amp;b"
+      },
+      "expected": true
+    },
+    {
+      "name": "a lowercase source URL attribute",
+      "input": {
+        "name": "sourceurl",
+        "value": "a&amp;b"
+      },
+      "expected": true
+    }
+  ]
+}

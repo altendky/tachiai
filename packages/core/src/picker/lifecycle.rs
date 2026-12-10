@@ -38,7 +38,8 @@ pub enum WatchBackgroundAction {
     /// and no viewer opens. The picker's startup line is cleared, so the
     /// picker returns to its idle state (#1262). A "Stop playback?" asked
     /// during the start stays open through the return; its Stop then stops
-    /// to the picker ("Playback stopped.") and Keep watching only closes it.
+    /// to the picker (without a line, `playback_stopped_text`) and Keep
+    /// watching only closes it.
     AbandonStart,
     /// The viewer stops as Stop stops it: its players, DRM sessions, routes,
     /// media session and keep-awake are released and the replay positions

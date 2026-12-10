@@ -99,6 +99,7 @@
 .name-field input { background: var(--background); color: inherit; border: 1px solid var(--outline); border-radius: 8px; min-height: 52px; padding: 12px; font: inherit; width: 100%; }
 .name-field input:focus-visible { outline: 2px solid var(--gold); }
 .name-hint { font-size: .85rem; min-height: 2.5em; color: var(--muted); }
+.name-invalid { color: var(--error); }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .activation-qr { display: block; max-width: 100%; height: auto; margin: 16px 0; }
 .discovery-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 12px 0; }

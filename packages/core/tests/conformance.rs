@@ -271,6 +271,7 @@ functions! {
     dash_manifest_shape_allowed(periods, representations);
     dash_representation_base_urls_allowed(count);
     dash_location_allowed(manifest, location);
+    dash_attribute_allowed(name, value);
     media_retry_limits();
     text_may_be_in_language(text, language);
     // Readings of Japanese names in the video (#1383).
@@ -420,6 +421,8 @@ functions! {
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
     picker_text(line);
+    provider_inline_name(primary, provider);
+    android_text(line);
     picker_legacy_twitch_live(instance, stream, resource);
     configured_legacy_id(instance_id, source);
     picker_choice_encode(choice);

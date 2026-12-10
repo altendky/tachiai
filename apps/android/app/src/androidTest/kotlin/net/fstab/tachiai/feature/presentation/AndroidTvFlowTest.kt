@@ -176,10 +176,10 @@ class AndroidTvFlowTest {
                 assertEquals(0, floating.left); assertTrue(floating.top > 0)
                 floating.width
             }
-            key(KeyEvent.KEYCODE_DPAD_CENTER)
+            awaitViewerWindow(fixture); key(KeyEvent.KEYCODE_DPAD_CENTER)
             selectMenu("Floating feed size"); selectMenu("Large")
             media.main { assertTrue((surfaceB.parent as View).width > mediumWidth) }
-            key(KeyEvent.KEYCODE_DPAD_CENTER); selectMenu("Swap primary feed")
+            awaitViewerWindow(fixture); key(KeyEvent.KEYCODE_DPAD_CENTER); selectMenu("Swap primary feed")
             media.main {
                 assertSame(playerA, fixture.currentMember(NativeMixedSide.A)!!.player)
                 assertSame(playerB, fixture.currentMember(NativeMixedSide.B)!!.player)
@@ -189,7 +189,7 @@ class AndroidTvFlowTest {
                 assertEquals(orientation, fixture.activity.requestedOrientation)
                 assertEquals(1_000L, fixture.controller!!.pair!!.requestedAdjustmentMs)
             }
-            key(KeyEvent.KEYCODE_MEDIA_PLAY)
+            awaitViewerWindow(fixture); key(KeyEvent.KEYCODE_MEDIA_PLAY)
             awaitPlaying(fixture)
             val destroyed = observeSessionDestruction(fixture)
             key(KeyEvent.KEYCODE_DPAD_CENTER); selectMenu("Stop both")
@@ -317,6 +317,12 @@ class AndroidTvFlowTest {
         }, Handler(Looper.getMainLooper())) }
         return destroyed
     }
+
+    // Choosing an item closes its menu, and the window manager gives input
+    // focus back to the viewer's window only afterwards. A key sent before
+    // then reaches the closing menu and is lost, so keys after a menu wait.
+    private fun awaitViewerWindow(fixture: ControlledMirroringDeviceTest.Fixture) =
+        media.await("the viewer's window has input focus again") { media.main { fixture.viewer!!.hasWindowFocus() } }
 
     private fun assertNativeFocus(fixture: ControlledMirroringDeviceTest.Fixture, label: String) {
         val focused = fixture.viewer!!.findFocus() as? android.widget.Button
